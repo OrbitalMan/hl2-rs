@@ -1,5 +1,13 @@
 # MODLOG
 
+## 2026-12-05 — Map overlays draw before beams and sprites
+
+- Agent/model — Claude Code desktop, claude-haiku-5-5 and claude-sonnet-5-5.
+- Changed — `sort_refraction_background` now moves surface overlays (map decals and overlays, projected shadows) to the front of the transparent phase in every view, not only when glass is in view. Blended surfaces still move ahead only when they lie behind glass. The rule is `draws_early`, with unit tests.
+- Why — In the d1_trainstation_03 hallway, the plaster overlay (`decals/decalplaster001a`) on the far doorway frame drew after the ceiling lamp's point_spotlight beam and covered its haze, leaving a black cut-out only where the beam crosses it. World meshes and effect quad batches are all spawned at the identity transform, so translucent sorting by mesh origin ties them. Source draws overlays with the world, before translucent entities.
+- Tested how — macOS Metal release build, headless 2000×1294 capture at setpos -4394.5 -4597.2 328.0 yaw 356: the black cut-out is gone and the haze crosses the overlay like the surrounding frame. Unit tests for `draws_early`; full validation passes. Three alternating old/new runs at that view: 20.15/17.54, 20.35/16.65, 19.18/17.97 ms (load average 6-7): no slowdown. The ordering system now runs in every view every frame and rebuilds its entity-to-order map each frame; the measurement shows no cost, but that map could be cached.
+- Still broken or not tested — The barred gate (`metal/metalgate004a`, a `$translucent` world brush) behind the same beam still covers its haze: translucent world batches and effect batches still tie in the sort. Glass views (Station 03 French doors) were not recaptured; their ordering logic is unchanged. Windows and native-game comparison **not tested**.
+
 ## 2026-12-05 — Fix the Canals boxcar ladder and Station 03 reports
 
 - Agent/model — Codex desktop, gpt-6.2-sol; finished (validation fixes, commit) by Claude Code desktop, claude-sonnet-5-5.

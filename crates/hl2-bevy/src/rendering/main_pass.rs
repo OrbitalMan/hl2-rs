@@ -99,6 +99,21 @@ struct MainPhases<'w> {
     splits: Res<'w, RefractionSplits>,
 }
 
+/// Whether a translucent draw goes ahead of the others: surface overlays always, blended
+/// surfaces only when they lie behind glass in view (`distance` is the phase's sort key, which
+/// grows toward the camera).
+fn draws_early(order: Option<RefractionOrder>, distance: f32, glass: Option<f32>) -> bool {
+    match order {
+        Some(RefractionOrder::SurfaceOverlay) => true,
+        Some(RefractionOrder::BlendedSurface) => glass.is_some_and(|z| distance < z),
+        _ => false,
+    }
+}
+
+/// Surface overlays (map decals and overlays, projected shadows) draw with the world, before
+/// every other translucent draw, as in Source: sorted by mesh origin they could land after a
+/// nearer beam or sprite and cover it. With glass in view, blended surfaces behind it also move
+/// ahead of the refraction copy.
 fn sort_refraction_background(
     transmissive: Res<ViewSortedRenderPhases<Transmissive3d>>,
     mut transparent: ResMut<ViewSortedRenderPhases<Transparent3d>>,
@@ -107,47 +122,44 @@ fn sort_refraction_background(
     mut splits: ResMut<RefractionSplits>,
 ) {
     splits.0.clear();
-    let active = || {
-        transmissive
-            .0
-            .iter()
-            .filter(|(_, phase)| !phase.items.is_empty())
-    };
-    if active().next().is_none() {
+    if order.is_empty() {
         return;
     }
     // Material phase items identify their mesh by its main-world entity.
     order_by_entity.clear();
     order_by_entity.extend(order.iter().map(|(&entity, &order)| (entity, order)));
-    for (view, phase) in active() {
-        if let Some(transparent) = transparent.get_mut(view) {
-            let glass_depth = phase.items.values().find_map(|item| {
+    for (view, transparent) in transparent.0.iter_mut() {
+        if transparent.items.is_empty() {
+            continue;
+        }
+        let glass_depth = transmissive.get(view).and_then(|phase| {
+            phase.items.values().find_map(|item| {
                 matches!(
                     order_by_entity.get(&item.entity.1),
                     Some(RefractionOrder::Glass)
                 )
                 .then_some(item.distance)
-            });
-            let early = |item: &Transparent3d| match order_by_entity.get(&item.entity.1) {
-                Some(RefractionOrder::SurfaceOverlay) => true,
-                Some(RefractionOrder::BlendedSurface) => {
-                    glass_depth.is_some_and(|z| item.distance < z)
-                }
-                _ => false,
-            };
-            let count = transparent
+            })
+        });
+        let early = |item: &Transparent3d| {
+            draws_early(
+                order_by_entity.get(&item.entity.1).copied(),
+                item.distance,
+                glass_depth,
+            )
+        };
+        let count = transparent
+            .items
+            .values()
+            .filter(|item| early(item))
+            .count();
+        if !transparent.items.values().take(count).all(early) {
+            // Keep the back-to-front order within each half, including coplanar decals.
+            transparent
                 .items
-                .values()
-                .filter(|item| early(item))
-                .count();
-            if count != 0 && count != transparent.items.len() {
-                // Keep the back-to-front order within each half, including coplanar decals.
-                transparent
-                    .items
-                    .sort_by(|_, a, _, b| early(b).cmp(&early(a)));
-            }
-            splits.0.insert(*view, count);
+                .sort_by(|_, a, _, b| early(b).cmp(&early(a)));
         }
+        splits.0.insert(*view, count);
     }
 }
 
@@ -252,4 +264,41 @@ fn draw_main(
         }
     }
     span.end(&mut pass);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RefractionOrder, draws_early};
+
+    #[test]
+    fn surface_overlays_draw_early_without_glass() {
+        // A map decal must not draw after a nearer lamp beam and cover its glow.
+        assert!(draws_early(Some(RefractionOrder::SurfaceOverlay), 5., None));
+        assert!(draws_early(
+            Some(RefractionOrder::SurfaceOverlay),
+            5.,
+            Some(1.)
+        ));
+    }
+
+    #[test]
+    fn blended_surfaces_draw_early_only_behind_glass() {
+        assert!(!draws_early(
+            Some(RefractionOrder::BlendedSurface),
+            1.,
+            None
+        ));
+        assert!(draws_early(
+            Some(RefractionOrder::BlendedSurface),
+            1.,
+            Some(2.)
+        ));
+        assert!(!draws_early(
+            Some(RefractionOrder::BlendedSurface),
+            3.,
+            Some(2.)
+        ));
+        assert!(!draws_early(Some(RefractionOrder::Glass), 1., Some(2.)));
+        assert!(!draws_early(None, 1., Some(2.)));
+    }
 }
