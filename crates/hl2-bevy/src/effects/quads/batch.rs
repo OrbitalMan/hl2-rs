@@ -194,6 +194,7 @@ impl Batch {
             MeshMaterial3d(material.clone()),
             Transform::IDENTITY,
             Aabb::default(),
+            crate::rendering::main_pass::SortCenter::default(),
             bevy::camera::visibility::NoAutoAabb,
             bevy::light::NotShadowCaster,
             Visibility::Hidden,
@@ -256,7 +257,7 @@ impl Batch {
             Visibility::Hidden
         };
         let mat_changed = target.is_some() && self.material != self.pending_material;
-        if let Ok((mut vis, mut aabb, mut mesh3d, mut mesh_tag, mut mat)) =
+        if let Ok((mut vis, mut aabb, mut mesh3d, mut mesh_tag, mut mat, mut center)) =
             quad_draws.get_mut(self.entity)
         {
             if self.visible != visible {
@@ -275,6 +276,7 @@ impl Batch {
                 if self.bounds != bounds {
                     self.bounds = bounds;
                     *aabb = bounds;
+                    center.0 = bounds.center.into();
                 }
                 if mat_changed {
                     self.material.clone_from(&self.pending_material);
@@ -297,7 +299,10 @@ impl Batch {
                 }
                 if self.bounds != bounds {
                     self.bounds = bounds;
-                    cmd.insert(bounds);
+                    cmd.insert((
+                        bounds,
+                        crate::rendering::main_pass::SortCenter(bounds.center.into()),
+                    ));
                 }
                 if mat_changed {
                     self.material.clone_from(&self.pending_material);

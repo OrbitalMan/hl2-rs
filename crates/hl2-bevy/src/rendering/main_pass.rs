@@ -46,6 +46,13 @@ pub(crate) enum RefractionOrder {
     Glass,
 }
 
+/// The world-space point a translucent draw sorts by when its mesh cannot say: effect quad
+/// batches draw a shared template mesh (positions live in a storage buffer), so Bevy's
+/// mesh-centre sort puts every beam and sprite at the world origin.
+#[derive(Component, Clone, Copy, Default, ExtractComponent)]
+#[extract_app(RenderApp)]
+pub(crate) struct SortCenter(pub bevy::math::Vec3);
+
 #[derive(Resource, Default)]
 struct RefractionSplits(std::collections::HashMap<RetainedViewEntity, usize>);
 
@@ -53,7 +60,10 @@ pub struct MainPassPlugin;
 
 impl Plugin for MainPassPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(ExtractComponentPlugin::<RefractionOrder>::default());
+        app.add_plugins((
+            ExtractComponentPlugin::<RefractionOrder>::default(),
+            ExtractComponentPlugin::<SortCenter>::default(),
+        ));
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
             return;
         };
@@ -110,28 +120,70 @@ fn draws_early(order: Option<RefractionOrder>, distance: f32, glass: Option<f32>
     }
 }
 
+type EntityMap<T> = bevy::platform::collections::HashMap<MainEntity, T>;
+
+#[derive(SystemParam)]
+struct SortInputs<'w, 's> {
+    order: Query<'w, 's, (&'static MainEntity, &'static RefractionOrder)>,
+    centers: Query<'w, 's, (&'static MainEntity, &'static SortCenter)>,
+    views: Query<'w, 's, &'static ExtractedView>,
+}
+
+/// Draws with a [`SortCenter`] take its view depth, then the phase is sorted back to front again.
+fn resort_by_centers(
+    phase: &mut bevy::render::render_phase::SortedRenderPhase<Transparent3d>,
+    view: Option<&ExtractedView>,
+    centers: &EntityMap<bevy::math::Vec3>,
+) {
+    let Some(view) = view.filter(|_| !centers.is_empty()) else {
+        return;
+    };
+    let rangefinder = view.rangefinder3d();
+    let mut moved = false;
+    for item in phase.items.values_mut() {
+        if let Some(center) = centers.get(&item.entity.1) {
+            item.distance = rangefinder.distance(center);
+            moved = true;
+        }
+    }
+    if moved {
+        phase.sort();
+    }
+}
+
 /// Surface overlays (map decals and overlays, projected shadows) draw with the world, before
 /// every other translucent draw, as in Source: sorted by mesh origin they could land after a
 /// nearer beam or sprite and cover it. With glass in view, blended surfaces behind it also move
-/// ahead of the refraction copy.
+/// ahead of the refraction copy. Effect quads first take their real depth ([`SortCenter`]).
 fn sort_refraction_background(
     transmissive: Res<ViewSortedRenderPhases<Transmissive3d>>,
     mut transparent: ResMut<ViewSortedRenderPhases<Transparent3d>>,
-    order: Query<(&MainEntity, &RefractionOrder)>,
-    mut order_by_entity: Local<bevy::platform::collections::HashMap<MainEntity, RefractionOrder>>,
+    SortInputs {
+        order,
+        centers,
+        views,
+    }: SortInputs,
+    (mut order_by_entity, mut center_by_entity): (
+        Local<EntityMap<RefractionOrder>>,
+        Local<EntityMap<bevy::math::Vec3>>,
+    ),
     mut splits: ResMut<RefractionSplits>,
 ) {
     splits.0.clear();
-    if order.is_empty() {
+    if order.is_empty() && centers.is_empty() {
         return;
     }
     // Material phase items identify their mesh by its main-world entity.
     order_by_entity.clear();
     order_by_entity.extend(order.iter().map(|(&entity, &order)| (entity, order)));
+    center_by_entity.clear();
+    center_by_entity.extend(centers.iter().map(|(&entity, center)| (entity, center.0)));
     for (view, transparent) in transparent.0.iter_mut() {
         if transparent.items.is_empty() {
             continue;
         }
+        let extracted = views.iter().find(|v| v.retained_view_entity == *view);
+        resort_by_centers(transparent, extracted, &center_by_entity);
         let glass_depth = transmissive.get(view).and_then(|phase| {
             phase.items.values().find_map(|item| {
                 matches!(

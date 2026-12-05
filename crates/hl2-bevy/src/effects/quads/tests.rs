@@ -326,6 +326,14 @@ fn pool_preserves_material_bounds_layers_and_show_hide_transitions() {
             Some(&MeshTag::new(((index as u32) << 16) | 1))
         );
         let bounds = expected_bounds(std::slice::from_ref(q));
+        // Translucent sorting uses the quads' own centre, not the shared template mesh's.
+        assert_eq!(
+            entity
+                .get::<crate::rendering::main_pass::SortCenter>()
+                .unwrap()
+                .0,
+            bevy::math::Vec3::from(bounds.center)
+        );
         assert_eq!(entity.get::<Aabb>().unwrap().min(), bounds.min());
         assert_eq!(entity.get::<Aabb>().unwrap().max(), bounds.max());
     }

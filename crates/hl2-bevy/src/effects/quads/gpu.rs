@@ -31,6 +31,7 @@ pub type QuadDraws<'w, 's> = Query<
         &'static mut Mesh3d,
         &'static mut MeshTag,
         &'static mut MeshMaterial3d<EffectMaterial>,
+        &'static mut crate::rendering::main_pass::SortCenter,
     ),
     With<QuadDraw>,
 >;

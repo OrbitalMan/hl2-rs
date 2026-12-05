@@ -1,5 +1,13 @@
 # MODLOG
 
+## 2026-12-05 — Beams and sprites sort by their own position
+
+- Agent/model — Claude Code desktop, claude-sonnet-5-5.
+- Changed — Effect quad batches (beams, sprites, glows) carry a `SortCenter`, the centre of their real bounds, updated with their `Aabb`. `sort_refraction_background` gives those draws their view depth and re-sorts the transparent phase before moving overlays to the front. Quad pool tests check the centre.
+- Why — Bevy sorts translucent draws by the mesh asset's bounding-box centre. Quad batches draw a shared template mesh whose positions live in a storage buffer, so every beam and sprite sorted at the world origin. In the d1_trainstation_03 hallway that put the ceiling lamp's beam behind the translucent barred gate (`metal/metalgate004a`), and the gate covered its haze.
+- Tested how — macOS Metal release build, headless 2000×1294 capture at setpos -4394.5 -4597.2 328.0 yaw 356: the gate's bars now sit behind the beam's haze. Quad pool tests and full validation pass. Three alternating runs at that view, previous build/this build: 20.01/19.19, 20.34/21.59, 19.78/17.02 ms (load average 7-9): no slowdown. The re-sort runs only for views with quad draws.
+- Still broken or not tested — Glass views (Station 03 French doors) and other maps with sprites near translucent surfaces were not recaptured. The packaged replay suite was not run. Native-game comparison and Windows **not tested**.
+
 ## 2026-12-05 — Map overlays draw before beams and sprites
 
 - Agent/model — Claude Code desktop, claude-haiku-5-5 and claude-sonnet-5-5.
