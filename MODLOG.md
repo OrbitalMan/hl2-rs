@@ -1,5 +1,23 @@
 # MODLOG
 
+## 2026-12-07 — Eject brass and shotgun shells from NPC world weapons
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Extended `crates/hl2-simulation/src/shells.rs` with `NPC_MAX_DISTANCE` (`256` units, matching Source SDK `game/client/c_baseanimating.cpp` `CL_EVENT_EJECTBRASS1`), `within_npc_eject_distance`, `npc_weapon_shell` (`weapon_pistol`/`weapon_smg1`/`weapon_alyxgun` -> `ShellKind::Pistol`, `weapon_shotgun`/`weapon_annabelle` -> `ShellKind::Shotgun`), `angles_from_frame`, and unit tests.
+  - Added `"weapon_alyxgun"` and `"weapon_annabelle"` shell models and bounce sound cues to `crates/hl2-simulation/src/gameplay/precache.rs`.
+  - Wired `CL_EVENT_EJECTBRASS1` (`6001`) on NPC weapon world models (`weapon.due_events`) and `move_fire` move-and-shoot shots in `crates/hl2-simulation/src/ai/runtime/events.rs` (`AiRuntime::shell_ejects` in `crates/hl2-simulation/src/ai/runtime.rs`), with a unit test covering `6001` routing and generic-event filtering.
+  - Resolved bone-merged ejection-port attachment `2` (`Scene::merged_attachment_frame`) to `ShotEffect::NpcShell` in `crates/hl2-bevy/src/gameplay/shot_effect.rs` and `gameplay/tick_stages.rs`.
+  - Shared `spawn_one_shell` between viewmodel and NPC shells in `crates/hl2-bevy/src/effects/shells.rs` (`spawn_npc_shells`, advancing `Effects::shell_shot_serial` in `effects.rs` / `effects/initial.rs`, ignored by `effects/shots.rs`), enforcing the `256`-unit viewer cull and `cl_ejectbrass` toggle.
+  - Preloaded shell models and `Bounce.Shell`/`Bounce.ShotgunShell` cues for both map-placed NPC weapons (`effects.rs`, `audio/preparation.rs`) and late `ent_create`/`npc_create` spawns (`runtime_weapons.rs::load_npc_weapon_shells`, `runtime_npcs.rs`).
+- Why — Previously only first-person viewmodels ejected casings; world weapon models (`w_pistol`, `w_smg1`, `w_shotgun`, `w_alyx_gun`, `w_annabelle`) carry `6001` events at attachment `2` that were ignored.
+- Tested how —
+  - `validate.sh` (architecture guardrails, replay coordinates, 148 Python tests, all 4 plugin builds, full workspace Rust tests, strict Clippy, rustfmt) and isolation check.
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`), spawned `npc_combine_s` (`weapon_smg1`) vs `npc_zombie` on `d1_trainstation_02` at ~95 units (`enabled`: `shots_fired: 11, shells_ejected: 7, shell_draws: 7, model_errors: []`; `cl_ejectbrass 0`: `shots_fired: 11, shells_ejected: 0, shell_draws: 0`), and visually inspected the tumbling world-space casings in the capture.
+  - Ran 6 NPC/effect checks in `scripts/checks/replays.py` (`NO_BUILD=1`).
+- Result — All validation checks and all 6 tested replay checks pass; spinning `shell.mdl` casings eject cleanly from the NPC's right ejection port in world lighting and are suppressed by `cl_ejectbrass 0`.
+- Still broken or not tested — `weapon_shotgun`, `weapon_pistol`, `weapon_alyxgun`, and `weapon_annabelle` NPC captures in gameplay, the `> 256`-unit distance cull boundary live in play, move-and-shoot (`move_fire`) captures, and the full 114-check `scripts/checks/replays.py` sweep are **not tested** yet (full `replays.py` deferred until Task 3).
+
 ## 2026-12-07 — Place Scorch decals on RPG and frag grenade wall impacts
 
 - Agent/model — Antigravity (model id not recorded).

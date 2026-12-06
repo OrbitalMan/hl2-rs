@@ -47,6 +47,7 @@ impl Effects {
             shell_tracker: Default::default(),
             shells: Vec::new(),
             shell_time: 0.,
+            shell_shot_serial: 0,
             shells_ejected: 0,
             shell_draws: 0,
         }

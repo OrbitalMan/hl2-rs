@@ -35,15 +35,15 @@ pub fn required_weapons(
     required
 }
 
-/// Projectile models uniquely owned by a player weapon class (only needed when that weapon is).
+/// Projectile and shell models owned by a player or NPC weapon class.
 pub fn projectile_models(class: &str) -> &'static [&'static str] {
     match class {
-        "weapon_pistol" => &[crate::shells::SHELL_MODEL],
+        "weapon_pistol" | "weapon_alyxgun" => &[crate::shells::SHELL_MODEL],
         "weapon_smg1" => &[
             crate::projectiles::GRENADE_MODEL,
             crate::shells::SHELL_MODEL,
         ],
-        "weapon_shotgun" => &[crate::shells::SHOTGUN_SHELL_MODEL],
+        "weapon_shotgun" | "weapon_annabelle" => &[crate::shells::SHOTGUN_SHELL_MODEL],
         "weapon_frag" => &[crate::projectiles::FRAG_MODEL],
         "weapon_crossbow" => &[crate::weapon_crossbow::BOLT_MODEL],
         "weapon_rpg" => &[
@@ -55,11 +55,11 @@ pub fn projectile_models(class: &str) -> &'static [&'static str] {
     }
 }
 
-/// Extra fixed soundscript cues tied to a specific player weapon class.
+/// Extra fixed soundscript cues tied to a specific player or NPC weapon class.
 pub fn extra_sound_cues(class: &str) -> &'static [&'static str] {
     match class {
-        "weapon_pistol" | "weapon_smg1" => &[crate::shells::BOUNCE_SHELL],
-        "weapon_shotgun" => &[crate::shells::BOUNCE_SHOTGUN_SHELL],
+        "weapon_pistol" | "weapon_smg1" | "weapon_alyxgun" => &[crate::shells::BOUNCE_SHELL],
+        "weapon_shotgun" | "weapon_annabelle" => &[crate::shells::BOUNCE_SHOTGUN_SHELL],
         "weapon_crossbow" => &[
             "Weapon_Crossbow.BoltHitWorld",
             "Weapon_Crossbow.BoltHitBody",

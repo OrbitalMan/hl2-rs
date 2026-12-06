@@ -222,6 +222,13 @@ fn load_late_npc_weapons(
         root_lod,
         input.existing_models,
     );
+    crate::runtime_weapons::load_npc_weapon_shells(
+        input.vfs,
+        &needed,
+        root_lod,
+        input.existing_models,
+        gibs,
+    );
     if mini_world
         .entities
         .iter()
@@ -319,6 +326,9 @@ fn prepare_audio(
         for class in hl2_simulation::npc_weapons::required_npc_weapons(mini_world, &extra) {
             if let Some(def) = defs.get(&class) {
                 cues.extend(def.sounds.values().cloned());
+            }
+            if let Some(kind) = hl2_simulation::shells::npc_weapon_shell(&class) {
+                cues.insert(kind.bounce_sound().to_owned());
             }
         }
     }

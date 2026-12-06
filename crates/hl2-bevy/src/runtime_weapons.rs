@@ -284,6 +284,22 @@ pub(crate) fn load_frag_projectile_physics(
 }
 
 /// Loads `w_grenade.mdl` render surfaces and physics for late Combine soldiers (`npc_combine_s`).
+fn insert_effect_model(
+    vfs: &source_assets::vpk::Vfs,
+    path: &str,
+    root_lod: usize,
+    existing_models: &BTreeSet<String>,
+    gibs: &mut BTreeMap<String, Vec<Surface>>,
+) {
+    let key = hl2_simulation::gibs::render_key(path, 0);
+    if !existing_models.contains(&key)
+        && !gibs.contains_key(&key)
+        && let Ok(surfaces) = crate::effects::read_effect_model_lod(vfs, path, 0, root_lod)
+    {
+        gibs.insert(key, surfaces);
+    }
+}
+
 pub(crate) fn load_frag_projectile(
     world: &mut modkit_core::World,
     vfs: &source_assets::vpk::Vfs,
@@ -291,15 +307,28 @@ pub(crate) fn load_frag_projectile(
     existing_models: &BTreeSet<String>,
     gibs: &mut BTreeMap<String, Vec<Surface>>,
 ) {
-    let frag = hl2_simulation::projectiles::FRAG_MODEL;
-    let key = hl2_simulation::gibs::render_key(frag, 0);
-    if !existing_models.contains(&key)
-        && !gibs.contains_key(&key)
-        && let Ok(surfaces) = crate::effects::read_effect_model_lod(vfs, frag, 0, root_lod)
-    {
-        gibs.insert(key, surfaces);
-    }
+    insert_effect_model(
+        vfs,
+        hl2_simulation::projectiles::FRAG_MODEL,
+        root_lod,
+        existing_models,
+        gibs,
+    );
     load_frag_projectile_physics(world, vfs, &BTreeSet::new());
+}
+
+pub(crate) fn load_npc_weapon_shells(
+    vfs: &source_assets::vpk::Vfs,
+    weapons: &BTreeSet<String>,
+    root_lod: usize,
+    existing_models: &BTreeSet<String>,
+    gibs: &mut BTreeMap<String, Vec<Surface>>,
+) {
+    for class in weapons {
+        if let Some(kind) = hl2_simulation::shells::npc_weapon_shell(class) {
+            insert_effect_model(vfs, kind.model(), root_lod, existing_models, gibs);
+        }
+    }
 }
 
 fn load_projectile_models(

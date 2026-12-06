@@ -80,6 +80,10 @@ impl PreparedEffects {
             .iter()
             .any(|e| e.class() == "npc_combine_s")
             .then_some(hl2_simulation::projectiles::FRAG_MODEL);
+        let npc_shells = hl2_simulation::npc_weapons::required_npc_weapons(
+            world,
+            &std::collections::BTreeSet::new(),
+        );
         let fixed = precached_weapons
             .iter()
             .flat_map(|c| {
@@ -87,6 +91,11 @@ impl PreparedEffects {
                     .iter()
                     .copied()
             })
+            .chain(
+                npc_shells
+                    .iter()
+                    .filter_map(|c| hl2_simulation::shells::npc_weapon_shell(c).map(|k| k.model())),
+            )
             .chain(combine_frag)
             .map(|path| (path.to_string(), 0));
         for (path, skin) in fixed.chain(gibs) {
@@ -262,6 +271,7 @@ pub struct Effects {
     shell_tracker: hl2_simulation::shells::ShellEjectTracker,
     shells: Vec<shells::ActiveShell>,
     shell_time: f64,
+    shell_shot_serial: u64,
     shells_ejected: usize,
     shell_draws: usize,
     rng: u64,

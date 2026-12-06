@@ -1,15 +1,15 @@
-//! Viewmodel brass/shotgun shell ejection (CL_EVENT_EJECTBRASS1 / EjectBrass).
+//! Viewmodel and third-person/NPC brass and shotgun shell ejection (CL_EVENT_EJECTBRASS1 / EjectBrass).
 //!
-//! Tracks `CL_EVENT_EJECTBRASS1` (event 6001) on first-person viewmodel sequences,
-//! integrates ballistic bounce physics with gravity and surface damping in Source
-//! units, computes impact sound probability/volume, and drives alpha fade-out.
+//! Tracks `CL_EVENT_EJECTBRASS1` (event 6001) on first-person viewmodel sequences and
+//! NPC weapon world models, integrates ballistic bounce physics with gravity and surface
+//! damping in Source units, computes impact sound probability/volume, and drives fade-out.
 //!
-//! Matches Source SDK `game/client/c_baseanimating.cpp` (`CL_EVENT_EJECTBRASS1`)
-//! and `game/client/c_te_legacytempents.cpp` (`CTempEnts::EjectBrass` /
+//! Matches Source SDK `game/client/c_baseanimating.cpp` (`CL_EVENT_EJECTBRASS1`, 256-unit
+//! viewer cull) and `game/client/c_te_legacytempents.cpp` (`CTempEnts::EjectBrass` /
 //! `C_LocalTempEntity::Touch`).
 
 use crate::gameplay::{Inventory, Weapon};
-use glam::{Quat, Vec3};
+use glam::{Mat4, Quat, Vec3};
 use modkit_core::World;
 use std::collections::BTreeMap;
 
@@ -17,6 +17,9 @@ use std::collections::BTreeMap;
 pub const EVENT_EJECT_BRASS: i32 = 6001;
 /// 1-based attachment index (`GetAttachment(2)`) for the ejection port.
 pub const PORT_ATTACHMENT: usize = 2;
+/// Maximum distance from the viewer eye to an NPC weapon world model (`256` units,
+/// matching Source SDK `c_baseanimating.cpp` `CL_EVENT_EJECTBRASS1`).
+pub const NPC_MAX_DISTANCE: f32 = 256.0;
 
 pub const SHELL_MODEL: &str = "models/weapons/shell.mdl";
 pub const RIFLE_SHELL_MODEL: &str = "models/weapons/rifleshell.mdl";
@@ -220,6 +223,33 @@ pub fn bounce_volume(impact_speed_z: f32) -> f32 {
     0.5 * (impact_speed_z / SOUND_FULL_SPEED).clamp(0.0, 1.0)
 }
 
+/// Retail `MainViewOrigin().DistToSqr(GetAbsOrigin()) < (256 * 256)` cull for third-person
+/// / NPC `CL_EVENT_EJECTBRASS1` events.
+pub fn within_npc_eject_distance(viewer_eye: Vec3, origin: Vec3) -> bool {
+    viewer_eye.distance_squared(origin) < NPC_MAX_DISTANCE * NPC_MAX_DISTANCE
+}
+
+/// Default casing kind for an NPC weapon class when firing on move-and-shoot gesture
+/// paths where world-model attack sequences do not advance. Matches `6001` options on the
+/// installed `models/weapons/w_*.mdl` files.
+pub fn npc_weapon_shell(class: &str) -> Option<ShellKind> {
+    match class {
+        "weapon_pistol" | "weapon_smg1" | "weapon_alyxgun" => Some(ShellKind::Pistol),
+        "weapon_shotgun" | "weapon_annabelle" => Some(ShellKind::Shotgun),
+        _ => None,
+    }
+}
+
+/// Source `(pitch, yaw, 0)` degrees extracted from an attachment/world transform's `+X` axis.
+pub fn angles_from_frame(frame: Mat4) -> Vec3 {
+    let f = frame.x_axis.truncate().normalize_or(Vec3::X);
+    Vec3::new(
+        (-f.z).clamp(-1.0, 1.0).asin().to_degrees(),
+        f.y.atan2(f.x).to_degrees(),
+        0.0,
+    )
+}
+
 /// Retained viewmodel cursor emitting `ShellKind`s when `CL_EVENT_EJECTBRASS1` (`6001`) passes.
 #[derive(Default)]
 pub struct ShellEjectTracker {
@@ -391,5 +421,28 @@ mod tests {
             tracker.events(&world, &inv, &weapons, 2.3),
             vec![ShellKind::Shotgun]
         );
+    }
+
+    #[test]
+    fn npc_shell_helpers_match_retail_limits_and_weapons() {
+        assert!(within_npc_eject_distance(
+            Vec3::ZERO,
+            Vec3::new(255.0, 0.0, 0.0)
+        ));
+        assert!(!within_npc_eject_distance(
+            Vec3::ZERO,
+            Vec3::new(256.0, 0.0, 0.0)
+        ));
+        assert_eq!(npc_weapon_shell("weapon_smg1"), Some(ShellKind::Pistol));
+        assert_eq!(npc_weapon_shell("weapon_alyxgun"), Some(ShellKind::Pistol));
+        assert_eq!(npc_weapon_shell("weapon_shotgun"), Some(ShellKind::Shotgun));
+        assert_eq!(
+            npc_weapon_shell("weapon_annabelle"),
+            Some(ShellKind::Shotgun)
+        );
+        assert_eq!(npc_weapon_shell("weapon_ar2"), None);
+        let rot = Mat4::from_rotation_z(90f32.to_radians());
+        let ang = angles_from_frame(rot);
+        assert!(ang.x.abs() < 1e-4 && (ang.y - 90.0).abs() < 1e-4);
     }
 }

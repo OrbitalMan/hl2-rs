@@ -417,17 +417,17 @@ pub struct AiRuntime {
     /// AE_ZOMBIE_POISON_THROW_CRAB this tick for the host: (zombie, EyePosition, yaw, the
     /// enemy's eyes); the host creates the black crab and calls `thrown_headcrab`.
     pub crab_throws: Vec<(usize, Vec3, f32, Option<Vec3>)>,
-    /// NPC weapon definitions (installed scripts and skill.cfg).
+    /// NPC weapon definitions and per-tick muzzle-flash / shell-ejection events for the host.
     #[serde(skip)]
     weapon_defs: BTreeMap<String, NpcWeaponDef>,
     /// FireBullets requests from NPC weapons this tick, for the host's bullet path.
     pub shots: Vec<NpcShot>,
-    /// AE_NPC_MUZZLEFLASH events (NPC, options) for the host's effects.
     #[serde(skip)]
     pub muzzle_flashes: Vec<(usize, String)>,
-    /// Operators whose weapon called DoMuzzleFlash this tick (CBaseCombatCharacter ->
-    /// the active weapon's world model: every NPC gun except the AR2).
+    /// Operators whose weapon called DoMuzzleFlash this tick (every gun except AR2).
     pub weapon_muzzle_flashes: Vec<usize>,
+    #[serde(skip)]
+    pub shell_ejects: Vec<(usize, crate::shells::ShellKind)>,
     /// Hits on the player for the host to apply.
     pub player_hits: Vec<PlayerHit>,
     /// Melee hits on NPCs this tick (stunstick swings).
@@ -436,8 +436,7 @@ pub struct AiRuntime {
     pub grenade_tosses: Vec<(usize, Vec3, Vec3, Vec3)>,
     /// Elite combine balls (CreateCombineBall at 1000 units/s).
     ball_launches: Vec<(usize, Vec3, Vec3)>,
-    /// Zombie swats this tick for the host's physics: (object entity, velocity in/s, local
-    /// angular deg/s), IPhysicsObject::AddVelocity.
+    /// Zombie swats this tick for host physics: (object entity, vel in/s, ang vel deg/s).
     pub prop_swats: Vec<(usize, Vec3, Vec3)>,
     /// Barnacles (`barnacles`), which sit beside the schedule actors.
     barnacles: BTreeMap<usize, barnacles::BarnacleActor>,
@@ -777,6 +776,7 @@ impl AiRuntime {
             shots: Vec::new(),
             muzzle_flashes: Vec::new(),
             weapon_muzzle_flashes: Vec::new(),
+            shell_ejects: Vec::new(),
             player_hits: Vec::new(),
             melee_hits: Vec::new(),
             grenade_tosses: Vec::new(),

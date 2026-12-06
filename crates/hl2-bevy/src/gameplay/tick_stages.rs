@@ -403,6 +403,20 @@ impl Gameplay {
                 self.push_shot_effect(ShotEffect::MuzzleLight(npc, frame.w_axis.truncate(), false));
             }
         }
+        // CL_EVENT_EJECTBRASS1 (6001) on NPC weapon world models at attachment 2.
+        for (npc, kind) in std::mem::take(&mut self.ai.shell_ejects) {
+            if let Some(frame) = self.ai.weapon_world_model(npc).and_then(|model| {
+                self.scene.merged_attachment_frame(
+                    &self.world,
+                    npc,
+                    &format!("{model}#0"),
+                    None,
+                    hl2_simulation::shells::PORT_ATTACHMENT,
+                )
+            }) {
+                self.push_shot_effect(ShotEffect::NpcShell(kind, frame));
+            }
+        }
         for (start, end, right, ar2) in std::mem::take(&mut self.inventory.tracer_requests) {
             self.push_shot_effect(ShotEffect::PlayerTracer(start, end, right, ar2));
         }

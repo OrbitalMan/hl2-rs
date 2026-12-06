@@ -139,14 +139,19 @@ fn collect_weapon_cues(game: &crate::gameplay::Gameplay, cues: &mut BTreeSet<Str
         );
     }
     // The NPCs' own weapons fire and reload with their script's sounds (`single_shot_npc`,
-    // `reload_npc`) on a map where the player has none of those weapons.
+    // `reload_npc`) and shell bounce cues on a map where the player has none of those weapons.
     let npc_weapons =
         hl2_simulation::npc_weapons::required_npc_weapons(&game.world, &BTreeSet::new());
-    for weapon in npc_weapons
-        .iter()
-        .filter_map(|class| game.weapons.get(class))
-    {
-        cues.extend(weapon.sounds.values().cloned());
+    for class in &npc_weapons {
+        if let Some(weapon) = game.weapons.get(class) {
+            cues.extend(weapon.sounds.values().cloned());
+        }
+        cues.extend(
+            hl2_simulation::gameplay::extra_sound_cues(class)
+                .iter()
+                .copied()
+                .map(str::to_owned),
+        );
     }
     if !game.precached_weapons.contains("weapon_frag")
         && game

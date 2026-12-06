@@ -104,6 +104,44 @@ fn despawn_shell(
     }
 }
 
+fn spawn_one_shell(
+    commands: &mut Commands,
+    effects: &mut Effects,
+    materials: &mut Assets<rendering::SourceMaterial>,
+    kind: shells::ShellKind,
+    (position, eject_dir, gun_angles): (glam::Vec3, glam::Vec3, glam::Vec3),
+) {
+    while effects.shells.len() >= shells::MAX_ACTIVE_SHELLS {
+        let old = effects.shells.remove(0);
+        despawn_shell(commands, materials, old);
+    }
+    let state = {
+        let rng = &mut effects.rng;
+        let mut rand = || next_random(rng);
+        shells::ShellState::spawn(kind, position, eject_dir, gun_angles, &mut rand)
+    };
+    let key = hl2_simulation::gibs::render_key(kind.model(), 0);
+    let template: Vec<ModelPart> = effects
+        .grenade_meshes
+        .get(&key)
+        .cloned()
+        .unwrap_or_default();
+    let transform = rendering::entity_transform(state.position, state.rotation());
+    let parts = super::gibs::spawn_fading_parts(
+        commands,
+        &template,
+        materials,
+        transform,
+        (RenderLayers::layer(0), ShellDraw),
+    );
+    effects.shells.push(ActiveShell {
+        state,
+        parts,
+        last_light: None,
+    });
+    effects.shells_ejected += 1;
+}
+
 fn spawn_shells(
     commands: &mut Commands,
     effects: &mut Effects,
@@ -144,35 +182,37 @@ fn spawn_shells(
     let dir_world = physics::angles(gun_angles) * dir_vm;
 
     for &kind in kinds {
-        while effects.shells.len() >= shells::MAX_ACTIVE_SHELLS {
-            let old = effects.shells.remove(0);
-            despawn_shell(commands, materials, old);
-        }
-        let state = {
-            let rng = &mut effects.rng;
-            let mut rand = || next_random(rng);
-            shells::ShellState::spawn(kind, world_pos, dir_world, gun_angles, &mut rand)
-        };
-        let key = hl2_simulation::gibs::render_key(kind.model(), 0);
-        let template: Vec<ModelPart> = effects
-            .grenade_meshes
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let transform = rendering::entity_transform(state.position, state.rotation());
-        let parts = super::gibs::spawn_fading_parts(
+        spawn_one_shell(
             commands,
-            &template,
+            effects,
             materials,
-            transform,
-            (RenderLayers::layer(0), ShellDraw),
+            kind,
+            (world_pos, dir_world, gun_angles),
         );
-        effects.shells.push(ActiveShell {
-            state,
-            parts,
-            last_light: None,
-        });
-        effects.shells_ejected += 1;
+    }
+}
+
+fn spawn_npc_shells(
+    commands: &mut Commands,
+    effects: &mut Effects,
+    viewer_eye: glam::Vec3,
+    materials: &mut Assets<rendering::SourceMaterial>,
+    npc_shells: &[(shells::ShellKind, glam::Mat4)],
+) {
+    for &(kind, frame) in npc_shells {
+        let origin = frame.w_axis.truncate();
+        if !shells::within_npc_eject_distance(viewer_eye, origin) {
+            continue;
+        }
+        let eject_dir = frame.x_axis.truncate().normalize_or(glam::Vec3::X);
+        let gun_angles = shells::angles_from_frame(frame);
+        spawn_one_shell(
+            commands,
+            effects,
+            materials,
+            kind,
+            (origin, eject_dir, gun_angles),
+        );
     }
 }
 
@@ -278,6 +318,16 @@ pub fn present_shells(
     let kinds = effects
         .shell_tracker
         .events(&game.world, &game.inventory, &game.weapons, drawn);
+    let mut npc_shells = Vec::new();
+    for &(serial, _, ref effect) in &game.shot_effects {
+        if serial <= effects.shell_shot_serial {
+            continue;
+        }
+        effects.shell_shot_serial = serial;
+        if let crate::gameplay::ShotEffect::NpcShell(kind, frame) = effect {
+            npc_shells.push((*kind, *frame));
+        }
+    }
     let enabled = view.console.as_deref().is_none_or(|c| c.source.eject_brass);
     if enabled && !kinds.is_empty() {
         let aspect = crate::video::frame_aspect(view.frame.as_deref());
@@ -293,6 +343,16 @@ pub fn present_shells(
                 &kinds,
             );
         }
+    }
+    if enabled && !npc_shells.is_empty() {
+        let viewer_eye = glam::Vec3::from_array(sim.eye().to_array());
+        spawn_npc_shells(
+            &mut commands,
+            &mut effects,
+            viewer_eye,
+            &mut materials,
+            &npc_shells,
+        );
     }
     step_and_draw_shells(
         &mut commands,
