@@ -1,5 +1,15 @@
 # MODLOG
 
+## 2026-12-06 — Add mod and Steam Workshop support backlog
+
+- Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).
+- Changed — Added `docs/mod-support-backlog.md` documenting retail Half-Life 2 (20th Anniversary) `custom/`, Steam Workshop (AppID `220`), and `sourcemods/` layouts, current `hl2-rs` baseline (`vpk.rs`, `install.rs`, `menu.rs`), compatibility tiers, safety constraints, and ordered backlog items `M1`–`M10`.
+- Why — Capture research on supporting and importing retail and Steam Workshop mods cleanly as a tracked backlog before implementation.
+- Tested how — Documentation-only change: `scripts/checks/architecture.py`, repository isolation check, and `.gitignore` whitelist check (`git check-ignore`).
+- Result — Checks pass; `docs/mod-support-backlog.md` is tracked under `!/docs/*.md`.
+- Still broken or not tested — No code changes or gameplay/build verification (documentation only); all items `M1`–`M10` are `open`.
+- Next — Start with `M1` (streaming header/tree-only `Vpk::open`) and `M2` (`custom/*` map discovery) when mod support work begins.
+
 ## 2026-12-06 — Hide zero-alpha render-mode brushes and promote modulated opacity
 
 - Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).
