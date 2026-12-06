@@ -90,7 +90,14 @@ impl Projectiles {
             player_ducked,
             damage,
         );
-        explosion_entity_scorch(projectile.position, world, physics, &mut self.decals);
+        rpg_scorch(
+            projectile.position,
+            projectile.previous_position,
+            projectile.velocity,
+            world,
+            physics,
+            &mut self.decals,
+        );
         if let Some(owner) = projectile.npc_owner() {
             self.npc_missiles_died.push(owner);
         } else {
@@ -127,31 +134,97 @@ fn scorch_ray(start: Vec3, end: Vec3, world: &World, physics: &Physics) -> Optio
     })
 }
 
+const FRAG_WALL_SCORCH_RANGE: f32 = 48.0;
+
+const FRAG_WALL_DIRS: [Vec3; 8] = [
+    Vec3::X,
+    Vec3::NEG_X,
+    Vec3::Y,
+    Vec3::NEG_Y,
+    Vec3::new(
+        std::f32::consts::FRAC_1_SQRT_2,
+        std::f32::consts::FRAC_1_SQRT_2,
+        0.0,
+    ),
+    Vec3::new(
+        -std::f32::consts::FRAC_1_SQRT_2,
+        std::f32::consts::FRAC_1_SQRT_2,
+        0.0,
+    ),
+    Vec3::new(
+        std::f32::consts::FRAC_1_SQRT_2,
+        -std::f32::consts::FRAC_1_SQRT_2,
+        0.0,
+    ),
+    Vec3::new(
+        -std::f32::consts::FRAC_1_SQRT_2,
+        -std::f32::consts::FRAC_1_SQRT_2,
+        0.0,
+    ),
+];
+
 /// Frag grenade detonation scorch (`CBaseGrenade::Explode` in `basegrenade_shared.cpp`):
-/// traces `origin + 8 Z` down to `origin - 24 Z`, falling back to `origin -> origin - 32 Z`
-/// if the shifted start sits inside solid geometry.
+/// traces downward for floor scorch (`origin + 8 Z -> origin - 24 Z`, fallback
+/// `origin -> origin - 32 Z`), probes nearby walls within 48 units so wall-adjacent
+/// blasts also scorch walls, and falls back to an upward ceiling probe in mid-air.
 pub(super) fn frag_scorch(
     origin: Vec3,
     world: &World,
     physics: &Physics,
     decals: &mut Vec<(RayHit, &'static str)>,
 ) {
+    let before = decals.len();
     let start = origin + Vec3::Z * 8.0;
     let end = origin - Vec3::Z * 24.0;
-    let hit = match scorch_ray(start, end, world, physics) {
+    let floor_hit = match scorch_ray(start, end, world, physics) {
         Some(h) if h.position.distance_squared(start) < 1e-4 => {
             scorch_ray(origin, origin - Vec3::Z * 32.0, world, physics)
         }
         other => other,
     };
-    if let Some(hit) = hit {
+    if let Some(hit) = floor_hit {
         decals.push((hit, pick_scorch(origin, false)));
+    }
+
+    let probe_start = origin + Vec3::Z * 4.0;
+    let mut best_wall: Option<(f32, RayHit)> = None;
+    for dir in FRAG_WALL_DIRS {
+        let hit = match scorch_ray(
+            probe_start,
+            probe_start + dir * FRAG_WALL_SCORCH_RANGE,
+            world,
+            physics,
+        ) {
+            Some(h) if h.position.distance_squared(probe_start) < 1e-4 => scorch_ray(
+                origin,
+                origin + dir * FRAG_WALL_SCORCH_RANGE,
+                world,
+                physics,
+            )
+            .filter(|fb| fb.position.distance_squared(origin) >= 1e-4),
+            other => other,
+        };
+        if let Some(hit) = hit.filter(|h| h.normal.z.abs() < 0.7) {
+            let d2 = hit.position.distance_squared(origin);
+            if best_wall.as_ref().is_none_or(|(best, _)| d2 < *best) {
+                best_wall = Some((d2, hit));
+            }
+        }
+    }
+    if let Some((_, wall_hit)) = best_wall {
+        let pos = wall_hit.position;
+        decals.push((wall_hit, pick_scorch(pos, false)));
+    } else if decals.len() == before {
+        if let Some(ceiling_hit) = scorch_ray(origin, origin + Vec3::Z * 32.0, world, physics) {
+            decals.push((ceiling_hit, pick_scorch(origin, false)));
+        }
     }
 }
 
 /// SMG1 grenade impact scorch (`CGrenadeAR2::Detonate` in `grenade_ar2.cpp`):
-/// traces `origin` along velocity (`60` units); places `Scorch` on world BSP brushes and
-/// `SmallScorch` on brush entities / props.
+/// traces `origin` along velocity (`60` units), retrying from slightly behind `origin` if
+/// the impact point lies flush with solid geometry; places `Scorch` on world BSP brushes
+/// and `SmallScorch` on brush entities / props.
 pub(super) fn smg_grenade_scorch(
     origin: Vec3,
     velocity: Vec3,
@@ -163,14 +236,43 @@ pub(super) fn smg_grenade_scorch(
     if dir.length_squared() < 0.5 {
         return;
     }
-    if let Some(hit) = scorch_ray(origin, origin + dir * 60.0, world, physics) {
+    let hit = match scorch_ray(origin, origin + dir * 60.0, world, physics) {
+        Some(h) if h.position.distance_squared(origin) < 1e-4 => {
+            scorch_ray(origin - dir * 4.0, origin + dir * 60.0, world, physics)
+        }
+        None => scorch_ray(origin - dir * 4.0, origin + dir * 60.0, world, physics),
+        other => other,
+    };
+    if let Some(hit) = hit {
         let world_brush = hit.entity == usize::MAX && physics.static_surfaceprop(&hit).is_none();
         decals.push((hit, pick_scorch(origin, !world_brush)));
     }
 }
 
-/// RPG missile and explosive prop scorch (`CEnvExplosion::InputExplode` in `explode.cpp`):
-/// traces `origin + 8 Z` down `40` units to `origin - 32 Z`.
+/// RPG missile scorch: traces along the missile's flight direction across the impact point
+/// (backing up 1..8 units so a point-hull impact against a wall or ceiling still clears the
+/// surface), falling back to `explosion_entity_scorch` (downward floor probe) when hitting an NPC.
+pub(super) fn rpg_scorch(
+    origin: Vec3,
+    previous_position: Vec3,
+    velocity: Vec3,
+    world: &World,
+    physics: &Physics,
+    decals: &mut Vec<(RayHit, &'static str)>,
+) {
+    let dir = velocity.normalize_or_zero();
+    if dir.length_squared() >= 0.5 {
+        let backup = origin.distance(previous_position).clamp(1.0, 8.0);
+        if let Some(hit) = scorch_ray(origin - dir * backup, origin + dir * 48.0, world, physics) {
+            decals.push((hit, pick_scorch(origin, false)));
+            return;
+        }
+    }
+    explosion_entity_scorch(origin, world, physics, decals);
+}
+
+/// Explosive prop and fallback downward scorch (`CEnvExplosion::InputExplode` in
+/// `explode.cpp`): traces `origin + 8 Z` down `40` units to `origin - 32 Z`.
 pub(super) fn explosion_entity_scorch(
     origin: Vec3,
     world: &World,
@@ -371,5 +473,112 @@ mod tests {
         let mut high = Vec::new();
         explosion_entity_scorch(Vec3::new(0.0, 0.0, 48.0), &world, &physics, &mut high);
         assert!(high.is_empty());
+    }
+
+    #[test]
+    fn rpg_wall_hit_leaves_scorch_on_vertical_wall() {
+        let mut world = floor_world(vec![]);
+        world.brushes.push(box_brush(
+            Vec3::new(100.0, -256.0, 0.0),
+            Vec3::new(132.0, 256.0, 256.0),
+        ));
+        let physics = Physics::new(&world);
+
+        let mut decals = Vec::new();
+        rpg_scorch(
+            Vec3::new(99.99, 0.0, 120.0),
+            Vec3::new(75.0, 0.0, 120.0),
+            Vec3::X * 1500.0,
+            &world,
+            &physics,
+            &mut decals,
+        );
+        assert_eq!(decals.len(), 1);
+        assert!(decals[0].0.normal.x < -0.9, "{:?}", decals[0].0.normal);
+        assert!(SCORCH_DECALS.contains(&decals[0].1));
+    }
+
+    #[test]
+    fn rpg_npc_hit_above_floor_falls_back_to_floor_scorch() {
+        let npc = Entity {
+            properties: vec![("classname".into(), "npc_combine_s".into())],
+        };
+        let mut world = floor_world(vec![npc]);
+        world.model_physics.insert(
+            "models/npc.mdl#0".into(),
+            PhysicsSolid {
+                mass: 50.0,
+                ..Default::default()
+            },
+        );
+        let mut physics = Physics::new(&world);
+        let body = physics.add_prop_body(
+            &world,
+            "models/npc.mdl#0",
+            Vec3::splat(8.0),
+            Vec3::new(10.0, 0.0, 20.0),
+            glam::Quat::IDENTITY,
+            Vec3::ZERO,
+            Vec3::ZERO,
+        );
+        physics.bind_projectile_entity(body, 0);
+        physics.refresh_queries();
+
+        let mut decals = Vec::new();
+        rpg_scorch(
+            Vec3::new(2.0, 0.0, 20.0),
+            Vec3::new(-20.0, 0.0, 20.0),
+            Vec3::X * 1500.0,
+            &world,
+            &physics,
+            &mut decals,
+        );
+        assert_eq!(decals.len(), 1);
+        assert!(decals[0].0.normal.z > 0.9, "{:?}", decals[0].0.normal);
+        assert!(SCORCH_DECALS.contains(&decals[0].1));
+    }
+
+    #[test]
+    fn frag_near_wall_scorches_both_floor_and_wall() {
+        let mut world = floor_world(vec![]);
+        world.brushes.push(box_brush(
+            Vec3::new(100.0, -256.0, 0.0),
+            Vec3::new(132.0, 256.0, 256.0),
+        ));
+        let physics = Physics::new(&world);
+
+        let mut decals = Vec::new();
+        frag_scorch(Vec3::new(80.0, 0.0, 4.0), &world, &physics, &mut decals);
+        assert_eq!(decals.len(), 2, "{decals:?}");
+        assert!(decals.iter().any(|(h, _)| h.normal.z > 0.9));
+        assert!(decals.iter().any(|(h, _)| h.normal.x < -0.9));
+        assert!(decals.iter().all(|(_, m)| SCORCH_DECALS.contains(m)));
+    }
+
+    #[test]
+    fn frag_midair_near_wall_scorches_wall() {
+        let mut world = floor_world(vec![]);
+        world.brushes.push(box_brush(
+            Vec3::new(100.0, -256.0, 0.0),
+            Vec3::new(132.0, 256.0, 256.0),
+        ));
+        let physics = Physics::new(&world);
+
+        let mut decals = Vec::new();
+        frag_scorch(Vec3::new(80.0, 0.0, 100.0), &world, &physics, &mut decals);
+        assert_eq!(decals.len(), 1);
+        assert!(decals[0].0.normal.x < -0.9, "{:?}", decals[0].0.normal);
+        assert!(SCORCH_DECALS.contains(&decals[0].1));
+    }
+
+    #[test]
+    fn frag_open_floor_leaves_only_floor_scorch() {
+        let world = floor_world(vec![]);
+        let physics = Physics::new(&world);
+
+        let mut decals = Vec::new();
+        frag_scorch(Vec3::new(0.0, 0.0, 4.0), &world, &physics, &mut decals);
+        assert_eq!(decals.len(), 1);
+        assert!(decals[0].0.normal.z > 0.9);
     }
 }

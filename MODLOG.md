@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-07 — Place Scorch decals on RPG and frag grenade wall impacts
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `rpg_scorch` in `crates/hl2-simulation/src/projectiles/detonation.rs` and wired `Projectiles::detonate_missile` through it: traces along the missile's flight vector (`origin - dir * backup -> origin + dir * 48`, backing up 1..8 units so a point-hull hit still clears the surface), falling back to `explosion_entity_scorch` when striking an NPC so nearby floors still scorch.
+  - Extended `frag_scorch` in `crates/hl2-simulation/src/projectiles/detonation.rs` with an 8-direction horizontal wall probe (`48` units from `origin + 4 Z` with start-in-solid fallback) selecting the nearest vertical/near-vertical surface (`|normal.z| < 0.7`), plus an upward ceiling fallback when neither floor nor wall is in reach.
+  - Added a start-in-solid backup retry (`origin - dir * 4`) to `smg_grenade_scorch`.
+  - Added five unit tests in `crates/hl2-simulation/src/projectiles/detonation.rs` (`rpg_wall_hit_leaves_scorch_on_vertical_wall`, `rpg_npc_hit_above_floor_falls_back_to_floor_scorch`, `frag_near_wall_scorches_both_floor_and_wall`, `frag_midair_near_wall_scorches_wall`, `frag_open_floor_leaves_only_floor_scorch`).
+  - Updated expected `impacts` counts in `test-inputs/expected/bevy-{frag-empty-switch,frag-native,frag-wall,rpg}.json`.
+- Why — Retail `CEnvExplosion::InputExplode` and `CBaseGrenade::Detonate` only traced straight down (`-32` / `-24` units), so RPG missiles and frag grenades exploding on or beside walls left no scorch marks above floor reach.
+- Tested how —
+  - `validate.sh` (architecture guardrails, replay coordinates, 148 Python tests, all 4 plugin builds, full workspace Rust tests, strict Clippy, rustfmt) and isolation check.
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`), verified a headless `d1_trainstation_02` capture throwing a frag grenade at the playground wall (`active: 2, created: 2, unclippable: 0`) and firing an RPG into the upper wall (`active: 3, created: 3, unclippable: 0`) with visual inspection of both wall scorch decals.
+  - Ran all 14 explosion/projectile checks in `scripts/checks/replays.py` (`NO_BUILD=1`), refreshed the 4 wall-scorch fixtures (`rpg` changing from `unclippable: 1` to `created: 1, active: 1`; frag wall throws adding wall decals), and re-ran those 4 checks.
+- Result — All validation checks and all 14 explosion/projectile replay checks pass; both RPG and frag wall scorches render cleanly on vertical masonry.
+- Still broken or not tested — Ceiling-only mid-air frag explosions and flush-wall SMG1 grenade retries are verified by unit tests only (`not tested` visually); full 114-check `scripts/checks/replays.py` run is deferred until the remaining tasks finish.
+
 ## 2026-12-06 — Place Scorch and SmallScorch decals on projectile and prop explosions
 
 - Agent/model — Antigravity (model id not recorded).
