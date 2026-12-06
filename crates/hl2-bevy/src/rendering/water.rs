@@ -7,6 +7,7 @@ use bevy::{
     ecs::system::{Commands, Local, Res, ResMut},
     image::Image,
     light::NotShadowCaster,
+    material::AlphaMode,
     math::{Vec3, Vec4},
     mesh::{Mesh, Mesh3d, MeshVertexBufferLayoutRef},
     pbr::{
@@ -61,6 +62,14 @@ impl Material for WaterMaterial {
 
     fn reads_view_transmission_texture(&self) -> bool {
         self.refractive
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        if self.refractive {
+            AlphaMode::Opaque
+        } else {
+            AlphaMode::Blend
+        }
     }
 
     fn enable_shadows() -> bool {
@@ -118,11 +127,42 @@ fn sync_water_detail(
     }
 }
 
+fn water_params(spec: crate::assets::water::Water, has_cube: bool) -> Params {
+    Params {
+        fog: Vec3::from_array(spec.fog).extend(if spec.above_water {
+            spec.density
+        } else {
+            -spec.density
+        }),
+        refract: Vec3::from_array(spec.refract_tint).extend(spec.distortion),
+        reflect: Vec3::from_array(spec.reflect_tint).extend(if has_cube {
+            spec.reflect
+        } else {
+            0.
+        }),
+        scroll: Vec4::new(
+            spec.scroll.x,
+            spec.scroll.y,
+            spec.layers[0].x,
+            spec.layers[0].y,
+        ),
+        range: Vec4::new(
+            spec.cheap[0],
+            spec.cheap[1],
+            spec.layers[1].x,
+            spec.layers[1].y,
+        ),
+    }
+}
+
 pub(super) fn install(
     prepared: PreparedWater,
-    uploaded: &super::material::UploadedTextures,
-    cubes: &super::cubemaps::ModelCubemaps,
-    black_cube: &Handle<Image>,
+    (uploaded, cubes, black_cube, plain_materials): (
+        &super::material::UploadedTextures,
+        &super::cubemaps::ModelCubemaps,
+        &Handle<Image>,
+        bool,
+    ),
     commands: &mut Commands,
 ) {
     if prepared.draws.is_empty() {
@@ -133,37 +173,21 @@ pub(super) fn install(
         .into_iter()
         .map(|draw| {
             let spec = draw.spec;
-            let cube = uploaded
-                .envmaps
-                .get(&draw.name)
-                .cloned()
-                .or_else(|| cubes.pick(draw.centre).map(|(_, h)| h));
+            let cube = (spec.has_envmap && !plain_materials)
+                .then(|| {
+                    uploaded
+                        .envmaps
+                        .get(&draw.name)
+                        .cloned()
+                        .or_else(|| cubes.pick(draw.centre).map(|(_, h)| h))
+                })
+                .flatten();
             let has_normal = uploaded
                 .bases
                 .get(&draw.name)
                 .filter(|_| draw.has_normal)
                 .cloned();
-            let params = Params {
-                fog: Vec3::from_array(spec.fog).extend(spec.density),
-                refract: Vec3::from_array(spec.refract_tint).extend(spec.distortion),
-                reflect: Vec3::from_array(spec.reflect_tint).extend(if cube.is_some() {
-                    spec.reflect
-                } else {
-                    0.
-                }),
-                scroll: Vec4::new(
-                    spec.scroll.x,
-                    spec.scroll.y,
-                    spec.layers[0].x,
-                    spec.layers[0].y,
-                ),
-                range: Vec4::new(
-                    spec.cheap[0],
-                    spec.cheap[1],
-                    spec.layers[1].x,
-                    spec.layers[1].y,
-                ),
-            };
+            let params = water_params(spec, cube.is_some());
             (
                 draw,
                 has_normal,
@@ -215,4 +239,55 @@ pub(super) fn install(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::water::Water;
+    use bevy::math::Vec2;
+
+    fn sample_spec(above_water: bool) -> Water {
+        Water {
+            fog: [0.02, 0.015, 0.008],
+            refract_tint: [1.; 3],
+            reflect_tint: [1.; 3],
+            scroll: Vec2::ZERO,
+            layers: [Vec2::ZERO; 2],
+            distortion: 0.05,
+            reflect: 0.4,
+            density: 0.25,
+            cheap: [1000., 2000.],
+            refract: true,
+            lod_proxy: false,
+            above_water,
+            has_envmap: above_water,
+        }
+    }
+
+    #[test]
+    fn simple_water_alpha_blends_and_beneath_encodes_no_cube_and_negative_density() {
+        let top = water_params(sample_spec(true), true);
+        assert!(top.fog.w > 0.);
+        assert_eq!(top.reflect.w, 0.4);
+
+        let bottom = water_params(sample_spec(false), false);
+        assert!(bottom.fog.w < 0.);
+        assert_eq!(bottom.reflect.w, 0.);
+
+        let simple = WaterMaterial {
+            params: top,
+            normal: Handle::default(),
+            reflected: Handle::default(),
+            refractive: false,
+            can_refract: true,
+        };
+        assert_eq!(simple.alpha_mode(), AlphaMode::Blend);
+
+        let world = WaterMaterial {
+            refractive: true,
+            ..simple
+        };
+        assert_eq!(world.alpha_mode(), AlphaMode::Opaque);
+    }
 }

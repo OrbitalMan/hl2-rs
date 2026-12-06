@@ -42,6 +42,8 @@ pub use model_lighting::ModelLighting;
 mod npc_weapon_draws;
 mod placement;
 pub(crate) use placement::draw_hidden;
+mod portal_windows;
+pub(crate) use portal_windows::present_portal_windows;
 pub(crate) mod main_pass;
 pub(crate) mod runtime;
 pub(crate) mod runtime_prebuilt;
@@ -398,12 +400,11 @@ pub fn spawn_map_filtered(
     let cubes = cubemaps::upload(&loaded.cubemaps, images, &mut uploaded.handles, filtering);
     water::install(
         std::mem::take(&mut loaded.water),
-        &uploaded,
-        &cubes,
-        &black_cube,
+        (&uploaded, &cubes, &black_cube, plain_materials),
         commands,
     );
     commands.insert_resource(cubes);
+    let portal_windows = portal_windows::PortalWindows::from_world(&loaded.world);
     let prepare_cx = mesh_build::PrepareContext {
         loaded,
         uploaded: &uploaded,
@@ -414,6 +415,7 @@ pub fn spawn_map_filtered(
         missing: &missing,
         plain_materials,
         cpu_skinning,
+        portal_windows: &portal_windows,
     };
     mesh_build::resolve_draws(
         &mut geometry,
@@ -435,8 +437,14 @@ pub fn spawn_map_filtered(
         commands,
         (meshes, slots),
         &mut shared_levels,
-        (&uploaded.two_textures, &weapon_skins, status),
+        (
+            &uploaded.two_textures,
+            &weapon_skins,
+            status,
+            &portal_windows,
+        ),
     );
+    commands.insert_resource(portal_windows);
     commands.insert_resource(ModelCache {
         textures: uploaded.handles,
         definitions: loaded
@@ -463,10 +471,11 @@ fn spawn_prepared_draws(
     commands: &mut Commands,
     (meshes, slots): (&mut Assets<Mesh>, &mut crate::material_slots::MaterialSlots),
     shared_levels: &mut lod::SharedLevels,
-    (two_textures, weapon_skins, status): (
+    (two_textures, weapon_skins, status, portal_windows): (
         &map_draw::TwoTextures,
         &mesh_build::WeaponSkins,
         &Status,
+        &portal_windows::PortalWindows,
     ),
 ) {
     let world = &loaded.world;
@@ -499,6 +508,7 @@ fn spawn_prepared_draws(
             loaded,
             two_textures,
             weapon_skins,
+            portal_windows,
         };
         let lit_draw = item.lit.then(|| map_draw::lit_target(&cx));
         let lods = (&mut *meshes, &mut *shared_levels);

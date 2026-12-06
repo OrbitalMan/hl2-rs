@@ -297,6 +297,12 @@ fn add_runtime_entity_systems(app: &mut App) {
         visibility::present
             .after(bevy::camera::visibility::VisibilitySystems::CalculateBounds)
             .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+    )
+    .add_systems(
+        PostUpdate,
+        rendering::present_portal_windows
+            .after(visibility::present)
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
     );
 }
 

@@ -329,7 +329,7 @@ pub(crate) fn alpha_mode(material: &MaterialData) -> AlphaMode {
         AlphaMode::Add
     } else if let Some(cutoff) = material.alpha_cutoff {
         AlphaMode::Mask(cutoff)
-    } else if material.translucent || material.opacity < 1. {
+    } else if material.translucent || material.opacity < 1. || material.window_imposter {
         AlphaMode::Blend
     } else {
         AlphaMode::Opaque
@@ -1056,5 +1056,12 @@ mod tests {
         });
         apply_entity_modulation(&mut refract_faded, Vec4::new(1., 1., 1., 0.5));
         assert_eq!(refract_faded.alpha, AlphaMode::Opaque);
+
+        let imposter = make(&MaterialData {
+            window_imposter: true,
+            ..Default::default()
+        });
+        assert_eq!(imposter.alpha, AlphaMode::Blend);
+        assert!(MaterialKey::from(&imposter).may_discard);
     }
 }

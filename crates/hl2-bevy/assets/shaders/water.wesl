@@ -69,16 +69,36 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let r = reflect(-e, n);
     let cube = textureSample(cube_texture, cube_sampler, vec3(r.x, -r.z, r.y)).rgb;
     let f = pow(1.0 - clamp(dot(e, n), 0.0, 1.0), 5.0);
+    let above_water = params.fog.w >= 0.0;
+    let density = abs(params.fog.w);
     let fog = params.fog.rgb * vb::view.exposure;
-    var color = fog;
+    let reflected = cube * params.reflect.rgb * vb::view.exposure;
+    let far_weight = smoothstep(params.range.x, params.range.y, dist);
     @if(SOURCE_WATER_REFRACT) {
         let screen = (in.position.xy - vb::view.viewport.xy) / vb::view.viewport.zw;
         let uv = clamp(screen + bump.xy * params.refract.w, vec2(0.001), vec2(0.999));
         let scene = textureSampleLevel(vb::view_transmission_texture, vb::view_transmission_sampler, uv, 0.0).rgb;
-        let far_weight = smoothstep(params.range.x, params.range.y, dist);
-        let fog_mix = clamp(params.fog.w * 0.3 + far_weight * 0.85, 0.0, 1.0);
-        color = mix(scene * params.refract.rgb, fog, fog_mix);
+        let fog_mix = select(
+            clamp(density * 0.15 + far_weight * 0.65, 0.0, 0.85),
+            clamp(density * 0.3 + far_weight * 0.85, 0.0, 1.0),
+            above_water,
+        );
+        let color = mix(scene * params.refract.rgb, fog, fog_mix);
+        return vec4(mix(color, reflected, params.reflect.w * (0.08 + 0.92 * f)), 1.0);
     }
-    let reflected = cube * params.reflect.rgb * vb::view.exposure;
-    return vec4(mix(color, reflected, params.reflect.w * (0.08 + 0.92 * f)), 1.0);
+    @if(!SOURCE_WATER_REFRACT) {
+        // Simple / Potato water: alpha-blend without a transmission copy so both top and
+        // bottom surfaces remain see-through at zero copy cost.
+        let ripple = 0.85 + 0.3 * clamp(dot(n, normalize(vec3(0.3, 1.0, 0.25))), 0.0, 1.0);
+        let surface = select(
+            mix(fog, reflected, params.reflect.w * (0.15 + 0.85 * f)),
+            fog * ripple,
+            params.reflect.w <= 0.0,
+        );
+        let top_base = clamp(density * 0.45 + 0.35, 0.35, 0.75);
+        let top_alpha = clamp(top_base + far_weight * (1.0 - top_base) + f * 0.35, 0.0, 0.96);
+        let bottom_alpha = clamp(0.22 + f * 0.45 + far_weight * 0.35, 0.22, 0.85);
+        let alpha = select(bottom_alpha, top_alpha, above_water);
+        return vec4(surface, alpha);
+    }
 }

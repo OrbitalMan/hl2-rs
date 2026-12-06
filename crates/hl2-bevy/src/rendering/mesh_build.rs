@@ -48,6 +48,7 @@ pub(super) struct PrepareContext<'a> {
     pub missing: &'a Handle<Image>,
     pub plain_materials: bool,
     pub cpu_skinning: bool,
+    pub portal_windows: &'a super::portal_windows::PortalWindows,
 }
 
 pub(super) fn collect_map_batches(
@@ -304,13 +305,16 @@ fn resolve_draw_material(
         .filter(|_| lit && !reflects && !commentary && definition.two_texture.is_none())
         .map(|id| (Some(id), definition.half_lambert))
         .filter(|&key| slots.has_slot_for(key));
+    let portal_window = owner.entity().and_then(|id| cx.portal_windows.get(id));
     let mat_key = (
         name.to_owned(),
         lm,
         lit,
         modulation.to_array().map(f32::to_bits),
-        ((lit && shared_lit_key.is_none()) || definition.two_texture.is_some())
-            .then(|| owner.clone()),
+        ((lit && shared_lit_key.is_none())
+            || definition.two_texture.is_some()
+            || portal_window.is_some())
+        .then(|| owner.clone()),
         decal_order,
     );
     let handle = material_handles
@@ -325,6 +329,15 @@ fn resolve_draw_material(
                 (lit, reflects, is_model),
                 reflections,
             );
+            if let Some(window) = portal_window {
+                material::apply_entity_modulation(&mut mat, Vec4::new(1., 1., 1., window.limit));
+                if matches!(mat.alpha, AlphaMode::Opaque | AlphaMode::Mask(_))
+                    && window.fade_end > window.fade_start
+                {
+                    mat.alpha = AlphaMode::Blend;
+                    mat.parameters.x = mat.parameters.x.max(0.001);
+                }
+            }
             mat.decal_order = decal_order;
             materials.add(mat)
         })

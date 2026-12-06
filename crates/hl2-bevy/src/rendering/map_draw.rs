@@ -24,6 +24,7 @@ pub(crate) struct MapDrawContext<'a> {
     pub loaded: &'a LoadedMap,
     pub two_textures: &'a TwoTextures,
     pub weapon_skins: &'a BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)>,
+    pub portal_windows: &'a super::portal_windows::PortalWindows,
 }
 
 fn insert_entity_draw(
@@ -35,6 +36,9 @@ fn insert_entity_draw(
     meshes: (&mut Assets<Mesh>, &mut lod::SharedLevels),
 ) {
     draw.insert(SourceEntity(id));
+    if cx.portal_windows.contains(id) {
+        draw.insert(super::portal_windows::PortalWindowDraw(id));
+    }
     let eye = cx
         .world
         .model_instances

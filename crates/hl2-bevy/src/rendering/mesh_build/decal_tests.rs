@@ -67,6 +67,7 @@ fn canal_graffiti_keeps_placement_order_from_every_view_direction() {
         missing: &image,
         plain_materials: false,
         cpu_skinning: false,
+        portal_windows: &crate::rendering::portal_windows::PortalWindows::default(),
     };
     let mut materials = Assets::default();
     let mut world = bevy::prelude::World::new();

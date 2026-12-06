@@ -236,6 +236,7 @@ mod tests {
             missing: &image,
             plain_materials: false,
             cpu_skinning: false,
+            portal_windows: &crate::rendering::portal_windows::PortalWindows::default(),
         };
         let mut world = bevy::prelude::World::new();
         let skeletons = mesh_build::resolve_draws(

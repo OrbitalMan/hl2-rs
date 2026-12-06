@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-06 — Fade portal windows by distance and blend Simple water
+
+- Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).
+- Changed —
+  - Added `crates/hl2-bevy/src/rendering/portal_windows.rs` (`PortalWindows`, `PortalWindowDraw`, `present_portal_windows`, wired into `rendering.rs`, `mesh_build.rs`, `map_draw.rs`, and `launch.rs`) to resolve `func_areaportalwindow` target brushes and fade their opacity linearly between `FadeStartDist` and `FadeDist` from `TranslucencyLimit`, hiding fully transparent draws (`alpha <= 0.001`) after `visibility::present`.
+  - Updated `crates/hl2-bevy/src/rendering/material.rs` (`alpha_mode` includes `window_imposter` in `AlphaMode::Blend`) and `crates/hl2-bevy/assets/shaders/source.wesl` so `WindowImposter` modulates by `material_tint()` (`discard` below `0.001`) and renders black rather than falling through to the missing base texture when no cubemap is bound (`plain_materials` or unpatched `env_cubemap`).
+  - Updated `crates/hl2-bevy/src/assets/water.rs` (`above_water` from `$abovewater`, `has_envmap` from `$envmap`/`$reflecttexture`, `linear_modulation` on `$fogcolor`, `$refracttint`, `$reflecttint`), `crates/hl2-bevy/src/rendering/water.rs` (`WaterMaterial::alpha_mode` returns `AlphaMode::Blend` when `!self.refractive`; `water_params` encodes `above_water` in `fog.w` sign; skips envmap lookup on `!has_envmap` bottom materials and `plain_materials`), `crates/hl2-bevy/src/rendering.rs`, and `crates/hl2-bevy/assets/shaders/water.wesl` (alpha-blended Simple/Potato top and bottom water without a transmission copy).
+  - Added unit tests in `portal_windows.rs`, `material.rs`, `assets/water.rs`, and `rendering/water.rs`.
+- Why — In `hl2/maps/d1_trainstation_03.bsp`, 24 apartment windows use `func_areaportalwindow` (`FadeStartDist 1024`, `FadeDist 2048`, `TranslucencyLimit 0`) targeting `WindowImposter` brushes behind clear glass; without distance fade or `plain_materials` cubemap handling, they drew opaque magenta-black grids on Potato Shader Detail and opaque low-res cubemaps up close on High/Maxed. In `hl2/maps/d1_canals_01.bsp` on `WaterDetail::Simple` + `plain_materials`, `WaterMaterial` defaulted to `AlphaMode::Opaque`, raw sRGB `$fogcolor` produced bright beige, and `$bottommaterial` surfaces picked envmaps with a split seam.
+- Tested how —
+  - `validate.sh` (architecture guardrails, 148 Python helper tests, workspace Rust tests including new portal-window, material, and water tests, strict Clippy, rustfmt) and isolation check.
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and captured `1280×800` headless PNGs under both Potato (`potato_* = true`, `water_detail = "simple"`) and Maxed (`potato_* = false`, `shader_detail = "very_high"`, `water_detail = "all"`) configs: `d1_trainstation_03` at `(-4445.63, -4811.84, 320.03)` yaw `284.65` pitch `1.03`, and `d1_canals_01` above (`700, 1200, -40`) and below (`700, 1200, -130`) the canal water.
+  - Full packaged replay suite (`scripts/checks/replays.py`, `NO_BUILD=1`).
+- Result — All validation checks pass. `d1_trainstation_03` windows are transparent on both Potato and Maxed (showing the tenement street outside with no magenta grid or opaque cubemap). `d1_canals_01` Potato water is translucent from both above and below with dark murky color and no cubemap seam, and Maxed water refracts/reflects cleanly. All 114 packaged replay checks pass (`0 failed`, `333 s`).
+- Still broken or not tested — `func_areaportalwindow` `BackgroundBModel`, `SetFadeStartDistance`/`SetFadeEndDistance` inputs, actual BSP area-portal occlusion behind closed portals, runtime `WaterDetail` switching in a live session, frame-time A/B measurement on Potato vs retail Simple water, and Windows/native-game captures are **not tested**.
+
 ## 2026-12-06 — Add mod and Steam Workshop support backlog
 
 - Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).

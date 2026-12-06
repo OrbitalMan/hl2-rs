@@ -17,6 +17,8 @@ pub struct Water {
     pub cheap: [f32; 2],
     pub refract: bool,
     pub lod_proxy: bool,
+    pub above_water: bool,
+    pub has_envmap: bool,
 }
 
 /// The `TextureScroll` proxy driving `$bumptransform`: texture units a second along its angle
@@ -52,7 +54,12 @@ impl Water {
         }
         let p = &def.properties;
         let number = |key, default| scalar(p, key, default).unwrap_or(default);
-        let color = |key, fallback| p.get(key).and_then(|v| vector3(v).ok()).unwrap_or(fallback);
+        let color = |key, fallback| {
+            p.get(key)
+                .and_then(|v| vector3(v).ok())
+                .unwrap_or(fallback)
+                .map(crate::monitors::linear_modulation)
+        };
         let scroll = bump_scroll(def);
         let fog_end = number("$fogend", 256.).max(1.);
         Some(Self {
@@ -61,7 +68,7 @@ impl Water {
             reflect_tint: color("$reflecttint", [1.; 3]),
             scroll,
             layers: ["$scroll1", "$scroll2"].map(|key| {
-                let [x, y, _] = color(key, [0.; 3]);
+                let [x, y, _] = p.get(key).and_then(|v| vector3(v).ok()).unwrap_or([0.; 3]);
                 Vec2::new(x, y)
             }),
             distortion: number("$refractamount", 0.05).clamp(0., 0.2),
@@ -76,6 +83,8 @@ impl Water {
                 .proxies
                 .iter()
                 .any(|proxy| proxy.key.eq_ignore_ascii_case("WaterLOD")),
+            above_water: number("$abovewater", 1.) != 0.,
+            has_envmap: p.contains_key("$envmap") || p.contains_key("$reflecttexture"),
         })
     }
 }
@@ -147,5 +156,39 @@ impl PreparedWater {
             })
             .collect();
         Self { draws, detail }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_abovewater_envmap_and_linearizes_fog_color() {
+        let parse = |props: &[(&str, &str)]| {
+            Water::parse(&Definition {
+                shader: "Water".into(),
+                properties: props
+                    .iter()
+                    .map(|(k, v)| ((*k).into(), (*v).into()))
+                    .collect(),
+                proxies: Vec::new(),
+            })
+            .unwrap()
+        };
+        let top = parse(&[
+            ("$abovewater", "1"),
+            ("$envmap", "env_cubemap"),
+            ("$fogcolor", "{40 32 19}"),
+        ]);
+        assert!(top.above_water);
+        assert!(top.has_envmap);
+        let expected_r = crate::monitors::linear_modulation(40. / 255.);
+        assert!((top.fog[0] - expected_r).abs() < 1e-6);
+        assert!(top.fog[0] < 40. / 255.);
+
+        let bottom = parse(&[("$abovewater", "0"), ("$fogcolor", "{40 34 27}")]);
+        assert!(!bottom.above_water);
+        assert!(!bottom.has_envmap);
     }
 }
