@@ -24,6 +24,12 @@ This file is the backlog of retail differences. Every agent keeps it current:
   `won't fix (owner, <date>)`.
 - A new difference found while working on something else gets a new row with `open`.
 
+## Reported in play on 2026-12-06
+
+| Map | Report | Status |
+| --- | --- | --- |
+| `d1_trainstation_04` | The two attic windows showed solid bright white rectangles (`func_illusionary` `lights/white005` texlight panels with `rendermode 1`, `renderamt 0`). Entities with `rendermode` 6/10 or non-normal mode and `renderamt <= 0` (`renderfx == 0`) now stay hidden, and modulated opaque/masked materials promote to alpha blending. | done (2026-12-06, MODLOG "Hide zero-alpha render-mode brushes and promote modulated opacity") |
+
 ## Reported in play on 2026-12-05
 
 | Map | Report | Status |

@@ -641,7 +641,7 @@ pub(crate) fn build_model_draws(
     }
     draws
 }
-/// Source render color/alpha of an entity (rendercolor, renderamt when rendermode != 0).
+/// Source render color/alpha of an entity (`rendercolor`, `renderamt` when `rendermode != 0`).
 pub(super) fn entity_modulation(world: &modkit_core::World, id: usize) -> Vec4 {
     let Some(e) = world.entities.get(id) else {
         return Vec4::ONE;
@@ -652,12 +652,17 @@ pub(super) fn entity_modulation(world: &modkit_core::World, id: usize) -> Vec4 {
         .map_or(Vec3::ONE, |c| {
             Vec3::from_array(c.to_array()).clamp(Vec3::ZERO, Vec3::splat(255.)) / 255.
         });
-    let alpha = if e.get("rendermode").is_some_and(|m| m.trim() != "0") {
-        e.get("renderamt")
+    let mode = e
+        .get("rendermode")
+        .and_then(|m| m.trim().parse::<i32>().ok())
+        .unwrap_or(0);
+    let alpha = match mode {
+        0 => 1.,
+        6 | 10 => 0.,
+        _ => e
+            .get("renderamt")
             .and_then(|a| a.trim().parse::<f32>().ok())
-            .map_or(1., |a| (a / 255.).clamp(0., 1.))
-    } else {
-        1.
+            .map_or(1., |a| (a / 255.).clamp(0., 1.)),
     };
     color.extend(alpha)
 }

@@ -301,6 +301,26 @@ pub(crate) fn make_material(
     material
 }
 
+/// Applies entity `rendercolor` / `renderamt` modulation, promoting opaque or
+/// alpha-masked materials to alpha blending when entity opacity is below 1
+/// (Source SDK `materialsystem/stdshaders/BaseVSShader.cpp` `EvaluateBlendRequirements`).
+pub(crate) fn apply_entity_modulation(material: &mut SourceMaterial, modulation: Vec4) {
+    material.tint *= modulation;
+    if modulation.w < 1. && !refract::refracts(material) {
+        match material.alpha {
+            AlphaMode::Opaque => {
+                material.alpha = AlphaMode::Blend;
+                material.parameters.x = material.parameters.x.max(0.001);
+            }
+            AlphaMode::Mask(cutoff) => {
+                material.alpha = AlphaMode::Blend;
+                material.parameters.x = (cutoff * modulation.w).max(0.001);
+            }
+            _ => {}
+        }
+    }
+}
+
 pub(crate) fn alpha_mode(material: &MaterialData) -> AlphaMode {
     if material.modulate {
         // Bevy Multiply blends Dst x Src + Dst x (1 - SrcAlpha): opaque output is Dst x Src.
@@ -978,5 +998,63 @@ mod tests {
         assert_eq!(blend.color.operation, BlendOperation::Add);
         assert_eq!(blend.alpha, BlendState::ALPHA_BLENDING.alpha);
         assert_eq!(mod2x_blend(None).alpha, BlendComponent::OVER);
+    }
+
+    #[test]
+    fn entity_modulation_promotes_opaque_and_masked_materials_to_blend() {
+        let mut images = Assets::<Image>::default();
+        let white = images.add(image(1, 1, vec![255; 4], false));
+        let (cube, cookie) = (Handle::default(), Handle::default());
+        let make = |def: &MaterialData| {
+            make_material(
+                def,
+                white.clone(),
+                white.clone(),
+                None,
+                (&white, &cube, &cookie),
+            )
+        };
+
+        let mut opaque_faded = make(&MaterialData::default());
+        apply_entity_modulation(&mut opaque_faded, Vec4::new(1., 1., 1., 0.5));
+        assert_eq!(opaque_faded.alpha, AlphaMode::Blend);
+        assert!(opaque_faded.parameters.x >= 0.001);
+        assert_eq!(opaque_faded.parameters.y, 1.);
+        let faded_key = MaterialKey::from(&opaque_faded);
+        assert!(faded_key.translucent);
+        assert!(faded_key.may_discard);
+
+        let mut masked_faded = make(&MaterialData {
+            alpha_cutoff: Some(0.5),
+            ..Default::default()
+        });
+        apply_entity_modulation(&mut masked_faded, Vec4::new(1., 1., 1., 0.4));
+        assert_eq!(masked_faded.alpha, AlphaMode::Blend);
+        assert!((masked_faded.parameters.x - 0.2).abs() < 1e-6);
+
+        let mut opaque_full = make(&MaterialData::default());
+        apply_entity_modulation(&mut opaque_full, Vec4::ONE);
+        assert_eq!(opaque_full.alpha, AlphaMode::Opaque);
+
+        let mut additive_faded = make(&MaterialData {
+            additive: true,
+            ..Default::default()
+        });
+        apply_entity_modulation(&mut additive_faded, Vec4::new(1., 1., 1., 0.5));
+        assert_eq!(additive_faded.alpha, AlphaMode::Add);
+        assert_eq!(additive_faded.tint.w, 0.5);
+
+        let mut refract_faded = make(&MaterialData {
+            refract: Some(crate::assets::refract::Refract {
+                amount: 2.,
+                blur: false,
+                tinted: false,
+                write_depth: true,
+                scroll: [0., 0.],
+            }),
+            ..Default::default()
+        });
+        apply_entity_modulation(&mut refract_faded, Vec4::new(1., 1., 1., 0.5));
+        assert_eq!(refract_faded.alpha, AlphaMode::Opaque);
     }
 }

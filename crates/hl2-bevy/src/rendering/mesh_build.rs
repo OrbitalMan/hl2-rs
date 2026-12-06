@@ -353,13 +353,6 @@ fn build_draw_material(
             .cloned(),
         (cx.white, cx.black_cube, cx.flashlight),
     );
-    material.tint *= modulation;
-    if cx.uploaded.seconds.contains_key(name)
-        && !definition.camera
-        && definition.two_texture.is_none()
-    {
-        material.parameters.w = material::BLEND_SECOND_BASE;
-    }
     if let Some((base, second)) = cx.uploaded.two_textures.get(name) {
         material.base = base[0].clone();
         material.iris = second[0].clone();
@@ -367,6 +360,14 @@ fn build_draw_material(
             crate::monitors::linear_modulation(definition.tint[i] * modulation[i])
         }))
         .extend(1.);
+    } else {
+        material::apply_entity_modulation(&mut material, modulation);
+    }
+    if cx.uploaded.seconds.contains_key(name)
+        && !definition.camera
+        && definition.two_texture.is_none()
+    {
+        material.parameters.w = material::BLEND_SECOND_BASE;
     }
     reflections.bind(&mut material, name, is_model, reflects);
     if lit {

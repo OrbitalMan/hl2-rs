@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-06 — Hide zero-alpha render-mode brushes and promote modulated opacity
+
+- Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).
+- Changed —
+  - Added `Scene::hidden_by_render_mode` in `crates/hl2-simulation/src/entities/startup.rs` so `initial_state` hides `kRenderNone` (`10`), `kRenderEnvironmental` (`6`), and any non-normal `rendermode` with `renderamt <= 0` and `renderfx == 0` (`Source SDK public/const.h`, `game/client/c_baseentity.cpp` `ComputeFxBlend`, `game/client/clientleafsystem.cpp`). Extracted `Scene::set_enabled` in `crates/hl2-simulation/src/entities/io.rs` so `Enable` and `Toggle` on `func_brush`/`func_monitor` respect `hidden_by_render_mode` (shrinking `io.rs::deliver` from 146 to 125 lines; baseline tightened in `scripts/checks/architecture-baseline.json`).
+  - Updated `entity_modulation` in `crates/hl2-bevy/src/rendering.rs` to return alpha `0` for `rendermode` `6` and `10` as well as `renderamt / 255` for other non-normal modes.
+  - Added `apply_entity_modulation` in `crates/hl2-bevy/src/rendering/material.rs` (wired into `crates/hl2-bevy/src/rendering/mesh_build.rs` and `crates/hl2-bevy/src/rendering/runtime.rs`) to promote `AlphaMode::Opaque` and `AlphaMode::Mask` materials to `AlphaMode::Blend` when entity alpha `< 1` (`Source SDK materialsystem/stdshaders/BaseVSShader.cpp` `EvaluateBlendRequirements`), keeping `parameters.y` intact for originally opaque materials and leaving `Refract` materials untouched.
+  - Added unit tests in `crates/hl2-simulation/src/entities/tests/lifecycle.rs` and `crates/hl2-bevy/src/rendering/material.rs`.
+- Why — In `hl2/maps/d1_trainstation_04.bsp`, the two attic windows near `(-6978, -4148, 584)` contain `func_illusionary` brush entities (`*8`, `*9`) textured with `LIGHTS/WHITE005` (`UnlitGeneric`, opaque, `$selfillum 1`) for `vrad` texlighting and marked `"rendermode" "1"`, `"renderfx" "0"`, `"renderamt" "0"`. `hl2-simulation` previously only hid `rendermode == "10"`, and `hl2-bevy` multiplied `tint` without switching opaque/masked materials to `AlphaMode::Blend`, so those panels rendered solid bright white and blocked the outdoor view.
+- Tested how —
+  - `validate.sh` (architecture guardrails, 148 Python helper tests, workspace Rust tests including the new simulation and material tests, strict Clippy, rustfmt) and isolation check.
+  - Built the macOS Metal release binary (`scripts/build-bevy.sh`) and captured `d1_trainstation_04` at `(-6978.54, -4148.15, 584.03)` yaw `-90.37` pitch `2.73` (`1280x800` headless PNG).
+  - Full packaged replay suite (`scripts/checks/replays.py`, `NO_BUILD=1`).
+- Result — All validation checks pass. The `d1_trainstation_04` attic capture shows the City 17 apartment building, sky, rooftops, and sunlit window sill through both windows with no white panels. All 114 packaged replay checks pass (`0 failed`, `326 s`).
+- Still broken or not tested — Runtime `AddOutput` changes to `rendermode`/`renderamt`, `renderfx` animated opacity on brush/model entities, and Windows/native-game captures are **not tested**.
+
 ## 2026-12-05 — Beams and sprites sort by their own position
 
 - Agent/model — Claude Code desktop, claude-sonnet-5-5.

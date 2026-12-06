@@ -210,6 +210,17 @@ impl Scene {
             self.fire(id, "OnTimer", usize::MAX);
         }
     }
+    /// Whether Source skips drawing `e` from its static render mode and alpha
+    /// (`kRenderNone` = 10, `kRenderEnvironmental` = 6, or any non-normal mode with
+    /// `renderamt <= 0` and no `renderfx` animating it; Source SDK `public/const.h`,
+    /// `game/client/c_baseentity.cpp` `ComputeFxBlend`, `clientleafsystem.cpp`).
+    pub(super) fn hidden_by_render_mode(e: &Entity) -> bool {
+        let mode = number(e, "rendermode", 0.) as i32;
+        if matches!(mode, 6 | 10) {
+            return true;
+        }
+        mode != 0 && number(e, "renderfx", 0.) as i32 == 0 && number(e, "renderamt", 255.) <= 0.
+    }
     /// The spawn state of one entity (map load and runtime spawns share this).
     pub(super) fn initial_state(world: &World, e: &Entity, diagnostics: &mut Diagnostics) -> State {
         let base_rotation =
@@ -230,7 +241,7 @@ impl Scene {
             origin: e.origin(),
             rotation: base_rotation,
             // CDynamicProp::Spawn adds EF_NODRAW for StartDisabled.
-            visible: e.get("rendermode") != Some("10")
+            visible: !Self::hidden_by_render_mode(e)
                 && e.get(crate::ai::spawn::POOL_KEY).is_none()
                 && (!matches!(
                     e.class(),

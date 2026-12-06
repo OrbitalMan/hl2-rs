@@ -290,33 +290,12 @@ impl Scene {
                 crate::lighting_origins::input(self, world, id, &input, &p.parameter);
             }
             "kill" => self.remove_entity(id),
-            "enable" => {
-                self.states[id].enabled = true;
-                if matches!(class, "func_brush" | "func_monitor") {
-                    self.states[id].visible = true;
-                }
-                if class == "logic_timer" {
-                    self.states[id].timer_at = self.time + self.timer_interval(e);
-                } else {
-                    self.states[id].timer_at =
-                        self.time + number(e, "RefireTime", 1.).max(0.015) as f64;
-                }
-            }
-            "disable" => {
-                self.states[id].enabled = false;
-                if matches!(class, "func_brush" | "func_monitor") {
-                    self.states[id].visible = false;
-                }
-            }
+            "enable" => self.set_enabled(e, id, true),
+            "disable" => self.set_enabled(e, id, false),
             "toggleenabled" if class.starts_with("env_soundscape") => {
                 self.states[id].enabled = !self.states[id].enabled;
             }
-            "toggle" => {
-                self.states[id].enabled = !self.states[id].enabled;
-                if matches!(class, "func_brush" | "func_monitor") {
-                    self.states[id].visible = self.states[id].enabled;
-                }
-            }
+            "toggle" => self.set_enabled(e, id, !self.states[id].enabled),
             "turnon" => self.states[id].visible = true,
             "turnoff" => self.states[id].visible = false,
             "setparent" => {
@@ -364,6 +343,22 @@ impl Scene {
                 self.animate(world, id, &p.parameter, true);
             }
             _ => self.unsupported_input(class, &p.input),
+        }
+    }
+
+    fn set_enabled(&mut self, e: &Entity, id: usize, enabled: bool) {
+        let class = e.class();
+        self.states[id].enabled = enabled;
+        if matches!(class, "func_brush" | "func_monitor") {
+            self.states[id].visible = enabled && !Scene::hidden_by_render_mode(e);
+        }
+        if enabled {
+            self.states[id].timer_at = self.time
+                + if class == "logic_timer" {
+                    self.timer_interval(e)
+                } else {
+                    number(e, "RefireTime", 1.).max(0.015) as f64
+                };
         }
     }
 

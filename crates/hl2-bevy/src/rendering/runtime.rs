@@ -508,7 +508,7 @@ pub(crate) fn draw_material(
         iris,
         (&cache.white, &cache.black_cube, &cache.flashlight),
     );
-    material.tint *= modulation;
+    super::material::apply_entity_modulation(&mut material, modulation);
     if lit {
         material.lighting = super::ModelLighting::fallback(definition.half_lambert);
     }

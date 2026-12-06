@@ -86,3 +86,59 @@ fn runtime_entities_append_after_map_entities() {
     }
     assert!(scene.states[id].killed);
 }
+#[test]
+fn render_mode_and_zero_alpha_hide_entities_across_enable_and_toggle() {
+    let ent = |class: &str, props: &[(&str, &str)]| Entity {
+        properties: std::iter::once(("classname", class))
+            .chain(props.iter().copied())
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect(),
+    };
+    let world = World {
+        entities: vec![
+            ent(
+                "func_illusionary",
+                &[("rendermode", "1"), ("renderamt", "0"), ("renderfx", "0")],
+            ),
+            ent("func_illusionary", &[("rendermode", "6")]),
+            ent("func_illusionary", &[("rendermode", "10")]),
+            ent(
+                "func_illusionary",
+                &[("rendermode", "0"), ("renderamt", "0")],
+            ),
+            ent(
+                "func_illusionary",
+                &[("rendermode", "1"), ("renderamt", "128")],
+            ),
+            ent(
+                "func_illusionary",
+                &[("rendermode", "1"), ("renderamt", "0"), ("renderfx", "2")],
+            ),
+            ent(
+                "func_brush",
+                &[("rendermode", "10"), ("StartDisabled", "1")],
+            ),
+        ],
+        ..Default::default()
+    };
+    let mut scene = Scene::new(&world);
+    assert!(!scene.states[0].visible);
+    assert!(!scene.states[1].visible);
+    assert!(!scene.states[2].visible);
+    assert!(scene.states[3].visible);
+    assert!(scene.states[4].visible);
+    assert!(scene.states[5].visible);
+    assert!(!scene.states[6].visible);
+
+    scene.send(6, "Enable", "");
+    scene.tick(&world, Vec3::ZERO, 0.015);
+    assert!(scene.states[6].enabled && !scene.states[6].visible);
+
+    scene.send(6, "Toggle", "");
+    scene.tick(&world, Vec3::ZERO, 0.015);
+    assert!(!scene.states[6].enabled && !scene.states[6].visible);
+
+    scene.send(6, "Toggle", "");
+    scene.tick(&world, Vec3::ZERO, 0.015);
+    assert!(scene.states[6].enabled && !scene.states[6].visible);
+}
