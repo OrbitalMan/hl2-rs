@@ -6,7 +6,7 @@ use crate::{
 };
 use glam::Vec3;
 
-mod detonation;
+pub mod detonation;
 mod effects;
 pub use effects::{Effect, EffectKind};
 use modkit_core::World;
@@ -398,12 +398,13 @@ impl Projectiles {
             std::mem::take(&mut scene.prop_explosions)
         {
             let sounds = scene.sounds.len();
+            let args = (center, magnitude, radius, Vec3::Z, attacker);
             self.grenade_explosion(
-                center,
-                magnitude,
-                radius,
-                Vec3::Z,
-                attacker,
+                args.0,
+                args.1,
+                args.2,
+                args.3,
+                args.4,
                 world,
                 scene,
                 physics,
@@ -411,6 +412,7 @@ impl Projectiles {
                 player_ducked,
                 &mut damage,
             );
+            detonation::explosion_entity_scorch(center, world, physics, &mut self.decals);
             if burst {
                 scene.sounds.truncate(sounds);
                 scene.sounds.push(crate::sounds::SoundRequest {
@@ -601,32 +603,14 @@ impl Projectiles {
                             dt,
                         )
                     {
-                        // Explode: StopSound("Missile.Ignite"), DoExplosion
-                        // (ExplosionCreate 200/200) through the shared blast, then
-                        // NotifyRocketDied.
-                        scene.sounds.push(crate::sounds::SoundRequest::stop(
-                            "Missile.Ignite",
-                            crate::sounds::projectile_emitter(projectile.id),
-                        ));
-                        self.grenade_explosion(
-                            projectile.position,
-                            projectile.damage,
-                            projectile.radius,
-                            Vec3::Z,
-                            projectile.owner,
+                        self.detonate_missile(
+                            &projectile,
                             world,
                             scene,
                             physics,
-                            player_feet,
-                            player_ducked,
+                            (player_feet, player_ducked),
                             &mut damage,
                         );
-                        if let Some(owner) = projectile.npc_owner() {
-                            self.npc_missiles_died.push(owner);
-                        } else {
-                            self.missile_events
-                                .push(crate::weapon_rpg::MissileEvent::Died);
-                        }
                         alive = false;
                     }
                 }
@@ -781,20 +765,14 @@ impl Projectiles {
                 }
             }
             if let Some(normal) = detonated {
-                self.grenade_explosion(
-                    projectile.position,
-                    projectile.damage,
-                    projectile.radius,
-                    normal,
-                    projectile.owner,
+                self.detonate_grenade(
+                    (&projectile, normal),
                     world,
                     scene,
                     physics,
-                    player_feet,
-                    player_ducked,
+                    (player_feet, player_ducked),
                     &mut damage,
                 );
-                detonation::grenade_shake(scene, projectile.position, player_feet);
             } else if alive {
                 survivors.push(projectile);
             }

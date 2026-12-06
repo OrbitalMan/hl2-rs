@@ -117,6 +117,36 @@ pub struct Impacts {
     /// The static world's triangles by box, so a mark tests only those it can reach.
     world_index: Option<surface_index::SurfaceIndex>,
 }
+fn decal_materials() -> Vec<String> {
+    ["metal", "wood", "glass", "sand", "concrete"]
+        .into_iter()
+        .flat_map(|family| (1..=5).map(move |i| format!("decals/{family}/shot{i}")))
+        .chain([crate::weapon_bugbait::SPLAT_DECAL.to_string()])
+        .chain(crate::ai::manhack::body::CUT_DECALS.map(String::from))
+        .chain(
+            BLOOD_DECALS
+                .iter()
+                .chain(&YELLOW_BLOOD_DECALS)
+                .chain(&crate::projectiles::detonation::SCORCH_DECALS)
+                .chain(&crate::projectiles::detonation::SMALL_SCORCH_DECALS)
+                .chain(&FLESH_DECALS)
+                .copied()
+                .chain(
+                    [
+                        npc::METAL_DECALS,
+                        npc::CONCRETE_DECALS,
+                        npc::ALIEN_DECALS,
+                        npc::ANTLION_DECALS,
+                        npc::BLOODY_DECALS,
+                    ]
+                    .into_iter()
+                    .flatten(),
+                )
+                .map(String::from),
+        )
+        .collect()
+}
+
 /// The display brightness of the baked light at `point` (1 on a map without light data): the
 /// lighting half of GetColorForSurface.
 fn surface_light(world: &World, point: GVec3) -> f32 {
@@ -218,31 +248,7 @@ impl Impacts {
                         .unwrap_or("default".into())
                 });
         }
-        let materials = ["metal", "wood", "glass", "sand", "concrete"]
-            .into_iter()
-            .flat_map(|family| (1..=5).map(move |i| format!("decals/{family}/shot{i}")))
-            .chain([crate::weapon_bugbait::SPLAT_DECAL.to_string()])
-            .chain(crate::ai::manhack::body::CUT_DECALS.map(String::from))
-            .chain(
-                BLOOD_DECALS
-                    .iter()
-                    .chain(&YELLOW_BLOOD_DECALS)
-                    .map(|m| m.to_string()),
-            )
-            .chain(FLESH_DECALS.map(String::from))
-            .chain(
-                [
-                    npc::METAL_DECALS,
-                    npc::CONCRETE_DECALS,
-                    npc::ALIEN_DECALS,
-                    npc::ANTLION_DECALS,
-                    npc::BLOODY_DECALS,
-                ]
-                .into_iter()
-                .flatten()
-                .map(String::from),
-            );
-        let mut materials: Vec<String> = materials.collect();
+        let mut materials = decal_materials();
         for material in materials.clone() {
             if let Some(model) = vfs
                 .material_value(&material, "$modelmaterial")
@@ -826,17 +832,18 @@ impl Impacts {
 fn load_decal(vfs: &Vfs, material: &str) -> anyhow::Result<Texture> {
     use anyhow::Context;
     let value = |m: &str, key: &str| vfs.material_value(m, key).ok().flatten();
-    let scale = value(material, "$decalscale")
-        .and_then(|s| s.trim().parse::<f32>().ok())
-        .unwrap_or(0.1);
+    let decal_scale = |m: &str| value(m, "$decalscale").and_then(|s| s.trim().parse::<f32>().ok());
     let Some(atlas) = value(material, "$Material") else {
         let sprite = crate::projectile_visuals::load_sprite(vfs, material)?;
         return Ok(Texture {
             image: sprite.image,
-            scale,
+            scale: decal_scale(material).unwrap_or(1.),
             translucent: alpha_blended(vfs, material),
         });
     };
+    let scale = decal_scale(material)
+        .or_else(|| decal_scale(&atlas))
+        .unwrap_or(1.);
     let pair = |key: &str| -> anyhow::Result<[usize; 2]> {
         let text = value(material, key).with_context(|| format!("subrect {key} missing"))?;
         let v: Vec<usize> = text
@@ -1117,13 +1124,15 @@ mod tests {
             .world("d1_trainstation_02")
             .unwrap();
         let mut impacts = Impacts::new(&vfs, &world);
-        // 20 bullet decals (no sand set) and the translucent bug bait splash.
-        // 21 world decals + Impact.Flesh's 5 subrects and their 5 $modelmaterials +
-        // decals/beersplashmodel (studio decals) + the Blood/YellowBlood groups' 12
-        // subrects and their 12 $modelmaterials (TraceBleed).
-        // Counted on the owned install (session 52): the list above came to 96 by then, and the
-        // ManhackCut group adds its 3 subrects and their 3 $modelmaterials.
-        assert_eq!(impacts.textures.len(), 102, "{:?}", impacts.errors);
+        // 20 bullet decals, bug bait splash, Flesh(5+5), beersplashmodel, Blood/YellowBlood(12+12),
+        // ManhackCut(3+3), Scorch(2+2), SmallScorch(3+3) = 112 decals.
+        assert_eq!(impacts.textures.len(), 112, "{:?}", impacts.errors);
+        let scorch = &impacts.textures["decals/scorch1_subrect"];
+        assert!((f32::from(scorch.image.width) * scorch.scale - 128.0).abs() < 1e-3);
+        assert!(scorch.translucent);
+        let smscorch = &impacts.textures["decals/smscorch1_subrect"];
+        assert!((f32::from(smscorch.image.width) * smscorch.scale - 32.0).abs() < 1e-3);
+        assert!(smscorch.translucent);
         assert!(impacts.textures.contains_key("decals/manhackcut3_subrect"));
         assert!(impacts.textures.contains_key("decals/blood1_subrect"));
         assert!(impacts.textures.contains_key("decals/yblood6_subrect"));

@@ -1,18 +1,31 @@
 //! What a projectile's end does besides its blast: the grenades' view shake
 //! (CBaseGrenade::Detonate, which npc_grenade_frag inherits, and CGrenadeAR2::Detonate both
 //! call UTIL_ScreenShake(origin, 25, 150, 1 s, 750, SHAKE_START); env_explosion, explosive
-//! props and the RPG missile do not) and a projectile leaving the world.
-use super::{ProjectileKind, Projectiles};
-use crate::entities::Scene;
+//! props and the RPG missile do not), explosion scorch decals, and leaving the world.
+use super::{Projectile, ProjectileKind, Projectiles};
+use crate::{
+    entities::Scene,
+    physics::{is_projectile_entity, Physics, RayHit},
+};
 use glam::Vec3;
+use modkit_core::World;
 
 /// The grenades' UTIL_ScreenShake: amplitude, frequency, duration (s) and radius
 /// (GetShakeAmplitude 25, GetShakeRadius 750; the retail server holds the same 750).
 pub const GRENADE_SHAKE: (f32, f32, f32, f32) = (25., 150., 1., 750.);
 
+/// Large explosion scorch decals (`Scorch` group in scripts/decals_subrect.txt).
+pub const SCORCH_DECALS: [&str; 2] = ["decals/scorch1_subrect", "decals/scorch2_subrect"];
+/// Small scorch decals (`SmallScorch` group in scripts/decals_subrect.txt).
+pub const SMALL_SCORCH_DECALS: [&str; 3] = [
+    "decals/smscorch1_subrect",
+    "decals/smscorch2_subrect",
+    "decals/smscorch3_subrect",
+];
+
 impl Projectiles {
     /// A projectile past the world's bounds is removed; a missile reports that it died.
-    pub(super) fn left_world(&mut self, projectile: &super::Projectile) {
+    pub(super) fn left_world(&mut self, projectile: &Projectile) {
         self.diagnostics.out_of_world += 1;
         if projectile.kind == ProjectileKind::RpgMissile {
             if let Some(owner) = projectile.npc_owner() {
@@ -23,10 +36,340 @@ impl Projectiles {
             }
         }
     }
+    /// Queues a blast explosion, entity/world scorch, and optional grenade shake.
+    pub(super) fn detonate_grenade(
+        &mut self,
+        (projectile, normal): (&Projectile, Vec3),
+        world: &World,
+        scene: &mut Scene,
+        physics: &mut Physics,
+        (player_feet, player_ducked): (Vec3, bool),
+        damage: &mut Vec<super::Damage>,
+    ) {
+        self.grenade_explosion(
+            projectile.position,
+            projectile.damage,
+            projectile.radius,
+            normal,
+            projectile.owner,
+            world,
+            scene,
+            physics,
+            player_feet,
+            player_ducked,
+            damage,
+        );
+        grenade_scorch(projectile, world, physics, &mut self.decals);
+        grenade_shake(scene, projectile.position, player_feet);
+    }
+
+    /// RPG missile impact explosion, scorch trace, sound stop, and shooter notification.
+    pub(super) fn detonate_missile(
+        &mut self,
+        projectile: &Projectile,
+        world: &World,
+        scene: &mut Scene,
+        physics: &mut Physics,
+        (player_feet, player_ducked): (Vec3, bool),
+        damage: &mut Vec<super::Damage>,
+    ) {
+        scene.sounds.push(crate::sounds::SoundRequest::stop(
+            "Missile.Ignite",
+            crate::sounds::projectile_emitter(projectile.id),
+        ));
+        self.grenade_explosion(
+            projectile.position,
+            projectile.damage,
+            projectile.radius,
+            Vec3::Z,
+            projectile.owner,
+            world,
+            scene,
+            physics,
+            player_feet,
+            player_ducked,
+            damage,
+        );
+        explosion_entity_scorch(projectile.position, world, physics, &mut self.decals);
+        if let Some(owner) = projectile.npc_owner() {
+            self.npc_missiles_died.push(owner);
+        } else {
+            self.missile_events
+                .push(crate::weapon_rpg::MissileEvent::Died);
+        }
+    }
 }
 
 /// A grenade's detonation shake for the player standing at `player_feet`.
 pub(super) fn grenade_shake(scene: &mut Scene, origin: Vec3, player_feet: Vec3) {
     let now = scene.time;
     scene.shakes.start(origin, GRENADE_SHAKE, player_feet, now);
+}
+
+fn pick_scorch(origin: Vec3, small: bool) -> &'static str {
+    let hash =
+        origin.x.to_bits() ^ origin.y.to_bits().rotate_left(7) ^ origin.z.to_bits().rotate_left(13);
+    if small {
+        SMALL_SCORCH_DECALS[hash as usize % SMALL_SCORCH_DECALS.len()]
+    } else {
+        SCORCH_DECALS[hash as usize % SCORCH_DECALS.len()]
+    }
+}
+
+/// Trace for explosion scorch marks, skipping NPCs and thrown grenade physics colliders.
+fn scorch_ray(start: Vec3, end: Vec3, world: &World, physics: &Physics) -> Option<RayHit> {
+    physics.filtered_ray(start, end, &|entity| {
+        !is_projectile_entity(entity)
+            && !world
+                .entities
+                .get(entity)
+                .is_some_and(|e| e.class().starts_with("npc_"))
+    })
+}
+
+/// Frag grenade detonation scorch (`CBaseGrenade::Explode` in `basegrenade_shared.cpp`):
+/// traces `origin + 8 Z` down to `origin - 24 Z`, falling back to `origin -> origin - 32 Z`
+/// if the shifted start sits inside solid geometry.
+pub(super) fn frag_scorch(
+    origin: Vec3,
+    world: &World,
+    physics: &Physics,
+    decals: &mut Vec<(RayHit, &'static str)>,
+) {
+    let start = origin + Vec3::Z * 8.0;
+    let end = origin - Vec3::Z * 24.0;
+    let hit = match scorch_ray(start, end, world, physics) {
+        Some(h) if h.position.distance_squared(start) < 1e-4 => {
+            scorch_ray(origin, origin - Vec3::Z * 32.0, world, physics)
+        }
+        other => other,
+    };
+    if let Some(hit) = hit {
+        decals.push((hit, pick_scorch(origin, false)));
+    }
+}
+
+/// SMG1 grenade impact scorch (`CGrenadeAR2::Detonate` in `grenade_ar2.cpp`):
+/// traces `origin` along velocity (`60` units); places `Scorch` on world BSP brushes and
+/// `SmallScorch` on brush entities / props.
+pub(super) fn smg_grenade_scorch(
+    origin: Vec3,
+    velocity: Vec3,
+    world: &World,
+    physics: &Physics,
+    decals: &mut Vec<(RayHit, &'static str)>,
+) {
+    let dir = velocity.normalize_or_zero();
+    if dir.length_squared() < 0.5 {
+        return;
+    }
+    if let Some(hit) = scorch_ray(origin, origin + dir * 60.0, world, physics) {
+        let world_brush = hit.entity == usize::MAX && physics.static_surfaceprop(&hit).is_none();
+        decals.push((hit, pick_scorch(origin, !world_brush)));
+    }
+}
+
+/// RPG missile and explosive prop scorch (`CEnvExplosion::InputExplode` in `explode.cpp`):
+/// traces `origin + 8 Z` down `40` units to `origin - 32 Z`.
+pub(super) fn explosion_entity_scorch(
+    origin: Vec3,
+    world: &World,
+    physics: &Physics,
+    decals: &mut Vec<(RayHit, &'static str)>,
+) {
+    if let Some(hit) = scorch_ray(
+        origin + Vec3::Z * 8.0,
+        origin - Vec3::Z * 32.0,
+        world,
+        physics,
+    ) {
+        decals.push((hit, pick_scorch(origin, false)));
+    }
+}
+
+/// Queues the retail scorch decal trace for a detonated grenade projectile.
+pub(super) fn grenade_scorch(
+    projectile: &Projectile,
+    world: &World,
+    physics: &Physics,
+    decals: &mut Vec<(RayHit, &'static str)>,
+) {
+    match projectile.kind {
+        ProjectileKind::SmgGrenade => smg_grenade_scorch(
+            projectile.position,
+            projectile.velocity,
+            world,
+            physics,
+            decals,
+        ),
+        ProjectileKind::FragGrenade => frag_scorch(projectile.position, world, physics, decals),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use modkit_core::{Brush, Entity, PhysicsSolid, Plane};
+
+    fn box_brush(min: Vec3, max: Vec3) -> Brush {
+        Brush {
+            planes: vec![
+                Plane {
+                    normal: Vec3::Z,
+                    distance: max.z,
+                },
+                Plane {
+                    normal: Vec3::NEG_Z,
+                    distance: -min.z,
+                },
+                Plane {
+                    normal: Vec3::X,
+                    distance: max.x,
+                },
+                Plane {
+                    normal: Vec3::NEG_X,
+                    distance: -min.x,
+                },
+                Plane {
+                    normal: Vec3::Y,
+                    distance: max.y,
+                },
+                Plane {
+                    normal: Vec3::NEG_Y,
+                    distance: -min.y,
+                },
+            ],
+            contents: 1,
+        }
+    }
+
+    fn floor_world(entities: Vec<Entity>) -> World {
+        World {
+            brushes: vec![box_brush(
+                Vec3::new(-256.0, -256.0, -32.0),
+                Vec3::new(256.0, 256.0, 0.0),
+            )],
+            entities,
+            ..World::default()
+        }
+    }
+
+    #[test]
+    fn frag_explosion_and_start_in_solid_leave_scorch() {
+        let mut world = floor_world(vec![]);
+        world.brushes.push(box_brush(
+            Vec3::new(-256.0, -256.0, 12.0),
+            Vec3::new(256.0, 256.0, 64.0),
+        ));
+        let physics = Physics::new(&world);
+
+        let mut decals = Vec::new();
+        frag_scorch(Vec3::new(0.0, 0.0, 2.0), &world, &physics, &mut decals);
+        assert_eq!(decals.len(), 1);
+        assert!(SCORCH_DECALS.contains(&decals[0].1));
+
+        // Origin at Z = 8 starts inside ceiling [12, 64] when shifted +8 Z -> falls back to origin.
+        let mut solid_decals = Vec::new();
+        frag_scorch(
+            Vec3::new(0.0, 0.0, 8.0),
+            &world,
+            &physics,
+            &mut solid_decals,
+        );
+        assert_eq!(solid_decals.len(), 1);
+        assert!(SCORCH_DECALS.contains(&solid_decals[0].1));
+    }
+
+    #[test]
+    fn smg_grenade_uses_scorch_on_world_and_small_scorch_on_entity() {
+        let ent = Entity {
+            properties: vec![
+                ("classname".into(), "prop_physics".into()),
+                ("model".into(), "models/prop.mdl".into()),
+            ],
+        };
+        let mut world = floor_world(vec![ent]);
+        world.model_physics.insert(
+            "models/prop.mdl#0".into(),
+            PhysicsSolid {
+                mass: 10.0,
+                ..Default::default()
+            },
+        );
+        let mut physics = Physics::new(&world);
+        let body = physics.add_prop_body(
+            &world,
+            "models/prop.mdl#0",
+            Vec3::splat(16.0),
+            Vec3::new(20.0, 0.0, 20.0),
+            glam::Quat::IDENTITY,
+            Vec3::ZERO,
+            Vec3::ZERO,
+        );
+        physics.bind_projectile_entity(body, 0);
+        physics.refresh_queries();
+
+        let mut world_decals = Vec::new();
+        smg_grenade_scorch(
+            Vec3::new(-40.0, 0.0, 20.0),
+            Vec3::new(0.0, 0.0, -500.0),
+            &world,
+            &physics,
+            &mut world_decals,
+        );
+        assert_eq!(world_decals.len(), 1);
+        assert!(SCORCH_DECALS.contains(&world_decals[0].1));
+
+        let mut ent_decals = Vec::new();
+        smg_grenade_scorch(
+            Vec3::new(-4.0, 0.0, 20.0),
+            Vec3::X * 500.0,
+            &world,
+            &physics,
+            &mut ent_decals,
+        );
+        assert_eq!(ent_decals.len(), 1);
+        assert_eq!(ent_decals[0].0.entity, 0);
+        assert!(SMALL_SCORCH_DECALS.contains(&ent_decals[0].1));
+    }
+
+    #[test]
+    fn rpg_and_prop_scorch_misses_above_32_units_and_skips_npcs() {
+        let npc = Entity {
+            properties: vec![("classname".into(), "npc_combine_s".into())],
+        };
+        let mut world = floor_world(vec![npc]);
+        world.model_physics.insert(
+            "models/npc.mdl#0".into(),
+            PhysicsSolid {
+                mass: 50.0,
+                ..Default::default()
+            },
+        );
+        let mut physics = Physics::new(&world);
+        let body = physics.add_prop_body(
+            &world,
+            "models/npc.mdl#0",
+            Vec3::splat(8.0),
+            Vec3::new(0.0, 0.0, 8.0),
+            glam::Quat::IDENTITY,
+            Vec3::ZERO,
+            Vec3::ZERO,
+        );
+        physics.bind_projectile_entity(body, 0);
+        physics.refresh_queries();
+
+        // Within 32 u of floor with an NPC collider in between: skips NPC, scorches floor.
+        let mut near = Vec::new();
+        explosion_entity_scorch(Vec3::new(0.0, 0.0, 20.0), &world, &physics, &mut near);
+        assert_eq!(near.len(), 1);
+        assert_eq!(near[0].0.entity, usize::MAX);
+        assert!(SCORCH_DECALS.contains(&near[0].1));
+
+        // High above floor (> 32 u): no scorch left, matching retail CEnvExplosion.
+        let mut high = Vec::new();
+        explosion_entity_scorch(Vec3::new(0.0, 0.0, 48.0), &world, &physics, &mut high);
+        assert!(high.is_empty());
+    }
 }

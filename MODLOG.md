@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2026-12-06 — Place Scorch and SmallScorch decals on projectile and prop explosions
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Extended `crates/hl2-simulation/src/projectiles/detonation.rs` (`SCORCH_DECALS`, `SMALL_SCORCH_DECALS`, `frag_scorch`, `smg_grenade_scorch`, `explosion_entity_scorch`, `grenade_scorch`, `detonate_grenade`, `detonate_missile`, and unit tests) using `Physics::filtered_ray` skipping `npc_*` entities and thrown grenade colliders:
+    - Frag grenades (`basegrenade_shared.cpp` `CBaseGrenade::Explode`): traces `origin + 8 Z -> origin - 24 Z` (fallback `origin -> origin - 32 Z` on start-in-solid) and places `Scorch`.
+    - SMG1 grenades (`grenade_ar2.cpp` `CGrenadeAR2::Detonate`): traces `origin -> origin + dir * 60` along flight velocity and places `Scorch` on world brushes or `SmallScorch` on props / brush entities.
+    - RPG missiles and explosive props (`weapon_rpg.cpp` -> `explode.cpp` `CEnvExplosion::InputExplode`): traces `origin + 8 Z -> origin - 32 Z` and places `Scorch`.
+  - Wired detonation scorches into `crates/hl2-simulation/src/projectiles.rs` (`explode_props`, `RpgMissile`, and `detonated` grenades), tightening `projectiles.rs` (`1248 -> 1226` production lines) and `tick` (`386 -> 362` lines) in `scripts/checks/architecture-baseline.json`.
+  - Preloaded `Scorch` (`decals/scorch{1,2}_subrect`) and `SmallScorch` (`decals/smscorch{1,2,3}_subrect`) plus their `$modelmaterial`s in `crates/hl2-simulation/src/impacts.rs` (`decal_materials`, total 112 decals), and fixed `load_decal` to default omitted `$decalscale` to `1.0` (matching Source `Subrect` materials whose atlas omits `$decalscale`).
+  - Updated expected `impacts` counts in `test-inputs/expected/bevy-{effect-explosion,entities-weapons,frag-empty-switch,frag-native,frag-wall,particles-fire,particles-smoke,rpg}.json`.
+- Why — Detonating SMG1 grenades, frag grenades, RPG rockets, and explosive props left no scorch marks on surfaces, and `load_decal` previously defaulted missing `$decalscale` to `0.1` instead of `1.0`.
+- Tested how —
+  - `cargo test -p hl2-simulation owned_marks_use_preloaded_textures_and_surface_sounds -- --ignored` against the owned Half-Life 2 installation.
+  - `validate.sh` (architecture guardrails, replay coordinates, 148 Python tests, all 4 plugin builds, full workspace Rust tests, strict Clippy, rustfmt) and isolation check.
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`), ran headless SMG1-grenade and RPG floor scorch captures on `d1_trainstation_02`, and ran the full 114-check packaged replay suite (`scripts/checks/replays.py`, `NO_BUILD=1`), refreshing the 8 explosion fixtures' `impacts` outcomes and re-running those 8 checks.
+- Result — All validation checks pass. Owned-install test confirms 112 decals load (`decals/scorch1_subrect` world width `128.0`, `decals/smscorch1_subrect` world width `32.0`, translucent `true`, 0 new errors). Both `d1_trainstation_02` captures render full-size dark radial scorch marks cleanly on cobblestone (`decal_draws: 1, unclippable: 0`). In `scripts/checks/replays.py`, 106/114 checks passed unchanged and all 8 explosion checks matched after updating their recorded `impacts` outcomes (`0` regressions).
+- Still broken or not tested — Explosive-prop (`explode_props`) visual scorch capture in gameplay and `SmallScorch` / `$modelmaterial` scorches on curved or dynamic studio models (`studio_decals`) are **not tested** visually (`SmallScorch` entity selection is covered by unit tests).
+
 ## 2026-12-06 — Eject viewmodel brass and shotgun shells while shooting
 
 - Agent/model — Antigravity (model id not recorded).
