@@ -69,6 +69,32 @@ pub(super) fn smooth_stairs_value(console: &Console) -> Option<String> {
     Some(u8::from(console.smooth_stairs).to_string())
 }
 
+/// `rope_wind_dist` (retail default 1000): distance from a rope within which wind gusts apply.
+pub(super) fn rope_wind_dist(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    match args {
+        [] => {
+            console.log(format!(
+                "\"{}\" = \"{}\"",
+                spec.name, console.rope_wind_dist
+            ));
+        }
+        [arg] => {
+            let value = arg.parse::<f32>().map_err(|_| spec.usage())?;
+            if !value.is_finite() {
+                return Err(spec.usage());
+            }
+            console.rope_wind_dist = value.max(0.);
+            console.log(format!("{} {}", spec.name, console.rope_wind_dist));
+        }
+        _ => return Err(spec.usage()),
+    }
+    Ok(None)
+}
+
+pub(super) fn rope_wind_dist_value(console: &Console) -> Option<String> {
+    Some(console.rope_wind_dist.to_string())
+}
+
 /// `impulse 100` toggles the flashlight (not a cheat); `impulse 101` grants the loadout (a cheat).
 pub(super) fn impulse(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
     match args {

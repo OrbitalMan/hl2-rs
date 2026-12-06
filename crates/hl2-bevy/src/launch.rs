@@ -168,6 +168,7 @@ pub(super) fn add_presentation_systems(app: &mut App) {
         PostUpdate,
         (
             rendering::present_entities.run_if(crate::isolation::run_animation),
+            rendering::ropes::present_ropes,
             rendering::lod::switch_levels.after(rendering::present_entities),
             rendering::variant_warmup::warm_hidden_variants
                 .after(rendering::present_entities)

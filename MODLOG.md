@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-06 — Render move_rope and keyframe_rope cables
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `crates/hl2-simulation/src/ropes.rs` (`RopeSim`, `spline`, `v_step`, `Gusts`, `extract_ropes`, exported from `crates/hl2-simulation/src/lib.rs`) implementing 50 Hz fixed-step damped Verlet rope settling and gusts (gravity 1500 units/s², 3 solver sweeps, `Slack` offset `-100`, Catmull-Rom / `Barbed` splines, `Dangling`, `parentname`, `RopeShader`/`RopeMaterial`, 3D-sky `background_entities`, and 6-axis `LightingData` vertex light).
+  - Registered the `rope_wind_dist` cvar (default `1000`) in `crates/hl2-ui/src/console.rs`, `console/commands.rs`, `console/commands/cheats.rs`, and `console/commands/cvars.golden`.
+  - Added `crates/hl2-bevy/assets/shaders/rope.wesl` and `crates/hl2-bevy/src/rendering/ropes.rs` (`RopeMaterial`, `PreparedRopes::load`, `install`, `present_ropes`), extracted `mip_image_with_format` in `crates/hl2-bevy/src/rendering/material.rs` for linear normal-map uploads, and wired loading/installation/presentation and `"ropes"` map metadata through `rendering.rs`, `lib.rs`, `assets.rs`, `assets/loading.rs`, `startup.rs`, `map_install.rs`, and `launch.rs`.
+  - Added unit tests in `crates/hl2-simulation/src/ropes.rs` and `crates/hl2-bevy/src/rendering/ropes.rs`.
+- Why — `move_rope` and `keyframe_rope` entities were previously not rendered (`docs/retail-differences.md` "Ropes and cables").
+- Tested how —
+  - `validate.sh` (architecture guardrails, replay coordinates, 148 Python tests, all plugin feature builds, full workspace Rust tests, strict Clippy, rustfmt) and isolation check.
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and captured `1280×800` headless PNG (`d1_trainstation_02` at `-2200 -1100 180`, yaw `55`, pitch `20`, 60 frames).
+- Result — All validation checks pass. On `d1_trainstation_02`, 34 rope spans (64 strips with `_back` anti-aliasing, `errors: []`) loaded in `4.57 ms` (`install_ropes: 0.018 ms`), and the capture renders sagging overhead utility cables cleanly against the skybox and buildings.
+- Still broken or not tested — Wind sway animation across multi-second playback, parented moving endpoints, `env_wind`, world collision (`Collide = 1`), `Barbed`, `Dangling`, `ScrollSpeed`, `Breakable`, 3D-sky ropes, and full `replays.py` suite are **not tested** yet (full `replays.py` deferred until Task 3).
+
 ## 2026-12-06 — Update Video > Advanced water and shader development status hints
 
 - Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).

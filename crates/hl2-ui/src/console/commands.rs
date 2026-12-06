@@ -186,6 +186,13 @@ pub const COMMANDS: &[Spec] = &[
         cheats::smooth_stairs,
         cheats::smooth_stairs_value,
     ),
+    cvar(
+        "rope_wind_dist",
+        "rope_wind_dist [units]: max camera distance at which wind blows ropes",
+        &[Arg::Free],
+        cheats::rope_wind_dist,
+        cheats::rope_wind_dist_value,
+    ),
     command(
         "impulse",
 
@@ -936,6 +943,7 @@ mod tests {
             "hostport" => "27016",
             "fps_max" => "60",
             "engine_no_focus_sleep" => "0",
+            "rope_wind_dist" => "500",
             other => panic!("{other}: no golden value"),
         }
         .to_owned()

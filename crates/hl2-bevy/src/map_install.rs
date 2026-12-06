@@ -156,6 +156,15 @@ pub(crate) fn install_map(
     laps.mark("sky");
     rendering::detail_props::install(loaded.details, filtering.0, commands);
     laps.mark("detail_props");
+    let initial_poses: Vec<(glam::Vec3, glam::Quat)> = loaded
+        .gameplay
+        .scene
+        .states
+        .iter()
+        .map(|s| (s.origin, s.rotation))
+        .collect();
+    rendering::ropes::install(loaded.ropes, initial_poses, filtering, commands);
+    laps.mark("ropes");
     drop_elsewhere::<sky::Sky>(commands);
     commands.insert_resource(sky::Sky::new(
         loaded.bsp,

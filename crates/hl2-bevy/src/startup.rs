@@ -134,6 +134,7 @@ pub(crate) fn load_stub(
         effects,
         water: Default::default(),
         details: Default::default(),
+        ropes: Default::default(),
         gaze: std::collections::BTreeMap::new(),
         flexes: std::collections::BTreeMap::new(),
         eyes: std::collections::BTreeMap::new(),

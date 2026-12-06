@@ -165,11 +165,12 @@ pub(super) fn unfilter<'a>(
     }
 }
 
-/// A repeating sRGB texture with its authored VTF mip chain (largest first), sampled
-/// according to the configured filtering mode.
-pub(super) fn mip_image_filtered(
+/// A repeating texture with its authored VTF mip chain (largest first), sampled according to
+/// `filtering`, in sRGB or linear color space.
+pub(super) fn mip_image_with_format(
     chain: &[source_assets::vtf::Image],
     filtering: hl2_ui::config::Filtering,
+    srgb: bool,
 ) -> Image {
     let top = &chain[0];
     let total_bytes: usize = chain.iter().map(|mip| mip.rgba.len()).sum();
@@ -177,6 +178,11 @@ pub(super) fn mip_image_filtered(
     for mip in chain {
         data.extend_from_slice(&mip.rgba);
     }
+    let format = if srgb {
+        TextureFormat::Rgba8UnormSrgb
+    } else {
+        TextureFormat::Rgba8Unorm
+    };
     let mut result = Image::new_uninit(
         Extent3d {
             width: top.width.into(),
@@ -184,13 +190,22 @@ pub(super) fn mip_image_filtered(
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        TextureFormat::Rgba8UnormSrgb,
+        format,
         RenderAssetUsages::RENDER_WORLD,
     );
     result.data = Some(data);
     result.texture_descriptor.mip_level_count = chain.len() as u32;
     result.sampler = ImageSampler::Descriptor(sampler_descriptor(true, filtering));
     result
+}
+
+/// A repeating sRGB texture with its authored VTF mip chain (largest first), sampled
+/// according to the configured filtering mode.
+pub(super) fn mip_image_filtered(
+    chain: &[source_assets::vtf::Image],
+    filtering: hl2_ui::config::Filtering,
+) -> Image {
+    mip_image_with_format(chain, filtering, true)
 }
 
 #[allow(dead_code)]

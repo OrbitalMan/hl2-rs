@@ -163,18 +163,10 @@ pub(crate) fn load(input: LoadInput<'_>, mode: LoadMode) -> Result<LoadedMap> {
         progress,
         &mut timing,
     )?;
-    let details = crate::rendering::detail_props::PreparedDetails::load(
-        &vfs,
-        &mut bsp,
-        &world,
-        config.video.picmip(),
-    );
-    timing.mark("detail_props");
+    let (details, ropes, water) =
+        load_world_decor(&vfs, &mut bsp, &world, &materials, config, &mut timing);
     texture_errors.extend(cubemap_errors);
     texture_errors.extend(aux.errors);
-    let water =
-        super::water::PreparedWater::build(&world, &materials, config.video.advanced.water_detail);
-    timing.mark("water");
     let mut load_timings = timing.finish();
     load_timings.extend(aux.timings);
     Ok(LoadedMap {
@@ -186,6 +178,7 @@ pub(crate) fn load(input: LoadInput<'_>, mode: LoadMode) -> Result<LoadedMap> {
         effects,
         water,
         details,
+        ropes,
         eyes: aux.faces.eyes,
         gaze: aux.faces.gaze,
         flexes: aux.faces.flexes,
@@ -206,6 +199,29 @@ pub(crate) fn load(input: LoadInput<'_>, mode: LoadMode) -> Result<LoadedMap> {
         vfs,
         geometry: None,
     })
+}
+
+fn load_world_decor(
+    vfs: &Vfs,
+    bsp: &mut Bsp,
+    world: &World,
+    materials: &BTreeMap<String, super::MaterialData>,
+    config: &hl2_ui::config::Config,
+    timing: &mut Timings,
+) -> (
+    crate::rendering::detail_props::PreparedDetails,
+    crate::rendering::ropes::PreparedRopes,
+    super::water::PreparedWater,
+) {
+    let picmip = config.video.picmip();
+    let details = crate::rendering::detail_props::PreparedDetails::load(vfs, bsp, world, picmip);
+    timing.mark("detail_props");
+    let ropes = crate::rendering::ropes::PreparedRopes::load(vfs, world, picmip);
+    timing.mark("ropes");
+    let water =
+        super::water::PreparedWater::build(world, materials, config.video.advanced.water_detail);
+    timing.mark("water");
+    (details, ropes, water)
 }
 
 fn prepare_gameplay(
