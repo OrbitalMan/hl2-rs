@@ -44,6 +44,11 @@ impl Effects {
             gibs: BTreeMap::new(),
             gib_state: BTreeMap::new(),
             gib_draws: 0,
+            shell_tracker: Default::default(),
+            shells: Vec::new(),
+            shell_time: 0.,
+            shells_ejected: 0,
+            shell_draws: 0,
         }
     }
 }

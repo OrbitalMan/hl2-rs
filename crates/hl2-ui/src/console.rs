@@ -104,6 +104,8 @@ pub struct Console {
     pub smooth_stairs: bool,
     /// `rope_wind_dist`: distance from a rope within which wind gusts blow (units).
     pub rope_wind_dist: f32,
+    /// `cl_ejectbrass`: eject brass/shotgun shells from first-person viewmodel animations.
+    pub eject_brass: bool,
     /// `fps_max` and `engine_no_focus_sleep`, which the host paces frames from.
     pub frame_rate: frame_rate::FrameRate,
     /// What outside readers of the console use (log file).
@@ -315,6 +317,7 @@ impl Default for Console {
             ladder_use_only: false,
             smooth_stairs: true,
             rope_wind_dist: hl2_simulation::ropes::WIND_DIST,
+            eject_brass: true,
             frame_rate: frame_rate::FrameRate::default(),
             remote: remote::Remote::default(),
             startup_commands: Vec::new(),

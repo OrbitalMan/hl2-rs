@@ -4,8 +4,8 @@ use crate::{gameplay::Gameplay, rendering};
 use bevy::{
     asset::Assets,
     prelude::{
-        AlphaMode, Commands, Component, Mesh3d, MeshMaterial3d, Query, Res, ResMut, Transform,
-        Visibility, With,
+        AlphaMode, Bundle, Commands, Component, Entity, Mesh3d, MeshMaterial3d, Query, Res, ResMut,
+        Transform, Visibility, With,
     },
 };
 
@@ -38,8 +38,41 @@ pub fn gib_models(world: &modkit_core::World) -> std::collections::BTreeSet<(Str
     gibs
 }
 
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub(crate) struct GibDraw;
+
+pub(super) fn spawn_fading_parts<B: Bundle + Clone>(
+    commands: &mut Commands,
+    parts: &[ModelPart],
+    materials: &mut Assets<rendering::SourceMaterial>,
+    transform: Transform,
+    extra: B,
+) -> Vec<(
+    Entity,
+    bevy::asset::Handle<rendering::SourceMaterial>,
+    AlphaMode,
+)> {
+    let mut spawned = Vec::with_capacity(parts.len());
+    for (mesh, material) in parts {
+        let Some(own) = materials.get(material).cloned() else {
+            continue;
+        };
+        let alpha = own.alpha;
+        let own = materials.add(own);
+        let entity = commands
+            .spawn((
+                crate::campaign::MapOwned,
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(own.clone()),
+                transform,
+                Visibility::Visible,
+                extra.clone(),
+            ))
+            .id();
+        spawned.push((entity, own, alpha));
+    }
+    spawned
+}
 
 /// Gibs use studio lighting (GetAmbientLightColor + direct light calculation) evaluated
 /// at its center like other studio models, and alpha-blended while SUB_FadeOut runs.
@@ -76,25 +109,8 @@ pub fn present_gibs(
                 .get(&gib.render_key())
                 .cloned()
                 .unwrap_or_default();
-            let mut spawned = Vec::new();
-            for (mesh, material) in parts {
-                let Some(own) = materials.get(&material).cloned() else {
-                    continue;
-                };
-                let alpha = own.alpha;
-                let own = materials.add(own);
-                let entity = commands
-                    .spawn((
-                        crate::campaign::MapOwned,
-                        Mesh3d(mesh),
-                        MeshMaterial3d(own.clone()),
-                        transform,
-                        Visibility::Visible,
-                        GibDraw,
-                    ))
-                    .id();
-                spawned.push((entity, own, alpha));
-            }
+            let spawned =
+                spawn_fading_parts(&mut commands, &parts, &mut materials, transform, GibDraw);
             effects.gibs.insert(gib.id, spawned);
         }
         let center = gib.position;

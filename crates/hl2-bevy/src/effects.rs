@@ -6,6 +6,7 @@ mod marks;
 mod material;
 mod model_reading;
 mod quads;
+mod shells;
 mod shots;
 mod sprite_modes;
 pub(crate) mod warmup;
@@ -23,6 +24,7 @@ use modkit_core::Surface;
 pub(crate) use quads::QuadDraw;
 use quads::QuadLayer;
 pub use quads::install_quad_buffer;
+pub use shells::present_shells;
 use source_assets::vpk::Vfs;
 use std::collections::BTreeMap;
 
@@ -257,6 +259,11 @@ pub struct Effects {
     viewmodel_quads: QuadLayer,
     quad_gpu: quads::QuadGpu,
     viewmodel_draws: usize,
+    shell_tracker: hl2_simulation::shells::ShellEjectTracker,
+    shells: Vec<shells::ActiveShell>,
+    shell_time: f64,
+    shells_ejected: usize,
+    shell_draws: usize,
     rng: u64,
     /// The viewmodel's bob and lag, and the viewmodel camera's position in viewmodel space
     /// (Source axes) that its sway gives (`camera::present_player_view`).
@@ -290,7 +297,7 @@ impl Effects {
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({"sprite_draws":self.draws,"pooled_quads":self.quads.counts().0,"batched_quads":self.quads.counts().1,
             "viewmodel_sprite_draws":self.viewmodel_draws,"stuck_bolt_draws":self.stuck.len(),
-            "grenade_draws":self.grenade_draws,"gib_draws":self.gib_draws,"decal_draws":self.mark_draws,"pose_mismatches":self.pose_mismatches, "observed_decals":self.observed_decals,"observed_grenades":self.observed_grenades,
+            "grenade_draws":self.grenade_draws,"gib_draws":self.gib_draws,"shells_ejected":self.shells_ejected,"shell_draws":self.shell_draws,"decal_draws":self.mark_draws,"pose_mismatches":self.pose_mismatches, "observed_decals":self.observed_decals,"observed_grenades":self.observed_grenades,
             "muzzle_flashes":self.source.muzzle.flashes,"tracers":self.source.muzzle.tracers_made,
             "ball_frames":self.source.ball_frames,"effect_frames":self.source.effect_frames,
             "particle_emitters":self.source.particles.diagnostics,"missing_particle_draws":self.source.missing_particle_draws,
@@ -396,6 +403,11 @@ pub fn adopt(source: ProjectileVisuals, commands: &mut Commands) {
         e.stuck.clear();
         e.gibs.clear();
         e.gib_state.clear();
+        e.shells.clear();
+        e.shell_tracker = Default::default();
+        e.shell_time = 0.;
+        e.shells_ejected = 0;
+        e.shell_draws = 0;
     });
 }
 fn mesh(

@@ -45,6 +45,7 @@ pub mod rotating;
 pub mod screen_shake;
 pub mod script_intro;
 pub mod selection;
+pub mod shells;
 pub mod skill;
 pub mod sounds;
 pub mod soundscapes;

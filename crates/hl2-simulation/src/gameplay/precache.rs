@@ -38,7 +38,12 @@ pub fn required_weapons(
 /// Projectile models uniquely owned by a player weapon class (only needed when that weapon is).
 pub fn projectile_models(class: &str) -> &'static [&'static str] {
     match class {
-        "weapon_smg1" => &[crate::projectiles::GRENADE_MODEL],
+        "weapon_pistol" => &[crate::shells::SHELL_MODEL],
+        "weapon_smg1" => &[
+            crate::projectiles::GRENADE_MODEL,
+            crate::shells::SHELL_MODEL,
+        ],
+        "weapon_shotgun" => &[crate::shells::SHOTGUN_SHELL_MODEL],
         "weapon_frag" => &[crate::projectiles::FRAG_MODEL],
         "weapon_crossbow" => &[crate::weapon_crossbow::BOLT_MODEL],
         "weapon_rpg" => &[
@@ -53,6 +58,8 @@ pub fn projectile_models(class: &str) -> &'static [&'static str] {
 /// Extra fixed soundscript cues tied to a specific player weapon class.
 pub fn extra_sound_cues(class: &str) -> &'static [&'static str] {
     match class {
+        "weapon_pistol" | "weapon_smg1" => &[crate::shells::BOUNCE_SHELL],
+        "weapon_shotgun" => &[crate::shells::BOUNCE_SHOTGUN_SHELL],
         "weapon_crossbow" => &[
             "Weapon_Crossbow.BoltHitWorld",
             "Weapon_Crossbow.BoltHitBody",

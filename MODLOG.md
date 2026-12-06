@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-06 — Eject viewmodel brass and shotgun shells while shooting
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `crates/hl2-simulation/src/shells.rs` (`ShellKind`, `ShellState`, `ShellEjectTracker`, `step`, `should_sound`, `bounce_volume`, exported from `crates/hl2-simulation/src/lib.rs`) matching Source SDK `CL_EVENT_EJECTBRASS1` (`6001`, `game/client/c_baseanimating.cpp`) and `CTempEnts::EjectBrass` (`game/client/c_te_legacytempents.cpp`: gravity `600`, damping `0.5`, velocity `150..200` + world jitter, spin `+-1024` deg/s, `1..2 s` life + `2 s` fade, `Bounce.Shell`/`Bounce.ShotgunShell`, 64 active cap).
+  - Extracted shared `ViewmodelEventCursor` in `crates/hl2-simulation/src/sounds.rs` for both `WeaponAnimationSounds` and `ShellEjectTracker`.
+  - Updated `crates/hl2-simulation/src/gameplay/precache.rs` to precache `models/weapons/shell.mdl`, `models/weapons/shotgun_shell.mdl`, `Bounce.Shell`, and `Bounce.ShotgunShell` for `weapon_pistol`, `weapon_smg1`, and `weapon_shotgun`.
+  - Registered the `cl_ejectbrass` cvar (default `1`) in `crates/hl2-ui/src/console.rs`, `console/commands.rs`, `console/commands/cheats.rs`, and `console/commands/cvars.golden`.
+  - Added `crates/hl2-bevy/src/effects/shells.rs` (`present_shells`, sharing `effects/gibs.rs::spawn_fading_parts`), wired through `effects.rs`, `effects/initial.rs`, and `launch.rs`: converts attachment `2` into world space with `FormatViewModelAttachment` and spawns/renders casings on `RenderLayers::layer(0)` matching HL2 retail `CTempEnts::EjectBrass`.
+  - Added unit tests in `crates/hl2-simulation/src/shells.rs`.
+- Why — Firing SMG1 and pumping the shotgun previously ejected no spent casings (`CL_EVENT_EJECTBRASS1` was unhandled).
+- Tested how —
+  - `validate.sh` (architecture guardrails, replay coordinates, 148 Python tests, all 4 plugin builds, full workspace Rust tests, strict Clippy, rustfmt) and isolation check.
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and ran headless captures on `d1_trainstation_02` firing `weapon_smg1` bursts and `weapon_shotgun` through its pump cycle.
+- Result — All validation checks pass. Captures confirm `shells_ejected: 2, shell_draws: 2, model_errors: []` for SMG1 and `shells_ejected: 1, shell_draws: 1, model_errors: []` for shotgun, with `shell.mdl` and `shotgun_shell.mdl` visibly ejecting at retail scale behind/beside the viewmodel without sight overlap or clipping.
+- Still broken or not tested — Multi-second floor bounce audio playback, `cl_ejectbrass 0` toggle capture, `weapon_pistol` shell capture, third-person/NPC shell ejection (`AE_NPC_EJECTBRASS` / world guns), and the full `replays.py` suite are **not tested** yet (full `replays.py` deferred until Task 3).
+
 ## 2026-12-06 — Render move_rope and keyframe_rope cables
 
 - Agent/model — Antigravity (model id not recorded).

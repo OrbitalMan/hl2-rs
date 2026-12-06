@@ -767,19 +767,20 @@ pub fn decode(path: &str, encoded: Vec<u8>) -> Result<(Vec<u8>, AudioSummary)> {
     Ok((data, summary))
 }
 
-/// The retained viewmodel event cursor, independent of rendering frame rate.
+/// Retained cursor advancing over the active viewmodel clip without duplicating frame events.
 #[derive(Default)]
-pub struct WeaponAnimationSounds {
+pub struct ViewmodelEventCursor {
     previous: Option<(String, String, f64, f32)>,
 }
-impl WeaponAnimationSounds {
-    pub fn events(
+impl ViewmodelEventCursor {
+    pub fn collect<T>(
         &mut self,
         world: &modkit_core::World,
         inventory: &crate::gameplay::Inventory,
         weapons: &BTreeMap<String, crate::gameplay::Weapon>,
         time: f64,
-    ) -> Vec<modkit_core::animation::ClipEvent> {
+        mut map: impl FnMut(&modkit_core::animation::ClipEvent) -> Option<T>,
+    ) -> Vec<T> {
         let Some(weapon) = weapons.get(&inventory.active) else {
             return vec![];
         };
@@ -803,10 +804,7 @@ impl WeaponAnimationSounds {
         let events = clip
             .events_between(previous, elapsed)
             .into_iter()
-            .filter(|event| {
-                (event.id == 5004 || event.name == "AE_CL_PLAYSOUND") && !event.options.is_empty()
-            })
-            .cloned()
+            .filter_map(&mut map)
             .collect();
         self.previous = Some((
             inventory.active.clone(),
@@ -815,6 +813,27 @@ impl WeaponAnimationSounds {
             elapsed,
         ));
         events
+    }
+}
+
+/// The retained viewmodel event cursor, independent of rendering frame rate.
+#[derive(Default)]
+pub struct WeaponAnimationSounds {
+    cursor: ViewmodelEventCursor,
+}
+impl WeaponAnimationSounds {
+    pub fn events(
+        &mut self,
+        world: &modkit_core::World,
+        inventory: &crate::gameplay::Inventory,
+        weapons: &BTreeMap<String, crate::gameplay::Weapon>,
+        time: f64,
+    ) -> Vec<modkit_core::animation::ClipEvent> {
+        self.cursor
+            .collect(world, inventory, weapons, time, |event| {
+                ((event.id == 5004 || event.name == "AE_CL_PLAYSOUND") && !event.options.is_empty())
+                    .then(|| event.clone())
+            })
     }
 }
 

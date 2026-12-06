@@ -187,6 +187,13 @@ pub const COMMANDS: &[Spec] = &[
         cheats::smooth_stairs_value,
     ),
     cvar(
+        "cl_ejectbrass",
+        "cl_ejectbrass [0|1]: eject brass shells from the viewmodel while firing",
+        BOOLEAN,
+        cheats::eject_brass,
+        cheats::eject_brass_value,
+    ),
+    cvar(
         "rope_wind_dist",
         "rope_wind_dist [units]: max camera distance at which wind blows ropes",
         &[Arg::Free],

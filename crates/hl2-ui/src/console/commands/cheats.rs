@@ -69,6 +69,15 @@ pub(super) fn smooth_stairs_value(console: &Console) -> Option<String> {
     Some(u8::from(console.smooth_stairs).to_string())
 }
 
+/// `cl_ejectbrass` (retail default 1): eject viewmodel brass/shotgun shells while shooting.
+pub(super) fn eject_brass(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    bool_cvar(console, spec, args, |c| &mut c.eject_brass)
+}
+
+pub(super) fn eject_brass_value(console: &Console) -> Option<String> {
+    Some(u8::from(console.eject_brass).to_string())
+}
+
 /// `rope_wind_dist` (retail default 1000): distance from a rope within which wind gusts apply.
 pub(super) fn rope_wind_dist(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
     match args {
