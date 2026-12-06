@@ -318,6 +318,7 @@ fn every_plugin_placeholder_has_text_and_an_hl2rs_token() {
         "#HL2RS_VerticalFov",
         "#HL2RS_ViewmodelFov",
         "#HL2RS_StatusMotionBlur",
+        "#HL2RS_StatusShaderDetail",
     ] {
         let key = token.trim_start_matches('#');
         assert!(
@@ -448,4 +449,28 @@ fn the_policy_widens_the_console_fov_range_past_retail() {
     assert_eq!(console.config.video.fov, 50., "the plugin's own floor");
     let saved = Config::from_json(br#"{ "video": { "fov": 120 } }"#).unwrap();
     assert_eq!(with_policy(saved).video.effective_fov(), 120.);
+}
+
+#[test]
+fn advanced_status_reports_shader_partial_and_motion_blur_note() {
+    use hl2_ui::extensions::VideoExtension;
+
+    let policy = crate::ui::AdvancedPolicy;
+    assert_eq!(
+        policy.advanced_status(AdvancedChoice::ShaderDetail),
+        Some("#HL2RS_StatusShaderDetail")
+    );
+    assert_eq!(
+        policy.advanced_status(AdvancedChoice::MotionBlur),
+        Some("#HL2RS_StatusMotionBlur")
+    );
+    assert_eq!(policy.advanced_status(AdvancedChoice::WaterDetail), None);
+
+    let mut resources = hl2_ui::gameui::resources::GameUiResources::default();
+    let mut extensions = Extensions::default();
+    crate::register(&mut extensions).unwrap();
+    extensions.prepare_resources(&mut resources);
+    let text = resources.localization.text("#HL2RS_StatusShaderDetail");
+    assert!(text.starts_with("Partially implemented:"), "{text}");
+    assert!(text.contains("Potato"), "{text}");
 }

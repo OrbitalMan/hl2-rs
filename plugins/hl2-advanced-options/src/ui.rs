@@ -77,8 +77,12 @@ impl VideoExtension for AdvancedPolicy {
     fn selected_blur(&self, video: &AdvancedVideoSettings) -> usize {
         crate::motion_blur::selected(video) as usize
     }
-    fn blur_status(&self) -> Option<&'static str> {
-        Some("#HL2RS_StatusMotionBlur")
+    fn advanced_status(&self, choice: AdvancedChoice) -> Option<&'static str> {
+        match choice {
+            AdvancedChoice::MotionBlur => Some("#HL2RS_StatusMotionBlur"),
+            AdvancedChoice::ShaderDetail => Some("#HL2RS_StatusShaderDetail"),
+            _ => None,
+        }
     }
     fn framing_profiles(&self) -> &'static dyn hl2_ui::extensions::FramingProfiles {
         &crate::framing::AdvancedFraming

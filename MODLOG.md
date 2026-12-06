@@ -1,5 +1,18 @@
 # MODLOG
 
+## 2026-12-06 — Update Video > Advanced water and shader development status hints
+
+- Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).
+- Changed —
+  - Updated `#HL2RS_StatusWater` in `crates/hl2-ui/src/gameui/localize/placeholders.rs` from `"Not implemented: water reflections and refraction are not rendered yet..."` to `"Partially implemented: Simple disables refraction; Reflect world and Reflect all both use refraction and cubemaps (no planar reflections yet)."`
+  - Generalized `VideoExtension::blur_status` to `VideoExtension::advanced_status(&self, choice: AdvancedChoice)` in `crates/hl2-ui/src/extensions/video.rs` and `crates/hl2-ui/src/gameui/options/hints.rs` so video policies can supply or override hover status hints on any Video > Advanced combo while preserving core's cyan corner marks (`support::development`).
+  - Added `#HL2RS_StatusShaderDetail` (`"Partially implemented: Potato disables environment maps and 3D skyboxes; Low, High, and Very High do not differ yet."`) in `plugins/hl2-advanced-options/src/localize.rs` and returned it for `ShaderDetail` alongside `#HL2RS_StatusMotionBlur` in `plugins/hl2-advanced-options/src/ui.rs`.
+  - Audited all Video > Advanced controls and updated unit tests (`support/tests.rs`, `options/tests/hints.rs`, `policy_tests.rs`) and `docs/gameui.md`.
+- Why — Audited Options > Video > Advanced cyan markers and tooltips: `WaterDetail` has working Simple vs refractive/cubemap tiers (missing only planar reflections), and `ShaderDetail` has a working `Potato` tier under `hl2-advanced-options` (while `Low`/`High`/`Very High` still have no runtime effect). `Multicore`, `ClassicEffects`, and `D3D9Ex` remain unimplemented with zero runtime consumers.
+- Tested how — `validate.sh`, release build (`scripts/build-bevy.sh`), packaged `options_status` replay (`replays.py`) plus Video > Advanced hover capture inspecting `WaterDetail` and `ShaderDetail` cyan tooltips.
+- Result — All checks pass; updated cyan hints render cleanly for both `WaterDetail` and `ShaderDetail` while keeping `MotionBlur` unmarked and `ModelDetail`/`TextureDetail`/`ShadowDetail`/`ColorCorrection`/`AntialiasingMode`/`FilteringMode`/`VSync`/`FovSlider` unmarked.
+- Still broken or not tested — `D3D9Ex` Windows-only control visibility/tooltip is **not tested** on macOS.
+
 ## 2026-12-06 — Fade portal windows by distance and blend Simple water
 
 - Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).

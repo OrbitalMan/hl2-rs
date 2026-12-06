@@ -44,7 +44,7 @@ pub const PLACEHOLDER_STRINGS: &[(&str, &str)] = &[
     ("HL2RS_StatusLanguage", "Not implemented: changing the spoken language does not switch voice audio yet."),
     ("HL2RS_StatusGamepad", "Not implemented: controller input and these controller settings are not connected yet."),
     ("HL2RS_StatusShaders", "Not implemented: shader quality does not change with this setting yet."),
-    ("HL2RS_StatusWater", "Not implemented: water reflections and refraction are not rendered yet. This setting has no effect."),
+    ("HL2RS_StatusWater", "Partially implemented: Simple disables refraction; Reflect world and Reflect all both use refraction and cubemaps (no planar reflections yet)."),
     ("HL2RS_StatusMulticore", "Not implemented: this setting does not change how rendering work is shared across CPU cores."),
     ("HL2RS_StatusClassicEffects", "Not implemented: this setting does not switch between classic and updated effects yet."),
     ("HL2RS_StatusAero", "Not implemented: this setting does not change Windows desktop effects."),

@@ -90,8 +90,8 @@ pub trait VideoExtension: std::fmt::Debug + Send + Sync {
     fn selected_blur(&self, video: &AdvancedVideoSettings) -> usize {
         usize::from(video.motion_blur)
     }
-    /// A development status token for the motion blur combo.
-    fn blur_status(&self) -> Option<&'static str> {
+    /// A development status token for a Video > Advanced combo, overriding core's default status.
+    fn advanced_status(&self, _choice: AdvancedChoice) -> Option<&'static str> {
         None
     }
     /// The viewmodel framing profiles this policy offers.

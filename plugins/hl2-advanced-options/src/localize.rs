@@ -5,6 +5,10 @@ pub const PLACEHOLDER_STRINGS: &[(&str, &str)] = &[
         "HL2RS_StatusMotionBlur",
         "Advanced adds viewmodel animation blur to retail camera blur.",
     ),
+    (
+        "HL2RS_StatusShaderDetail",
+        "Partially implemented: Potato disables environment maps and 3D skyboxes; Low, High, and Very High do not differ yet.",
+    ),
     ("HL2RS_AspectUltrawide21x9", "Ultrawide 21:9"),
     ("HL2RS_AspectUltrawide32x9", "Super Ultrawide 32:9"),
     ("HL2RS_AspectSquare1x1", "Square 1:1"),

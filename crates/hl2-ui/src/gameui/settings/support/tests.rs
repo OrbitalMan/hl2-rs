@@ -120,4 +120,20 @@ fn unfinished_features_have_specific_localizable_status() {
         assert!(token.starts_with("#HL2RS_"));
         assert_ne!(localization.text(token), token);
     }
+    assert!(localization
+        .text(
+            development(Binding::Choice(Choice::Advanced(
+                AdvancedChoice::WaterDetail
+            )))
+            .unwrap(),
+        )
+        .starts_with("Partially implemented:"));
+    assert!(localization
+        .text(
+            development(Binding::Choice(Choice::Advanced(
+                AdvancedChoice::ShaderDetail
+            )))
+            .unwrap(),
+        )
+        .starts_with("Not implemented:"));
 }
