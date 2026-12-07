@@ -283,32 +283,22 @@ fn face_material(
     (white, black_cube): (&Handle<Image>, &Handle<Image>),
 ) -> rendering::SourceMaterial {
     rendering::SourceMaterial {
-        tint: Vec4::ONE,
         parameters: Vec4::new(0., 1., 0., if linear { -2. } else { 0. }),
         base,
         lightmap: white.clone(),
         iris: white.clone(),
-        secondary_uv: Mat3::IDENTITY,
+        detail: white.clone(),
         lighting: rendering::ModelLighting {
             params: Vec4::W,
             ..Default::default()
         },
         flashlight: white.clone(),
-        viewmodel_flashlight: Default::default(),
-        eye_rows: crate::eyes::EYE_ROWS,
-        material_rows: crate::material_slots::MATERIAL_ROWS,
-        light_rows: crate::material_slots::LIGHT_ROWS,
-        dynamic: bevy::math::Vec4::new(-1., 0., -1., 0.),
         envmap: black_cube.clone(),
-        envmap_tint: Vec4::ZERO,
-        envmap_contrast: Vec4::ZERO,
         // Bit 32 ($nofog): 2D skybox faces are behind 3D-skybox fog and must stay crisp.
         envmap_saturation: Vec4::new(0., 0., 0., 32.),
         envmap_mask: white.clone(),
-        self_illum: Vec4::ZERO,
-        decal_order: 0,
-        alpha: AlphaMode::Opaque,
         two_sided: true,
+        ..Default::default()
     }
 }
 

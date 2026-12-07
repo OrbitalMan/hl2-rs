@@ -2,6 +2,7 @@
 mod blend;
 pub(crate) mod cubemaps;
 mod decal_order;
+pub(crate) mod detail;
 pub(crate) mod envmap_select;
 pub(crate) mod faces;
 pub(crate) mod loading;
@@ -161,6 +162,8 @@ pub struct MaterialData {
     pub two_texture: Option<TwoTexture>,
     /// WorldVertexTransition `$basetexture2`, blended in by vertex alpha (`blend`).
     pub base2: Option<(String, Arc<GpuImage>)>,
+    /// `$detail` texture layer and blend mode/scale/factor/tint.
+    pub detail: Option<detail::DetailData>,
 }
 
 impl Default for MaterialData {
@@ -206,6 +209,7 @@ impl Default for MaterialData {
             self_illum: None,
             two_texture: None,
             base2: None,
+            detail: None,
         }
     }
 }
@@ -520,7 +524,7 @@ pub(super) fn envmap_parameters(
 }
 
 /// A VMT vector: `[r g b]` floats, `{r g b}` bytes, or one scalar for all channels.
-fn vector3(value: &str) -> Result<[f32; 3]> {
+pub(super) fn vector3(value: &str) -> Result<[f32; 3]> {
     let value = value.trim();
     let bytes = value.starts_with('{');
     let values = value
@@ -676,6 +680,33 @@ fn reflection(
     Ok(())
 }
 
+fn load_extra_maps(
+    vfs: &Vfs,
+    definition: &Definition,
+    name: &str,
+    material: &mut MaterialData,
+    (cache, decoded_bytes, errors): (
+        &mut BTreeMap<String, Arc<GpuImage>>,
+        &mut usize,
+        &mut Vec<String>,
+    ),
+    (picmip, allow_bc): (i32, bool),
+) {
+    let textures = (&mut *cache, &mut *decoded_bytes);
+    if let Err(e) = blend::load_second_base(vfs, definition, material, textures, (picmip, allow_bc))
+    {
+        errors.push(format!("{name}: $basetexture2: {e:#}"));
+    }
+    detail::load_into(
+        vfs,
+        definition,
+        name,
+        material,
+        (cache, decoded_bytes, errors),
+        (picmip, allow_bc),
+    );
+}
+
 pub(crate) fn load_material(
     vfs: &Vfs,
     name: &str,
@@ -774,16 +805,14 @@ pub(crate) fn load_material(
         Ok((path, image)) => refract::apply_base(&mut material, path, image),
         Err(error) => errors.push(format!("{name}: {error:#}")),
     }
-    let textures = (&mut *cache, &mut *decoded_bytes);
-    if let Err(e) = blend::load_second_base(
+    load_extra_maps(
         vfs,
         &definition,
+        name,
         &mut material,
-        textures,
+        (cache, decoded_bytes, errors),
         (picmip, allow_bc),
-    ) {
-        errors.push(format!("{name}: $basetexture2: {e:#}"));
-    }
+    );
     match self_illum(&definition, material.base.as_deref()) {
         Ok(tint) => material.self_illum = tint,
         Err(error) => errors.push(format!("{name}: selfillum: {error:#}")),

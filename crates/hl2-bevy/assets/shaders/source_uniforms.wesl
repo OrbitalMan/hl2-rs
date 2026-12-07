@@ -26,5 +26,7 @@ struct SourceUniforms {
     viewmodel_flashlight: ViewmodelLight,
     // x = per-frame slot in material_rows (-1 none), y = 1 when the slot holds the tint colour.
     dynamic: vec4<f32>,
+    detail_params: vec4<f32>,
+    detail_tint: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> material: SourceUniforms;

@@ -11,6 +11,8 @@ import bevy_pbr::render::clustered_forward;
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var lightmap_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var iris_texture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(7) var iris_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var detail_texture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var detail_sampler: sampler;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(10) var envmap_texture: texture_cube<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(11) var envmap_sampler: sampler;
@@ -171,6 +173,45 @@ fn refract(mesh: VertexOutput) -> vec4<f32> {
 }
 fn srgb_to_linear(color: vec3<f32>) -> vec3<f32> {
     return select(pow((color + vec3(0.055)) / 1.055, vec3(2.4)), color / 12.92, color <= vec3(0.04045));
+}
+@if(SOURCE_DETAIL)
+fn detail_combine(mode: f32, a: vec4<f32>, d: vec4<f32>, f: f32) -> vec4<f32> {
+    if mode < 0.5 {
+        return vec4(a.rgb * mix(vec3(1.0), 2.0 * d.rgb, f), a.a);
+    } else if mode < 1.5 {
+        return vec4(a.rgb + f * d.rgb, a.a);
+    } else if mode < 2.5 {
+        return vec4(mix(a.rgb, d.rgb, f * d.a), a.a);
+    } else if mode < 3.5 {
+        return mix(a, d, f);
+    } else if mode < 4.5 {
+        return vec4(mix(a.rgb, d.rgb, f * (1.0 - a.a)), d.a);
+    } else if mode > 6.5 && mode < 7.5 {
+        let c = d.r + (d.a - d.r) * a.a;
+        return vec4(a.rgb * (1.0 + (2.0 * c - 1.0) * f), a.a);
+    } else if mode > 7.5 && mode < 8.5 {
+        return mix(a, a * d, f);
+    } else if mode > 8.5 && mode < 9.5 {
+        return vec4(a.rgb, a.a + (a.a * d.a - a.a) * f);
+    } else if mode > 19.5 && mode < 20.5 {
+        return vec4(mix(a.rgb, d.rgb, d.a), a.a);
+    } else if mode > 20.5 && mode < 21.5 {
+        let k = saturate(2.0 * a.rgb);
+        let m = saturate(k * d.a + (1.0 - d.a));
+        return vec4(m * d.rgb, a.a);
+    }
+    return a;
+}
+@if(SOURCE_DETAIL)
+fn detail_post_lighting(mode: f32, d: vec3<f32>, f: f32) -> vec3<f32> {
+    if mode > 4.5 && mode < 5.5 {
+        return f * d;
+    } else if mode > 5.5 && mode < 6.5 {
+        let m = select(4.0 * f, 1.0 / f, f >= 0.5);
+        let add = select(-2.0 * f, 1.0 - 1.0 / f, f >= 0.5);
+        return saturate(m * d + add);
+    }
+    return vec3(0.0);
 }
 // Source ambient cube (faces in Source axes) with squared-normal weighting.
 @if(SOURCE_MODEL_LIT)
@@ -376,6 +417,21 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
             base = vec4(mix(base.rgb, iris.rgb, iris.a), base.a);
         }
     }
+    var detail_linear = vec3(0.0);
+    var detail_texel = vec4(0.0);
+    @if(SOURCE_DETAIL) {
+        let detail_mode = material.detail_params.w - 1.0;
+        let detail_raw = textureSample(detail_texture, detail_sampler, mesh.uv * material.detail_params.xy);
+        detail_texel = vec4(detail_raw.rgb * material.detail_tint.rgb, detail_raw.a);
+        let combined = detail_combine(
+            detail_mode,
+            vec4(srgb_to_linear(base.rgb), base.a),
+            detail_texel,
+            material.detail_params.z,
+        );
+        detail_linear = combined.rgb;
+        base.a = combined.a;
+    }
     base.a = select(base.a, 1.0, material.parameters.y > 0.5);
     var vertex_color = mesh.color;
     // Vertex alpha is a blend weight there, never opacity (camera materials use it below).
@@ -424,7 +480,12 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         }
         // Lightmaps are linear and unclamped (Source HDR path); white fallbacks are 1.0.
         // Procedural camera images are sampled through an sRGB view and are already linear.
-        linear_base = srgb_to_linear(base.rgb);
+        @if(SOURCE_DETAIL) {
+            linear_base = detail_linear * srgb_to_linear(max(material_tint().rgb * vertex_color.rgb, vec3(0.0)));
+        }
+        @if(!SOURCE_DETAIL) {
+            linear_base = srgb_to_linear(base.rgb);
+        }
         rgb = linear_base * baked;
     }
     @if(SOURCE_MODEL_LIT) {
@@ -442,12 +503,25 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         let beam = flashlight(mesh.world_position, normalize(mesh.world_normal), mesh.position.xy);
         if any(beam > vec3(0.0)) {
             // The flashlight adds light to albedo. Baked vertex light only affects the base pass.
-            rgb += srgb_to_linear(material_albedo * material_tint().rgb) * beam;
+            @if(SOURCE_DETAIL) {
+                rgb += detail_linear * srgb_to_linear(max(material_tint().rgb, vec3(0.0))) * beam;
+            }
+            @if(!SOURCE_DETAIL) {
+                rgb += srgb_to_linear(material_albedo * material_tint().rgb) * beam;
+            }
         }
+    }
+    @if(SOURCE_DETAIL) {
+        rgb += detail_post_lighting(material.detail_params.w - 1.0, detail_texel.rgb, material.detail_params.z);
     }
     // SDK $selfillum: diffuse = lerp(diffuse, material.tint * albedo, base alpha), before specular.
     if material.self_illum.w > 0.5 {
-        rgb = mix(rgb, material.self_illum.xyz * srgb_to_linear(material_albedo * material_tint().rgb), base_alpha);
+        @if(SOURCE_DETAIL) {
+            rgb = mix(rgb, material.self_illum.xyz * detail_linear * srgb_to_linear(max(material_tint().rgb, vec3(0.0))), base_alpha);
+        }
+        @if(!SOURCE_DETAIL) {
+            rgb = mix(rgb, material.self_illum.xyz * srgb_to_linear(material_albedo * material_tint().rgb), base_alpha);
+        }
     }
     @if(SOURCE_ENVMAP) {
         if material.envmap_tint.w > 0.5 {

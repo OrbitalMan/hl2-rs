@@ -281,6 +281,7 @@ pub(crate) fn make_material(
             },
         ),
         iris: iris.unwrap_or_else(|| white.clone()),
+        detail: white.clone(),
         secondary_uv: Mat3::IDENTITY,
         lighting: ModelLighting {
             params: Vec4::new(0., 0., 0., f32::from(unlit)),
@@ -292,6 +293,8 @@ pub(crate) fn make_material(
         material_rows: crate::material_slots::MATERIAL_ROWS,
         light_rows: crate::material_slots::LIGHT_ROWS,
         dynamic: bevy::math::Vec4::new(-1., 0., -1., 0.),
+        detail_params: Vec4::ZERO,
+        detail_tint: Vec4::ONE,
         envmap: black_cube.clone(),
         envmap_tint: Vec3::from_array(definition.envmap_tint).extend(0.),
         envmap_contrast: Vec3::from_array(definition.envmap_contrast)
@@ -314,6 +317,27 @@ pub(crate) fn make_material(
     };
     refract::apply(&mut material, definition);
     material
+}
+
+/// Binds `$detail` texture and shader parameters onto `material` unless skipped by `plain_materials`.
+pub(crate) fn bind_detail(
+    material: &mut SourceMaterial,
+    definition: &MaterialData,
+    texture: Option<&Handle<Image>>,
+    plain_materials: bool,
+) {
+    let Some(d) = definition.detail.as_ref() else {
+        return;
+    };
+    if plain_materials && !d.two_texture_blend {
+        return;
+    }
+    let Some(handle) = texture else {
+        return;
+    };
+    material.detail = handle.clone();
+    material.detail_params = Vec4::new(d.scale[0], d.scale[1], d.blend_factor, d.shader_mode());
+    material.detail_tint = Vec3::from_array(d.tint).extend(0.0);
 }
 
 /// Applies entity `rendercolor` / `renderamt` modulation, promoting opaque or
@@ -379,6 +403,7 @@ pub struct MaterialKey {
     modulate: bool,
     refract: bool,
     refract_depth: bool,
+    detail: bool,
 }
 impl From<&SourceMaterial> for MaterialKey {
     fn from(material: &SourceMaterial) -> Self {
@@ -396,6 +421,7 @@ impl From<&SourceMaterial> for MaterialKey {
             modulate: matches!(material.alpha, AlphaMode::Multiply),
             refract: refract::refracts(material),
             refract_depth: refract::writes_depth(material),
+            detail: material.detail_params.w > 0.5,
         }
     }
 }
@@ -458,6 +484,9 @@ impl bevy::pbr::Material for SourceMaterial {
             if key.bind_group_data.refract {
                 fragment.shader_defs.push("SOURCE_REFRACT".into());
             }
+            if key.bind_group_data.detail {
+                fragment.shader_defs.push("SOURCE_DETAIL".into());
+            }
             if key.bind_group_data.modulate
                 && let Some(Some(target)) = fragment.targets.first_mut()
             {
@@ -505,6 +534,7 @@ pub(super) struct UploadedTextures {
     pub two_textures: super::map_draw::TwoTextures,
     pub envmaps: std::collections::BTreeMap<String, Handle<Image>>,
     pub envmap_masks: std::collections::BTreeMap<String, Handle<Image>>,
+    pub details: std::collections::BTreeMap<String, Handle<Image>>,
 }
 
 type PendingGpuImages =
@@ -518,6 +548,7 @@ struct DrainedSlots {
     iris_keys: Vec<(String, String)>,
     overlay_keys: Vec<(String, String)>,
     mask_keys: Vec<(String, String)>,
+    detail_keys: Vec<(String, String)>,
 }
 
 fn drain_material_gpu_images(
@@ -530,11 +561,23 @@ fn drain_material_gpu_images(
         |key: &str, arc: std::sync::Arc<source_assets::vtf::GpuImage>, repeat: bool, srgb: bool| {
             pending
                 .entry(key.to_owned())
-                .and_modify(|(_, existing_repeat, _)| *existing_repeat |= repeat)
+                .and_modify(|(_, existing_repeat, existing_srgb)| {
+                    *existing_repeat |= repeat;
+                    *existing_srgb |= srgb;
+                })
                 .or_insert((arc, repeat, srgb));
         };
-    let (mut bases, mut base_keys, mut second_keys, mut iris_keys, mut overlay_keys, mut mask_keys) = (
+    let (
+        mut bases,
+        mut base_keys,
+        mut second_keys,
+        mut iris_keys,
+        mut overlay_keys,
+        mut mask_keys,
+        mut detail_keys,
+    ) = (
         std::collections::BTreeMap::new(),
+        Vec::new(),
         Vec::new(),
         Vec::new(),
         Vec::new(),
@@ -575,6 +618,13 @@ fn drain_material_gpu_images(
             queue(path, arc, true, false);
             mask_keys.push((name.clone(), path.clone()));
         }
+        if let Some(detail) = &mut material.detail
+            && let Some(arc) = detail.texture.take()
+        {
+            let key = detail.gpu_key();
+            queue(&key, arc, true, detail.srgb);
+            detail_keys.push((name.clone(), key));
+        }
     }
     DrainedSlots {
         pending,
@@ -584,6 +634,7 @@ fn drain_material_gpu_images(
         iris_keys,
         overlay_keys,
         mask_keys,
+        detail_keys,
     }
 }
 
@@ -627,6 +678,7 @@ pub(super) fn upload_map_textures(
     let irises = resolve(drained.iris_keys);
     let overlays = resolve(drained.overlay_keys);
     let envmap_masks = resolve(drained.mask_keys);
+    let details = resolve(drained.detail_keys);
     let two_textures = upload_two_textures(&loaded.materials, &mut handles, images, filtering);
     let envmaps = upload_envmaps(&loaded.materials, &mut handles, images, filtering);
     unfilter(images, handles.values(), nearest);
@@ -639,6 +691,7 @@ pub(super) fn upload_map_textures(
         two_textures,
         envmaps,
         envmap_masks,
+        details,
     }
 }
 
@@ -1078,5 +1131,58 @@ mod tests {
         });
         assert_eq!(imposter.alpha, AlphaMode::Blend);
         assert!(MaterialKey::from(&imposter).may_discard);
+    }
+
+    #[test]
+    fn bind_detail_sets_params_key_and_respects_plain_materials() {
+        let mut images = Assets::<Image>::default();
+        let white = images.add(image(1, 1, vec![255; 4], false));
+        let detail = images.add(image(2, 2, vec![128; 16], true));
+        let (cube, cookie) = (Handle::default(), Handle::default());
+
+        let mut def = MaterialData {
+            detail: Some(crate::assets::detail::DetailData {
+                texture: None,
+                path: "materials/detail/test.vtf".into(),
+                scale: [4.0, 2.0],
+                blend_factor: 0.75,
+                blend_mode: 0,
+                tint: [0.5, 0.5, 0.5],
+                srgb: false,
+                two_texture_blend: false,
+            }),
+            ..Default::default()
+        };
+        let mut mat = make_material(
+            &def,
+            white.clone(),
+            white.clone(),
+            None,
+            (&white, &cube, &cookie),
+        );
+        assert!(!MaterialKey::from(&mat).detail);
+
+        bind_detail(&mut mat, &def, Some(&detail), true);
+        assert!(!MaterialKey::from(&mat).detail);
+
+        bind_detail(&mut mat, &def, Some(&detail), false);
+        assert!(MaterialKey::from(&mat).detail);
+        assert_eq!(mat.detail, detail);
+        assert_eq!(mat.detail_params, Vec4::new(4.0, 2.0, 0.75, 1.0));
+        assert_eq!(mat.detail_tint, Vec4::new(0.5, 0.5, 0.5, 0.0));
+
+        // WorldTwoTextureBlend keeps its detail layer even in plain-materials mode.
+        def.detail.as_mut().unwrap().two_texture_blend = true;
+        def.detail.as_mut().unwrap().blend_mode = crate::assets::detail::TWO_TEXTURE_OVER;
+        let mut wttb = make_material(
+            &def,
+            white.clone(),
+            white.clone(),
+            None,
+            (&white, &cube, &cookie),
+        );
+        bind_detail(&mut wttb, &def, Some(&detail), true);
+        assert!(MaterialKey::from(&wttb).detail);
+        assert_eq!(wttb.detail_params.w, 21.0);
     }
 }

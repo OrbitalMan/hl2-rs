@@ -47,9 +47,10 @@ impl ModelCache {
     ) {
         for (name, mut material) in loaded {
             let mut upload = |image: Option<std::sync::Arc<source_assets::vtf::GpuImage>>,
-                              path: &Option<String>,
-                              repeat: bool| {
-                let (Some(image), Some(path)) = (image, path) else {
+                              path: &str,
+                              repeat: bool,
+                              srgb: bool| {
+                let Some(image) = image else {
                     return;
                 };
                 if self.textures.contains_key(path) {
@@ -57,18 +58,24 @@ impl ModelCache {
                 }
                 let owned = std::sync::Arc::try_unwrap(image).unwrap_or_else(|a| (*a).clone());
                 self.textures.insert(
-                    path.clone(),
-                    images.add(gpu_image_filtered(owned, repeat, false, filtering)),
+                    path.to_owned(),
+                    images.add(gpu_image_filtered(owned, repeat, srgb, filtering)),
                 );
             };
-            upload(material.base.take(), &material.base_path, true);
-            upload(material.iris.take(), &material.iris_path, false);
+            if let Some(p) = material.base_path.as_deref() {
+                upload(material.base.take(), p, true, false);
+            }
+            if let Some(p) = material.iris_path.as_deref() {
+                upload(material.iris.take(), p, false, false);
+            }
             // The mask uses the base UVs, so it repeats as the base does.
-            upload(
-                material.envmap_mask.take(),
-                &material.envmap_mask_path,
-                true,
-            );
+            if let Some(p) = material.envmap_mask_path.as_deref() {
+                upload(material.envmap_mask.take(), p, true, false);
+            }
+            if let Some(d) = &mut material.detail {
+                let key = d.gpu_key();
+                upload(d.texture.take(), &key, true, d.srgb);
+            }
             strip_pixels(&mut material);
             self.definitions.entry(name).or_insert(material);
         }
@@ -128,27 +135,44 @@ pub(crate) fn prebuild_materials(
     let mut images = Vec::new();
     let mut definitions = BTreeMap::new();
     for (name, mut material) in loaded {
-        let mut convert =
-            |image: Option<Arc<source_assets::vtf::GpuImage>>, path: &Option<String>, repeat| {
-                let (Some(image), Some(path)) = (image, path) else {
-                    return;
-                };
-                if !seen.insert(path.clone()) {
-                    return;
-                }
-                let owned = Arc::try_unwrap(image).unwrap_or_else(|a| (*a).clone());
-                images.push((
-                    path.clone(),
-                    gpu_image_filtered(owned, repeat, false, filtering),
-                ));
+        let mut convert = |image: Option<Arc<source_assets::vtf::GpuImage>>,
+                           path: Option<&str>,
+                           repeat: bool,
+                           srgb: bool| {
+            let (Some(image), Some(path)) = (image, path) else {
+                return;
             };
-        convert(material.base.take(), &material.base_path, true);
-        convert(material.iris.take(), &material.iris_path, false);
+            if !seen.insert(path.to_owned()) {
+                return;
+            }
+            let owned = Arc::try_unwrap(image).unwrap_or_else(|a| (*a).clone());
+            images.push((
+                path.to_owned(),
+                gpu_image_filtered(owned, repeat, srgb, filtering),
+            ));
+        };
+        convert(
+            material.base.take(),
+            material.base_path.as_deref(),
+            true,
+            false,
+        );
+        convert(
+            material.iris.take(),
+            material.iris_path.as_deref(),
+            false,
+            false,
+        );
         convert(
             material.envmap_mask.take(),
-            &material.envmap_mask_path,
+            material.envmap_mask_path.as_deref(),
             true,
+            false,
         );
+        if let Some(d) = &mut material.detail {
+            let key = d.gpu_key();
+            convert(d.texture.take(), Some(&key), true, d.srgb);
+        }
         strip_pixels(&mut material);
         definitions.insert(name, material);
     }
@@ -164,6 +188,9 @@ pub(super) fn strip_pixels(material: &mut MaterialData) {
     material.envmap = None;
     material.envmap_mask = None;
     material.two_texture = None;
+    if let Some(d) = &mut material.detail {
+        d.texture = None;
+    }
 }
 
 #[cfg(test)]

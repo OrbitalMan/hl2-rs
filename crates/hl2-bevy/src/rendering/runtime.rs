@@ -517,6 +517,11 @@ pub(crate) fn draw_material(
     if let Some(mask) = mask.filter(|_| lit && cache.reflects(definition)) {
         material.envmap_mask = mask.clone();
     }
+    let detail_tex = definition
+        .detail
+        .as_ref()
+        .and_then(|d| cache.textures.get(&d.gpu_key()));
+    super::material::bind_detail(&mut material, definition, detail_tex, cache.plain);
     material
 }
 

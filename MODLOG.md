@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-07 — `$detail` textures on world and model materials
+
+- **`$detail` parsing & material rules** (`crates/hl2-bevy/src/assets/detail.rs`, `assets.rs`, `loading_materials.rs`):
+  - Added `DetailData` / `DetailSpec` supporting `LightmappedGeneric`, `WorldVertexTransition`, `WorldTwoTextureBlend`, `VertexLitGeneric`, and `UnlitGeneric`.
+  - Parsed `$detail`, `$detailscale` (2D or scalar, default `4.0` or `1.0` on `WorldTwoTextureBlend`), `$detailblendfactor`, `$detailblendmode` (`0..=4` and `7..=9` on world/models, post-lighting `5..=6` on models only, `20`/`21` on `WorldTwoTextureBlend` via `$detail_alpha_mask_base_texture`), and `$detailtint` (gamma-to-linear on models, raw on world).
+  - Matched DX9 sRGB sampling rules (`srgb = true` for mode `1` on world and modes `1..=9` on models, `false` for mode `0` and `WorldTwoTextureBlend`), keying sRGB GPU uploads with `#srgb` so shared linear/sRGB VTFs never alias.
+- **Shader specialization & upload/binding** (`assets/shaders/source_uniforms.wesl`, `source.wesl`, `rendering.rs`, `rendering/material.rs`, `mesh_build.rs`, `model_cache.rs`, `runtime.rs`):
+  - Added `detail` texture/sampler bindings (`8`/`9`) and `detail_params` / `detail_tint` uniforms on `SourceMaterial`, specialized behind `SOURCE_DETAIL` in `MaterialKey` so materials without `$detail` keep the unchanged shader path.
+  - Implemented `detail_combine` (modes `0..=4`, `7..=9`, `20`, `21`) and `detail_post_lighting` (modes `5`, `6`) in `source.wesl` across baked/model lighting, flashlight, and `$selfillum`, wired through map upload, `ModelCache`, and runtime material creation (`plain_materials` skips standard detail layers while keeping `WorldTwoTextureBlend`).
+- **Verification**:
+  - Added unit tests in `assets/detail.rs` (parsing rules, sRGB/tint conversion, and CPU reference formulas) and `rendering/material.rs` (`bind_detail`, `MaterialKey::detail`, `plain_materials`).
+  - `validate.sh` passed (`architecture` guardrails with `load_material` tightened `135 -> 133`, 148 Python tests, 4/4 plugin selections, Clippy, `cargo fmt`, isolation check, and all workspace Rust tests including 372 `hl2-bevy` unit tests).
+  - Release build (`scripts/build-bevy.sh`) and muted replay suite passed (`114/114`, `347 s`, including `bg_compare`).
+  - **Not tested**: side-by-side visual screenshot comparison of `$detail` surfaces.
+
 ## 2026-12-07 — HDR sky faces from `$hdrbasetexture` (`Sky_HDR_DX9`)
 
 - **16-bit VTF decoding** (`crates/source-assets/src/vtf.rs`):

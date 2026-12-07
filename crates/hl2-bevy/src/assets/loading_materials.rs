@@ -134,6 +134,7 @@ struct NormalPlan {
     from_sample: bool,
     mask: Option<(Result<String, String>, EnvmapMask)>,
     iris: Option<Result<String, String>>,
+    detail: Option<Result<super::detail::DetailSpec, String>>,
 }
 
 enum PlannedKind {
@@ -289,6 +290,19 @@ fn plan_one(vfs: &Vfs, name: &str, hdr: bool, jobs: &mut JobPlan) -> PlannedMate
         }
         res
     });
+    let detail =
+        if material.water.is_none() && material.refract.is_none() && !material.window_imposter {
+            match super::detail::parse(&def) {
+                Ok(Some(spec)) => {
+                    jobs.vtf_2d.insert(spec.path.clone());
+                    Some(Ok(spec))
+                }
+                Ok(None) => None,
+                Err(e) => Some(Err(format!("{name}: $detail: {e:#}"))),
+            }
+        } else {
+            None
+        };
     PlannedMaterial {
         name: name.to_owned(),
         kind: PlannedKind::Normal(Box::new(NormalPlan {
@@ -302,6 +316,7 @@ fn plan_one(vfs: &Vfs, name: &str, hdr: bool, jobs: &mut JobPlan) -> PlannedMate
             from_sample,
             mask,
             iris,
+            detail,
         })),
     }
 }
@@ -836,7 +851,31 @@ fn assemble_normal(
             Err(err) => errors.push(err),
         }
     }
-    if let Some(res) = plan.iris {
+    assemble_extra_layers(
+        name,
+        material,
+        (plan.iris, plan.detail),
+        decoded,
+        cache,
+        errors,
+    );
+    plan.material
+}
+
+type ExtraLayerPlans = (
+    Option<Result<String, String>>,
+    Option<Result<super::detail::DetailSpec, String>>,
+);
+
+fn assemble_extra_layers(
+    name: &str,
+    material: &mut MaterialData,
+    (iris, detail): ExtraLayerPlans,
+    decoded: &mut DecodedAssets,
+    cache: &mut AssemblyCache,
+    errors: &mut Vec<String>,
+) {
+    if let Some(res) = iris {
         match res.and_then(|path| {
             let img = cache
                 .take_2d(decoded, &path, &format!("VTF absent: {path}"))
@@ -850,7 +889,17 @@ fn assemble_normal(
             Err(err) => errors.push(err),
         }
     }
-    plan.material
+    if let Some(res) = detail {
+        match res.and_then(|spec| {
+            let img = cache
+                .take_2d(decoded, &spec.path, &format!("VTF absent: {}", spec.path))
+                .map_err(|e| format!("{name}: $detail: {e}"))?;
+            Ok(spec.with_texture(img))
+        }) {
+            Ok(detail) => material.detail = Some(detail),
+            Err(err) => errors.push(err),
+        }
+    }
 }
 
 #[cfg(test)]

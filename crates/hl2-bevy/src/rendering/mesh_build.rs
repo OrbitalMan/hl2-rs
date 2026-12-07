@@ -383,6 +383,12 @@ fn build_draw_material(
         material.parameters.w = material::BLEND_SECOND_BASE;
     }
     reflections.bind(&mut material, name, is_model, reflects);
+    material::bind_detail(
+        &mut material,
+        definition,
+        cx.uploaded.details.get(name),
+        cx.plain_materials,
+    );
     if lit {
         material.lighting = ModelLighting::fallback(definition.half_lambert);
     }

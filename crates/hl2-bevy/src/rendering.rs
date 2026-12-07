@@ -82,6 +82,9 @@ pub struct SourceMaterial {
     #[texture(6)]
     #[sampler(7)]
     pub(crate) iris: Handle<Image>,
+    #[texture(8)]
+    #[sampler(9)]
+    pub(crate) detail: Handle<Image>,
     #[uniform(0)]
     pub(crate) secondary_uv: Mat3,
     #[uniform(0)]
@@ -119,6 +122,12 @@ pub struct SourceMaterial {
     /// w 1 when detached from a shared lit material for per-draw fade or render color.
     #[uniform(0)]
     pub(crate) dynamic: Vec4,
+    /// `$detail`: xy = scale, z = blend factor, w = 0 (off) else `1.0 + blend_mode`.
+    #[uniform(0)]
+    pub(crate) detail_params: Vec4,
+    /// `$detailtint`: xyz = multiplier (linear on models, raw on world), w = unused.
+    #[uniform(0)]
+    pub(crate) detail_tint: Vec4,
     // The source fragment shader owns these buffers. Reserving them in the vertex stage
     // consumes Metal slots needed by skinned morph prepasses.
     /// Every eye's iris projection rows ([`crate::eyes::EYE_ROWS`]).
@@ -177,6 +186,7 @@ impl Default for SourceMaterial {
             base: Handle::default(),
             lightmap: Handle::default(),
             iris: Handle::default(),
+            detail: Handle::default(),
             secondary_uv: Mat3::IDENTITY,
             lighting: ModelLighting::default(),
             envmap: Handle::default(),
@@ -188,6 +198,8 @@ impl Default for SourceMaterial {
             flashlight: Handle::default(),
             viewmodel_flashlight: crate::flashlight::ViewmodelLight::default(),
             dynamic: Vec4::new(-1., 0., -1., 0.),
+            detail_params: Vec4::ZERO,
+            detail_tint: Vec4::ONE,
             eye_rows: crate::eyes::EYE_ROWS,
             material_rows: crate::material_slots::MATERIAL_ROWS,
             light_rows: crate::material_slots::LIGHT_ROWS,
