@@ -126,6 +126,30 @@ pub(super) fn dsp_volume_value(console: &Console) -> Option<String> {
     Some(console.dsp_volume.to_string())
 }
 
+/// `hud_drawhistory_time` (retail default 5): seconds pickup history entries remain visible.
+pub(super) fn hud_drawhistory_time(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    match args {
+        [] => console.log(format!(
+            "\"{}\" = \"{}\"",
+            spec.name, console.hud_drawhistory_time
+        )),
+        [arg] => {
+            let value = arg.parse::<f32>().map_err(|_| spec.usage())?;
+            if !value.is_finite() {
+                return Err(spec.usage());
+            }
+            console.hud_drawhistory_time = value.max(0.);
+            console.log(format!("{} {}", spec.name, console.hud_drawhistory_time));
+        }
+        _ => return Err(spec.usage()),
+    }
+    Ok(None)
+}
+
+pub(super) fn hud_drawhistory_time_value(console: &Console) -> Option<String> {
+    Some(console.hud_drawhistory_time.to_string())
+}
+
 /// `rope_wind_dist` (retail default 1000): distance from a rope within which wind gusts apply.
 pub(super) fn rope_wind_dist(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
     match args {

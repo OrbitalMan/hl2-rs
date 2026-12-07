@@ -80,7 +80,12 @@ impl Inventory {
         let Some(w) = weapons.get(class) else {
             return false;
         };
-        if w.magazine < 0 && !self.owned.contains_key(class) && w.ammo_max > 0 {
+        let is_new = !self.owned.contains_key(class);
+        if is_new {
+            self.pickup_events
+                .push(super::PickupEvent::Weapon(class.into()));
+        }
+        if w.magazine < 0 && is_new && w.ammo_max > 0 {
             // CBaseCombatWeapon::GiveDefaultAmmo: a clipless weapon's default clip
             // is reserve ammunition.
             self.owned.insert(class.into(), -1);
@@ -105,5 +110,17 @@ impl Inventory {
     /// Grant a weapon into inventory without deploying or switching away from the active weapon.
     pub fn grant_without_switch(&mut self, class: &str, weapons: &BTreeMap<String, Weapon>) {
         self.insert_owned(class, weapons);
+    }
+
+    /// Deploy the active weapon again (CPlayerPickupController::Shutdown), keeping the
+    /// last-weapon slot.
+    pub(crate) fn redeploy(&mut self, weapons: &BTreeMap<String, Weapon>, time: f64) {
+        let class = std::mem::take(&mut self.active);
+        if class.is_empty() {
+            return;
+        }
+        let previous = self.previous.clone();
+        self.give(&class, weapons, time);
+        self.previous = previous;
     }
 }

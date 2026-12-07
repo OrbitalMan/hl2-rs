@@ -217,6 +217,17 @@ impl HudSource {
             weapon.draw_power(inv, light, time);
         }
     }
+    pub fn draw_history(
+        &self,
+        inv: &hl2_simulation::gameplay::Inventory,
+        weapons: &std::collections::BTreeMap<String, hl2_simulation::gameplay::Weapon>,
+        time: f64,
+        draw_time: f32,
+    ) {
+        if let Some(weapon) = &self.weapon {
+            weapon.draw_history(inv, weapons, time, draw_time);
+        }
+    }
 }
 
 #[derive(Resource)]
@@ -465,6 +476,15 @@ fn draw_weapon_overlays(
     let allow_runtime_paint =
         !logic_autos_pending && !sim.loading && !sim.transition && !console_open;
     weapon.draw_captions(&captions, time, real_time, !hud_hidden, allow_runtime_paint);
+    let pickups = std::mem::take(&mut game.inventory.pickup_events);
+    if !logic_autos_pending && !ui.source.background_level() {
+        weapon.push_pickups(
+            &pickups,
+            &game.weapons,
+            time,
+            ui.source.hud_drawhistory_time,
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -501,6 +521,7 @@ pub fn present(
         game.scene.screen_fades.clear();
         game.damage_messages.clear();
         game.caption_messages.clear();
+        game.inventory.pickup_events.clear();
     }
     // Background levels behind the main menu draw no HUD.
     if !ui.source.background_level() && !hud_hidden {

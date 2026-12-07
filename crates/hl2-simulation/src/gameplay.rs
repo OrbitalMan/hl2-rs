@@ -23,6 +23,7 @@ mod strip;
 mod viewmodel;
 pub use health::{npc_health, npc_max_health, npc_spawn_health};
 pub use hits::{breakable_health, prop_data_of};
+pub use pickups::PickupEvent;
 pub use precache::{extra_sound_cues, projectile_models, required_weapons};
 pub(crate) use viewmodel::activity_sequence;
 
@@ -453,6 +454,9 @@ pub struct Inventory {
     /// forwards them to its suit queue.
     #[serde(skip)]
     pub suit_updates: Vec<(String, f32)>,
+    /// Pickup history events emitted for `CHudHistoryResource`.
+    #[serde(skip)]
+    pub pickup_events: Vec<PickupEvent>,
     /// IN_DUCK for the frag roll, set by the host before tick.
     #[serde(skip)]
     pub ducking: bool,
@@ -514,6 +518,7 @@ impl Default for Inventory {
             deferred_sounds: Vec::new(),
             idle_override: None,
             suit_updates: Vec::new(),
+            pickup_events: Vec::new(),
             ducking: false,
             burst: 0,
             last_shot: -1e30,
@@ -699,17 +704,6 @@ impl Inventory {
             }
             self.rpg_holster(None);
         }
-    }
-    /// Deploy the active weapon again (CPlayerPickupController::Shutdown), keeping the
-    /// last-weapon slot.
-    pub(crate) fn redeploy(&mut self, weapons: &BTreeMap<String, Weapon>, time: f64) {
-        let class = std::mem::take(&mut self.active);
-        if class.is_empty() {
-            return;
-        }
-        let previous = self.previous.clone();
-        self.give(&class, weapons, time);
-        self.previous = previous;
     }
     pub fn tick(
         &mut self,

@@ -5,6 +5,7 @@ mod commentary;
 mod crosshair;
 mod effects;
 mod font;
+mod history;
 pub mod key_hint;
 mod overlays;
 mod power;
@@ -71,20 +72,6 @@ fn alpha(mut color: Color, amount: f32) -> Color {
 fn uses_secondary_ammo(weapon: &Weapon) -> bool {
     !weapon.secondary_ammo_type.is_empty()
         && !weapon.secondary_ammo_type.eq_ignore_ascii_case("none")
-}
-
-/// HudDamageIndicator dmg_xpos, dmg_ypos, dmg_wide, dmg_tall1, dmg_tall2, with the
-/// CPanelAnimationVarAliasType defaults when the layout omits a value.
-fn damage_layout(layout: &Entry) -> [f32; 5] {
-    let entry = layout.get("HudDamageIndicator");
-    let value = |key, fallback| entry.map_or(fallback, |e| number(e, key, fallback));
-    [
-        value("dmg_xpos", 10.),
-        value("dmg_ypos", 80.),
-        value("dmg_wide", 30.),
-        value("dmg_tall1", 300.),
-        value("dmg_tall2", 240.),
-    ]
 }
 
 #[derive(Clone)]
@@ -166,14 +153,6 @@ fn damage_angle(delta: glam::Vec3, view_yaw: f32) -> f32 {
     let side = delta.dot(right);
     let (x, y) = (360. * -side, 360. * -front);
     (x.atan2(y) + std::f32::consts::PI).to_degrees()
-}
-/// Valve_HudPoisonDamage ("NEUROTOXIN DETECTED\nADMINISTERING ANTIDOTE"), one entry per
-/// line; empty when the token is missing.
-fn poison_lines(loc: &crate::gameui::localize::Localization) -> Vec<String> {
-    loc.lookup("Valve_HudPoisonDamage")
-        .map_or_else(Vec::new, |value| {
-            value.split('\n').map(str::to_owned).collect()
-        })
 }
 
 struct QuickInfoFade {
@@ -384,6 +363,7 @@ pub struct WeaponHud {
     damage_layout: [f32; 5],
     /// Client screen fades (CViewEffects).
     overlays: overlays::Overlays,
+    history: history::PickupHistory,
     key_hint: key_hint::KeyHintHud,
     health_label: String,
     suit_label: String,
@@ -482,15 +462,9 @@ impl WeaponHud {
         let animation_rules = animations(&animation_source)?;
         let animation_events = event_rules(&animation_source)?;
         let poison_entry = layout.get("HudPoisonDamageIndicator");
-        let poison_text = poison_entry
-            .and_then(|e| e.get("TextColor"))
-            .and_then(Entry::text)
-            .and_then(rgba)
-            .map_or([255., 170., 0., 220.], |c| {
-                [c.r * 255., c.g * 255., c.b * 255., c.a * 255.]
-            });
-        let numeric_effects =
-            MutexCell::new(NumericHudEffects::new(&settings).with_poison_text(poison_text));
+        let numeric_effects = MutexCell::new(
+            NumericHudEffects::new(&settings).with_poison_text(vitals::poison_text(poison_entry)),
+        );
         let (ammo_icons, secondary_ammo_icons, weapon_crosshairs) =
             commentary::load_weapon_icons(vfs)?;
         let (default_crosshair, default_crosshair_rect, default_crosshair_additive) =
@@ -519,9 +493,8 @@ impl WeaponHud {
                 .collect();
             source_ui::native_font::load(&icon_font, &requests)?
         };
-        let corners = load_corners(vfs)?;
         let loc = commentary::load_localization(vfs);
-        let poison_lines = poison_lines(&loc);
+        let poison_lines = vitals::poison_lines(&loc);
         let commentary = commentary::CommentaryHud::load(vfs, layout);
         let captions = crate::closecaption::CaptionHud::load(
             vfs,
@@ -531,13 +504,17 @@ impl WeaponHud {
             crate::closecaption::LANGUAGE,
         );
         let power = power::PowerHud::load(layout, fonts, &loc, bold.clone(), face.clone())?;
-        let hint_faces = key_hint::faces(vfs, &canvas, &bold);
+        let history = history::PickupHistory::load(
+            vfs,
+            layout,
+            (fonts, &settings, &loc, face.clone(), bold.clone()),
+        )?;
         Ok(Self {
             power,
             commentary,
             aspect: crate::config::HudAspect::default(),
-            corners,
-            canvas,
+            corners: rules::load_corners(vfs)?,
+            canvas: canvas.clone(),
             icons: HudFont::read(fonts, "WeaponIcons", face.clone(), 64.),
             selected_icons: HudFont::read(fonts, "WeaponIconsSelected", face.clone(), 64.),
             crosshairs,
@@ -550,13 +527,9 @@ impl WeaponHud {
             selection_numbers: HudFont::read(fonts, "HudSelectionNumbers", bold.clone(), 11.),
             selection_text: HudFont::read(fonts, "HudSelectionText", bold.clone(), 10.),
             labels: HudFont::read(fonts, "Default", bold.clone(), 12.),
-            health_panel: PanelLayout::read(
-                layout
-                    .get("HudHealth")
-                    .context("HudHealth layout missing")?,
-            ),
-            suit_panel: PanelLayout::read(layout.get("HudSuit").context("HudSuit layout missing")?),
-            ammo_panel: PanelLayout::read(layout.get("HudAmmo").context("HudAmmo layout missing")?),
+            health_panel: PanelLayout::read(layout.get("HudHealth").context("HudHealth missing")?),
+            suit_panel: PanelLayout::read(layout.get("HudSuit").context("HudSuit missing")?),
+            ammo_panel: PanelLayout::read(layout.get("HudAmmo").context("HudAmmo missing")?),
             secondary_ammo_panel: PanelLayout::read(
                 layout
                     .get("HudAmmoSecondary")
@@ -577,8 +550,9 @@ impl WeaponHud {
             default_crosshair_additive,
             crosshair_color,
             quick_info,
-            damage_layout: damage_layout(layout),
-            overlays: overlays::Overlays::load(vfs, (fonts, bold, face, &loc)),
+            damage_layout: vitals::damage_layout(layout),
+            overlays: overlays::Overlays::load(vfs, (fonts, bold.clone(), face, &loc)),
+            history,
             health_label: loc.text("#Valve_Hud_HEALTH"),
             suit_label: loc.text("#Valve_Hud_SUIT"),
             ammo_label: loc.text("#Valve_Hud_AMMO"),
@@ -587,10 +561,30 @@ impl WeaponHud {
             key_hint: key_hint::KeyHintHud::load(
                 layout.get("HudHintKeyDisplay"),
                 fonts,
-                hint_faces,
+                key_hint::faces(vfs, &canvas, &bold),
                 loc,
             ),
         })
+    }
+
+    pub fn push_pickups(
+        &self,
+        events: &[hl2_simulation::gameplay::PickupEvent],
+        weapons: &BTreeMap<String, Weapon>,
+        time: f64,
+        draw_time: f32,
+    ) {
+        self.history.push(events, weapons, time, draw_time);
+    }
+
+    pub fn draw_history(
+        &self,
+        inv: &Inventory,
+        weapons: &BTreeMap<String, Weapon>,
+        time: f64,
+        draw_time: f32,
+    ) {
+        self.history.draw(self, inv, weapons, time, draw_time);
     }
 
     /// The developer commentary progress panel (`HudCommentary`), hidden when `closecaption` is on.
@@ -1140,12 +1134,6 @@ impl WeaponHud {
             self.canvas.additive(false);
         }
     }
-}
-
-fn load_corners(vfs: &Vfs) -> Result<Vec<Texture2D>> {
-    (1..=4)
-        .map(|number| texture(vfs, &format!("vgui/hud/8x800corner{number}")))
-        .collect()
 }
 
 #[cfg(test)]
@@ -1942,7 +1930,7 @@ mod tests {
             r"NEUROTOXIN DETECTED\nADMINISTERING ANTIDOTE",
         );
         assert_eq!(
-            poison_lines(&loc),
+            vitals::poison_lines(&loc),
             ["NEUROTOXIN DETECTED", "ADMINISTERING ANTIDOTE"]
         );
         let source = "event PoisonDamageTaken

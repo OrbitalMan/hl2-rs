@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-07 — Pickup history HUD (`HudHistoryResource`, `PickupEvent`, `hud_drawhistory_time`)
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `PickupEvent::{Weapon, Ammo, AmmoDenied, Item}` and `#[serde(skip)] pickup_events` on `Inventory` (`crates/hl2-simulation/src/gameplay.rs`, `gameplay/pickups.rs`, `gameplay/precache.rs`), emitting item pickups (`item_healthkit`, `item_healthvial`, `item_battery`), weapon acquisitions, ammo gains, and ammo-full denials, plus unit tests in `gameplay/pickups.rs`; moved `Inventory::redeploy` to `gameplay/precache.rs` (tightening `gameplay.rs` `2675 -> 2669`).
+  - Added `hud_drawhistory_time` (`f32`, default `5.0`) in `crates/hl2-ui/src/console.rs`, `console/commands/cheats.rs`, `console/commands.rs`, and `console/commands/cvars.golden`.
+  - Added `crates/hl2-ui/src/hud/history.rs` (`PickupHistory`) reading `HudHistoryResource` from `scripts/HudLayout.res`, item icons from `scripts/hud_textures.txt`, weapon `weapon_small` glyphs and `item_flags` (`ITEM_FLAG_NOAMMOPICKUPS`, `ITEM_FLAG_EXHAUSTIBLE`) from `scripts/weapon_*.txt`, and `#hl2_AmmoFull` from `resource/hl2_english.txt`; implemented 5-row bottom-up slot allocation, wrap-around, dedup, `AmmoDenied` half-duration + in-place replacement, alpha fade (`min(elapsed * 80, 255)`), and empty-weapon `Caution` tint, with unit tests.
+  - Wired `push_pickups` and `draw_history` into `crates/hl2-ui/src/hud.rs` (`poison_lines`/`damage_layout` moved to `hud/vitals.rs`, `load_corners` to `hud/rules.rs`, tightening `hud.rs` `1150 -> 1138` and `hud.rs::load` `151 -> 145` in `scripts/checks/architecture-baseline.json`), `crates/hl2-bevy/src/canvas_renderer.rs` (`HudSource::draw_history`, `draw_weapon_overlays` event drain skipping `logic_autos_pending`), and `crates/hl2-bevy/src/canvas_renderer/game_hud.rs`.
+- Why — Player pickups (weapons, ammo, batteries, healthkits, and denied ammo) previously had no right-hand `HudHistoryResource` popup slots or `#hl2_AmmoFull` feedback.
+- Tested how —
+  - Workspace validation (`validate.sh` — architecture guardrails, `148` Python tests, all `4` plugin selections, `hl2-simulation` `983/983`, `hl2-ui` `373/373` including `every_cvar_matches_its_golden_transcript` and `hud::history`, `hl2-bevy` `369/369`, `hl2-debug` `147/147`, `hl2-advanced-options` `62/62`, `modkit-core` `85/85`, `source-assets` `149/149`, `source-ui` `167/167`, strict Clippy, `rustfmt`, isolation check).
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and ran muted packaged replay checks (`scripts/checks/replays.py`, `114/114` passed in `324 s`).
+- Result — All workspace checks, unit tests, and `114` replay checks pass.
+- Still broken or not tested — Live visual HUD rendering of pickup slots on pickup events is **not tested** directly (pixel layout verified only through `scripts/HudLayout.res` math and headless canvas/unit tests); wall chargers and ammo/item crates remain open.
+
 ## 2026-12-07 — Soundscape room DSP (`scripts/dsp_presets.txt`, `dsp_volume`/`dsp_off`, and in-mixer Freeverb/echo reverb)
 
 - Agent/model — Antigravity (model id not recorded).

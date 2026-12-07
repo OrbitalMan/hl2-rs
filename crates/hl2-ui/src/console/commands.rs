@@ -222,6 +222,13 @@ pub const COMMANDS: &[Spec] = &[
         cheats::dsp_volume_value,
     ),
     cvar(
+        "hud_drawhistory_time",
+        "hud_drawhistory_time [seconds]: pickup history display duration",
+        &[Arg::Free],
+        cheats::hud_drawhistory_time,
+        cheats::hud_drawhistory_time_value,
+    ),
+    cvar(
         "rope_wind_dist",
         "rope_wind_dist [units]: max camera distance at which wind blows ropes",
         &[Arg::Free],
@@ -964,6 +971,7 @@ mod tests {
             "volume" => "0.5",
             "snd_musicvolume" => "0.25",
             "dsp_volume" => "0.5",
+            "hud_drawhistory_time" => "2.5",
             "sensitivity" => "2.5",
             "m_pitch" => "-0.022",
             "m_customaccel_exponent" => "1.2",

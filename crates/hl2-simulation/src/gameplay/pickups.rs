@@ -1,6 +1,16 @@
 use super::{Inventory, Weapon};
 use std::collections::BTreeMap;
 
+/// Client pickup history notifications (Source SDK `ItemPickup`, `AmmoDenied`,
+/// weapon pickup and ammo delta events for `CHudHistoryResource`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickupEvent {
+    Weapon(String),
+    Ammo { ammo_type: String, count: i32 },
+    AmmoDenied { ammo_type: String },
+    Item(String),
+}
+
 impl Inventory {
     /// Whether touching a weapon entity of `class` picks it up: a player weapon whose assets
     /// the host has loaded. One whose viewmodel is still loading stays where it lies, so the
@@ -32,6 +42,7 @@ impl Inventory {
             return Some(false);
         }
         *gauge = (*gauge + amount).min(limit);
+        self.pickup_events.push(PickupEvent::Item(class.into()));
         Some(true)
     }
 
@@ -57,6 +68,16 @@ impl Inventory {
         let old = self.ammo(canonical);
         let added = amount.max(0).min((maximum - old).max(0));
         self.set_ammo(canonical, old + added);
+        if added > 0 {
+            self.pickup_events.push(PickupEvent::Ammo {
+                ammo_type: canonical.clone(),
+                count: added,
+            });
+        } else if amount > 0 {
+            self.pickup_events.push(PickupEvent::AmmoDenied {
+                ammo_type: canonical.clone(),
+            });
+        }
         added
     }
 }
@@ -83,7 +104,7 @@ pub(super) fn ammo_pickup(class: &str) -> Option<(&'static str, i32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::Inventory;
+    use super::{Inventory, PickupEvent, Weapon};
     use std::collections::BTreeMap;
 
     #[test]
@@ -97,13 +118,71 @@ mod tests {
         assert_eq!(inv.take_item("item_battery", &weapons), Some(false));
         assert_eq!(inv.take_item("item_suit", &weapons), Some(true));
         assert_eq!(inv.take_item("item_suit", &weapons), Some(false));
+        assert!(inv.pickup_events.is_empty());
         for _ in 0..7 {
             assert_eq!(inv.take_item("item_battery", &weapons), Some(true));
         }
         assert_eq!(inv.armor, 100.);
+        assert_eq!(inv.pickup_events.len(), 7);
+        assert!(inv
+            .pickup_events
+            .iter()
+            .all(|e| *e == PickupEvent::Item("item_battery".into())));
+        inv.pickup_events.clear();
         assert_eq!(inv.take_item("item_battery", &weapons), Some(false));
         assert_eq!(inv.take_item("item_healthkit", &weapons), Some(false));
+        assert!(inv.pickup_events.is_empty());
         assert_eq!(inv.take_item("weapon_357", &weapons), None);
         assert_eq!(inv.take_item("npc_manhack", &weapons), None);
+
+        inv.health = 50.;
+        assert_eq!(inv.take_item("item_healthkit", &weapons), Some(true));
+        assert_eq!(inv.take_item("item_healthvial", &weapons), Some(true));
+        assert_eq!(
+            inv.pickup_events,
+            [
+                PickupEvent::Item("item_healthkit".into()),
+                PickupEvent::Item("item_healthvial".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn ammo_and_weapon_pickups_emit_history_events() {
+        let mut weapons = BTreeMap::new();
+        weapons.insert(
+            "weapon_pistol".into(),
+            Weapon {
+                class: "weapon_pistol".into(),
+                ammo_type: "Pistol".into(),
+                ammo_max: 20,
+                magazine: 18,
+                default_clip: 18,
+                ..Weapon::default()
+            },
+        );
+        let mut inv = Inventory::default();
+        inv.give("weapon_pistol", &weapons, 1.0);
+        inv.give("weapon_pistol", &weapons, 2.0);
+        assert_eq!(inv.give_ammo("pistol", 15, &weapons), 15);
+        assert_eq!(inv.give_ammo("pistol", 10, &weapons), 5);
+        assert_eq!(inv.give_ammo("pistol", 10, &weapons), 0);
+        assert_eq!(
+            inv.pickup_events,
+            [
+                PickupEvent::Weapon("weapon_pistol".into()),
+                PickupEvent::Ammo {
+                    ammo_type: "Pistol".into(),
+                    count: 15
+                },
+                PickupEvent::Ammo {
+                    ammo_type: "Pistol".into(),
+                    count: 5
+                },
+                PickupEvent::AmmoDenied {
+                    ammo_type: "Pistol".into()
+                },
+            ]
+        );
     }
 }

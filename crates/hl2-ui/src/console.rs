@@ -114,6 +114,8 @@ pub struct Console {
     pub dsp_volume: f32,
     /// `dsp_off`: disable soundscape room DSP reverb.
     pub dsp_off: bool,
+    /// `hud_drawhistory_time`: seconds pickup history entries stay visible (default 5).
+    pub hud_drawhistory_time: f32,
     /// `fps_max` and `engine_no_focus_sleep`, which the host paces frames from.
     pub frame_rate: frame_rate::FrameRate,
     /// What outside readers of the console use (log file).
@@ -330,6 +332,7 @@ impl Default for Console {
             fog_enableskybox: true,
             dsp_volume: 1.0,
             dsp_off: false,
+            hud_drawhistory_time: 5.0,
             frame_rate: frame_rate::FrameRate::default(),
             remote: remote::Remote::default(),
             startup_commands: Vec::new(),

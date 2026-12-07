@@ -41,4 +41,10 @@ pub(super) fn draw(hud: &Hud, game: &Gameplay, ui: &Console) {
         game.scene.flashlight.state(),
         game.scene.time,
     );
+    hud.source.draw_history(
+        &game.inventory,
+        &game.weapons,
+        game.scene.time,
+        ui.source.hud_drawhistory_time,
+    );
 }

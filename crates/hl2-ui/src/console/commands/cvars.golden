@@ -103,6 +103,20 @@ dsp_volume
     value Some("1")
   1 1: error "dsp_volume [0..1]: scale room DSP reverb level"
     value Some("1")
+hud_drawhistory_time
+  query: no effect
+    | "hud_drawhistory_time" = "5"
+    value Some("5")
+  2.5: no effect
+    | hud_drawhistory_time 2.5
+    value Some("2.5")
+  x: error "hud_drawhistory_time [seconds]: pickup history display duration"
+    value Some("5")
+  9: no effect
+    | hud_drawhistory_time 9
+    value Some("9")
+  1 1: error "hud_drawhistory_time [seconds]: pickup history display duration"
+    value Some("5")
 rope_wind_dist
   query: no effect
     | "rope_wind_dist" = "1000"
