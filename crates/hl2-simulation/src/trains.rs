@@ -87,11 +87,27 @@ impl Push {
     }
 }
 
-/// point_teleport's move of the local player: feet and view angles in degrees.
+/// Move of the local player (`point_teleport` or `trigger_teleport`): feet and optional view angles in degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Teleport {
     pub feet: Vec3,
-    pub angles: Vec3,
+    pub angles: Option<Vec3>,
+}
+
+/// Velocity or impulse queued on a VPhysics entity by a brush trigger (`trigger_push`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BodyPush {
+    pub id: usize,
+    pub velocity: Vec3,
+    pub impulse: bool,
+}
+
+/// Teleported VPhysics entity queued by `trigger_teleport`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BodyTeleport {
+    pub id: usize,
+    pub origin: Vec3,
+    pub angles: Option<Vec3>,
 }
 
 /// Each path_track's next node (its `target`) and previous node.
@@ -147,6 +163,18 @@ pub struct Trains {
     pub pushes: Vec<Push>,
     /// A point_teleport of the local player, applied before its next move.
     pub teleport: Option<Teleport>,
+    /// Player continuous push (base_velocity) queued by trigger_push this tick.
+    pub player_push_base: Vec3,
+    /// Player instant push (SF_TRIG_PUSH_ONCE) queued by trigger_push this tick.
+    pub player_push_impulse: Vec3,
+    /// True if any pushing trigger this tick allows affecting a player on a ladder.
+    pub player_push_ladder: bool,
+    /// Player gravity multiplier from trigger_gravity, applied once and cleared.
+    pub player_gravity: Option<f32>,
+    /// VPhysics body pushes queued by trigger_push this tick.
+    pub body_impulses: Vec<BodyPush>,
+    /// VPhysics body teleports queued by trigger_teleport this tick.
+    pub body_teleports: Vec<BodyTeleport>,
     /// func_rotating state, created at each one's first tick (rotating.rs).
     pub rotating: BTreeMap<usize, crate::rotating::Rotating>,
 }
@@ -160,6 +188,14 @@ pub struct Ahead {
 }
 
 impl Trains {
+    /// Clears per-tick trigger push/teleport queues before running triggers.
+    pub fn clear_tick_triggers(&mut self) {
+        self.player_push_base = Vec3::ZERO;
+        self.player_push_impulse = Vec3::ZERO;
+        self.player_push_ladder = false;
+        self.body_impulses.clear();
+        self.body_teleports.clear();
+    }
     /// Source water levels: dry, feet, waist and eyes.
     pub fn water_level(&self, player: &modkit_core::movement::Player) -> u8 {
         if self.water.brushes().is_empty() {

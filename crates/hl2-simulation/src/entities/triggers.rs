@@ -1,8 +1,13 @@
 //! Triggers and touches: soundscapes, trigger_hurt, filters and player containment.
 
 use super::{number, HurtState, Scene, PLAYER};
+use crate::trains::{BodyPush, BodyTeleport, Teleport};
 use glam::Vec3;
-use modkit_core::World;
+use modkit_core::{parse_vec3, Entity, World};
+
+fn parse_angles(e: &Entity, key: &str) -> Vec3 {
+    parse_vec3(e.get(key).unwrap_or("0 0 0")).unwrap_or(Vec3::ZERO)
+}
 
 impl Scene {
     /// SDK FrameUpdatePostEntityThink soundscape pass for the player's ear (eye) position,
@@ -166,5 +171,124 @@ impl Scene {
                     normal.dot(center - state.origin) <= p.distance + normal.abs().dot(half)
                 })
         })
+    }
+
+    fn named_alive_entity(&self, world: &World, name: &str) -> Option<usize> {
+        if name.is_empty() {
+            return None;
+        }
+        world.entities.iter().enumerate().find_map(|(i, ent)| {
+            (!self.states[i].killed
+                && ent
+                    .get("targetname")
+                    .is_some_and(|n| n.eq_ignore_ascii_case(name)))
+            .then_some(i)
+        })
+    }
+
+    /// SDK CTriggerPush: pushes overlapping player/VPhysics objects along `pushdir` rotated by
+    /// entity orientation; SF_TRIG_PUSH_ONCE (0x80) applies an instant impulse and removes itself.
+    pub(super) fn trigger_push(&mut self, world: &World, id: usize) {
+        let e = self.ent(world, id);
+        let flags = number(e, "spawnflags", 1.) as u32;
+        let raw_speed = number(e, "speed", 100.);
+        let speed = if raw_speed == 0. { 100. } else { raw_speed };
+        let spawn_dir = crate::physics::angles(parse_angles(e, "pushdir")) * Vec3::X;
+        let spawn_rot = crate::physics::angles(parse_angles(e, "angles"));
+        let dir =
+            (self.states[id].rotation * spawn_rot.conjugate() * spawn_dir).normalize_or_zero();
+        let push = dir * speed;
+        let once = flags & 0x80 != 0;
+        let affect_ladder = flags & 0x100 != 0;
+        let touchers = self.states[id].touchers.clone();
+        for other in touchers {
+            if other == PLAYER {
+                if once {
+                    self.trains.player_push_impulse += push;
+                } else {
+                    self.trains.player_push_base += push;
+                    if affect_ladder {
+                        self.trains.player_push_ladder = true;
+                    }
+                }
+            } else if !self.states[other].killed && self.states[other].parent.is_none() {
+                self.trains.body_impulses.push(BodyPush {
+                    id: other,
+                    velocity: push,
+                    impulse: once,
+                });
+            }
+        }
+        if once {
+            self.remove_entity(id);
+            self.states[id].touchers.clear();
+        }
+    }
+
+    /// SDK CTriggerTeleport: moves touching entities to `target` (offset from `landmark` if set),
+    /// applying destination angles unless landmark is present or SF_TELEPORT_PRESERVE_ANGLES (0x20).
+    pub(super) fn trigger_teleport(&mut self, world: &World, id: usize) {
+        let e = self.ent(world, id);
+        let Some(dest_id) = e
+            .get("target")
+            .and_then(|t| self.named_alive_entity(world, t.trim()))
+        else {
+            return;
+        };
+        let landmark = e
+            .get("landmark")
+            .and_then(|l| self.named_alive_entity(world, l.trim()));
+        let preserve_angles = number(e, "spawnflags", 1.) as u32 & 0x20 != 0;
+        let dest_origin = self.states[dest_id].origin;
+        let dest_angles = parse_angles(self.ent(world, dest_id), "angles");
+        let angles = (landmark.is_none() && !preserve_angles).then_some(dest_angles);
+        let landmark_origin = landmark.map(|lm| self.states[lm].origin);
+        let touchers = self.states[id].touchers.clone();
+        for other in touchers {
+            let other_origin = if other == PLAYER {
+                self.player_feet
+            } else if !self.states[other].killed {
+                self.states[other].origin
+            } else {
+                continue;
+            };
+            let dest = dest_origin + landmark_origin.map_or(Vec3::ZERO, |lm| other_origin - lm);
+            if other == PLAYER {
+                self.trains.teleport = Some(Teleport { feet: dest, angles });
+            } else {
+                self.states[other].origin = dest;
+                if let Some(a) = angles {
+                    self.states[other].rotation = crate::physics::angles(a);
+                }
+                self.trains.body_teleports.push(BodyTeleport {
+                    id: other,
+                    origin: dest,
+                    angles,
+                });
+            }
+        }
+    }
+
+    /// SDK CTriggerGravity: sets player gravity scale while overlapping (0 resets to 1.0).
+    pub(super) fn trigger_gravity(&mut self, world: &World, id: usize) {
+        if self.states[id].touchers.contains(&PLAYER) {
+            let g = number(self.ent(world, id), "gravity", 1.);
+            self.trains.player_gravity = Some(if g == 0. { 1. } else { g });
+        }
+    }
+
+    /// SDK CTriggerRemove: removes touching non-player entities and fires OnRemove.
+    pub(super) fn trigger_remove(&mut self, _world: &World, id: usize) {
+        let touchers = self.states[id].touchers.clone();
+        for other in touchers {
+            if other != PLAYER && !self.states[other].killed {
+                self.remove_entity(other);
+                self.fire(id, "OnRemove", other);
+            }
+        }
+        let mut touchers = std::mem::take(&mut self.states[id].touchers);
+        touchers
+            .retain(|&other| other == PLAYER || self.states.get(other).is_some_and(|s| !s.killed));
+        self.states[id].touchers = touchers;
     }
 }

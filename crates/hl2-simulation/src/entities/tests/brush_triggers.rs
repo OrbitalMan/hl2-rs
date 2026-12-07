@@ -1,0 +1,256 @@
+//! Brush trigger behaviors: trigger_push, trigger_teleport, trigger_gravity, trigger_remove.
+use super::*;
+
+fn box_world(entities: Vec<Entity>) -> World {
+    World {
+        entities,
+        brush_models: vec![modkit_core::BrushModel {
+            id: 1,
+            brushes: vec![modkit_core::Brush {
+                planes: [Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z]
+                    .into_iter()
+                    .map(|normal| modkit_core::Plane {
+                        normal,
+                        distance: 32.,
+                    })
+                    .collect(),
+                contents: 1,
+            }],
+            mins: Vec3::splat(-32.),
+            maxs: Vec3::splat(32.),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn trigger_push_pushes_player_rotates_dir_respects_ladder_and_push_once() {
+    let world = box_world(vec![entity(
+        "trigger_push",
+        "wind",
+        &[
+            ("model", "*1"),
+            ("spawnflags", "257"), // clients (1) | affect ladder (0x100)
+            ("speed", "250"),
+            ("pushdir", "0 90 0"),
+        ],
+    )]);
+    let mut scene = Scene::new(&world);
+    scene.tick(&world, Vec3::ZERO, 0.015);
+    assert!((scene.trains.player_push_base - Vec3::new(0., 250., 0.)).length() < 1e-3);
+    assert!(scene.trains.player_push_ladder);
+    assert_eq!(scene.trains.player_push_impulse, Vec3::ZERO);
+
+    // Rotating the brush by +90 deg Z rotates pushdir +Y to -X.
+    scene.states[0].rotation = glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    scene.tick(&world, Vec3::ZERO, 0.015);
+    assert!((scene.trains.player_push_base - Vec3::new(-250., 0., 0.)).length() < 1e-3);
+
+    // Leaving clears per-tick push.
+    scene.tick(&world, Vec3::new(200., 0., 0.), 0.015);
+    assert_eq!(scene.trains.player_push_base, Vec3::ZERO);
+    assert!(!scene.trains.player_push_ladder);
+
+    // Default speed = 100 when omitted or 0, and SF_TRIG_PUSH_ONCE (0x80) impulses + removes self.
+    let once_world = box_world(vec![
+        entity(
+            "trigger_push",
+            "launcher",
+            &[
+                ("model", "*1"),
+                ("spawnflags", "129"), // clients (1) | once (0x80)
+                ("speed", "0"),
+                ("pushdir", "-90 0 0"), // straight up (+Z)
+            ],
+        ),
+        entity(
+            "trigger_push",
+            "prop_fan",
+            &[
+                ("model", "*1"),
+                ("spawnflags", "8"), // physics objects
+                ("speed", "150"),
+                ("pushdir", "0 0 0"),
+            ],
+        ),
+        entity("prop_physics", "crate", &[("origin", "0 0 0")]),
+    ]);
+    let mut once_scene = Scene::new(&once_world);
+    once_scene.tick(&once_world, Vec3::ZERO, 0.015);
+    assert!((once_scene.trains.player_push_impulse - Vec3::new(0., 0., 100.)).length() < 1e-3);
+    assert!(once_scene.states[0].killed);
+    assert_eq!(
+        once_scene.trains.body_impulses,
+        vec![crate::trains::BodyPush {
+            id: 2,
+            velocity: Vec3::new(150., 0., 0.),
+            impulse: false,
+        }]
+    );
+    // Removed push-once trigger no longer impulses on the following tick.
+    once_scene.tick(&once_world, Vec3::ZERO, 0.015);
+    assert_eq!(once_scene.trains.player_push_impulse, Vec3::ZERO);
+}
+
+#[test]
+fn trigger_teleport_handles_angles_preserve_flag_landmark_filter_and_props() {
+    let world = box_world(vec![
+        entity(
+            "trigger_teleport",
+            "tp",
+            &[("model", "*1"), ("spawnflags", "1"), ("target", "dest")],
+        ),
+        entity(
+            "info_teleport_destination",
+            "dest",
+            &[("origin", "100 200 300"), ("angles", "10 45 0")],
+        ),
+    ]);
+    let mut scene = Scene::new(&world);
+    scene.tick(&world, Vec3::ZERO, 0.015);
+    assert_eq!(
+        scene.trains.teleport,
+        Some(crate::trains::Teleport {
+            feet: Vec3::new(100., 200., 300.),
+            angles: Some(Vec3::new(10., 45., 0.)),
+        })
+    );
+
+    // SF_TELEPORT_PRESERVE_ANGLES (0x20) keeps angles as None.
+    let preserve_world = box_world(vec![
+        entity(
+            "trigger_teleport",
+            "tp",
+            &[("model", "*1"), ("spawnflags", "33"), ("target", "dest")],
+        ),
+        entity(
+            "info_teleport_destination",
+            "dest",
+            &[("origin", "100 200 300"), ("angles", "10 45 0")],
+        ),
+    ]);
+    let mut preserve_scene = Scene::new(&preserve_world);
+    preserve_scene.tick(&preserve_world, Vec3::ZERO, 0.015);
+    assert_eq!(
+        preserve_scene.trains.teleport,
+        Some(crate::trains::Teleport {
+            feet: Vec3::new(100., 200., 300.),
+            angles: None,
+        })
+    );
+
+    // Landmark preserves relative offset and player angles.
+    let landmark_world = box_world(vec![
+        entity(
+            "trigger_teleport",
+            "tp",
+            &[
+                ("model", "*1"),
+                ("spawnflags", "1"),
+                ("target", "dest"),
+                ("landmark", "lm"),
+            ],
+        ),
+        entity(
+            "info_teleport_destination",
+            "dest",
+            &[("origin", "100 200 300"), ("angles", "10 45 0")],
+        ),
+        entity("info_landmark", "lm", &[("origin", "10 0 0")]),
+    ]);
+    let mut lm_scene = Scene::new(&landmark_world);
+    lm_scene.tick(&landmark_world, Vec3::new(12., 5., 0.), 0.015);
+    assert_eq!(
+        lm_scene.trains.teleport,
+        Some(crate::trains::Teleport {
+            feet: Vec3::new(102., 205., 300.),
+            angles: None,
+        })
+    );
+
+    // Filter rejects player and allows matching physics prop, updating both origin and body queue.
+    let filtered_world = box_world(vec![
+        entity(
+            "trigger_teleport",
+            "tp",
+            &[
+                ("model", "*1"),
+                ("spawnflags", "9"), // clients (1) | physics objects (8)
+                ("filtername", "only_box"),
+                ("target", "dest"),
+            ],
+        ),
+        entity(
+            "filter_activator_name",
+            "only_box",
+            &[("filtername", "box")],
+        ),
+        entity("prop_physics", "box", &[("origin", "1 2 3")]),
+        entity(
+            "info_teleport_destination",
+            "dest",
+            &[("origin", "50 60 70"), ("angles", "0 90 0")],
+        ),
+    ]);
+    let mut f_scene = Scene::new(&filtered_world);
+    f_scene.tick(&filtered_world, Vec3::ZERO, 0.015);
+    assert_eq!(f_scene.trains.teleport, None);
+    assert_eq!(f_scene.states[2].origin, Vec3::new(50., 60., 70.));
+    assert_eq!(
+        f_scene.trains.body_teleports,
+        vec![crate::trains::BodyTeleport {
+            id: 2,
+            origin: Vec3::new(50., 60., 70.),
+            angles: Some(Vec3::new(0., 90., 0.)),
+        }]
+    );
+}
+
+#[test]
+fn trigger_gravity_and_trigger_remove_follow_sdk_rules() {
+    let grav_world = box_world(vec![
+        entity(
+            "trigger_gravity",
+            "low",
+            &[("model", "*1"), ("spawnflags", "1"), ("gravity", "0.25")],
+        ),
+        entity(
+            "trigger_gravity",
+            "reset",
+            &[("model", "*1"), ("spawnflags", "1"), ("gravity", "0")],
+        ),
+    ]);
+    let mut grav_scene = Scene::new(&grav_world);
+    grav_scene.states[1].enabled = false;
+    grav_scene.tick(&grav_world, Vec3::ZERO, 0.015);
+    assert_eq!(grav_scene.trains.player_gravity, Some(0.25));
+
+    grav_scene.states[0].enabled = false;
+    grav_scene.states[1].enabled = true;
+    grav_scene.tick(&grav_world, Vec3::ZERO, 0.015);
+    assert_eq!(grav_scene.trains.player_gravity, Some(1.0));
+
+    // trigger_remove kills touching props and fires OnRemove while leaving the player untouched.
+    let remove_world = box_world(vec![
+        entity(
+            "trigger_remove",
+            "cleanup",
+            &[
+                ("model", "*1"),
+                ("spawnflags", "65"), // clients (1) | everything (0x40)
+                ("OnRemove", "relay,Trigger,,1000,-1"),
+            ],
+        ),
+        entity("prop_physics", "debris", &[("origin", "0 0 0")]),
+        entity("logic_relay", "relay", &[]),
+    ]);
+    let mut remove_scene = Scene::new(&remove_world);
+    remove_scene.tick(&remove_world, Vec3::ZERO, 0.015);
+    assert!(!remove_scene.player_dead);
+    assert!(remove_scene.states[1].killed);
+    assert!(remove_scene
+        .queue
+        .iter()
+        .any(|p| p.target == "relay" && p.activator == 1));
+}

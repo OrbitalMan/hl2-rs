@@ -734,6 +734,7 @@ impl Scene {
     }
 
     pub fn tick(&mut self, world: &World, player_feet: Vec3, dt: f32) {
+        self.trains.clear_tick_triggers();
         self.begin_tick(dt);
         if let Some(camera) = self.view_control.expired(world, self.time) {
             self.view_control.disable(camera);

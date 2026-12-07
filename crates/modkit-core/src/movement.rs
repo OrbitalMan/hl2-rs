@@ -78,6 +78,10 @@ pub struct Player {
     stuck_last: usize,
     /// m_flStuckCheckTime (server slot), in simulated seconds.
     stuck_check_time: f64,
+    /// Conveyor / trigger_push velocity carried on top of movement and subtracted after slide.
+    pub base_velocity: Vec3,
+    /// Gravity multiplier (1.0 normal, modified by trigger_gravity).
+    pub gravity_scale: f32,
 }
 /// CreateStuckTable: 0.125-unit single and multi-axis nudges, then 2-unit moves at
 /// heights 0, 1 and 6.
@@ -139,6 +143,8 @@ impl Player {
             step_height: 0.,
             stuck_last: 0,
             stuck_check_time: f64::NEG_INFINITY,
+            base_velocity: Vec3::ZERO,
+            gravity_scale: 1.,
         }
     }
     /// CGameMovement::CheckStuck (server side), run from PlayerMove every 0.2 s in
@@ -219,6 +225,7 @@ impl Player {
         self.stuck = self.check_stuck(world, mins, maxs, dt);
         if self.stuck {
             self.wish_velocity = Vec3::ZERO;
+            self.base_velocity = Vec3::ZERO;
             return;
         }
         let (sy, cy) = input.yaw.sin_cos();
@@ -241,7 +248,48 @@ impl Player {
         let speed = self.wish_velocity.length();
         let add = (speed - self.velocity.dot(dir)).clamp(0., 10. * speed * dt);
         self.velocity += dir * add;
+        self.velocity += self.base_velocity;
         (self.feet, self.velocity) = slide(world, self.feet, self.velocity, dt, mins, maxs, false);
+        self.velocity -= self.base_velocity;
+    }
+    fn slide_step(&mut self, world: &impl CollisionWorld, dt: f32, mins: Vec3, maxs: Vec3) {
+        let base = Vec3::new(self.base_velocity.x, self.base_velocity.y, 0.);
+        let before = self.feet;
+        let old_velocity = self.velocity + base;
+        let (flat, flat_velocity) =
+            slide(world, before, old_velocity, dt, mins, maxs, self.grounded);
+        self.feet = flat;
+        self.velocity = flat_velocity;
+        if self.grounded
+            && (flat - before).truncate().length_squared() + 0.01
+                < (old_velocity * dt).truncate().length_squared()
+        {
+            let up = world.trace_hull(before, before + Vec3::Z * 18.03125, mins, maxs);
+            if !up.start_solid {
+                let (raised, _) = slide(
+                    world,
+                    before + Vec3::Z * 18.03125 * up.fraction,
+                    old_velocity,
+                    dt,
+                    mins,
+                    maxs,
+                    true,
+                );
+                let down = world.trace_hull(raised, raised - Vec3::Z * 18.03125, mins, maxs);
+                if !down.start_solid && down.normal.z >= 0.7 {
+                    let stepped = raised - Vec3::Z * 18.03125 * down.fraction;
+                    if (stepped - before).truncate().length_squared()
+                        > (flat - before).truncate().length_squared()
+                    {
+                        self.step_height = stepped.z - before.z;
+                        self.feet = stepped;
+                        self.velocity = old_velocity;
+                        self.velocity.z = flat_velocity.z;
+                    }
+                }
+            }
+        }
+        self.velocity -= base;
     }
     pub fn step(&mut self, mut input: Input, world: &impl CollisionWorld, dt: f32) {
         self.ticks += 1;
@@ -264,6 +312,7 @@ impl Player {
         if self.stuck {
             // "Can't move, we're stuck."
             self.wish_velocity = Vec3::ZERO;
+            self.base_velocity = Vec3::ZERO;
             return;
         }
         // Classify the existing hull before changing it. New players and hosts
@@ -319,9 +368,12 @@ impl Player {
         if self.grounded {
             self.velocity.z = 0.;
         }
+        let half_gravity = 300. * self.gravity_scale * dt;
         // Source starts the first gravity half-step before checking for a jump,
         // including while grounded. Ground walking clears it again below.
-        self.velocity.z -= 300. * dt;
+        self.velocity.z -= half_gravity;
+        self.velocity.z += self.base_velocity.z * dt;
+        self.base_velocity.z = 0.;
         let forward = Vec3::new(input.yaw.cos(), input.yaw.sin(), 0.);
         let right = Vec3::new(input.yaw.sin(), -input.yaw.cos(), 0.);
         // CheckParameters crops the command components before CheckJumpButton
@@ -384,7 +436,7 @@ impl Player {
                 } else {
                     addition
                 };
-            self.velocity.z -= 300. * dt;
+            self.velocity.z -= half_gravity;
         }
         if self.grounded {
             self.velocity.z = 0.;
@@ -413,41 +465,7 @@ impl Player {
             };
             self.velocity += wishdir * (10. * wishspeed * dt * friction).min(add);
         }
-        let before = self.feet;
-        let old_velocity = self.velocity;
-        let (flat, flat_velocity) =
-            slide(world, before, old_velocity, dt, mins, maxs, self.grounded);
-        self.feet = flat;
-        self.velocity = flat_velocity;
-        if self.grounded
-            && (flat - before).truncate().length_squared() + 0.01
-                < (old_velocity * dt).truncate().length_squared()
-        {
-            let up = world.trace_hull(before, before + Vec3::Z * 18.03125, mins, maxs);
-            if !up.start_solid {
-                let (raised, _) = slide(
-                    world,
-                    before + Vec3::Z * 18.03125 * up.fraction,
-                    old_velocity,
-                    dt,
-                    mins,
-                    maxs,
-                    true,
-                );
-                let down = world.trace_hull(raised, raised - Vec3::Z * 18.03125, mins, maxs);
-                if !down.start_solid && down.normal.z >= 0.7 {
-                    let stepped = raised - Vec3::Z * 18.03125 * down.fraction;
-                    if (stepped - before).truncate().length_squared()
-                        > (flat - before).truncate().length_squared()
-                    {
-                        self.step_height = stepped.z - before.z;
-                        self.feet = stepped;
-                        self.velocity = old_velocity;
-                        self.velocity.z = flat_velocity.z;
-                    }
-                }
-            }
-        }
+        self.slide_step(world, dt, mins, maxs);
         let ground = world.trace_hull(self.feet, self.feet - Vec3::Z * 2., mins, maxs);
         self.grounded = self.velocity.z <= 140. && ground.fraction < 1. && ground.normal.z >= 0.7;
         // CategorizePosition resets friction first. Its rapid-ascent return
@@ -461,7 +479,7 @@ impl Player {
         };
         // FullWalkMove categorizes the swept position before its final half-step.
         // In particular, walking off a ledge must not retain the old ground flag.
-        self.velocity.z -= 300. * dt;
+        self.velocity.z -= half_gravity;
         if self.grounded {
             self.velocity.z = 0.;
             self.feet -= Vec3::Z * 2. * ground.fraction;
@@ -1425,5 +1443,24 @@ mod tests {
         }
         assert_eq!(a.feet, b.feet);
         assert_eq!(a.velocity, b.velocity);
+    }
+    #[test]
+    fn base_velocity_pushes_and_clears_and_gravity_scale_adjusts_fall() {
+        let mut p = Player::new(Vec3::new(0., 0., 164.));
+        p.base_velocity = Vec3::new(120., 0., 600.);
+        p.step(Input::default(), &floor(), 1. / 60.);
+        assert!((p.feet.x - 2.).abs() < 1e-4, "planar push: {:?}", p.feet);
+        assert!(
+            (p.velocity.x).abs() < 1e-4,
+            "base subtracted: {:?}",
+            p.velocity
+        );
+        assert_eq!(p.base_velocity.z, 0.);
+        assert!((p.velocity.z).abs() < 1e-4, "vertical push matches gravity");
+
+        let mut low_g = Player::new(Vec3::new(0., 0., 164.));
+        low_g.gravity_scale = 0.5;
+        low_g.step(Input::default(), &floor(), 1. / 60.);
+        assert!((low_g.velocity.z + 5.).abs() < 1e-4);
     }
 }

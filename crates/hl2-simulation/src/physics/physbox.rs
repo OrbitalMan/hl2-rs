@@ -145,6 +145,23 @@ impl Physics {
         }
         true
     }
+    /// Reposition a dynamic VPhysics body (e.g. for `trigger_teleport`), preserving velocity.
+    pub fn teleport_body(
+        &mut self,
+        id: usize,
+        origin: glam::Vec3,
+        rotation: Option<glam::Quat>,
+    ) -> bool {
+        let Some(body) = self.dynamic.get(&id).and_then(|h| self.bodies.get_mut(*h)) else {
+            return false;
+        };
+        if let Some(rot) = rotation {
+            body.set_position(super::pose(origin, rot), true);
+        } else {
+            body.set_translation(super::pose(origin, glam::Quat::IDENTITY).translation, true);
+        }
+        true
+    }
 }
 
 #[cfg(test)]

@@ -57,7 +57,7 @@ implemented. The water and grass entries here cover their remaining work.
 |---|---|---|
 | 1 | HDR sky faces from `$hdrbasetexture` | Reuse the existing half-float VTF and HDR sky upload paths. Check the orange swirl in `ep1_background01`. |
 | 2 | `env_lightglow` and remaining `env_sprite` presentation | Feed authored halo distance and size into the existing glow quads. Follow with upright and oriented sprites, blend modes and frame animation. |
-| 3 | `trigger_push` and `trigger_teleport` | Add player handling to the existing brush-trigger path. Cover entities and physics bodies as a second slice. |
+| 3 | `trigger_push` and `trigger_teleport` | **Done (2026-12-07)**: player & VPhysics push (`pushdir`, rotation delta, `SF_TRIG_PUSH_ONCE`, ladder flag), `trigger_teleport` (destination, `landmark`, `SF_TELEPORT_PRESERVE_ANGLES`), `trigger_gravity`, and `trigger_remove` (`OnRemove`). |
 | 4 | Overlays on displacements | Project and clip to the raised terrain triangles using the existing overlay builder. |
 | 5 | `$detail` textures | Wire a second tiled texture and the common blend modes into world materials, then cover model materials. |
 | 6 | Remaining grass and foliage modes | Extend the current detail-sprite batches with fixed and fully facing cards, cross/tri shapes and sway. Spawn detail models through the static-prop path without collision. Detail lightstyles need separate work. |
@@ -147,7 +147,7 @@ implementation order and scene checks for these rendering and traversal gaps.
 | Level transitions | `trigger_transition` carries entities in the volume (companions, props) with saved state. | Landmark, inventory and global state carry; entities in the volume do not. | trigger_transition 119 in 51 maps; README, STATUS | open |
 | Breakable glass | `func_breakable_surf` cracks and shatters progressively. | Not handled. | Not tracked | open |
 | Mounted guns | `func_tank` family, manned by the player or NPCs. | None. | func_tank 31 in 11 maps; not tracked | open |
-| Push, teleport and hazard triggers (**partial**) | `trigger_push` pushes, `trigger_teleport` moves to its destination, `trigger_waterydeath` leeches, `trigger_weapon_strip`. | Generic touch outputs fire; none of the class behavior. `point_teleport` works. | push 51 in 23 maps, teleport 38 in 9; not tracked | open |
+| Push, teleport and hazard triggers (**partial**) | `trigger_push` pushes, `trigger_teleport` moves to its destination, `trigger_gravity` scales player gravity, `trigger_remove` removes touchers, `trigger_waterydeath` leeches, `trigger_weapon_strip`. | `trigger_push`, `trigger_teleport`, `trigger_gravity`, `trigger_remove` and `point_teleport` work for player & VPhysics bodies with filters, landmarks and spawnflags; `trigger_waterydeath` and `trigger_weapon_strip` are open (`player_weaponstrip` works). | push 51 in 23 maps, teleport 38 in 9; MODLOG "Brush triggers" | open |
 | Fire | `env_fire`, `env_firesource`: flames that damage and ignite. | Burning props only, with no flames shown. | env_fire 450 in 35 maps; README "fire" | open |
 | Set-piece spawners | `env_headcrabcanister`, `env_entity_maker`, `npc_launcher`. | None. | canister 27 in 6 maps, entity_maker 70 in 30; not tracked | open |
 | Combine effects | `env_ar2explosion`, `env_citadel_energy_core`, `func_combine_ball_spawner`, `point_hurt`. | None. | Not tracked | open |

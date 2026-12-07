@@ -247,7 +247,7 @@ fn mat4_pose(m: Mat4) -> Pose {
     let (_, rotation, translation) = m.to_scale_rotation_translation();
     pose(translation, rotation.normalize())
 }
-fn pose(origin: Vec3, rotation: Quat) -> Pose {
+pub(super) fn pose(origin: Vec3, rotation: Quat) -> Pose {
     Pose::from_parts(vector(origin), rotation)
 }
 pub fn angles(a: Vec3) -> Quat {

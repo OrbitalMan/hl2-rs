@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-07 — Brush triggers (`trigger_push`, `trigger_teleport`, `trigger_gravity`, `trigger_remove`)
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Extended `modkit_core::movement::Player` (`crates/modkit-core/src/movement.rs`) with `base_velocity: Vec3` and `gravity_scale: f32` matching `SourceSDK` `game/shared/gamemovement.cpp` (`StartGravity`, `FinishGravity`, `TryPlayerMove`/`StepMove`, `WaterMove`), extracted `Player::slide_step` (shrinking `step` from `227` to `197` lines and tightening `scripts/checks/architecture-baseline.json`), and added `base_velocity_pushes_and_clears_and_gravity_scale_adjusts_fall`.
+  - Extended `crates/hl2-simulation/src/trains.rs` (`Teleport.angles: Option<Vec3>`, `BodyPush`, `BodyTeleport`, `player_push_base`, `player_push_impulse`, `player_push_ladder`, `player_gravity`, `body_impulses`, `body_teleports`, `clear_tick_triggers`), updated `point_teleport` in `crates/hl2-simulation/src/entities/inputs/trains.rs` and `entities/tests/trains.rs`, and added `Physics::teleport_body` in `crates/hl2-simulation/src/physics/physbox.rs` (`Physics::pose` promoted to `pub(super)` in `crates/hl2-simulation/src/physics.rs`).
+  - Wired `clear_tick_triggers()` at the start of `Scene::tick` (`crates/hl2-simulation/src/entities.rs`), extended `rules(e)` and `tick_trigger` in `crates/hl2-simulation/src/entities/touch.rs`, and implemented `trigger_push`, `trigger_teleport`, `trigger_gravity`, and `trigger_remove` in `crates/hl2-simulation/src/entities/triggers.rs` per `SourceSDK` `game/server/triggers.cpp` (`pushdir` + entity rotation delta, default speed `100`, `SF_TRIG_PUSH_ONCE` `0x80` instant impulse + self-removal, `SF_TRIG_PUSH_AFFECT_PLAYER_ON_LADDER` `0x100`, continuous VPhysics force via mass scaling, `trigger_teleport` destination/landmark offsets + `SF_TELEPORT_PRESERVE_ANGLES` `0x20`, `trigger_gravity` scale with `0 -> 1.0`, and `trigger_remove` keeping the player alive while removing non-player touchers and firing `OnRemove`).
+  - Added `crates/hl2-simulation/src/entities/tests/brush_triggers.rs` (`3` unit tests) via `mod brush_triggers` in `crates/hl2-simulation/src/entities/tests.rs`.
+  - Applied per-tick trigger queues in `crates/hl2-bevy/src/simulation/ride.rs`: ungrounding teleports with optional angle snaps, ladder cancellation/gating on `trigger_push`, push impulses, `base_velocity`, `gravity_scale`, and VPhysics `body_teleports` / `body_impulses`.
+- Why — Maps with `trigger_push` (51 across 23 maps), `trigger_teleport` (38 across 9 maps), `trigger_gravity`, and `trigger_remove` previously only fired generic `CBaseTrigger` touch outputs (`OnStartTouch` / `OnEndTouch`) without applying pushes, teleports, gravity scaling, or cleanup removals.
+- Tested how —
+  - Workspace validation (`scripts/checks/architecture.py` + workspace unit tests including `modkit_core::movement` `28/28` and `hl2_simulation::brush_triggers` `3/3`, `148` Python tests, all `4` plugin builds, strict Clippy, `rustfmt`).
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and ran muted packaged replay checks (`scripts/checks/replays.py`, `114/114` passed).
+- Result — All workspace checks, unit tests, and `114` replay checks pass.
+- Still broken or not tested — Dedicated live visual playtest specifically inside retail `trigger_push` / `trigger_teleport` / `trigger_gravity` map zones and Windows runtime are **not tested**.
+
 ## 2026-12-07 — World fog (`env_fog_controller`), 3D-sky fog (`sky_camera`) and monitor fog (`point_camera`)
 
 - Agent/model — Antigravity (model id not recorded).
