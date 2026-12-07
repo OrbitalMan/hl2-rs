@@ -41,3 +41,42 @@ pub fn charger_model(class: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+/// Default world models for `item_ammo_crate` by `AmmoType` keyvalue (0..=9; Source SDK
+/// `game/server/hl2/item_ammo.cpp`).
+pub fn ammo_crate_model(ammo_type: i32) -> &'static str {
+    match ammo_type {
+        1 | 6 | 7 => "models/items/ammocrate_smg1.mdl",
+        2 | 8 => "models/items/ammocrate_ar2.mdl",
+        3 => "models/items/ammocrate_rockets.mdl",
+        4 => "models/items/ammocrate_buckshot.mdl",
+        5 => "models/items/ammocrate_grenade.mdl",
+        9 => "models/items/ammocrate_smg2.mdl",
+        _ => "models/items/ammocrate_pistol.mdl",
+    }
+}
+
+/// Default world models for `item_ammo_crate` and `item_item_crate` (`CrateAppearance` 1 = radar beacon).
+pub fn crate_model(entity: &modkit_core::Entity) -> Option<&'static str> {
+    match entity.class() {
+        "item_ammo_crate" => {
+            let kind = entity
+                .get("AmmoType")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+                .unwrap_or(0);
+            Some(ammo_crate_model(kind))
+        }
+        "item_item_crate" => {
+            let beacon = entity
+                .get("CrateAppearance")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+                == Some(1);
+            Some(if beacon {
+                "models/items/item_beacon_crate.mdl"
+            } else {
+                "models/items/item_item_crate.mdl"
+            })
+        }
+        _ => None,
+    }
+}

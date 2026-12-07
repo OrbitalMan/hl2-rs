@@ -112,6 +112,10 @@ impl Gameplay {
                             .use_charger(&self.world, id, &mut self.inventory, true);
                         return;
                     }
+                    if self.scene.is_ammo_crate(id) {
+                        self.scene.use_ammo_crate(&self.world, id);
+                        return;
+                    }
                     let state = self.ai_player_state(player, fly, direction);
                     if !self
                         .ai
@@ -660,6 +664,42 @@ impl Gameplay {
         }
     }
 
+    pub(super) fn tick_crates(&mut self, physics: &mut Physics, player: &Player) {
+        let punt_breaks = std::mem::take(&mut self.scene.crates.punt_breaks);
+        if !punt_breaks.is_empty() {
+            let world = self.world.clone();
+            let damage = punt_breaks
+                .into_iter()
+                .map(|id| hl2_simulation::projectiles::Damage {
+                    target: hl2_simulation::projectiles::DamageTarget::Entity(id),
+                    amount: 10_000.,
+                    kind: 0, // DMG_GENERIC
+                    dissolve: false,
+                    direction: Vec3::ZERO,
+                    origin: self.scene.states.get(id).map_or(Vec3::ZERO, |s| s.origin),
+                    attacker: hl2_simulation::projectiles::Attacker::Player,
+                })
+                .collect();
+            self.inventory
+                .apply_projectile_damage(damage, &world, &mut self.scene, physics);
+        }
+        self.scene.tick_crates(
+            &self.world,
+            &mut self.inventory,
+            &self.weapons,
+            player.feet + Vec3::Z * 36.,
+        );
+        for spawn in std::mem::take(&mut self.scene.crates.spawns) {
+            let entity = modkit_core::Entity {
+                properties: vec![
+                    ("classname".into(), spawn.class),
+                    ("angles".into(), format!("0 {} 0", spawn.yaw)),
+                ],
+            };
+            let _ = self.queue_model_at(entity, spawn.origin);
+        }
+    }
+
     pub(super) fn tick_sounds_and_decals(
         &mut self,
         physics: &mut Physics,
@@ -723,7 +763,11 @@ impl Gameplay {
                 }
             }
         }
-        for (hit, _melee, direction) in self.inventory.impacts.drain(..) {
+        for (hit, melee, direction) in self.inventory.impacts.drain(..) {
+            if melee && self.scene.is_ammo_crate(hit.entity) {
+                self.scene.sounds.push("HL2Player.Use".into());
+                self.scene.use_ammo_crate(&self.world, hit.entity);
+            }
             self.impacts
                 .add_shot(hit, direction, &self.world, physics, &mut self.scene);
         }

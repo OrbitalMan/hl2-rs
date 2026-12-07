@@ -789,6 +789,7 @@ impl Gameplay {
         }
         self.tick_npc_makers(physics, player, eye, direction);
         self.weapons_stage(physics, player, eye, direction);
+        self.tick_crates(physics, player);
         for (id, state) in self.scene.states.iter().enumerate() {
             physics.set_entity(id, state.origin, state.rotation, state.collides());
         }

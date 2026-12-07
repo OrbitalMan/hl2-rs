@@ -576,6 +576,14 @@ impl Inventory {
             // Physgun_OnPhysGunPickup(PUNTED_BY_CANNON).
             physics.make_interactive_debris(id);
             scene.prop_physgun_pickup(world, id, crate::entities::PhysGunPickup::Punt);
+            if world.entities.get(id).is_some_and(|e| {
+                e.class() == "item_item_crate"
+                    && e.get("CrateAppearance")
+                        .and_then(|v| v.trim().parse::<i32>().ok())
+                        != Some(1)
+            }) {
+                scene.crates.punt_breaks.push(id);
+            }
             if let Some(body) = physics.bodies.get_mut(handle) {
                 let j = dv * mass * SCALE;
                 body.apply_impulse(Vec3::new(j.x, j.y, j.z), true);
@@ -699,7 +707,8 @@ impl Inventory {
             .find(|i| i.entity == Some(id))
             .and_then(|i| world.model_prop_data.get(&i.asset_key()))
             .is_some_and(|d| d.spin_z)
-            && world.entities[id].class().starts_with("prop_physics");
+            && (world.entities[id].class().starts_with("prop_physics")
+                || world.entities[id].class() == "item_item_crate");
         let spin = if spin_z {
             Vec3::new(0., 0., 5000.)
         } else {

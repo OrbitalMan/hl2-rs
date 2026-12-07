@@ -375,6 +375,7 @@ pub struct Scene {
     /// Active ambient_generic modulation, inputs and 5 Hz RampThink state.
     pub ambient: crate::ambient::AmbientManager,
     pub chargers: crate::chargers::Chargers,
+    pub crates: crate::crates::Crates,
     /// env_soundscape selection for the local player (SDK server soundscape system).
     pub soundscape: crate::soundscapes::Selector,
     /// Damage dealt to the player this tick; negative amounts heal.
@@ -696,6 +697,8 @@ impl Scene {
         {
             self.fire(id, "OnFull", id);
         }
+        self.crates
+            .spawn_one(world, id, &mut self.states, self.time);
         id
     }
     pub fn animation_time(&self, id: usize) -> f32 {

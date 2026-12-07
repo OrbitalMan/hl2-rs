@@ -117,77 +117,6 @@ pub fn studio_submodels(data: &[u8]) -> Result<Vec<Vec<StudioSubmodel>>> {
 }
 /// An entity's starting body value: the `body` keyvalue (m_nBody), then the class's
 /// Spawn bodygroups. Zombies wear their headcrab (CZombie/CFastZombie/CNPC_PoisonZombie
-/// SetBodygroup(ZOMBIE_BODYGROUP_HEADCRAB = 1, !m_fIsHeadless)); the poison zombie also
-/// enables its back crabs (ZOMBIE_BODYGROUP_NEST_BASE 2 + i) from `crabcount` (0 = all
-/// three; one or two pick a mask, here by entity index instead of RandomInt).
-pub fn entity_body(vfs: &Vfs, entity: &modkit_core::Entity, entity_id: usize, model: &str) -> i32 {
-    let mut body = entity
-        .get("body")
-        .and_then(|b| b.trim().parse().ok())
-        .unwrap_or(0);
-    let class = entity.class();
-    if !matches!(
-        class,
-        "npc_zombie"
-            | "npc_zombie_torso"
-            | "npc_fastzombie"
-            | "npc_fastzombie_torso"
-            | "npc_poisonzombie"
-    ) {
-        return body;
-    }
-    let Some(parts) = vfs
-        .read(&model.replace('\\', "/"))
-        .ok()
-        .flatten()
-        .and_then(|data| body_parts(&data).ok())
-    else {
-        return body;
-    };
-    body = set_bodygroup(&parts, body, 1, 1);
-    if class == "npc_poisonzombie" {
-        let crabs = entity
-            .get("crabcount")
-            .and_then(|c| c.trim().parse::<i32>().ok())
-            .filter(|c| *c > 0)
-            .unwrap_or(3)
-            .min(3);
-        let mask = match crabs {
-            1 => [0x01, 0x02, 0x04][entity_id % 3],
-            2 => [0x03, 0x05, 0x06][entity_id % 3],
-            _ => 7,
-        };
-        for i in 0..3 {
-            body = set_bodygroup(&parts, body, 2 + i, i32::from(mask & (1 << i) != 0));
-        }
-    }
-    body
-}
-/// CBaseAnimating::SetBodygroup -> ::SetBodygroup: the body value with `group` set to
-/// `value` (unknown groups or values leave `body` unchanged).
-pub fn set_bodygroup(parts: &[BodyPart], body: i32, group: usize, value: i32) -> i32 {
-    let Some(part) = parts.get(group) else {
-        return body;
-    };
-    set_body_value((part.models, part.base), body, value)
-}
-/// ::SetBodygroup for one body part given as (submodel count, base).
-pub fn set_body_value((models, base): (usize, i32), body: i32, value: i32) -> i32 {
-    let models = models as i32;
-    if value < 0 || value >= models || base <= 0 {
-        return body;
-    }
-    let current = (body / base) % models;
-    body - current * base + value * base
-}
-/// ::GetBodygroup for one body part given as (submodel count, base).
-pub fn body_value((models, base): (usize, i32), body: i32) -> i32 {
-    if models <= 1 || base <= 0 {
-        0
-    } else {
-        (body / base).rem_euclid(models as i32)
-    }
-}
 /// Load the body variants of instances whose class changes bodygroups at runtime
 /// (RUNTIME_BODYGROUPS) into `model_assets` with their body part table, at map load so the
 /// frame systems never read models.
@@ -363,7 +292,9 @@ fn parse_static(data: &[u8], version: u16) -> Result<Vec<ModelInstance>> {
 mod bodygroups;
 mod chunks;
 mod collision;
-pub use bodygroups::{body_variants, RUNTIME_BODYGROUPS};
+pub use bodygroups::{
+    body_value, body_variants, entity_body, set_body_value, set_bodygroup, RUNTIME_BODYGROUPS,
+};
 pub use chunks::used_chunk_models;
 use collision::static_collision;
 pub mod ai_activities;
@@ -371,7 +302,7 @@ mod entity_rigs;
 mod geometry;
 mod pickups;
 mod prefetch;
-pub use pickups::{charger_model, physical_pickup, supply_model};
+pub use pickups::{charger_model, crate_model, physical_pickup, supply_model};
 mod prop_data;
 mod root_motion;
 pub use ai_activities::{
@@ -461,6 +392,7 @@ fn append_entity_models(world: &mut World, vfs: &Vfs) {
             .or(script_model.as_deref())
             .or_else(|| supply_model(entity.class()))
             .or_else(|| charger_model(entity.class()))
+            .or_else(|| crate_model(entity))
             .or(default_model)
         {
             let model_path = model.replace('\\', "/");
@@ -492,7 +424,8 @@ fn append_entity_models(world: &mut World, vfs: &Vfs) {
                 // A prop_ragdoll collides through its ragdoll solids, not a model collider.
                 solid: (!(entity.class().starts_with("item_") || entity.class().starts_with("weapon_"))
                     || physical_pickup(entity.class())
-                    || charger_model(entity.class()).is_some())
+                    || charger_model(entity.class()).is_some()
+                    || crate_model(entity).is_some())
                     && entity.class() != "prop_ragdoll"
                     // CRagGib::Spawn: FSOLID_NOT_SOLID, then a client ragdoll.
                     && entity.class() != "raggib"
@@ -513,7 +446,14 @@ fn load_surface_materials(world: &mut World, vfs: &Vfs, warnings: &mut Vec<Strin
 }
 
 fn has_model_physics(kind: &str) -> bool {
-    kind.starts_with("prop_physics") || physical_pickup(kind) || charger_model(kind).is_some()
+    kind.starts_with("prop_physics")
+        || physical_pickup(kind)
+        || charger_model(kind).is_some()
+        || matches!(kind, "item_ammo_crate" | "item_item_crate")
+}
+
+fn has_prop_data(kind: &str) -> bool {
+    kind.starts_with("prop_physics") || kind == "item_item_crate"
 }
 
 pub fn append_models_lod(world: &mut World, vfs: &Vfs, root_lod: usize) -> ModelReport {
@@ -611,7 +551,7 @@ pub fn append_models_lod(world: &mut World, vfs: &Vfs, root_lod: usize) -> Model
             }
         }
         // Breakable props: prop_data health from the MDL keyvalues.
-        if instance.kind.starts_with("prop_physics")
+        if has_prop_data(&instance.kind)
             && !world.model_prop_health.contains_key(&instance.asset_key())
         {
             if let Some(data) = model

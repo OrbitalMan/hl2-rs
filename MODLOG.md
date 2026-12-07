@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-07 — Crates and dynamic resupply (`item_ammo_crate`, `item_item_crate`, `item_dynamic_resupply`)
+
+- **Crate models, bodygroups, and sequences** (`crates/source-assets/src/models/pickups.rs`, `bodygroups.rs`, `entity_rigs.rs`, `models.rs`):
+  - Mapped `item_ammo_crate` `AmmoType` (`0..=9`: Pistol, SMG1, AR2, RPG, Buckshot, Grenade, 357, Crossbow, AR2AltFire, SMG1_Grenade) to retail crate models and locked idle bodygroup `1 -> 1`; mapped `item_item_crate` `CrateAppearance` (`0` default crate, `1` supply beacon crate) and included `item_item_crate` in `has_prop_data`.
+  - Preloaded `item_ammo_crate` `"open"` and `"close"` animation sequences in entity rigs and consolidated runtime bodygroup helpers in `bodygroups.rs`.
+- **Breakable item crates & VPhysics** (`crates/hl2-simulation/src/crates.rs`, `model_colliders.rs`, `player_pickup.rs`, `impact_damage.rs`, `gameplay/hits.rs`, `entities/io.rs`, `weapon_physcannon.rs`):
+  - Marked `item_item_crate` as dynamic VPhysics (`prop_motion`), pickupable/puntable by player & gravgun (`OnCacheInteraction` + punt break queued for non-beacon crates), and breakable through damage/hits into `CrateCount` copies of `ItemClass` (defaulting to `item_dynamic_resupply` / health/suit/ammo items) plus `"OnBreak"` output.
+- **Ammo crates & dynamic resupply** (`crates/hl2-simulation/src/crates.rs`, `entities/inputs.rs`, `entities/startup.rs`, `crates/hl2-bevy/src/gameplay.rs`, `tick_stages.rs`, `audio/cues.rs`):
+  - Implemented `use_ammo_crate` (both `+use` and crowbar melee hit) with `AmmoCrate.Open`/`Close` and `HL2Player.Use` sounds, open/close animation timing, ammo refill up to max carry, and RPG crate firing `OnUsed`.
+  - Implemented `item_dynamic_resupply` weighted deficit scoring (`DesiredHealth`, `DesiredArmor`, `DesiredAmmo*` defaults and `calculatetype`/`becomemaster` inputs, scanning owned weapons + grenade + potential items within `1024` units) and delayed entity spawning for broken crate drops.
+- **Verification**:
+  - `validate.sh` passed (`architecture` guardrails, 148 Python tests, 4/4 plugin selections, Clippy, `cargo fmt`, isolation check, and all workspace Rust unit tests including `crates::tests` and `weapon_physcannon::tests`).
+  - Release build (`scripts/build-bevy.sh`) and muted replay suite passed (`114/114`, `319 s`).
+  - **Not tested**: live in-map visual/gameplay verification of `item_ammo_crate`, `item_item_crate`, and `item_dynamic_resupply`.
+
 ## 2026-12-07 — Wall chargers (`item_healthcharger`, `item_suitcharger`)
 
 - Agent/model — Antigravity (model id not recorded).

@@ -87,6 +87,9 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("item_suitcharger", |scene, d| {
         scene.charger_input(d.world, d.id, d.input, d.value)
     }),
+    ("item_dynamic_resupply", |scene, d| {
+        scene.resupply_input(d.id, d.input)
+    }),
 ];
 
 pub(super) use lights::spawn_lights;

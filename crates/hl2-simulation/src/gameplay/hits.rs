@@ -4,10 +4,10 @@ use crate::projectiles::Damage;
 use glam::Vec3;
 use modkit_core::{Entity, PropData};
 
-/// A prop_physics' prop_data, from its model.
+/// A prop_physics or item_item_crate's prop_data, from its model.
 pub fn prop_data_of(world: &World, id: usize) -> Option<&PropData> {
     let entity = world.entities.get(id)?;
-    if !entity.class().starts_with("prop_physics") {
+    if !entity.class().starts_with("prop_physics") && entity.class() != "item_item_crate" {
         return None;
     }
     world
@@ -36,7 +36,7 @@ fn prop_health(world: &World, entity: &Entity, id: usize) -> Option<f32> {
 /// health nor a health keyvalue).
 pub(super) fn breaks(world: &World, entity: &Entity, id: usize) -> bool {
     let class = entity.class();
-    let prop = class.starts_with("prop_physics");
+    let prop = class.starts_with("prop_physics") || class == "item_item_crate";
     if prop_health(world, entity, id) == Some(0.)
         || (prop && spawn_health(world, entity, id).is_none())
     {
@@ -266,6 +266,7 @@ pub(super) fn record_prop_break(world: &World, scene: &mut Scene, physics: &Phys
             skin: instance.skin as i32,
         });
     }
+    scene.on_item_crate_break(world, id);
 }
 
 /// A bullet or club's damage kind against a breakable.

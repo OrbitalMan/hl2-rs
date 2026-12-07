@@ -47,6 +47,7 @@ pub fn can_pickup(world: &World, physics: &Physics, id: usize) -> bool {
     if !grenade
         && !world.entities.get(id).is_some_and(|e| {
             e.class().starts_with("prop_physics")
+                || e.class() == "item_item_crate"
                 || source_assets::models::supply_model(e.class()).is_some()
         })
     {

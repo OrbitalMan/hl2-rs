@@ -29,7 +29,8 @@ pub(super) fn prop_motion(
     let dynamic = if pickup {
         prop_flags & 1 == 0
     } else {
-        instance.kind.starts_with("prop_physics") && prop_flags & 8 == 0
+        (instance.kind.starts_with("prop_physics") || instance.kind == "item_item_crate")
+            && prop_flags & 8 == 0
     };
     (prop_flags, pickup, dynamic)
 }

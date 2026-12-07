@@ -132,6 +132,7 @@ impl Scene {
         self.spotlights = crate::point_spotlight::Spotlights::new(world);
         self.ambient = crate::ambient::AmbientManager::spawn(world, self.time);
         self.spawn_chargers(world);
+        self.spawn_crates(world);
         self.setup_spawn_parents(world);
         self.start_logic(world, new_game);
     }

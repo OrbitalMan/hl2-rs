@@ -121,6 +121,10 @@ fn wanted(
     if super::charger_model(&instance.kind).is_some() {
         wanted.insert("emptyclick".into());
     }
+    if instance.kind == "item_ammo_crate" {
+        wanted.insert("open".into());
+        wanted.insert("close".into());
+    }
     wanted.extend(
         ai_activities::instance_ai_sequences(world, instance)
             .iter()

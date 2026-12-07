@@ -18,6 +18,7 @@ pub mod ai_hull;
 pub mod ambient;
 pub mod chargers;
 pub mod citizens;
+pub mod crates;
 pub mod entities;
 pub mod env_beam;
 pub mod env_sprite;
