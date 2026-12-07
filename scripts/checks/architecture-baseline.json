@@ -130,7 +130,7 @@
   "crates/hl2-simulation/src/entities/choreography.rs": 1078,
   "crates/hl2-simulation/src/gameplay.rs": 2675,
   "crates/hl2-simulation/src/npc.rs": 1088,
-  "crates/hl2-simulation/src/physics.rs": 2983,
+  "crates/hl2-simulation/src/physics.rs": 2978,
   "crates/hl2-simulation/src/projectiles.rs": 1226,
   "crates/hl2-ui/src/gameui/options.rs": 2519,
   "crates/hl2-ui/src/hud.rs": 1150,
@@ -237,7 +237,7 @@
    235
   ],
   "crates/hl2-simulation/src/physics.rs::add_constraints": [
-   173
+   170
   ],
   "crates/hl2-simulation/src/physics.rs::add_model_instance": [
    194
@@ -334,7 +334,7 @@
   "hl2-advanced-options": 60,
   "hl2-bevy": 363,
   "hl2-debug": 147,
-  "hl2-simulation": 960,
+  "hl2-simulation": 970,
   "hl2-ui": 372,
   "modkit-core": 84,
   "source-assets": 149,

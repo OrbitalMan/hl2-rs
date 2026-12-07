@@ -205,8 +205,6 @@ pub const PLAYER_PUSH_MASS_LIMIT: f32 = 350.;
 pub const VPHYSICS_CONTACT_MARGIN: f32 = 0.5;
 /// Contact depth (units) past which a CCD-gated prop keeps continuous collision.
 const EMBEDDED_DEPTH: f32 = 1.;
-/// phys_lengthconstraint as Rapier rope joints (off: see `add_constraints`).
-const ROPE_CONSTRAINTS: bool = false;
 /// SetPushSpeedLimit(50): the shadow's speed into a pushable object's contact normal.
 pub const PLAYER_PUSH_SPEED_LIMIT: f32 = 50.;
 /// The smallest extent of a body's pieces together, in its own frame (meters).
@@ -881,6 +879,7 @@ impl Physics {
                 continue;
             }
             let world_hinge = a.is_none() || b.is_none();
+            let swapped = a.is_some() && b.is_none();
             let world_body =
                 *fixed.get_or_insert_with(|| self.bodies.insert(RigidBodyBuilder::fixed()));
             // The world side first (a multibody's fixed root is its parent).
@@ -984,20 +983,16 @@ impl Physics {
                         .limits(JointAxis::AngZ, limit("zmin", "zmax"))
                         .build()
                 }
-                // Rejected for now (session 15, two attempts): the d1_trainstation_02
-                // swing seats hung from two ropes each first dropped ~19 units, then
-                // were flung to z 245 (also with CCD off for jointed bodies). Ropes stay
-                // off until a different approach is validated; seats fall as before.
-                "phys_lengthconstraint" if !ROPE_CONSTRAINTS => {
-                    self.constraint_errors
-                        .push(format!("{class} #{id}: rope constraints disabled"));
-                    continue;
-                }
                 "phys_lengthconstraint" => {
                     let Some(attach) = point("attachpoint") else {
                         continue;
                     };
-                    let length = origin.distance(attach) + number("addlength");
+                    let length = (origin.distance(attach) + number("addlength")).max(1e-3);
+                    let (p1, p2) = if swapped {
+                        (attach, origin)
+                    } else {
+                        (origin, attach)
+                    };
                     let anchor = |handle: RigidBodyHandle, at: Vec3| {
                         let p = vector(at);
                         self.bodies
@@ -1005,8 +1000,8 @@ impl Physics {
                             .map_or(p, |body| body.position().inverse_transform_point(p))
                     };
                     RopeJointBuilder::new(length * SCALE)
-                        .local_anchor1(anchor(a, origin))
-                        .local_anchor2(anchor(b, attach))
+                        .local_anchor1(anchor(a, p1))
+                        .local_anchor2(anchor(b, p2))
                         .contacts_enabled(contacts)
                         .build()
                         .data

@@ -1,4 +1,5 @@
 mod bench;
+mod constraints;
 mod hitboxes;
 mod ragdolls;
 mod rays;
@@ -405,7 +406,7 @@ fn npc_hull_box_carries_the_player_while_traces_hit_the_model_shape() {
     );
     assert_eq!(gone.fraction, 1.);
 }
-fn native_prop_world() -> World {
+pub(super) fn native_prop_world() -> World {
     let instance = modkit_core::ModelInstance {
         background: false,
         model: "synthetic_separated_prop.mdl".into(),
@@ -504,28 +505,6 @@ fn invalid_native_piece_falls_back_as_a_whole_and_dynamic_props_keep_prior_polic
     assert_eq!(dynamic.bodies.len(), 1);
     assert_eq!(dynamic.native_shape_count, 0);
     assert_eq!(dynamic.native_shape_fallbacks, 0);
-}
-/// The synthetic prop (body z 20..60 around (100, 200)) as a named prop_physics
-/// plus one constraint entity (synthetic keyvalues, not game data).
-fn constrained_prop(constraint: &[(&str, &str)]) -> (Physics, RigidBodyHandle) {
-    let mut world = native_prop_world();
-    world.model_instances[0].kind = "prop_physics".into();
-    world.model_instances[0].entity = Some(0);
-    world.entities.push(modkit_core::Entity {
-        properties: vec![
-            ("classname".into(), "prop_physics".into()),
-            ("targetname".into(), "block".into()),
-        ],
-    });
-    world.entities.push(modkit_core::Entity {
-        properties: constraint
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect(),
-    });
-    let physics = Physics::new(&world);
-    let body = physics.dynamic[&0];
-    (physics, body)
 }
 #[test]
 fn debris_props_let_the_player_through_but_stop_picks() {
@@ -712,55 +691,6 @@ fn a_prop_created_asleep_stays_asleep_on_fixed_geometry() {
             assert_eq!(physics.bodies[body].translation(), start);
         }
     }
-}
-#[test]
-fn hinged_prop_keeps_its_pivot_while_ropes_stay_off() {
-    let (mut physics, body) = constrained_prop(&[
-        ("classname", "phys_hinge"),
-        ("attach1", "block"),
-        ("origin", "100 200 60"),
-        ("hingeaxis", "100 210 60"),
-        ("hingefriction", "0.05"),
-        ("spawnflags", "1"),
-    ]);
-    assert_eq!(
-        (physics.constraints, physics.constraint_errors.len()),
-        (1, 0)
-    );
-    let pivot = physics.bodies[body]
-        .position()
-        .inverse_transform_point(vector(Vec3::new(100., 200., 60.)));
-    // A push off the hinge axis: it swings about it instead of falling.
-    physics.bodies[body].set_linvel(Vec3::new(2., 0., 0.), true);
-    for _ in 0..200 {
-        physics.tick(TICK);
-    }
-    let held = physics.bodies[body].position() * pivot;
-    let held = Vec3::new(held.x, held.y, held.z) / SCALE;
-    assert!(held.distance(Vec3::new(100., 200., 60.)) < 0.5, "{held}");
-    let state = physics.body_state(body).unwrap();
-    assert!(state.position.z > 10., "fell: {}", state.position);
-    // Ropes are disabled (rejected in session 15): reported, not joined.
-    let (physics, _) = constrained_prop(&[
-        ("classname", "phys_lengthconstraint"),
-        ("attach2", "block"),
-        ("origin", "100 200 200"),
-        ("attachpoint", "100 200 60"),
-    ]);
-    assert_eq!(
-        (physics.constraints, physics.constraint_errors.len()),
-        (0, 1)
-    );
-    // Unknown attachments are reported, not joined.
-    let (physics, _) = constrained_prop(&[
-        ("classname", "phys_ballsocket"),
-        ("attach1", "nothing"),
-        ("origin", "0 0 0"),
-    ]);
-    assert_eq!(
-        (physics.constraints, physics.constraint_errors.len()),
-        (0, 1)
-    );
 }
 #[test]
 fn authored_vphysics_props_use_phy_mass_pieces_damping_and_surface_material() {

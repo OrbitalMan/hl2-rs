@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-07 — Restore phys_lengthconstraint rope joints for playground swings
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Re-enabled `phys_lengthconstraint` creation as `RopeJoint` in `crates/hl2-simulation/src/physics.rs::add_constraints` (removing the disabled `ROPE_CONSTRAINTS = false` guard from the Rapier `0.26` era, now running on Rapier `0.36.1` with one-body/two-body corrective velocity clamping).
+  - Fixed anchor ordering in `add_constraints` when only `attach1` names a dynamic entity (`attach2` omitted = world): recorded `swapped` before normalizing `(a, b)` to `(world_body, dynamic_body)` and swapped `(origin, attach)` to `(attach, origin)` to match Source SDK `src/game/server/physconstraint.cpp` (`info.swapped`), so both `attach1`-world and `attach2`-world rope configurations attach the crossbar anchor to the world frame and `attachpoint` to the dynamic prop.
+  - Updated and expanded physics constraint tests and moved them into `crates/hl2-simulation/src/physics/tests/constraints.rs` (`hinged_and_rope_constraints_hold_their_props`, `swing_seat_two_ropes_stays_suspended_and_swings`, `length_constraint_swapped_attach1_anchors_correctly`, `grab_controller_feels_rope_tension_and_releases_when_pulled_far`), keeping `physics/tests.rs` under the 2000-line guardrail, and locked the tightened `physics.rs` line counts in `scripts/checks/architecture-baseline.json` (`physics.rs`: `2983 -> 2978`, `add_constraints`: `173 -> 170`).
+- Why — `ROPE_CONSTRAINTS` had been disabled (`false`) after playground swing seats flung on Rapier `0.26.1`, causing `swing_seat_1` and `swing_seat_2` on `d1_trainstation_02` to drop flat onto the ground and drag freely with the Gravity Gun without rope tension; additionally, `attach1`-only `phys_lengthconstraint` entities previously bound their anchors reversed.
+- Tested how —
+  - `cargo test -p hl2-simulation --lib physics` (`74` passed, `0` failed, `2` ignored) and `python3 scripts/checks/architecture.py`.
+  - Full workspace validation (architecture guardrails, replay coordinates, 148 Python tests, all 4 plugin builds, workspace Rust unit tests, strict Clippy, rustfmt) and isolation check.
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and ran headless `d1_trainstation_02` playground swing checks (`map_dump` + visual captures): both seats stayed suspended near `z = 25` (`swing_seat_1`: `[-4674.75, -3540.42, 24.99]`, `swing_seat_2`: `[-4634.00, -3539.81, 25.00]`), pistol shots swung `swing_seat_1` along its rope arc, and Gravity Gun (`weapon_physcannon`) secondary pull held the seat taut along its arc (`[-4673.95, -3586.23, 41.67]`) and released back into a pendulum swing when walking far past the tether length.
+  - Full 114-check packaged replay suite (`scripts/checks/replays.py`, `NO_BUILD=1`), including `playground-constraints`.
+- Result — All validation checks pass, live playground captures and `map_dump` confirm realistic rope suspension, swinging, and Gravity Gun tension/release, and all `114/114` replay checks pass with `0` regressions.
+- Still broken or not tested — `phys_lengthconstraint` entities on maps outside the replay suite (e.g. `addlength` > 0 or movable-to-movable pairs in later chapters) and Windows runtime are **not tested**.
+
 ## 2026-12-07 — Eject brass and shotgun shells from NPC world weapons
 
 - Agent/model — Antigravity (model id not recorded).
