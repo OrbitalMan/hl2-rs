@@ -78,6 +78,24 @@ pub(super) fn eject_brass_value(console: &Console) -> Option<String> {
     Some(u8::from(console.eject_brass).to_string())
 }
 
+/// `fog_enable` (retail default 1): draw world fog (`env_fog_controller`).
+pub(super) fn fog_enable(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    bool_cvar(console, spec, args, |c| &mut c.fog_enable)
+}
+
+pub(super) fn fog_enable_value(console: &Console) -> Option<String> {
+    Some(u8::from(console.fog_enable).to_string())
+}
+
+/// `fog_enableskybox` (retail default 1): draw 3D-skybox fog (`sky_camera`).
+pub(super) fn fog_enableskybox(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    bool_cvar(console, spec, args, |c| &mut c.fog_enableskybox)
+}
+
+pub(super) fn fog_enableskybox_value(console: &Console) -> Option<String> {
+    Some(u8::from(console.fog_enableskybox).to_string())
+}
+
 /// `rope_wind_dist` (retail default 1000): distance from a rope within which wind gusts apply.
 pub(super) fn rope_wind_dist(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
     match args {

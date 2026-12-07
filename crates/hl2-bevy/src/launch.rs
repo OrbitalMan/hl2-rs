@@ -197,6 +197,9 @@ pub(super) fn add_presentation_systems(app: &mut App) {
             sky::present.before(rendering::variant_warmup::warm_hidden_variants),
             monitors::present,
             monitors::present_materials,
+            crate::fog::present
+                .after(sky::present)
+                .after(monitors::present),
             eyes::attention_pvs,
             material_proxies::present,
             canvas_renderer::present

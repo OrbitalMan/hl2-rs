@@ -41,7 +41,7 @@ pub(super) fn envmap_candidates(
 
 /// The envmap flags `source.wesl` reads from `envmap_saturation.w`: 1 base alpha masks the
 /// reflection, 2 an RGB `$envmapmask`, 4 its alpha, 8 a bump map in its place, 16 a
-/// `WindowImposter` (only the cubemap along the view ray is drawn).
+/// `WindowImposter` (only the cubemap along the view ray is drawn), 32 `$nofog`.
 pub(crate) fn shader_flags(material: &super::MaterialData) -> f32 {
     let mask = if material.envmap_mask.is_none() && material.envmap_mask_path.is_none() {
         0.
@@ -56,6 +56,7 @@ pub(crate) fn shader_flags(material: &super::MaterialData) -> f32 {
     f32::from(u8::from(material.base_alpha_envmap_mask))
         + mask
         + if material.window_imposter { 16. } else { 0. }
+        + if material.no_fog { 32. } else { 0. }
 }
 
 /// Whether a material reflects the cubemap sample near its model.
@@ -108,5 +109,10 @@ mod tests {
             "VertexLitGeneric",
             "env_cubemap"
         )));
+        let no_fog_data = super::super::MaterialData {
+            no_fog: true,
+            ..Default::default()
+        };
+        assert_eq!(shader_flags(&no_fog_data), 32.);
     }
 }

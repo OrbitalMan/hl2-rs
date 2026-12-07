@@ -76,6 +76,7 @@ pub fn install(
     commands.spawn((
         MapOwned,
         MonitorCamera,
+        crate::fog::disabled_fog(),
         crate::video::OwnTarget,
         Camera3d::default(),
         bevy::render::camera::CameraRenderGraph::new(crate::rendering::simple_pass::Simple3d),

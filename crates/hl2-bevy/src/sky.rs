@@ -54,7 +54,7 @@ impl Sky {
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({"ldr":self.faces,"leaf_visibility":self.visible,"frames_2d":self.frames_2d,
             "frames_3d":self.frames_3d,"visibility_error":self.error,
-            "limitations":"LDR only; leaf eligibility and world-depth occlusion, not Source sky polygon masks/HDR/fog"})
+            "limitations":"LDR only; leaf eligibility and world-depth occlusion, not Source sky polygon masks/HDR"})
     }
 }
 pub fn install(
@@ -88,6 +88,7 @@ pub fn install(
         target_comp,
         RenderLayers::layer(4),
         SkyCamera,
+        crate::fog::disabled_fog(),
         crate::tonemap::PASSTHROUGH,
         // Sky_HDR_DX9 and the miniature 3D skybox both end in TONEMAP_SCALE_LINEAR.
         bevy::camera::Exposure::default(),
@@ -301,7 +302,8 @@ fn face_material(
         envmap: black_cube.clone(),
         envmap_tint: Vec4::ZERO,
         envmap_contrast: Vec4::ZERO,
-        envmap_saturation: Vec4::ZERO,
+        // Bit 32 ($nofog): 2D skybox faces are behind 3D-skybox fog and must stay crisp.
+        envmap_saturation: Vec4::new(0., 0., 0., 32.),
         envmap_mask: white.clone(),
         self_illum: Vec4::ZERO,
         decal_order: 0,

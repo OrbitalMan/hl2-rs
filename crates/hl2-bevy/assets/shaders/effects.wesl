@@ -1,3 +1,4 @@
+import package::shaders::source_fog as fog;
 import bevy_pbr::render::{
     mesh_functions,
     forward_io::{Vertex, VertexOutput},
@@ -118,21 +119,28 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     // the vertex light (studio decals carry one for lit decals) nor exposure applies.
     if parameters.w > 1.5 {
         if color.a < parameters.x { discard; }
-        return vec4(srgb_to_linear(color.rgb * parameters.z), 1.0);
+        return vec4(fog::apply_fog_modulate(srgb_to_linear(color.rgb * parameters.z), vec3(1.0), mesh.world_position.xyz), 1.0);
     }
     // Lit decals (w = 1, DecalBaseTimesLightmapAlphaBlend): texture x the linear light
     // of the surface beneath (vertex colour) x exposure, as the world is lit.
     if parameters.w > 0.5 {
         if color.a < parameters.x { discard; }
-        return vec4(srgb_to_linear(color.rgb) * mesh.color.rgb * view.exposure, color.a);
+        return vec4(fog::apply_fog(srgb_to_linear(color.rgb) * mesh.color.rgb, mesh.world_position.xyz) * view.exposure, color.a);
     }
     // Dim beams (w = -1): sprites add in gamma space, so a dim color is a few levels on any
     // background. Converting the product as below would leave a third of that.
     if parameters.w < -0.5 {
-        return vec4(srgb_to_linear(color.rgb) * mesh.color.rgb * view.exposure, color.a);
+        return vec4(fog::apply_fog_additive(srgb_to_linear(color.rgb) * mesh.color.rgb, mesh.world_position.xyz) * view.exposure, color.a);
     }
     color *= mesh.color;
     if color.a < parameters.x { discard; }
     // Source sprite shaders end in FinalOutput TONEMAP_SCALE_LINEAR (camera exposure).
-    return vec4(srgb_to_linear(color.rgb * parameters.z) * view.exposure, color.a);
+    var rgb = srgb_to_linear(color.rgb * parameters.z);
+    @if(EFFECT_ADDITIVE) {
+        rgb = fog::apply_fog_additive(rgb, mesh.world_position.xyz);
+    }
+    @if(!EFFECT_ADDITIVE) {
+        rgb = fog::apply_fog(rgb, mesh.world_position.xyz);
+    }
+    return vec4(rgb * view.exposure, color.a);
 }

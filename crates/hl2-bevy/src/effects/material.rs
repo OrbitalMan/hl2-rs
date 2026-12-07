@@ -43,6 +43,13 @@ impl Material for EffectMaterial {
             depth.depth_compare = Some(CompareFunction::Always);
             depth.depth_write_enabled = Some(false);
         }
+        if matches!(
+            key.bind_group_data.kind,
+            ADDITIVE | hl2_simulation::projectile_visuals::KIND_ALPHA_ADD
+        ) && let Some(fragment) = descriptor.fragment.as_mut()
+        {
+            fragment.shader_defs.push("EFFECT_ADDITIVE".into());
+        }
         if let Some(blend) = effect_blend(key.bind_group_data.kind) {
             for target in descriptor
                 .fragment

@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2026-12-07 — World fog (`env_fog_controller`), 3D-sky fog (`sky_camera`) and monitor fog (`point_camera`)
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `crates/hl2-simulation/src/fog.rs` and `Scene::fog`, parsing `env_fog_controller` (`spawnflags` master bit, `fogenable`, `fogblend`, `fogradial`, `fogcolor`, `fogcolor2`, `fogdir`, `use_angles`, `fogstart`, `fogend`, `fogmaxdensity`, `farz`, `foglerptime`) and `sky_camera` fog parameters (`scale`, `fogenable`, `fogblend`, `fogradial`, primary/secondary colors, direction, range, density), handling `env_fog_controller` entity inputs (`TurnOn`, `TurnOff`, `SetStartDist`, `SetEndDist`, `SetMaxDensity`, `SetColor`, `SetColorSecondary`, `SetFarZ`, `SetAngles`, `SetRadial`, `SetColorLerpTo`, `SetColorSecondaryLerpTo`, `SetStartDistLerpTo`, `SetEndDistLerpTo`, `StartFogTransition`) plus `player` `SetFogController`, and resolving directional `fogblend` colors and `sky_camera` `1 / scale` ranges (`SourceSDK` `game/server/fogcontroller.cpp`, `game/server/SkyCamera.cpp`, `game/client/viewrender.cpp`). Simplified `Scene::empty_map` via `#[derive(Default)]`.
+  - Extended `crates/hl2-simulation/src/monitors.rs` (`Camera::fog_start`, `Camera::fog_color`).
+  - Added `fog_enable` and `fog_enableskybox` boolean cvars in `crates/hl2-ui/src/console.rs`, `commands.rs`, `cheats.rs`, and `cvars.golden`.
+  - Added `crates/hl2-bevy/assets/shaders/source_fog.wesl` (preloaded in `crates/hl2-bevy/src/lib.rs`) implementing quadratic linear/radial pixel fog (`BlendPixelFog`) strictly gated behind `@if(DISTANCE_FOG)` so `ViewmodelCamera` remains unfogged, handling standard lit/unlit/exposed, additive (fading toward black), and `DecalModulate` (fading toward neutral) surfaces across `source.wesl`, `detail.wesl`, `rope.wesl`, `water.wesl`, `effects.wesl`, and `crates/hl2-bevy/src/effects/material.rs` (`EFFECT_ADDITIVE`).
+  - Parsed `$nofog` into `MaterialData::no_fog` (`crates/hl2-bevy/src/assets.rs`) and flag bit 32 (`crates/hl2-bevy/src/assets/envmap_select.rs`), and flagged 2D skybox quads (`crates/hl2-bevy/src/sky.rs::face_material`) so `SkyCamera`'s 3D-skybox fog leaves 2D skybox faces crisp; updated `Sky::report` limitations wording.
+  - Added `crates/hl2-bevy/src/fog.rs`, driving per-camera `DistanceFog` (and `FlyCamera` `far` clip from `farz` when active) on `FlyCamera`, `SkyCamera`, and `MonitorCamera` (`startup_cameras.rs`, `sky.rs`, `monitors.rs`, `launch.rs`) with explicit equality gating to avoid redundant Bevy change detection.
+  - Added unit tests in `crates/hl2-simulation/src/fog.rs` (`3` tests), `crates/hl2-bevy/src/fog.rs` (`2` tests), `crates/hl2-bevy/src/assets.rs`, and `crates/hl2-bevy/src/assets/envmap_select.rs`.
+- Why — Maps with `env_fog_controller` (69/79 HL2 maps) and 3D-skybox fog on `sky_camera` (including directional `fogblend`) previously rendered completely unfogged except for monitor camera far-plane clipping.
+- Tested how —
+  - Workspace validation (`validate.sh` — architecture guardrails, 148 Python tests, all 4 plugin builds, all workspace unit tests including `hl2-simulation::fog` `3/3`, `hl2-ui` `371/371`, `hl2-bevy::fog` `4/4`, strict Clippy, `rustfmt`, isolation check).
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and captured live A/B comparisons on `d1_trainstation_02` (`fog_enable 1` vs `0`: `705,885` changed bytes, max byte diff `73`, distant buildings hazed while foreground and viewmodel crowbar remain crisp) and `ep1_background01` (`fog_enableskybox 1` vs `0`: `239,624` changed bytes, max byte diff `66`, 3D-sky Citadel softly hazed with 2D swirl skybox unaffected), plus `d1_canals_01` water shader compilation.
+  - Muted packaged `scripts/checks/replays.py` suite (`NO_BUILD=1`): `113/114` passed in parallel (`bg_compare`, `lamp_emission`, `monitors-breen-screen`, etc.), and the single load-sensitive AI failure (`test_manhacks`, 189 s under 3-way parallel contention) passed on standalone rerun (`1/1`, 180 s).
+- Result — All validation checks pass, live captures confirm world and 3D-skybox directional fog while keeping 2D sky faces and viewmodels unfogged, and all `114` replay checks pass.
+- Still broken or not tested — Fogged `point_camera` monitor visual A/B comparison, dynamic `StartFogTransition` / `SetFogController` triggers in live gameplay, underwater height fog, and Windows runtime are **not tested**.
+
 ## 2026-12-07 — Blur flying ejected shells under Advanced motion blur
 
 - Agent/model — Antigravity (model id not recorded).

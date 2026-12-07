@@ -22,6 +22,7 @@
 
 // Water uses the authored normal layers and cheap cubemap on every tier.
 // The transmissive tier also samples the opaque view behind the surface.
+import package::shaders::source_fog as scene_fog;
 import bevy_pbr::render::{
     forward_io::VertexOutput,
     mesh_view_bindings as vb,
@@ -84,7 +85,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             above_water,
         );
         let color = mix(scene * params.refract.rgb, fog, fog_mix);
-        return vec4(mix(color, reflected, params.reflect.w * (0.08 + 0.92 * f)), 1.0);
+        let lit = mix(color, reflected, params.reflect.w * (0.08 + 0.92 * f));
+        return vec4(scene_fog::apply_fog_exposed(lit, p), 1.0);
     }
     @if(!SOURCE_WATER_REFRACT) {
         // Simple / Potato water: alpha-blend without a transmission copy so both top and
@@ -99,6 +101,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let top_alpha = clamp(top_base + far_weight * (1.0 - top_base) + f * 0.35, 0.0, 0.96);
         let bottom_alpha = clamp(0.22 + f * 0.45 + far_weight * 0.35, 0.22, 0.85);
         let alpha = select(bottom_alpha, top_alpha, above_water);
-        return vec4(surface, alpha);
+        return vec4(scene_fog::apply_fog_exposed(surface, p), alpha);
     }
 }

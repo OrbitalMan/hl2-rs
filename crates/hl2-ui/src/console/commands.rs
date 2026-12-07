@@ -194,6 +194,20 @@ pub const COMMANDS: &[Spec] = &[
         cheats::eject_brass_value,
     ),
     cvar(
+        "fog_enable",
+        "fog_enable [0|1]: draw world distance fog (env_fog_controller)",
+        BOOLEAN,
+        cheats::fog_enable,
+        cheats::fog_enable_value,
+    ),
+    cvar(
+        "fog_enableskybox",
+        "fog_enableskybox [0|1]: draw 3D-skybox fog (sky_camera)",
+        BOOLEAN,
+        cheats::fog_enableskybox,
+        cheats::fog_enableskybox_value,
+    ),
+    cvar(
         "rope_wind_dist",
         "rope_wind_dist [units]: max camera distance at which wind blows ropes",
         &[Arg::Free],

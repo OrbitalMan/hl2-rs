@@ -127,6 +127,7 @@ pub struct MaterialData {
     pub opacity: f32,
     pub tint: [f32; 3],
     pub unlit: bool,
+    pub no_fog: bool,
     pub camera: bool,
     pub camera_overlay: Option<Arc<GpuImage>>,
     pub camera_overlay_path: Option<String>,
@@ -181,6 +182,7 @@ impl Default for MaterialData {
             opacity: 1.,
             tint: [1.; 3],
             unlit: false,
+            no_fog: false,
             camera: false,
             camera_overlay: None,
             camera_overlay_path: None,
@@ -473,6 +475,7 @@ pub(super) fn metadata(definition: &Definition) -> Result<MaterialData> {
         half_lambert: scalar(p, "$halflambert", 0.)?.trunc() != 0.,
         opacity: scalar(p, "$alpha", 1.)?.clamp(0., 1.),
         unlit: definition.shader.eq_ignore_ascii_case("unlitgeneric"),
+        no_fog: scalar(p, "$nofog", 0.)?.trunc() != 0.,
         eye_fallback: definition.shader.eq_ignore_ascii_case("eyes_dx8"),
         modulate: definition.shader.eq_ignore_ascii_case("decalmodulate"),
         ..Default::default()
@@ -1728,5 +1731,17 @@ mod owned_route_cost {
         // one failed route); a fresh controller has no stale links to recheck.
         assert_eq!(stats.link_probes, 0);
         assert!(worst.0 < 250_000, "worst failed route {} us", worst.0);
+    }
+
+    #[test]
+    fn metadata_parses_nofog_material_flag() {
+        let mut def = super::Definition {
+            shader: "LightmappedGeneric".into(),
+            properties: std::collections::BTreeMap::new(),
+            proxies: Vec::new(),
+        };
+        assert!(!super::metadata(&def).unwrap().no_fog);
+        def.properties.insert("$nofog".into(), "1".into());
+        assert!(super::metadata(&def).unwrap().no_fog);
     }
 }

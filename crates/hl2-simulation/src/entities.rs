@@ -349,6 +349,7 @@ pub struct Diagnostics {
 pub fn metropolice_idle_activity(entity: &Entity) -> &'static str {
     weapon_idle_activity(entity.get("additionalequipment").unwrap_or(""))
 }
+#[derive(Default)]
 pub struct Scene {
     pub states: Vec<State>,
     /// KeyValues set at runtime by AddOutput, by (entity, lowercase key).
@@ -421,6 +422,8 @@ pub struct Scene {
     /// Speech visemes added on top of the scene flex controllers.
     pub lipsync: crate::lipsync::LipSync,
     pub monitors: crate::monitors::Cameras,
+    /// Active world (`env_fog_controller`) and 3D-skybox (`sky_camera`) fog.
+    pub fog: crate::fog::FogState,
     /// env_tonemap_controller auto-exposure limits and rate.
     pub tonemap: crate::tonemap::Control,
     /// color_correction and color_correction_volume entities.
@@ -701,102 +704,13 @@ impl Scene {
     }
     fn empty_map(world: &World) -> Self {
         Self {
-            states: Vec::new(),
-            time: 0.,
-            sequence: 0,
             random: 1,
-            queue: Vec::new(),
-            touch_origins: Vec::new(),
-            touch_candidates: Default::default(),
-            diagnostics: Diagnostics::default(),
-            transition: None,
-            sounds: Vec::new(),
-            captions: Vec::new(),
-            ambient_active: BTreeMap::new(),
             soundscape: crate::soundscapes::Selector::new(world),
-            player_damage: Vec::new(),
             globals: crate::globals::Globals::spawn(world),
-            entity_damage: Vec::new(),
-            fires: Default::default(),
-            impact_effects: Vec::new(),
-            prop_breaks: Vec::new(),
-            prop_explosions: Vec::new(),
-            prop_ignitions: Vec::new(),
-            phys_explosions: Vec::new(),
-            phys_impacts: Vec::new(),
-            thrown_hits: Vec::new(),
-            keyvalue_overrides: BTreeMap::new(),
-            lighting_origin_changes: 0,
-            player_dead: false,
-            strip_player: None,
-            flashlight: Default::default(),
-            screen_fades: Vec::new(),
-            hurt: BTreeMap::new(),
-            unsupported: BTreeSet::new(),
-            choreography: BTreeMap::new(),
-            movement_commands: Vec::new(),
-            movement_ready: BTreeMap::new(),
-            ai_inputs: Vec::new(),
-            maker_inputs: Vec::new(),
-            io_trace: None,
-            logic_auto_at: None,
-            makers: Default::default(),
-            spotlights: Default::default(),
-            shakes: Default::default(),
-            skill: Default::default(),
-            last_npc_hit: None,
-            npc_damage: Vec::new(),
-            npc_deaths: Vec::new(),
-            npc_killers: BTreeMap::new(),
-            npc_death_forces: BTreeMap::new(),
-            npc_max_health: BTreeMap::new(),
-            zombie_splits: Vec::new(),
-            zombie_crab_releases: 0,
-            zombie_chops: 0,
-            crab_releases: Vec::new(),
-            bodies: BTreeMap::new(),
-            npc_death_blasts: BTreeMap::new(),
-            render_colors: BTreeMap::new(),
-            npc_force_points: BTreeMap::new(),
-            npc_hit_groups: BTreeMap::new(),
-            npc_force_bones: BTreeMap::new(),
-            npc_hit_forces: BTreeMap::new(),
-            ragdoll_impacts: Vec::new(),
-            player_hurts_friendlies: false,
-            prop_attackers: BTreeMap::new(),
-            physics_attackers: BTreeMap::new(),
-            ragdoll_matrices: BTreeMap::new(),
-            tongues: BTreeMap::new(),
-            scanner_poses: BTreeMap::new(),
-            manhack_panels: BTreeMap::new(),
-            npc_physgun: Vec::new(),
-            physgun_npcs: Vec::new(),
-            ragdoll_frame: 0,
-            npc_knows_player: Default::default(),
-            ai_sequence_end: BTreeMap::new(),
-            look_targets: Default::default(),
-            gestures: Default::default(),
-            heads: BTreeMap::new(),
-            sequence_transitions: BTreeMap::new(),
-            flex_controllers: BTreeMap::new(),
-            lipsync: Default::default(),
             monitors: crate::monitors::Cameras::new(world),
-            tonemap: Default::default(),
+            fog: crate::fog::FogState::new(world),
             color_correction: crate::color_correction::ColorCorrection::new(world),
-            view_control: Default::default(),
-            trains: Default::default(),
-            lightstyles: Default::default(),
-            dynamic_lights: Default::default(),
-            beams: Default::default(),
-            sprites: Default::default(),
-            func_trains: Default::default(),
-            intro: Default::default(),
-            commentary: Default::default(),
-            templates: BTreeMap::new(),
-            player_feet: Vec3::ZERO,
-            tick_dt: 0.,
-            pose_memo: Default::default(),
-            ai_auto_motion_time: BTreeMap::new(),
+            ..Default::default()
         }
     }
     /// Whether an entity is a point_template child that has not been spawned yet.
@@ -828,6 +742,7 @@ impl Scene {
         self.player_feet = player_feet;
         self.think_logic_autos(world);
         self.monitors.tick(&self.states, self.time);
+        self.fog.step(self.time);
         self.update_color_correction(world);
         self.look_targets.cleanup(self.time, |id| {
             self.states.get(id).is_some_and(|s| !s.killed)

@@ -85,6 +85,7 @@ pub(super) fn spawn(
             Vec3::Y,
         ),
         FlyCamera,
+        crate::fog::disabled_fog(),
         bevy::camera::Exposure::default(),
         tonemap::ToneMapped,
         bevy::camera::visibility::RenderLayers::layer(0).with(5),

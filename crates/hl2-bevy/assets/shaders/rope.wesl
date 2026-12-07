@@ -2,6 +2,7 @@
 // expands each polyline point into a camera-facing ribbon and shades by base * (normal.z)^2 * light.
 // When a `<material>_back` strip is present, widens a translucent back strip to >= 0.3 px for
 // screen-space anti-aliasing and narrows the main strip by `depth * 1.4 / screen_width`.
+import package::shaders::source_fog as fog;
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput},
     mesh_functions,
@@ -68,6 +69,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if params.has_normal_map > 0.5 {
         b = textureSample(normal_texture, normal_sampler, in.uv).z;
     }
-    let rgb = base.rgb * b * b * in.color.rgb * view.exposure;
+    let rgb = fog::apply_fog(base.rgb * b * b * in.color.rgb, in.world_position.xyz) * view.exposure;
     return vec4<f32>(rgb, base.a * in.color.a);
 }

@@ -17,6 +17,7 @@ mod exec_script;
 pub mod extensions;
 mod eyes;
 mod flashlight;
+mod fog;
 mod frame_pacing;
 pub mod gameplay;
 mod gpu_skinning;
@@ -224,8 +225,9 @@ impl Plugin for TextureCapsPlugin {
     }
 }
 
-const PRELOADED_SHADER_PATHS: [&str; 7] = [
+const PRELOADED_SHADER_PATHS: [&str; 8] = [
     "shaders/source_uniforms.wesl",
+    "shaders/source_fog.wesl",
     "shaders/source.wesl",
     "shaders/source_depth.wesl",
     "shaders/effects.wesl",

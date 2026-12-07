@@ -106,6 +106,10 @@ pub struct Console {
     pub rope_wind_dist: f32,
     /// `cl_ejectbrass`: eject brass/shotgun shells from first-person viewmodel animations.
     pub eject_brass: bool,
+    /// `fog_enable`: draw world and water distance fog (`env_fog_controller`).
+    pub fog_enable: bool,
+    /// `fog_enableskybox`: draw 3D-skybox fog (`sky_camera`).
+    pub fog_enableskybox: bool,
     /// `fps_max` and `engine_no_focus_sleep`, which the host paces frames from.
     pub frame_rate: frame_rate::FrameRate,
     /// What outside readers of the console use (log file).
@@ -318,6 +322,8 @@ impl Default for Console {
             smooth_stairs: true,
             rope_wind_dist: hl2_simulation::ropes::WIND_DIST,
             eject_brass: true,
+            fog_enable: true,
+            fog_enableskybox: true,
             frame_rate: frame_rate::FrameRate::default(),
             remote: remote::Remote::default(),
             startup_commands: Vec::new(),

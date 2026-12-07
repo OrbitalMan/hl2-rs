@@ -1,3 +1,4 @@
+import package::shaders::source_fog as fog;
 import package::shaders::source_uniforms::material;
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_functions;
@@ -318,6 +319,7 @@ fn has_spot_lights() -> bool {
 }
 @fragment
 fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
+    let no_fog = (u32(material.envmap_saturation.w + 0.5) & 32u) != 0u;
     // WindowImposter (Source SDK windowimposter_ps2x.fxc): the cubemap along the eye-to-vertex
     // ray, modulated by entity tint/alpha (func_areaportalwindow fade). When no cubemap is
     // bound (unpatched env_cubemap or plain-material mode), draw black rather than falling
@@ -332,10 +334,14 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
                 room = min(textureSample(envmap_texture, envmap_sampler, vec3(d.x, -d.z, d.y)).rgb, vec3(16.0));
             }
         }
-        return vec4(room * tint.rgb * view.exposure, tint.a);
+        var imposter_rgb = room * tint.rgb;
+        if !no_fog { imposter_rgb = fog::apply_fog(imposter_rgb, mesh.world_position.xyz); }
+        return vec4(imposter_rgb * view.exposure, tint.a);
     }
     @if(SOURCE_REFRACT) {
-        return refract(mesh);
+        let refracted = refract(mesh);
+        if no_fog { return refracted; }
+        return vec4(fog::apply_fog_exposed(refracted.rgb, mesh.world_position.xyz), refracted.a);
     }
     var base = textureSample(base_texture, base_sampler, mesh.uv);
     // DecalModulate (z = 2): alpha test GREATER 0 above, then mod2x of the frame behind it with
@@ -346,7 +352,9 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         @if(SOURCE_MAY_DISCARD) {
             if base.a < material.parameters.x { discard; }
         }
-        return vec4(0.5 * srgb_to_linear(base.rgb * 2.0), 1.0);
+        var mod_rgb = 0.5 * srgb_to_linear(base.rgb * 2.0);
+        if !no_fog { mod_rgb = fog::apply_fog_modulate(mod_rgb, vec3(0.5), mesh.world_position.xyz); }
+        return vec4(mod_rgb, 1.0);
     }
     if material.parameters.w > 1.5 {
         // WorldVertexTransition (SDK lightmappedgeneric_ps2_3_x.h): the second base, at the
@@ -444,6 +452,13 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     @if(SOURCE_ENVMAP) {
         if material.envmap_tint.w > 0.5 {
             rgb += envmap_specular(mesh, base_alpha);
+        }
+    }
+    if !no_fog {
+        if material.parameters.z > 0.5 {
+            rgb = fog::apply_fog_additive(rgb, mesh.world_position.xyz);
+        } else {
+            rgb = fog::apply_fog(rgb, mesh.world_position.xyz);
         }
     }
     // Source FinalOutput TONEMAP_SCALE_LINEAR: the camera's exposure is the tonemap scale.
