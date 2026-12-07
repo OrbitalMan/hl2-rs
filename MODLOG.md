@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-07 — Soundscape room DSP (`scripts/dsp_presets.txt`, `dsp_volume`/`dsp_off`, and in-mixer Freeverb/echo reverb)
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `crates/hl2-simulation/src/sounds/dsp.rs` parsing installed `scripts/dsp_presets.txt` (`DspPresets::load` / `parse`: header `mixrng` + `db_min`/`db_mixdrop`, `RVA`/`DLY`/`FLT` processor blocks, `DspPreset::auto_room` for preset `1`, and `send_gain` curve), with unit tests.
+  - Extended `crates/hl2-simulation/src/soundscapes.rs::Playback` with sticky `dsp()` and per-soundscape `dsp_volume()` parsing and tests.
+  - Added `dsp_off` (`0|1`) and `dsp_volume` (`0..1`) cvars in `crates/hl2-ui/src/console.rs`, `console/commands/cheats.rs`, `console/commands.rs`, and `console/commands/cvars.golden`.
+  - Added `crates/hl2-bevy/src/audio/room.rs` implementing `RoomReverb` (stereo 8-comb/4-allpass Freeverb scaled to `48 kHz`, predelay up to `100 ms`, send low-pass filter, feedback echo up to `400 ms`, 64-frame parameter smoothing, and automatic `tail_active` bypass when off), wired `room_send` and `RoomReverb` into `crates/hl2-bevy/src/audio/mixer.rs` and `mixer/tests.rs`.
+  - Loaded `DspPresets` in `crates/hl2-bevy/src/audio/preparation.rs`, extracted `tick_soundscape` into `crates/hl2-bevy/src/audio/playback.rs` (tightening `scripts/checks/architecture-baseline.json` `audio.rs::queue` `184 -> 183`), and synced active room preset and `dsp_volume`/`dsp_off` cleanly into `Mixer::set_room` and per-voice `room_send`.
+- Why — Soundscape `dsp` room presets previously had no DSP stage and ignored `scripts/dsp_presets.txt` and `dsp_volume`/`dsp_off`.
+- Tested how —
+  - Workspace validation (`validate.sh` — architecture guardrails, 148 Python tests, all 4 plugin builds, `hl2-ui` `371/371` including `every_cvar_matches_its_golden_transcript`, `hl2-simulation` `1027/1027` including `sounds::dsp` and `soundscapes`, `hl2-bevy::audio` `27/27` including `audio::room` and `active_room_dsp_adds_reverb_tail_after_dry_voice_ends`, strict Clippy, `rustfmt`, isolation check).
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and ran muted packaged replay checks (`scripts/checks/replays.py`, `114/114` passed in `318 s`).
+- Result — All workspace checks, unit tests, and `114` replay checks pass.
+- Still broken or not tested — Audible room reverb by ear (runs executed muted), explosion ear ringing (`dsp_player`), and physics scrape sounds are **not tested** or remain open.
+
 ## 2026-12-07 — Stereo panning, `scripts/soundmixers.txt` sound mixers and `ambient_generic` dynamics
 
 - Agent/model — Antigravity (model id not recorded).

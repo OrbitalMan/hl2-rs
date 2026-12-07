@@ -70,6 +70,8 @@ struct VoiceState {
     /// Per-channel `[left, right]` gain reached at the end of the last block, and target.
     gain: [f32; 2],
     target: [f32; 2],
+    /// Fraction of mixed mono output sent into the room DSP reverb bus.
+    room_send: f32,
     /// Fold stereo waves to mono before panning (positioned world sounds).
     fold_mono: bool,
     paused: bool,
@@ -78,8 +80,8 @@ struct VoiceState {
 }
 
 impl VoiceState {
-    /// Adds this voice's next block to `out`, ramping each channel's gain across the block.
-    fn mix_into(&mut self, out: &mut [f32]) {
+    /// Adds this voice's next block to `out` (and optionally `send`), ramping each channel's gain.
+    fn mix_into(&mut self, out: &mut [f32], mut send: Option<&mut [f32]>) {
         let frames = self.pcm.frames();
         let step = f64::from(self.speed.max(0.));
         if self.paused || self.finished || frames == 0 {
@@ -109,22 +111,27 @@ impl VoiceState {
             } else {
                 index
             };
-            if self.fold_mono && self.pcm.channels == 2 {
+            let [l, r] = if self.fold_mono && self.pcm.channels == 2 {
                 let sl0 = self.pcm.sample(index, 0);
                 let sr0 = self.pcm.sample(index, 1);
                 let sl1 = self.pcm.sample(next, 0);
                 let sr1 = self.pcm.sample(next, 1);
                 let mono = 0.5 * ((sl0 + (sl1 - sl0) * t) + (sr0 + (sr1 - sr0) * t));
-                frame[0] += gl * mono;
-                frame[1] += gr * mono;
+                [gl * mono, gr * mono]
             } else {
-                for (channel, (sample, g)) in frame.iter_mut().zip([gl, gr]).enumerate() {
-                    let (a, b) = (
-                        self.pcm.sample(index, channel),
-                        self.pcm.sample(next, channel),
-                    );
-                    *sample += g * (a + (b - a) * t);
-                }
+                let a0 = self.pcm.sample(index, 0);
+                let b0 = self.pcm.sample(next, 0);
+                let a1 = self.pcm.sample(index, 1);
+                let b1 = self.pcm.sample(next, 1);
+                [gl * (a0 + (b0 - a0) * t), gr * (a1 + (b1 - a1) * t)]
+            };
+            frame[0] += l;
+            frame[1] += r;
+            if let Some(bus) = send.as_deref_mut()
+                && self.room_send > 0.
+                && let Some(slot) = bus.get_mut(i)
+            {
+                *slot += 0.5 * (l + r) * self.room_send;
             }
             self.position += step;
         }
@@ -144,17 +151,37 @@ impl VoiceState {
     }
 }
 
-#[derive(Default)]
 struct Shared {
     voices: Vec<(u64, VoiceState)>,
     next_id: u64,
+    room: super::room::RoomReverb,
+    send_buf: [f32; BLOCK],
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Self {
+            voices: Vec::new(),
+            next_id: 0,
+            room: super::room::RoomReverb::new(BACKEND_RATE),
+            send_buf: [0.; BLOCK],
+        }
+    }
 }
 
 impl Shared {
     fn mix(&mut self, out: &mut [f32]) {
         out.fill(0.);
-        for (_, voice) in &mut self.voices {
-            voice.mix_into(out);
+        if self.room.is_active() {
+            self.send_buf.fill(0.);
+            for (_, voice) in &mut self.voices {
+                voice.mix_into(out, Some(&mut self.send_buf));
+            }
+            self.room.process_block(&self.send_buf, out);
+        } else {
+            for (_, voice) in &mut self.voices {
+                voice.mix_into(out, None);
+            }
         }
     }
     fn voice(&mut self, id: u64) -> Option<&mut VoiceState> {
@@ -173,6 +200,7 @@ pub struct Mixer(Arc<Mutex<Shared>>);
 pub struct Start {
     pub looped: bool,
     pub gains: [f32; 2],
+    pub room_send: f32,
     pub fold_mono: bool,
     pub speed: f32,
     pub paused: bool,
@@ -184,6 +212,9 @@ impl Mixer {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+    pub fn set_room(&self, preset: hl2_simulation::sounds::dsp::DspPreset, volume: f32) {
+        self.lock().room.set(preset, volume);
+    }
     pub fn play(&self, pcm: Pcm, start: Start) -> Voice {
         let mut shared = self.lock();
         let id = shared.next_id;
@@ -194,6 +225,7 @@ impl Mixer {
             speed: start.speed,
             gain: start.gains,
             target: start.gains,
+            room_send: start.room_send,
             fold_mono: start.fold_mono,
             paused: start.paused,
             looped: start.looped,
@@ -224,6 +256,9 @@ impl Voice {
     }
     pub fn set_gains(&self, gains: [f32; 2]) {
         self.with(|v| v.target = gains);
+    }
+    pub fn set_room_send(&self, send: f32) {
+        self.with(|v| v.room_send = send);
     }
     pub fn gains(&self) -> [f32; 2] {
         self.with(|v| v.target).unwrap_or([0., 0.])

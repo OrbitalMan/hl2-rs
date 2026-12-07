@@ -4,7 +4,7 @@ use super::cues;
 use super::{Ambient, PreparedAudio, Vox};
 use anyhow::Result;
 use hl2_simulation::{
-    sounds::{Library, mixers::SoundMixers},
+    sounds::{Library, dsp::DspPresets, mixers::SoundMixers},
     soundscapes::Definitions,
 };
 use source_assets::vpk::Vfs;
@@ -13,6 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 pub(crate) struct AudioPlan {
     library: Library,
     mixers: SoundMixers,
+    dsp: DspPresets,
     cues: usize,
     ambient: HashMap<usize, Ambient>,
     paths: BTreeSet<String>,
@@ -23,6 +24,7 @@ impl PreparedAudio {
     pub(crate) fn plan(vfs: &Vfs, game: &crate::gameplay::Gameplay) -> AudioPlan {
         let mut library = Library::new(vfs);
         let mixers = SoundMixers::load(vfs);
+        let dsp = DspPresets::load(vfs);
         let mut cues = BTreeSet::new();
         let ambient = ambient(game, &mut library, &mut cues);
         cues.extend(
@@ -104,6 +106,7 @@ impl PreparedAudio {
         AudioPlan {
             library,
             mixers,
+            dsp,
             cues: cues.len(),
             ambient,
             paths,
@@ -181,6 +184,7 @@ impl PreparedAudio {
         Self {
             library: Library::default(),
             mixers: SoundMixers::default(),
+            dsp: DspPresets::default(),
             waves: Vec::new(),
             ambient: HashMap::new(),
             soundscapes: Definitions::default(),
@@ -204,6 +208,7 @@ impl AudioPlan {
         let Self {
             mut library,
             mixers,
+            dsp,
             cues,
             ambient,
             paths,
@@ -229,6 +234,7 @@ impl AudioPlan {
             preparation_ms: started.elapsed().as_secs_f64() * 1000.,
             library,
             mixers,
+            dsp,
             waves,
             ambient,
             soundscapes,

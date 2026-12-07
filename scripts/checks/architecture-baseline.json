@@ -141,7 +141,7 @@
    135
   ],
   "crates/hl2-bevy/src/audio.rs::queue": [
-   246
+   183
   ],
   "crates/hl2-bevy/src/effects.rs::viewmodel_quads": [
    172
@@ -332,9 +332,9 @@
  },
  "min_tests": {
   "hl2-advanced-options": 62,
-  "hl2-bevy": 367,
+  "hl2-bevy": 369,
   "hl2-debug": 147,
-  "hl2-simulation": 981,
+  "hl2-simulation": 982,
   "hl2-ui": 372,
   "modkit-core": 85,
   "source-assets": 149,

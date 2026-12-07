@@ -8,6 +8,7 @@ fn start(gain: f32, speed: f32, looped: bool) -> Start {
     Start {
         looped,
         gains: [gain, gain],
+        room_send: 0.,
         fold_mono: false,
         speed,
         paused: false,
@@ -129,6 +130,7 @@ fn stereo_panning_and_fold_mono_work_independently() {
         Start {
             looped: false,
             gains: [1.0, 0.25],
+            room_send: 0.,
             fold_mono: true,
             speed: 1.,
             paused: false,
@@ -141,4 +143,29 @@ fn stereo_panning_and_fold_mono_work_independently() {
     voice.set_gains([0.0, 0.5]);
     assert_eq!(voice.gains(), [0.0, 0.5]);
     assert_eq!(voice.gain(), 0.5);
+}
+
+#[test]
+fn active_room_dsp_adds_reverb_tail_after_dry_voice_ends() {
+    let mixer = Mixer::default();
+    mixer.set_room(
+        hl2_simulation::sounds::dsp::DspPreset::auto_room(0.2, 0.7, 80.0, 0.5),
+        1.0,
+    );
+    let _voice = mixer.play(
+        pcm(&[1.0; 128], 1),
+        Start {
+            looped: false,
+            gains: [1.0, 1.0],
+            room_send: 0.7,
+            fold_mono: false,
+            speed: 1.,
+            paused: false,
+        },
+    );
+    // Skip past predelay (~384 frames) + shortest comb (~1214 frames) and verify wet tail energy remains.
+    let _ = output(&mixer, 7 * BLOCK);
+    let tail = output(&mixer, 2 * BLOCK);
+    let peak = tail.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+    assert!(peak > 1e-4, "expected reverb tail, got peak {peak}");
 }

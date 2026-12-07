@@ -110,6 +110,10 @@ pub struct Console {
     pub fog_enable: bool,
     /// `fog_enableskybox`: draw 3D-skybox fog (`sky_camera`).
     pub fog_enableskybox: bool,
+    /// `dsp_volume`: room DSP wet reverb multiplier `[0..1]`.
+    pub dsp_volume: f32,
+    /// `dsp_off`: disable soundscape room DSP reverb.
+    pub dsp_off: bool,
     /// `fps_max` and `engine_no_focus_sleep`, which the host paces frames from.
     pub frame_rate: frame_rate::FrameRate,
     /// What outside readers of the console use (log file).
@@ -324,6 +328,8 @@ impl Default for Console {
             eject_brass: true,
             fog_enable: true,
             fog_enableskybox: true,
+            dsp_volume: 1.0,
+            dsp_off: false,
             frame_rate: frame_rate::FrameRate::default(),
             remote: remote::Remote::default(),
             startup_commands: Vec::new(),

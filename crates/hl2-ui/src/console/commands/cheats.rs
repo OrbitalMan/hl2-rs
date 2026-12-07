@@ -96,6 +96,36 @@ pub(super) fn fog_enableskybox_value(console: &Console) -> Option<String> {
     Some(u8::from(console.fog_enableskybox).to_string())
 }
 
+/// `dsp_off` (retail default 0): disable soundscape room DSP effects.
+pub(super) fn dsp_off(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    bool_cvar(console, spec, args, |c| &mut c.dsp_off)
+}
+
+pub(super) fn dsp_off_value(console: &Console) -> Option<String> {
+    Some(u8::from(console.dsp_off).to_string())
+}
+
+/// `dsp_volume` (retail default 1.0): scale room DSP wet reverb level (`0..1`).
+pub(super) fn dsp_volume(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    match args {
+        [] => console.log(format!("\"{}\" = \"{}\"", spec.name, console.dsp_volume)),
+        [arg] => {
+            let value = arg.parse::<f32>().map_err(|_| spec.usage())?;
+            if !value.is_finite() {
+                return Err(spec.usage());
+            }
+            console.dsp_volume = value.clamp(0., 1.);
+            console.log(format!("{} {}", spec.name, console.dsp_volume));
+        }
+        _ => return Err(spec.usage()),
+    }
+    Ok(None)
+}
+
+pub(super) fn dsp_volume_value(console: &Console) -> Option<String> {
+    Some(console.dsp_volume.to_string())
+}
+
 /// `rope_wind_dist` (retail default 1000): distance from a rope within which wind gusts apply.
 pub(super) fn rope_wind_dist(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
     match args {

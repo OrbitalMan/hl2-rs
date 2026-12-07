@@ -462,6 +462,7 @@ fn script_params(entry: &source_assets::keyvalues::Entry) -> ScriptParams {
     params
 }
 
+pub mod dsp;
 mod library_state;
 pub mod mixers;
 pub mod spatial;

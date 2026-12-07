@@ -1,7 +1,11 @@
 //! Voice emission, stereo panning + soundmixers.txt gain computation, and live player updates.
-use super::{Audio, MUTE_AMBIENT, SoundPlayer, channels, distance_variant_key, mixer, wav_bytes};
+use super::{
+    Audio, AudioTrace, MUTE_AMBIENT, SOUNDSCAPE_RANDOM, SoundPlayer, channels,
+    distance_variant_key, mixer, wav_bytes,
+};
 use bevy::prelude::{Commands, Entity, Query, warn};
 use hl2_simulation::sounds::{AmbientControl, SoundRequest};
+use hl2_simulation::soundscapes::{Command as SoundscapeCommand, Params as SoundscapeParams};
 
 pub(super) struct MixParams<'a> {
     pub spatial: Option<(glam::Vec3, f32)>,
@@ -23,12 +27,32 @@ pub(super) struct PlayerUpdateCtx<'a, 'w, 's> {
 }
 
 impl Audio {
+    pub(super) fn sync_room(&mut self) {
+        let id = if self.dsp_off {
+            0
+        } else {
+            self.soundscape.dsp()
+        };
+        let preset = self.dsp.get(id);
+        let volume = if self.muted || self.dsp_off {
+            0.
+        } else {
+            self.soundscape.dsp_volume().unwrap_or(self.dsp_volume)
+        };
+        self.active_room = preset;
+        let key = (preset.id, volume.to_bits());
+        if key != self.last_room {
+            self.last_room = key;
+            self.mixer.set_room(preset, volume);
+        }
+    }
+
     pub(super) fn voice_gains(
         &mut self,
         volume: f32,
         listener: glam::Vec3,
         params: &MixParams<'_>,
-    ) -> ([f32; 2], bool, Option<(f32, f32)>) {
+    ) -> ([f32; 2], f32, bool, Option<(f32, f32)>) {
         let mut distance = None;
         let dist_gain = match params.spatial {
             Some((origin, soundlevel)) if soundlevel > 0. => {
@@ -59,20 +83,30 @@ impl Audio {
                 params.soundlevel,
             )
         };
+        let room_send = if params.ui || params.music || self.muted {
+            0.
+        } else {
+            hl2_simulation::sounds::dsp::send_gain(&self.active_room, distance, params.soundlevel)
+        };
         let base = (volume * dist_gain).clamp(0., 1.);
         let scale = base * group_gain * self.mix(params.music);
         let [pre_l, pre_r] = [scale * pan[0], scale * pan[1]];
         let _ = self.output(pre_l.max(pre_r));
         (
             [pre_l * self.global_volume, pre_r * self.global_volume],
+            room_send,
             fold_mono,
             distance.map(|d| (d, base)),
         )
     }
 
-    pub(super) fn start_gains(&mut self, volume: f32, params: &MixParams<'_>) -> ([f32; 2], bool) {
-        let (gains, fold_mono, _) = self.voice_gains(volume, self.listener, params);
-        (gains, fold_mono)
+    pub(super) fn start_gains(
+        &mut self,
+        volume: f32,
+        params: &MixParams<'_>,
+    ) -> ([f32; 2], f32, bool) {
+        let (gains, room_send, fold_mono, _) = self.voice_gains(volume, self.listener, params);
+        (gains, room_send, fold_mono)
     }
 
     fn apply_mix(
@@ -83,7 +117,7 @@ impl Audio {
         player: &SoundPlayer,
         listener: glam::Vec3,
     ) -> Option<(f32, f32)> {
-        let (gains, _, reported) = self.voice_gains(
+        let (gains, room_send, _, reported) = self.voice_gains(
             volume,
             listener,
             &MixParams {
@@ -97,6 +131,7 @@ impl Audio {
             },
         );
         sink.set_gains(gains);
+        sink.set_room_send(room_send);
         reported
     }
 
@@ -230,7 +265,7 @@ impl Audio {
         } else {
             ""
         };
-        let (gains, fold_mono) = self.start_gains(
+        let (gains, room_send, fold_mono) = self.start_gains(
             volume,
             &MixParams {
                 spatial,
@@ -247,6 +282,7 @@ impl Audio {
             mixer::Start {
                 looped,
                 gains,
+                room_send,
                 fold_mono,
                 speed: pitch / 100.,
                 paused,
@@ -324,7 +360,7 @@ impl Audio {
         } else {
             ""
         };
-        let (gains, fold_mono) = self.start_gains(
+        let (gains, room_send, fold_mono) = self.start_gains(
             volume,
             &MixParams {
                 spatial,
@@ -339,6 +375,7 @@ impl Audio {
         let start = mixer::Start {
             looped: false,
             gains,
+            room_send,
             fold_mono,
             speed: 1.,
             paused,
@@ -371,6 +408,84 @@ impl Audio {
         Some(path)
     }
 
+    pub(super) fn tick_soundscape(
+        &mut self,
+        commands: &mut Commands,
+        mut trace: Option<&mut AudioTrace>,
+        params: Option<&SoundscapeParams>,
+        (now, paused): (f64, bool),
+        view: (glam::Vec3, glam::Vec3, glam::Vec3),
+        owned: &[(Entity, Option<usize>, Option<u64>)],
+    ) {
+        let dt = self
+            .soundscape_time
+            .map_or(0., |t| (now - t).max(0.) as f32);
+        self.soundscape_time = Some(now);
+        let operations = self
+            .soundscape
+            .update(&self.soundscapes, params, now, dt, view);
+        self.sync_room();
+        let mute = MUTE_AMBIENT.load(std::sync::atomic::Ordering::Relaxed);
+        for operation in operations {
+            if let Some(trace) = trace.as_deref_mut() {
+                trace.write(
+                    serde_json::json!({"event":"soundscape","operation":format!("{operation:?}"),
+                    "frame":self.frame,"scene_time":now}),
+                );
+            }
+            match operation {
+                SoundscapeCommand::StartLoop {
+                    handle,
+                    wave,
+                    volume,
+                    pitch,
+                    spatial,
+                } => {
+                    self.soundscape_volumes.insert(handle, volume);
+                    if !mute {
+                        self.emit(
+                            commands,
+                            &wave.into(),
+                            true,
+                            (volume, pitch, spatial),
+                            (paused, None, Some(handle)),
+                        );
+                    }
+                }
+                SoundscapeCommand::LoopVolume { handle, volume } => {
+                    self.soundscape_volumes.insert(handle, volume);
+                }
+                SoundscapeCommand::StopLoop { handle } => {
+                    self.soundscape_volumes.remove(&handle);
+                    for (entity, _, owner) in owned {
+                        if owner == &Some(handle) {
+                            commands.entity(*entity).try_despawn();
+                        }
+                    }
+                }
+                SoundscapeCommand::Play {
+                    wave,
+                    volume,
+                    pitch,
+                    spatial,
+                } => {
+                    self.soundscape_plays += 1;
+                    if mute {
+                        continue;
+                    }
+                    // Soundscape sounds are ambient sounds: static channels.
+                    self.emit(
+                        commands,
+                        &wave.into(),
+                        false,
+                        (volume, pitch.max(1.), spatial),
+                        (paused, None, Some(SOUNDSCAPE_RANDOM)),
+                    );
+                }
+            }
+        }
+    }
+
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({"ready":self.ready,"preparation_ms":self.preparation_ms,"preloaded_waves":self.waves.len(),"preloaded_bytes":self.bytes,"referenced_cues":self.cues,
             "requested":self.requested,"started_sinks":self.started,"failed_requests":self.failed,"capacity_rejections":self.capacity_rejections,
@@ -379,9 +494,10 @@ impl Audio {
             "channels":{"dynamic":self.channels.playing().0,"static":self.channels.playing().1},"mixer_voices":self.mixer.voices(),"muted":self.muted,"peak_output":self.peak_output,
             "variants":self.library.variants_played,"decoded":self.library.decoded,"errors":self.library.errors,
             "soundscape":{"definitions":self.soundscapes.len(),"active":self.soundscape.active(),"started":self.soundscape.started,
-                "loops":self.soundscape.loops(),"random_plays":self.soundscape_plays,"unknown":self.soundscape.unknown},
+                "loops":self.soundscape.loops(),"random_plays":self.soundscape_plays,"unknown":self.soundscape.unknown,
+                "dsp":{"preset":self.active_room.id,"volume":f32::from_bits(self.last_room.1)}},
             "vox":{"sentences":self.vox.sentences.len(),"words":self.vox.words.len(),"played":self.vox.played,"errors":self.vox.errors},
-            "mixing":"stereo speaker panning and scripts/soundmixers.txt applied per voice; DSP room presets and physics scrapes are not implemented"})
+            "mixing":"stereo speaker panning, scripts/soundmixers.txt, and soundscape room DSP (scripts/dsp_presets.txt) applied; physics scrapes are not implemented"})
     }
 }
 

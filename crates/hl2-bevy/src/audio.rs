@@ -2,7 +2,7 @@
 use anyhow::Result;
 use bevy::{audio::AudioSinkPlayback, prelude::*};
 use hl2_simulation::sounds::{Library, SoundRequest};
-use hl2_simulation::soundscapes::{Command as SoundscapeCommand, Definitions, Playback};
+use hl2_simulation::soundscapes::{Definitions, Playback};
 #[cfg(test)]
 use source_assets::vpk::Vfs;
 #[cfg(test)]
@@ -14,6 +14,7 @@ mod channels;
 mod cues;
 pub(crate) mod mixer;
 mod playback;
+mod room;
 mod wav;
 use playback::{PlayerUpdateCtx, update_player};
 #[cfg(test)]
@@ -55,6 +56,7 @@ struct Ambient {
 pub struct PreparedAudio {
     library: Library,
     mixers: hl2_simulation::sounds::mixers::SoundMixers,
+    dsp: hl2_simulation::sounds::dsp::DspPresets,
     waves: Vec<(String, std::sync::Arc<[u8]>)>,
     /// Every ambient_generic with a message, by entity index.
     ambient: HashMap<usize, Ambient>,
@@ -79,6 +81,7 @@ pub struct Audio {
     preparation_ms: f64,
     library: Library,
     mixers: hl2_simulation::sounds::mixers::SoundMixers,
+    dsp: hl2_simulation::sounds::dsp::DspPresets,
     /// Preloaded backend waves by path, played in place by the mixer.
     waves: HashMap<String, mixer::Pcm>,
     /// The one source every sound plays through (DESIGN I).
@@ -113,6 +116,11 @@ pub struct Audio {
     vox: Vox,
     /// Audio page music volume (`snd_musicvolume`) applied to music channels.
     music_volume: f32,
+    /// `dsp_volume` and `dsp_off` cvars + active cached room preset synced to mixer.
+    dsp_volume: f32,
+    dsp_off: bool,
+    active_room: hl2_simulation::sounds::dsp::DspPreset,
+    last_room: (u16, u32),
     /// `--mute`, or `snd_mute_losefocus` with the window unfocused ([`output_muted`]).
     muted: bool,
     /// The loudest linear volume given to any sink (0 for a silent `--mute` run).
@@ -287,6 +295,7 @@ pub fn install(
         preparation_ms: prepared.preparation_ms,
         library: prepared.library,
         mixers: prepared.mixers,
+        dsp: prepared.dsp,
         waves,
         mixer,
         global_volume: 1.,
@@ -314,6 +323,10 @@ pub fn install(
         soundscape_plays: 0,
         vox: prepared.vox,
         music_volume: 1.,
+        dsp_volume: 1.,
+        dsp_off: false,
+        active_room: hl2_simulation::sounds::dsp::DspPreset::off(),
+        last_room: (0, 0),
         muted: mute,
         peak_output: 0.,
         patches: HashMap::new(),
@@ -360,15 +373,21 @@ fn apply_output_settings(
     forced: bool,
     unfocused: bool,
 ) {
-    let (music_vol, mute_losefocus, video_playing) = ui.map_or((0., false, false), |u| {
-        (
-            u.source.config.audio.music_volume.clamp(0., 1.),
-            u.source.config.audio.mute_losefocus,
-            u.source.is_video_playing(),
-        )
-    });
+    let (music_vol, mute_losefocus, video_playing, dsp_vol, dsp_off) =
+        ui.map_or((0., false, false, 1., false), |u| {
+            (
+                u.source.config.audio.music_volume.clamp(0., 1.),
+                u.source.config.audio.mute_losefocus,
+                u.source.is_video_playing(),
+                u.source.dsp_volume.clamp(0., 1.),
+                u.source.dsp_off,
+            )
+        });
     audio.music_volume = music_vol;
     audio.muted = output_muted(forced, mute_losefocus, unfocused) || video_playing;
+    audio.dsp_volume = dsp_vol;
+    audio.dsp_off = dsp_off;
+    audio.sync_room();
 }
 
 fn update_pause_state(audio: &mut Audio, paused: bool) {
@@ -571,78 +590,15 @@ pub fn queue(
     // Client soundscape frame: scene time drives fades and random sounds, so pause freezes
     // them (dt 0). The server-side selection ran in the fixed tick.
     let now = game.scene.time;
-    let dt = audio
-        .soundscape_time
-        .map_or(0., |t| (now - t).max(0.) as f32);
-    audio.soundscape_time = Some(now);
     let params = game.scene.soundscape.params.clone();
-    let audio = &mut *audio;
-    let operations = audio.soundscape.update(
-        &audio.soundscapes,
+    audio.tick_soundscape(
+        &mut commands,
+        trace.as_deref_mut(),
         params.as_ref(),
-        now,
-        dt,
+        (now, paused),
         (listener, forward, right),
+        &owned,
     );
-    let mute = MUTE_AMBIENT.load(std::sync::atomic::Ordering::Relaxed);
-    for operation in operations {
-        if let Some(trace) = trace.as_deref_mut() {
-            trace.write(
-                serde_json::json!({"event":"soundscape","operation":format!("{operation:?}"),
-                "frame":audio.frame,"scene_time":now}),
-            );
-        }
-        match operation {
-            SoundscapeCommand::StartLoop {
-                handle,
-                wave,
-                volume,
-                pitch,
-                spatial,
-            } => {
-                audio.soundscape_volumes.insert(handle, volume);
-                if !mute {
-                    audio.emit(
-                        &mut commands,
-                        &wave.into(),
-                        true,
-                        (volume, pitch, spatial),
-                        (paused, None, Some(handle)),
-                    );
-                }
-            }
-            SoundscapeCommand::LoopVolume { handle, volume } => {
-                audio.soundscape_volumes.insert(handle, volume);
-            }
-            SoundscapeCommand::StopLoop { handle } => {
-                audio.soundscape_volumes.remove(&handle);
-                for (entity, _, owner) in &owned {
-                    if owner == &Some(handle) {
-                        commands.entity(*entity).try_despawn();
-                    }
-                }
-            }
-            SoundscapeCommand::Play {
-                wave,
-                volume,
-                pitch,
-                spatial,
-            } => {
-                audio.soundscape_plays += 1;
-                if mute {
-                    continue;
-                }
-                // Soundscape sounds are ambient sounds: static channels.
-                audio.emit(
-                    &mut commands,
-                    &wave.into(),
-                    false,
-                    (volume, pitch.max(1.), spatial),
-                    (paused, None, Some(SOUNDSCAPE_RANDOM)),
-                );
-            }
-        }
-    }
 }
 pub fn observe(
     mut commands: Commands,

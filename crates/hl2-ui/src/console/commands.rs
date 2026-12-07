@@ -208,6 +208,20 @@ pub const COMMANDS: &[Spec] = &[
         cheats::fog_enableskybox_value,
     ),
     cvar(
+        "dsp_off",
+        "dsp_off [0|1]: disable room DSP effects",
+        BOOLEAN,
+        cheats::dsp_off,
+        cheats::dsp_off_value,
+    ),
+    cvar(
+        "dsp_volume",
+        "dsp_volume [0..1]: scale room DSP reverb level",
+        &[Arg::Free],
+        cheats::dsp_volume,
+        cheats::dsp_volume_value,
+    ),
+    cvar(
         "rope_wind_dist",
         "rope_wind_dist [units]: max camera distance at which wind blows ropes",
         &[Arg::Free],
@@ -949,6 +963,7 @@ mod tests {
         match spec.name {
             "volume" => "0.5",
             "snd_musicvolume" => "0.25",
+            "dsp_volume" => "0.5",
             "sensitivity" => "2.5",
             "m_pitch" => "-0.022",
             "m_customaccel_exponent" => "1.2",
