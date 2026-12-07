@@ -91,6 +91,15 @@ impl ShellKind {
             Self::Pistol | Self::Rifle => BOUNCE_SHELL,
         }
     }
+
+    /// Approximate outer `(diameter, length)` in Source units for the casing geometry.
+    pub fn dimensions(self) -> (f32, f32) {
+        match self {
+            Self::Pistol => (0.45, 1.3),
+            Self::Rifle => (0.50, 1.8),
+            Self::Shotgun => (0.85, 2.5),
+        }
+    }
 }
 
 /// Simulated ballistic state for one ejected casing in Source world coordinates (Z-up).
@@ -104,6 +113,8 @@ pub struct ShellState {
     /// Angular velocity in degrees/sec `(pitch, yaw, roll)`.
     pub angular_velocity: Vec3,
     pub age: f32,
+    /// Elapsed flight time since spawn or last bounce collision (seconds).
+    pub segment_age: f32,
     pub life: f32,
     pub bounced: bool,
     pub resting: bool,
@@ -137,6 +148,7 @@ impl ShellState {
             angles: gun_angles,
             angular_velocity,
             age: 0.0,
+            segment_age: 0.0,
             life: LIFE_BASE + random() * LIFE_JITTER,
             bounced: false,
             resting: false,
@@ -179,6 +191,7 @@ pub fn step(
     if shell.resting || dt <= 0.0 {
         return None;
     }
+    shell.segment_age += dt;
     shell.velocity.z -= GRAVITY * dt;
     let end = shell.position + shell.velocity * dt;
     shell.angles += shell.angular_velocity * dt;
@@ -191,6 +204,7 @@ pub fn step(
     let impact_z = shell.velocity.z;
     let n = normal.normalize_or(Vec3::Z);
     shell.bounced = true;
+    shell.segment_age = 0.0;
     shell.position = hit_pos + n * 0.25;
 
     let vn = shell.velocity.dot(n);
@@ -444,5 +458,31 @@ mod tests {
         let rot = Mat4::from_rotation_z(90f32.to_radians());
         let ang = angles_from_frame(rot);
         assert!(ang.x.abs() < 1e-4 && (ang.y - 90.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn segment_age_accumulates_and_resets_on_bounce() {
+        let mut rng = seq_rng(&[0.5]);
+        let mut shell = ShellState::spawn(
+            ShellKind::Pistol,
+            Vec3::new(0.0, 0.0, 10.0),
+            Vec3::Y,
+            Vec3::ZERO,
+            &mut rng,
+        );
+        shell.velocity = Vec3::new(10.0, 0.0, -50.0);
+        assert_eq!(shell.segment_age, 0.0);
+
+        step(&mut shell, 0.015, |_, _| None);
+        assert!((shell.segment_age - 0.015).abs() < 1e-6);
+        step(&mut shell, 0.015, |_, _| None);
+        assert!((shell.segment_age - 0.030).abs() < 1e-6);
+
+        let hit = step(&mut shell, 0.02, |_, end| {
+            Some((Vec3::new(end.x, end.y, 0.0), Vec3::Z))
+        });
+        assert!(hit.is_some());
+        assert_eq!(shell.segment_age, 0.0);
+        assert_eq!(ShellKind::Shotgun.dimensions(), (0.85, 2.5));
     }
 }

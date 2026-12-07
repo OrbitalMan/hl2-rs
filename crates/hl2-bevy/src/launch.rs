@@ -189,7 +189,9 @@ pub(super) fn add_presentation_systems(app: &mut App) {
             (
                 effects::present.run_if(crate::isolation::run_effects),
                 effects::present_gibs.run_if(crate::isolation::run_effects),
-                effects::present_shells.run_if(crate::isolation::run_effects),
+                effects::present_shells
+                    .in_set(effects::PresentShellsSet)
+                    .run_if(crate::isolation::run_effects),
             ),
             studio_decals::present,
             sky::present.before(rendering::variant_warmup::warm_hidden_variants),

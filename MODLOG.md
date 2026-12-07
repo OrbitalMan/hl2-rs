@@ -1,5 +1,23 @@
 # MODLOG
 
+## 2026-12-07 — Blur flying ejected shells under Advanced motion blur
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Extended `crates/hl2-simulation/src/shells.rs` with `ShellState::segment_age` (accumulates in free flight and resets to `0.0` on bounce) and `ShellKind::dimensions` (`Pistol (0.45, 1.3)`, `Rifle (0.50, 1.8)`, `Shotgun (0.85, 2.5)` Source units), plus unit test `segment_age_accumulates_and_resets_on_bounce`.
+  - Exposed pure shell kinematics from `crates/hl2-bevy/src/effects/shells.rs` (`ShellDraw` fields, `transform_at(offset_secs)`, and `PresentShellsSet`), wired through `effects.rs`, `launch.rs`, and `lib.rs`.
+  - Added pure encapsulation helpers (`SourceMaterial::with_blended_opacity`, `sync_blended_from`, `blended_differs`, `is_blended`) and `Default` on `crates/hl2-bevy/src/rendering.rs`.
+  - Added `plugins/hl2-advanced-options/src/bevy/shell_blur.rs` and wired `BlurFrame::shells` + `shell_blur::update` in `plugins/hl2-advanced-options/src/bevy.rs` and `plugins/hl2-advanced-options/src/bevy/host.rs`: renders flying ejected shells (both viewmodel and third-person/NPC casings) along their exact shutter-interval ballistic/spin trajectory (`MIN_SAMPLES..=MAX_SAMPLES`, `MIN_TARGET_OPACITY = 0.42`, clamped by `segment_age` and `MAX_BLUR_UV = 0.12`) using cached `AlphaMode::Blend` ghost draws on `RenderLayers::layer(0)`, leaving resting shells crisp (`Visibility::Visible` restored cleanly) and skipping work when `Advanced` blur is off.
+  - Added `plan_blur` and ECS lifecycle unit tests in `plugins/hl2-advanced-options/src/bevy/shell_blur.rs`.
+  - Updated `docs/non-retail-features.md` to document flying-shell motion blur in the `Advanced` tier.
+- Why — Advanced motion blur previously ran only on `ViewmodelCamera` (`RenderLayers::layer(1)`), whereas ejected shells draw on the world pass (`RenderLayers::layer(0)` matching retail FOV and depth) and therefore did not receive per-object motion blur during flight.
+- Tested how —
+  - `cargo test -p hl2-simulation --lib shells` (`9` passed), `cargo test -p hl2-advanced-options --all-features` (`62` passed), `python3 scripts/checks/architecture.py`, and workspace validation (`validate.sh`: all 4 plugin builds, 148 Python tests, workspace unit tests, strict Clippy, `rustfmt`, isolation check).
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and captured live A/B comparisons on `d1_trainstation_02` (`Enabled` vs `Advanced`) for first-person `weapon_smg1` firing, resting ground shells (`t = 190`), and third-person `npc_combine_s` (`weapon_smg1`) firing (`shells_ejected: 5, shell_draws: 5, model_errors: []`).
+  - Full 114-check muted `scripts/checks/replays.py` sweep (`NO_BUILD=1`), including `viewmodel_motion_blur`, `motion_blur_options`, and `entities-weapons`.
+- Result — All validation checks pass, all `114/114` replay checks pass with `0` failures, first-person and NPC flying casings render smooth continuous brass blur trails only while `Advanced` motion blur is active and airborne (`segment_age > 0`), and resting ground shells remain sharp.
+- Still broken or not tested — Shotgun, pistol, and rifle casing blur captures in live gameplay, 4x MSAA shell-blur captures, and Windows runtime are **not tested**.
+
 ## 2026-12-07 — Restore phys_lengthconstraint rope joints for playground swings
 
 - Agent/model — Antigravity (model id not recorded).

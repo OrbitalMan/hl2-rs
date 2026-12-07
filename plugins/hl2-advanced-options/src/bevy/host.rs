@@ -16,6 +16,14 @@ pub fn install(_app: &mut App) {
                 .after(hl2_bevy::rendering::present_weapons)
                 .after(hl2_bevy::rendering::present_entities)
                 .before(hl2_bevy::rendering::variant_warmup::warm_hidden_variants),
+        )
+        .add_systems(
+            PostUpdate,
+            super::shell_blur::update
+                .after(snapshot)
+                .after(hl2_bevy::PresentShellsSet)
+                .after(hl2_bevy::camera::present_player_view)
+                .before(bevy::transform::TransformSystems::Propagate),
         );
     install_diagnostics(_app);
     if let Some(render) = _app.get_sub_app_mut(bevy::render::RenderApp) {
@@ -35,15 +43,16 @@ fn frame_flags(
     warmup: Option<&hl2_bevy::rendering::variant_warmup::VariantWarmup>,
     carrying: bool,
     active_shown: bool,
-) -> (bool, bool) {
+) -> (bool, bool, bool) {
     let active_map = sim.is_some_and(|s| !s.background_level);
     let paused = sim.is_some_and(|s| s.paused());
+    let loading = sim.is_some_and(|s| s.loading());
     let warming = warmup.is_some_and(|w| w.active())
         && sim.is_some_and(|s| !s.background_level && s.loading());
-    let viewmodel = mode.is_some_and(|m| m.viewmodel())
-        && active_map
-        && (warming || (!carrying && active_shown));
-    (viewmodel, paused)
+    let advanced = mode.is_some_and(|m| m.viewmodel()) && active_map;
+    let viewmodel = advanced && (warming || (!carrying && active_shown));
+    let shells = advanced && !loading;
+    (viewmodel, shells, paused)
 }
 
 fn snapshot(
@@ -60,6 +69,7 @@ fn snapshot(
     let mode = ui.map(|u| crate::motion_blur::selected(&u.source.config.video.advanced));
     let Some(game) = game else {
         frame.viewmodel = false;
+        frame.shells = false;
         frame.paused = false;
         return;
     };
@@ -71,7 +81,7 @@ fn snapshot(
     let active_shown = draws
         .iter()
         .any(|(w, v)| w.0 == game.inventory.active && *v != Visibility::Hidden);
-    (frame.viewmodel, frame.paused) = frame_flags(
+    (frame.viewmodel, frame.shells, frame.paused) = frame_flags(
         mode,
         sim.as_deref(),
         warmup.as_deref(),
@@ -151,7 +161,7 @@ mod tests {
                 false,
                 false,
             ),
-            (true, true)
+            (true, false, true)
         );
         assert_eq!(
             frame_flags(
@@ -161,7 +171,7 @@ mod tests {
                 false,
                 true,
             ),
-            (true, true)
+            (true, false, true)
         );
         assert_eq!(
             frame_flags(
@@ -171,7 +181,7 @@ mod tests {
                 false,
                 false,
             ),
-            (false, true)
+            (false, false, true)
         );
 
         sim.loading = false;
@@ -183,7 +193,18 @@ mod tests {
                 false,
                 true,
             ),
-            (true, false)
+            (true, true, false)
+        );
+        // NPC shells still blur when the player carries a prop or has no weapon shown.
+        assert_eq!(
+            frame_flags(
+                Some(MotionBlurMode::Advanced),
+                Some(&sim),
+                None,
+                true,
+                false,
+            ),
+            (false, true, false)
         );
 
         sim.paused = true;
@@ -195,7 +216,7 @@ mod tests {
                 false,
                 true,
             ),
-            (true, true)
+            (true, true, true)
         );
 
         sim.background_level = true;
@@ -207,7 +228,7 @@ mod tests {
                 false,
                 true,
             ),
-            (false, true)
+            (false, false, true)
         );
     }
 }

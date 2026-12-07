@@ -1,5 +1,6 @@
 //! Render integration through a small frame snapshot and camera marker.
 pub mod diagnostics;
+mod shell_blur;
 mod viewmodel_blur;
 mod weapon_blur;
 use bevy::prelude::{
@@ -17,6 +18,7 @@ pub struct BlurFrame {
     pub time: f64,
     pub weapon: String,
     pub viewmodel: bool,
+    pub shells: bool,
     pub paused: bool,
 }
 

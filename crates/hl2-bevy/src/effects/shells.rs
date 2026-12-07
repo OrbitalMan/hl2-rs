@@ -16,8 +16,49 @@ use bevy::{
 };
 use hl2_simulation::{physics, shells, sounds::SoundRequest, viewmodel_effects as vm};
 
-#[derive(Component, Clone)]
-pub(crate) struct ShellDraw;
+/// Schedule set for `present_shells` so extensions can order relative to shell updates.
+#[derive(bevy::ecs::schedule::SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PresentShellsSet;
+
+/// Kinematic state of a live casing draw in Source coordinates (Z-up) and seconds.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct ShellDraw {
+    pub position: glam::Vec3,
+    pub velocity: glam::Vec3,
+    pub angles: glam::Vec3,
+    pub angular_velocity: glam::Vec3,
+    pub segment_age: f32,
+    pub resting: bool,
+    pub alpha: f32,
+    pub diameter: f32,
+    pub length: f32,
+}
+
+impl ShellDraw {
+    fn from_state(state: &shells::ShellState) -> Self {
+        let (diameter, length) = state.kind.dimensions();
+        Self {
+            position: state.position,
+            velocity: state.velocity,
+            angles: state.angles,
+            angular_velocity: state.angular_velocity,
+            segment_age: state.segment_age,
+            resting: state.resting,
+            alpha: state.alpha(),
+            diameter,
+            length,
+        }
+    }
+
+    /// Evaluates the ballistic pose at `offset_secs` relative to this shell's current state.
+    pub fn transform_at(&self, offset_secs: f32) -> Transform {
+        let pos = self.position
+            + self.velocity * offset_secs
+            + glam::Vec3::new(0.0, 0.0, -0.5 * shells::GRAVITY * offset_secs * offset_secs);
+        let rot = physics::angles(self.angles + self.angular_velocity * offset_secs);
+        rendering::entity_transform(pos, rot)
+    }
+}
 
 pub(crate) struct ActiveShell {
     state: shells::ShellState,
@@ -31,7 +72,7 @@ type VmCamQuery<'w, 's> =
 type ShellDrawsQuery<'w, 's> = Query<
     'w,
     's,
-    &'static mut Transform,
+    (&'static mut Transform, &'static mut ShellDraw),
     (
         With<ShellDraw>,
         Without<crate::camera::ViewmodelCamera>,
@@ -132,7 +173,7 @@ fn spawn_one_shell(
         &template,
         materials,
         transform,
-        (RenderLayers::layer(0), ShellDraw),
+        (RenderLayers::layer(0), ShellDraw::from_state(&state)),
     );
     effects.shells.push(ActiveShell {
         state,
@@ -284,9 +325,11 @@ fn step_and_draw_shells(
             continue;
         }
         let transform = rendering::entity_transform(active.state.position, active.state.rotation());
+        let shell_draw = ShellDraw::from_state(&active.state);
         for (entity, _, _) in &active.parts {
-            if let Ok(mut current) = draws.get_mut(*entity) {
+            if let Ok((mut current, mut draw)) = draws.get_mut(*entity) {
                 *current = transform;
+                *draw = shell_draw;
             }
         }
         sync_shell_materials(&mut active, lighting, materials);

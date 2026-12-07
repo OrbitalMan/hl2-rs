@@ -24,7 +24,7 @@ use modkit_core::Surface;
 pub(crate) use quads::QuadDraw;
 use quads::QuadLayer;
 pub use quads::install_quad_buffer;
-pub use shells::present_shells;
+pub use shells::{PresentShellsSet, ShellDraw, present_shells};
 use source_assets::vpk::Vfs;
 use std::collections::BTreeMap;
 

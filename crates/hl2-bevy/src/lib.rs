@@ -12,6 +12,7 @@ mod coords;
 use capture::{capture_complete, monitor_capture_complete, save_capture};
 use {flashlight::FlashlightPlugin, shadows::ShadowPlugin};
 mod effects;
+pub use effects::{PresentShellsSet, ShellDraw};
 mod exec_script;
 pub mod extensions;
 mod eyes;

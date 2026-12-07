@@ -134,6 +134,69 @@ pub struct SourceMaterial {
     pub(crate) alpha: AlphaMode,
     pub(crate) two_sided: bool,
 }
+impl SourceMaterial {
+    /// Returns a copy configured for alpha-blended `opacity` in `0.0..=1.0`.
+    pub fn with_blended_opacity(&self, opacity: f32) -> Self {
+        let mut copy = self.clone();
+        copy.alpha = AlphaMode::Blend;
+        copy.tint.w = opacity;
+        copy
+    }
+
+    /// Copies model lighting from `source` and sets alpha-blended `opacity`.
+    pub fn sync_blended_from(&mut self, source: &Self, opacity: f32) -> bool {
+        let changed = self.lighting != source.lighting
+            || self.alpha != AlphaMode::Blend
+            || (self.tint.w - opacity).abs() > 1e-4;
+        if changed {
+            self.lighting = source.lighting;
+            self.alpha = AlphaMode::Blend;
+            self.tint.w = opacity;
+        }
+        changed
+    }
+
+    /// True if `source`'s lighting or blended `opacity` differs from `self`.
+    pub fn blended_differs(&self, source: &Self, opacity: f32) -> bool {
+        self.lighting != source.lighting
+            || self.alpha != AlphaMode::Blend
+            || (self.tint.w - opacity).abs() > 1e-4
+    }
+
+    /// Whether this material currently draws with alpha blending.
+    pub fn is_blended(&self) -> bool {
+        self.alpha == AlphaMode::Blend
+    }
+}
+
+impl Default for SourceMaterial {
+    fn default() -> Self {
+        Self {
+            tint: Vec4::ONE,
+            parameters: Vec4::ZERO,
+            base: Handle::default(),
+            lightmap: Handle::default(),
+            iris: Handle::default(),
+            secondary_uv: Mat3::IDENTITY,
+            lighting: ModelLighting::default(),
+            envmap: Handle::default(),
+            envmap_tint: Vec4::ZERO,
+            envmap_contrast: Vec4::ZERO,
+            envmap_saturation: Vec4::ZERO,
+            envmap_mask: Handle::default(),
+            self_illum: Vec4::ZERO,
+            flashlight: Handle::default(),
+            viewmodel_flashlight: crate::flashlight::ViewmodelLight::default(),
+            dynamic: Vec4::new(-1., 0., -1., 0.),
+            eye_rows: crate::eyes::EYE_ROWS,
+            material_rows: crate::material_slots::MATERIAL_ROWS,
+            light_rows: crate::material_slots::LIGHT_ROWS,
+            decal_order: 0,
+            alpha: AlphaMode::Opaque,
+            two_sided: false,
+        }
+    }
+}
 /// A model draw lit from its entity's (or the view's) illumination origin.
 #[derive(Default)]
 pub(crate) struct Batch {

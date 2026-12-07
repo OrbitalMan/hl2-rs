@@ -200,6 +200,7 @@ mod tests {
             weapon: "weapon_crowbar".into(),
             time: 1.,
             map: 100,
+            ..Default::default()
         });
         app.add_systems(Update, update);
         let camera = app

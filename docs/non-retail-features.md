@@ -21,7 +21,7 @@ Open **Options > Video > Advanced > Motion Blur**. The three choices are:
 | --- | --- |
 | Disabled | Motion blur off. |
 | Enabled | Retail-style camera motion blur. |
-| Advanced | Retail-style camera blur plus reconstructed weapon/viewmodel animation blur. |
+| Advanced | Retail-style camera blur plus reconstructed weapon/viewmodel animation blur and multi-sample motion streaks on flying ejected shells. |
 
 Advanced is an HL2-RS extension (legacy saved configs that had the removed Ultra world-blur flag fall back to Advanced). Cost depends on resolution, antialiasing and hardware; no sustained FPS guarantee is established.
 See [performance evidence](performance.md) and [validation](validation.md).
