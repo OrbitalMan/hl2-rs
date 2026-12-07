@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-07 — Stereo panning, `scripts/soundmixers.txt` sound mixers and `ambient_generic` dynamics
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `crates/hl2-simulation/src/sounds/spatial.rs` implementing Source's stereo-speaker panning law (`speaker_pan`: azimuth-based near-ear curve, measured far-ear ratio table to `44°`, overhead blend toward `0.90`, and 16-unit near-head centering), with unit tests.
+  - Added `crates/hl2-simulation/src/sounds/mixers.rs` parsing installed `scripts/soundmixers.txt` (`GROUPRULES` wave/classname/channel/soundlevel matching and named mixer tables including `Default_Mix`), plus `Playback::soundmixer()` parsing for soundscape `soundmixer` directives (`crates/hl2-simulation/src/soundscapes.rs`).
+  - Added `crates/hl2-simulation/src/ambient.rs` (`AmbientManager`, `initial_params`, 27 presets from Source SDK `game/server/sound.cpp`, `Volume`/`Pitch`/`FadeIn`/`FadeOut` inputs, `cspinup`, 5 Hz `RampThink`, and Square/Triangle/Random LFO), wired `AmbientControl::{Play, Change, Stop}` into `crates/hl2-simulation/src/sounds.rs`, `Scene::tick` (`entities.rs::tick_environment`), `startup.rs`, and `entities/inputs/env.rs`, and moved the `ambient_inputs` test to `crates/hl2-simulation/src/entities/tests/ambient.rs`.
+  - Upgraded `crates/hl2-bevy/src/audio/mixer.rs` and `mixer/tests.rs` for independent `[f32; 2]` stereo gain ramping and `fold_mono` averaging on positioned stereo waves; loaded `SoundMixers` and `initial_params`/`source_entity`/`fadein` metadata in `crates/hl2-bevy/src/audio/preparation.rs`.
+  - Extracted voice playback and panning/mix application into `crates/hl2-bevy/src/audio/playback.rs`, deduplicating `apply_mix`, updating `Audio::report()` (`"mixing"`), tracking live `ambient_generic` `SourceEntityName` entity positions, and tightening `scripts/checks/architecture-baseline.json` (`audio.rs::queue` `259 -> 246`).
+- Why — Positioned voices previously played equally in both ears without `scripts/soundmixers.txt` group gains, and `ambient_generic` dropped `Volume`, `Pitch`, `FadeIn`, `FadeOut`, presets, and spin-up/LFO envelopes.
+- Tested how —
+  - Workspace validation (`validate.sh` — architecture guardrails, 148 Python tests, all 4 plugin builds, workspace unit tests including `hl2_simulation::sounds::{spatial,mixers}`, `soundscapes`, `ambient`, `hl2_bevy::audio::{mixer,preparation,channels}`, strict Clippy, `rustfmt`, isolation check).
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and ran muted packaged replay checks (`scripts/checks/replays.py`, `114/114` passed including `barrier-hum`, `soundscapes`, `audio-scenes`).
+- Result — All workspace checks, unit tests, and `114` replay checks pass.
+- Still broken or not tested — Audible playback by ear (runs executed muted), mixer ducking columns, DSP room presets, and physics scrape sounds are **not tested** or remain open.
+
 ## 2026-12-07 — Brush triggers (`trigger_push`, `trigger_teleport`, `trigger_gravity`, `trigger_remove`)
 
 - Agent/model — Antigravity (model id not recorded).

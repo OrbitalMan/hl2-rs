@@ -64,7 +64,7 @@ implemented. The water and grass entries here cover their remaining work.
 | 7 | World fog, then 3D-sky fog | **Done (2026-12-07)**: per-camera `DistanceFog` for `env_fog_controller`, scaled `sky_camera` directional fog, `point_camera` monitor fog, `$nofog`, world/model/detail/rope/water/effect shaders, and `fog_enable`/`fog_enableskybox` cvars. |
 | 8 | Water movement and HEV oxygen | Add the ledge-exit trace first. Follow with water weapon restrictions, drowning and oxygen using the existing immersion, damage and suit-power state. Entry and exit sounds need their own checks. |
 | 9 | Static-prop reflections and self-illumination masks | Reuse existing model cubemap selection for static props and add the separate emission mask. Check the Fresnel branch independently. |
-| 10 | Stereo panning | Adapt left/right gain to the existing spatial mixer and verify moving voices and ambient loops. |
+| 10 | Stereo panning | **Done (2026-12-07)**: Source stereo-speaker pan law (`speaker_pan` + near-head centering + stereo-to-mono folding on positioned voices), `scripts/soundmixers.txt` (`Default_Mix` + soundscape `soundmixer`), and `ambient_generic` `Volume`/`Pitch`/`FadeIn`/`FadeOut` dynamics. |
 | 11 | Pickup history and wall chargers | Feed pickup events into the HUD history panel. Add charger use, transfer, sounds and gauge state using campaign rules. |
 | 12 | Sparks, shooter debris and fire | Add `env_spark` and `env_shooter` through existing effects and gib paths. Follow with visible `env_fire` and its source logic. |
 | 13 | Ropes and cables | Load linked anchors and render static sag first. Add wind sway and moving endpoints once that path is verified. |
@@ -159,11 +159,11 @@ implementation order and scene checks for these rendering and traversal gaps.
 
 | Difference | Retail | HL2-RS today | Content / tracked | Status |
 |---|---|---|---|---|
-| Stereo panning | Positioned sounds pan by facing across the speaker layout. | Mono voices play equally in both ears; distance gain only. | README | open |
+| Stereo panning | Positioned sounds pan by facing across the speaker layout. | Positioned sounds pan per channel via Source's azimuth/overhead speaker pan law, fold positioned stereo waves to mono, and center sounds within head width. **Not tested** by ear in unmuted play. | README; MODLOG "Stereo panning" | done (2026-12-07) |
 | DSP room effects | Soundscape `dsp` presets from `scripts/dsp_presets.txt`, scaled by `dsp_volume`; explosion ear ringing. | No DSP stage. | README, DESIGN 12d | open |
 | Loudspeaker speech (**partial**) | `env_microphone` replays heard sounds at its speaker with `speaker_dsp_preset`, so Breencasts come from the speakers. | Microphones only widen caption range; scene speech plays unpositioned at full volume everywhere. | features.md describes captions only | open |
-| Sound mixer | `scripts/soundmixers.txt` group gains (Default_Mix: Player_Suit 0.56, Weapons 0.79, Music 0.81, All 0.72 ...). | Not applied, so relative loudness differs. | DESIGN 12d | open |
-| `ambient_generic` dynamics | Volume, Pitch, FadeIn and FadeOut inputs; spin-up/down, fade and LFO presets. | Only PlaySound, StopSound, ToggleSound. | DESIGN 12d | open |
+| Sound mixer | `scripts/soundmixers.txt` group gains (Default_Mix: Player_Suit 0.56, Weapons 0.79, Music 0.81, All 0.72 ...). | Parses `GROUPRULES` and named mixers from installed `scripts/soundmixers.txt`, applying `Default_Mix` and soundscape `soundmixer` overrides per voice; group ducking columns remain open. | DESIGN 12d; MODLOG "Stereo panning" | done (2026-12-07) |
+| `ambient_generic` dynamics | Volume, Pitch, FadeIn and FadeOut inputs; spin-up/down, fade and LFO presets. | Supports `Volume`, `Pitch`, `FadeIn`, `FadeOut`, spin-up/down, 27 presets, 5 Hz LFO modulation, and live `SourceEntityName` tracking. **Not tested** by ear in unmuted play. | DESIGN 12d; MODLOG "Stereo panning" | done (2026-12-07) |
 | HEV out-of-ammo voice | `HEV_AMO0` when any weapon runs dry. | Crossbow only. | Not tracked | open |
 | Physics scrape sounds | Per-material `scraperough` / `scrapesmooth` while sliding. | Impact and break sounds only. | STATUS (VPhysics) | open |
 | Player sounds (**partial**) | `HL2Player.UseDeny`, `SprintStart`, `SprintNoPower`. | Sprint plays the installed start and low-power cues. Use-denied audio remains open. | HUD and player audio | partial (2026-12-05) |

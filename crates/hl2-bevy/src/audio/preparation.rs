@@ -3,12 +3,16 @@ mod decoding;
 use super::cues;
 use super::{Ambient, PreparedAudio, Vox};
 use anyhow::Result;
-use hl2_simulation::{sounds::Library, soundscapes::Definitions};
+use hl2_simulation::{
+    sounds::{Library, mixers::SoundMixers},
+    soundscapes::Definitions,
+};
 use source_assets::vpk::Vfs;
 use std::collections::{BTreeSet, HashMap};
 
 pub(crate) struct AudioPlan {
     library: Library,
+    mixers: SoundMixers,
     cues: usize,
     ambient: HashMap<usize, Ambient>,
     paths: BTreeSet<String>,
@@ -18,6 +22,7 @@ pub(crate) struct AudioPlan {
 impl PreparedAudio {
     pub(crate) fn plan(vfs: &Vfs, game: &crate::gameplay::Gameplay) -> AudioPlan {
         let mut library = Library::new(vfs);
+        let mixers = SoundMixers::load(vfs);
         let mut cues = BTreeSet::new();
         let ambient = ambient(game, &mut library, &mut cues);
         cues.extend(
@@ -98,6 +103,7 @@ impl PreparedAudio {
         }
         AudioPlan {
             library,
+            mixers,
             cues: cues.len(),
             ambient,
             paths,
@@ -174,6 +180,7 @@ impl PreparedAudio {
     pub fn silent() -> Self {
         Self {
             library: Library::default(),
+            mixers: SoundMixers::default(),
             waves: Vec::new(),
             ambient: HashMap::new(),
             soundscapes: Definitions::default(),
@@ -196,6 +203,7 @@ impl AudioPlan {
         let started = std::time::Instant::now();
         let Self {
             mut library,
+            mixers,
             cues,
             ambient,
             paths,
@@ -220,6 +228,7 @@ impl AudioPlan {
             ready: true,
             preparation_ms: started.elapsed().as_secs_f64() * 1000.,
             library,
+            mixers,
             waves,
             ambient,
             soundscapes,
@@ -255,16 +264,8 @@ fn ambient(
             .get("spawnflags")
             .and_then(|s| s.parse::<u32>().ok())
             .unwrap_or(0);
+        let init = hl2_simulation::ambient::initial_params(entity);
         let number = |key: &str| entity.get(key).and_then(|s| s.trim().parse::<f32>().ok());
-        // volrun = clamp(health * 10, 0, 100); m_iHealth defaults to 0 (silent).
-        let volume = (number("health").unwrap_or(0.) * 10.).clamp(0., 100.) / 100.;
-        if volume <= 0. {
-            continue;
-        }
-        let pitch = number("pitch")
-            .filter(|p| *p > 0.)
-            .unwrap_or(100.)
-            .min(255.);
         let radius = number("radius").unwrap_or(0.);
         // A raw wave's soundlevel comes from its radius (40 dB at 36 units); a sound
         // script keeps its own soundlevel (SDK EmitAmbientSound).
@@ -279,27 +280,31 @@ fn ambient(
         } else {
             library.params(name).soundlevel
         };
-        let source = entity
+        let source_entity = entity
             .get("SourceEntityName")
             .filter(|n| !n.is_empty())
             .and_then(|n| {
                 game.world
                     .entities
                     .iter()
-                    .find(|e| e.get("targetname") == Some(n))
-            })
+                    .position(|e| e.get("targetname") == Some(n))
+            });
+        let source = source_entity
+            .map(|idx| &game.world.entities[idx])
             .unwrap_or(entity);
         ambient.insert(
             id,
             Ambient {
                 request: name.into(),
-                looped: flags & 32 == 0,
+                looped: init.looping,
+                fadein: init.fadein,
                 // SDK CAmbientGeneric: only looping sounds that do not start silent play at
                 // spawn; others wait for PlaySound.
-                at_spawn: flags & (16 | 32) == 0,
-                volume,
-                pitch,
+                at_spawn: init.active && (init.volume > 0. || init.fadein),
+                volume: init.volume,
+                pitch: init.pitch,
                 spatial: (origin_of(source), soundlevel),
+                source_entity,
             },
         );
     }

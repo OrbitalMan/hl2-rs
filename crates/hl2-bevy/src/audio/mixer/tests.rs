@@ -7,7 +7,8 @@ fn pcm(samples: &[f32], channels: u16) -> Pcm {
 fn start(gain: f32, speed: f32, looped: bool) -> Start {
     Start {
         looped,
-        gain,
+        gains: [gain, gain],
+        fold_mono: false,
         speed,
         paused: false,
     }
@@ -117,4 +118,27 @@ fn dropping_a_voice_stops_it() {
     drop(voice);
     assert_eq!(mixer.voices(), 0);
     assert!(output(&mixer, BLOCK).iter().all(|s| *s == 0.));
+}
+
+#[test]
+fn stereo_panning_and_fold_mono_work_independently() {
+    let mixer = Mixer::default();
+    let stereo: Vec<f32> = [0.8, 0.2].repeat(BLOCK);
+    let voice = mixer.play(
+        pcm(&stereo, 2),
+        Start {
+            looped: false,
+            gains: [1.0, 0.25],
+            fold_mono: true,
+            speed: 1.,
+            paused: false,
+        },
+    );
+    let out = output(&mixer, BLOCK);
+    // Folded mono is (0.8 + 0.2) * 0.5 = 0.5, scaled by [1.0, 0.25].
+    assert!(out.chunks(2).all(|f| near(f[0], 0.5) && near(f[1], 0.125)));
+    assert_eq!(voice.gains(), [1.0, 0.25]);
+    voice.set_gains([0.0, 0.5]);
+    assert_eq!(voice.gains(), [0.0, 0.5]);
+    assert_eq!(voice.gain(), 0.5);
 }

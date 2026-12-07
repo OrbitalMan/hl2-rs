@@ -67,16 +67,18 @@ struct VoiceState {
     /// Source frames played (fractional while pitch-shifted).
     position: f64,
     speed: f32,
-    /// The gain reached at the end of the last block, and the one asked for.
-    gain: f32,
-    target: f32,
+    /// Per-channel `[left, right]` gain reached at the end of the last block, and target.
+    gain: [f32; 2],
+    target: [f32; 2],
+    /// Fold stereo waves to mono before panning (positioned world sounds).
+    fold_mono: bool,
     paused: bool,
     looped: bool,
     finished: bool,
 }
 
 impl VoiceState {
-    /// Adds this voice's next block to `out`, ramping its gain across the block.
+    /// Adds this voice's next block to `out`, ramping each channel's gain across the block.
     fn mix_into(&mut self, out: &mut [f32]) {
         let frames = self.pcm.frames();
         let step = f64::from(self.speed.max(0.));
@@ -85,7 +87,7 @@ impl VoiceState {
         }
         let (from, to) = (self.gain, self.target);
         self.gain = to;
-        if from == 0. && to == 0. {
+        if from == [0., 0.] && to == [0., 0.] {
             // Silent: only the position moves on (the same end and loop points).
             self.position += step * BLOCK as f64;
             self.wrap_or_end(frames);
@@ -95,7 +97,9 @@ impl VoiceState {
             if self.position >= frames as f64 && !self.wrap_or_end(frames) {
                 return;
             }
-            let gain = from + (to - from) * (i + 1) as f32 / BLOCK as f32;
+            let frac = (i + 1) as f32 / BLOCK as f32;
+            let gl = from[0] + (to[0] - from[0]) * frac;
+            let gr = from[1] + (to[1] - from[1]) * frac;
             let index = self.position as usize;
             let t = (self.position - index as f64) as f32;
             let next = if index + 1 < frames {
@@ -105,12 +109,22 @@ impl VoiceState {
             } else {
                 index
             };
-            for (channel, sample) in frame.iter_mut().enumerate() {
-                let (a, b) = (
-                    self.pcm.sample(index, channel),
-                    self.pcm.sample(next, channel),
-                );
-                *sample += gain * (a + (b - a) * t);
+            if self.fold_mono && self.pcm.channels == 2 {
+                let sl0 = self.pcm.sample(index, 0);
+                let sr0 = self.pcm.sample(index, 1);
+                let sl1 = self.pcm.sample(next, 0);
+                let sr1 = self.pcm.sample(next, 1);
+                let mono = 0.5 * ((sl0 + (sl1 - sl0) * t) + (sr0 + (sr1 - sr0) * t));
+                frame[0] += gl * mono;
+                frame[1] += gr * mono;
+            } else {
+                for (channel, (sample, g)) in frame.iter_mut().zip([gl, gr]).enumerate() {
+                    let (a, b) = (
+                        self.pcm.sample(index, channel),
+                        self.pcm.sample(next, channel),
+                    );
+                    *sample += g * (a + (b - a) * t);
+                }
             }
             self.position += step;
         }
@@ -158,7 +172,8 @@ pub struct Mixer(Arc<Mutex<Shared>>);
 /// How a new voice starts.
 pub struct Start {
     pub looped: bool,
-    pub gain: f32,
+    pub gains: [f32; 2],
+    pub fold_mono: bool,
     pub speed: f32,
     pub paused: bool,
 }
@@ -177,8 +192,9 @@ impl Mixer {
             pcm,
             position: 0.,
             speed: start.speed,
-            gain: start.gain,
-            target: start.gain,
+            gain: start.gains,
+            target: start.gains,
+            fold_mono: start.fold_mono,
             paused: start.paused,
             looped: start.looped,
             finished: false,
@@ -206,11 +222,19 @@ impl Voice {
     fn with<T>(&self, f: impl FnOnce(&mut VoiceState) -> T) -> Option<T> {
         self.mixer.lock().voice(self.id).map(f)
     }
+    pub fn set_gains(&self, gains: [f32; 2]) {
+        self.with(|v| v.target = gains);
+    }
+    pub fn gains(&self) -> [f32; 2] {
+        self.with(|v| v.target).unwrap_or([0., 0.])
+    }
+    #[cfg(test)]
     pub fn set_gain(&self, gain: f32) {
-        self.with(|v| v.target = gain);
+        self.set_gains([gain, gain]);
     }
     pub fn gain(&self) -> f32 {
-        self.with(|v| v.target).unwrap_or(0.)
+        let [l, r] = self.gains();
+        l.max(r)
     }
     pub fn set_speed(&self, speed: f32) {
         self.with(|v| v.speed = speed);

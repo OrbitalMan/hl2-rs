@@ -370,8 +370,8 @@ pub struct Scene {
     pub sounds: Vec<crate::sounds::SoundRequest>,
     /// Captions from choreographed speech this tick.
     pub captions: Vec<crate::captions::CaptionRequest>,
-    /// ambient_generic m_fActive after inputs; unset entities keep their spawn state.
-    ambient_active: BTreeMap<usize, bool>,
+    /// Active ambient_generic modulation, inputs and 5 Hz RampThink state.
+    pub ambient: crate::ambient::AmbientManager,
     /// env_soundscape selection for the local player (SDK server soundscape system).
     pub soundscape: crate::soundscapes::Selector,
     /// Damage dealt to the player this tick; negative amounts heal.
@@ -733,17 +733,11 @@ impl Scene {
         });
     }
 
-    pub fn tick(&mut self, world: &World, player_feet: Vec3, dt: f32) {
-        self.trains.clear_tick_triggers();
-        self.begin_tick(dt);
-        if let Some(camera) = self.view_control.expired(world, self.time) {
-            self.view_control.disable(camera);
-            self.fire(camera, "OnEndFollow", usize::MAX);
-        }
-        self.player_feet = player_feet;
+    fn tick_environment(&mut self, world: &World, dt: f32) {
         self.think_logic_autos(world);
         self.monitors.tick(&self.states, self.time);
         self.fog.step(self.time);
+        self.ambient.tick(self.time, &mut self.sounds);
         self.update_color_correction(world);
         self.look_targets.cleanup(self.time, |id| {
             self.states.get(id).is_some_and(|s| !s.killed)
@@ -756,6 +750,17 @@ impl Scene {
         self.update_heads(world, dt);
         self.lipsync.cleanup(self.time);
         self.decay_flex_controllers(dt);
+    }
+
+    pub fn tick(&mut self, world: &World, player_feet: Vec3, dt: f32) {
+        self.trains.clear_tick_triggers();
+        self.begin_tick(dt);
+        if let Some(camera) = self.view_control.expired(world, self.time) {
+            self.view_control.disable(camera);
+            self.fire(camera, "OnEndFollow", usize::MAX);
+        }
+        self.player_feet = player_feet;
+        self.tick_environment(world, dt);
         for id in 0..world.entities.len() {
             let e = self.ent(world, id);
             if self.states[id].killed {

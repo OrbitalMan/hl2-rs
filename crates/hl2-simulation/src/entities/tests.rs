@@ -13,6 +13,7 @@ use glam::Mat4;
 use source_assets::scenes::EventType;
 use source_assets::vpk::Vfs;
 mod ai_turns;
+mod ambient;
 mod brush_triggers;
 mod lifecycle;
 mod next_script;
@@ -73,45 +74,6 @@ fn random_timers_filters_and_cancel_pending_follow_the_sdk() {
     scene.send(4, "CancelPending", "");
     scene.tick(&world, Vec3::ZERO, 0.015);
     assert!(!scene.queue.iter().any(|q| q.caller == 4));
-}
-#[test]
-fn ambient_inputs_follow_sdk_active_state() {
-    use crate::sounds::AmbientControl::{Play, Stop};
-    let world = World {
-        entities: vec![
-            // Looping, start silent, play everywhere: a barrier's touch hum.
-            entity(
-                "ambient_generic",
-                "close",
-                &[("message", "hum"), ("spawnflags", "17")],
-            ),
-            // Not looping: every PlaySound plays it again.
-            entity(
-                "ambient_generic",
-                "once",
-                &[("message", "beep"), ("spawnflags", "48")],
-            ),
-        ],
-        ..World::default()
-    };
-    let mut scene = Scene::new(&world);
-    let run = |scene: &mut Scene, id: usize, input: &str| {
-        scene.send(id, input, "");
-        scene.tick(&world, Vec3::ZERO, 0.015);
-        std::mem::take(&mut scene.sounds)
-            .into_iter()
-            .filter_map(|r| r.ambient)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(run(&mut scene, 0, "PlaySound"), [Play(0)]);
-    assert_eq!(run(&mut scene, 0, "PlaySound"), []);
-    assert_eq!(run(&mut scene, 0, "StopSound"), [Stop(0)]);
-    assert_eq!(run(&mut scene, 0, "StopSound"), []);
-    assert_eq!(run(&mut scene, 0, "ToggleSound"), [Play(0)]);
-    assert_eq!(run(&mut scene, 0, "ToggleSound"), [Stop(0)]);
-    assert_eq!(run(&mut scene, 1, "PlaySound"), [Play(1)]);
-    assert_eq!(run(&mut scene, 1, "PlaySound"), [Play(1)]);
-    assert_eq!(run(&mut scene, 1, "StopSound"), []);
 }
 #[test]
 fn named_input_uses_deferred_glob_delivery_and_rejects_invalid_delay() {

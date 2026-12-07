@@ -1,0 +1,461 @@
+//! Voice emission, stereo panning + soundmixers.txt gain computation, and live player updates.
+use super::{Audio, MUTE_AMBIENT, SoundPlayer, channels, distance_variant_key, mixer, wav_bytes};
+use bevy::prelude::{Commands, Entity, Query, warn};
+use hl2_simulation::sounds::{AmbientControl, SoundRequest};
+
+pub(super) struct MixParams<'a> {
+    pub spatial: Option<(glam::Vec3, f32)>,
+    pub music: bool,
+    pub ui: bool,
+    pub path: &'a str,
+    pub mix_class: &'a str,
+    pub channel: i32,
+    pub soundlevel: f32,
+}
+
+pub(super) struct PlayerUpdateCtx<'a, 'w, 's> {
+    pub scene_time: f64,
+    /// Entity states: a patch or ambient SourceEntityName follows its entity's origin.
+    pub states: &'a [hl2_simulation::entities::State],
+    pub listener: glam::Vec3,
+    pub paused: bool,
+    pub commands: &'a mut Commands<'w, 's>,
+}
+
+impl Audio {
+    pub(super) fn voice_gains(
+        &mut self,
+        volume: f32,
+        listener: glam::Vec3,
+        params: &MixParams<'_>,
+    ) -> ([f32; 2], bool, Option<(f32, f32)>) {
+        let mut distance = None;
+        let dist_gain = match params.spatial {
+            Some((origin, soundlevel)) if soundlevel > 0. => {
+                let d = listener.distance(origin);
+                distance = Some(d);
+                hl2_simulation::sounds::dist_gain(soundlevel, d)
+            }
+            _ => 1.,
+        };
+        let (pan, fold_mono) = match params.spatial {
+            Some((origin, soundlevel)) if soundlevel > 0. => {
+                let (fwd, right, up) = self.listener_basis;
+                (
+                    hl2_simulation::sounds::spatial::speaker_pan(listener, fwd, right, up, origin),
+                    true,
+                )
+            }
+            _ => ([1., 1.], false),
+        };
+        let group_gain = if params.ui {
+            1.
+        } else {
+            self.mixers.gain(
+                self.soundscape.soundmixer(),
+                params.path,
+                params.mix_class,
+                params.channel,
+                params.soundlevel,
+            )
+        };
+        let base = (volume * dist_gain).clamp(0., 1.);
+        let scale = base * group_gain * self.mix(params.music);
+        let [pre_l, pre_r] = [scale * pan[0], scale * pan[1]];
+        let _ = self.output(pre_l.max(pre_r));
+        (
+            [pre_l * self.global_volume, pre_r * self.global_volume],
+            fold_mono,
+            distance.map(|d| (d, base)),
+        )
+    }
+
+    pub(super) fn start_gains(&mut self, volume: f32, params: &MixParams<'_>) -> ([f32; 2], bool) {
+        let (gains, fold_mono, _) = self.voice_gains(volume, self.listener, params);
+        (gains, fold_mono)
+    }
+
+    fn apply_mix(
+        &mut self,
+        sink: &mixer::Voice,
+        volume: f32,
+        spatial: Option<(glam::Vec3, f32)>,
+        player: &SoundPlayer,
+        listener: glam::Vec3,
+    ) -> Option<(f32, f32)> {
+        let (gains, _, reported) = self.voice_gains(
+            volume,
+            listener,
+            &MixParams {
+                spatial,
+                music: player.music,
+                ui: player.ui,
+                path: &player.path,
+                mix_class: player.mix_class,
+                channel: player.channel,
+                soundlevel: player.soundlevel,
+            },
+        );
+        sink.set_gains(gains);
+        reported
+    }
+
+    fn resolve_wave_pcm(
+        &mut self,
+        request: &SoundRequest,
+        spatial: Option<(glam::Vec3, f32)>,
+    ) -> Option<(String, bool, mixer::Pcm, String)> {
+        let wave = match self.library.resolve_wave(request) {
+            Ok(wave) => wave,
+            Err(error) => {
+                warn!("sound request failed: {error:#}");
+                self.library
+                    .errors
+                    .insert(request.name.clone(), format!("{error:#}"));
+                self.failed += 1;
+                return None;
+            }
+        };
+        let path = wave.path;
+        // A distance-variant wave plays the premix for the listener's distance at the start
+        // (unpositioned requests are at the listener: the near channel).
+        let variant = self.library.distance_variant(&path).then(|| {
+            let distance = spatial.map_or(0., |(origin, _)| self.listener.distance(origin));
+            distance_variant_key(&path, distance)
+        });
+        let variant = variant.filter(|key| self.waves.contains_key(key));
+        let Some(pcm) = variant
+            .as_ref()
+            .and_then(|key| self.waves.get(key))
+            .or_else(|| self.waves.get(&path))
+            .cloned()
+        else {
+            self.library.errors.entry(path).or_insert_with(|| {
+                "cue variant was not preloaded; no file reads are allowed in playback systems"
+                    .into()
+            });
+            self.failed += 1;
+            return None;
+        };
+        let trace_key = variant.unwrap_or_else(|| path.clone());
+        Some((path, wave.dry_mix, pcm, trace_key))
+    }
+
+    pub(super) fn handle_ambient_control(
+        &mut self,
+        commands: &mut Commands,
+        control: AmbientControl,
+        players: &Query<(Entity, &SoundPlayer, Option<&mixer::Voice>)>,
+        states: &[hl2_simulation::entities::State],
+        captions: &mut Vec<hl2_ui::closecaption::Request>,
+        (paused, player_pos): (bool, glam::Vec3),
+    ) {
+        let despawn_owned = |commands: &mut Commands, id: usize| {
+            for (entity, p, _) in players {
+                if p.ambient == Some(id) {
+                    commands.entity(entity).try_despawn();
+                }
+            }
+        };
+        match control {
+            AmbientControl::Stop(id) => {
+                self.ambient_overrides.remove(&id);
+                despawn_owned(commands, id);
+            }
+            AmbientControl::Change { id, volume, pitch } => {
+                self.ambient_overrides.insert(id, (volume, pitch));
+                let speed = pitch.clamp(1., 255.) / 100.;
+                for (_, p, voice) in players {
+                    if p.ambient == Some(id)
+                        && let Some(voice) = voice
+                    {
+                        voice.set_speed(speed);
+                    }
+                }
+            }
+            AmbientControl::Play { id, volume, pitch } => {
+                self.ambient_overrides.insert(id, (volume, pitch));
+                despawn_owned(commands, id);
+                if let Some(mut ambient) = self.ambient.get(&id).cloned()
+                    && (volume > 0. || ambient.fadein)
+                    && !MUTE_AMBIENT.load(std::sync::atomic::Ordering::Relaxed)
+                {
+                    if let Some(src) = ambient
+                        .source_entity
+                        .and_then(|s| states.get(s))
+                        .filter(|s| !s.killed)
+                    {
+                        ambient.spatial.0 = glam::Vec3::from_array(src.origin.to_array());
+                    }
+                    if let Some(path) = self.emit(
+                        commands,
+                        &ambient.request,
+                        ambient.looped,
+                        (volume, pitch, Some(ambient.spatial)),
+                        (paused, Some(id), None),
+                    ) {
+                        // EmitAmbientSound captions the start of the sound, at any distance.
+                        captions.extend(self.caption(
+                            &ambient.request,
+                            &path,
+                            None,
+                            (None, player_pos),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn emit(
+        &mut self,
+        commands: &mut Commands,
+        request: &SoundRequest,
+        looped: bool,
+        (volume, pitch, spatial): (f32, f32, Option<(glam::Vec3, f32)>),
+        (paused, ambient, soundscape): (bool, Option<usize>, Option<u64>),
+    ) -> Option<String> {
+        let (path, dry_mix, pcm, trace_key) = self.resolve_wave_pcm(request, spatial)?;
+        // Positioned channels use their own soundlevel; others the script's.
+        let soundlevel =
+            spatial.map_or_else(|| self.library.params(&request.name).soundlevel, |s| s.1);
+        let music = hl2_simulation::sounds::is_music(dry_mix, soundlevel);
+        let channel = self.library.params(&request.name).channel;
+        let statics = ambient.is_some() || soundscape.is_some() || channel == channels::CHAN_STATIC;
+        let claim = self.claim(commands, request, statics, channel)?;
+        let mix_class = if request.actor.is_some() {
+            "NPC"
+        } else if request.origin.is_none() && ambient.is_none() && !request.ui {
+            "Player"
+        } else {
+            ""
+        };
+        let (gains, fold_mono) = self.start_gains(
+            volume,
+            &MixParams {
+                spatial,
+                music,
+                ui: request.ui,
+                path: &trace_key,
+                mix_class,
+                channel,
+                soundlevel,
+            },
+        );
+        let voice = self.mixer.play(
+            pcm,
+            mixer::Start {
+                looped,
+                gains,
+                fold_mono,
+                speed: pitch / 100.,
+                paused,
+            },
+        );
+        let source_entity =
+            ambient.and_then(|id| self.ambient.get(&id).and_then(|a| a.source_entity));
+        let player = commands
+            .spawn((
+                crate::campaign::MapOwned,
+                SoundPlayer {
+                    // The premix key for distance variants (traces show the mix chosen).
+                    path: trace_key,
+                    queued_frame: self.frame,
+                    observed: false,
+                    volume,
+                    spatial,
+                    ambient,
+                    source_entity,
+                    soundscape,
+                    mix_class,
+                    channel,
+                    soundlevel,
+                    music,
+                    ui: request.ui,
+                    emitter: request.emitter.map(|e| (e, request.name.clone())),
+                },
+                voice,
+            ))
+            .id();
+        self.record(claim, player);
+        self.requested += 1;
+        Some(path)
+    }
+
+    /// A VOX sentence request ("!NAME" or "#GROUP"), rendered from preloaded words.
+    pub(super) fn emit_sentence(
+        &mut self,
+        commands: &mut Commands,
+        request: &SoundRequest,
+        paused: bool,
+    ) -> Option<String> {
+        let Some((path, pcm)) = self.vox.render(&request.name) else {
+            self.library
+                .errors
+                .insert(request.name.clone(), "unknown VOX sentence".into());
+            self.failed += 1;
+            return None;
+        };
+        let wav = match wav_bytes(&pcm, 1) {
+            Ok(wav) => wav,
+            Err(error) => {
+                self.library.errors.insert(path, format!("{error:#}"));
+                self.failed += 1;
+                return None;
+            }
+        };
+        // NPC sentences (CAI_Sentence) use the class's SentenceParameters script entry
+        // for volume and soundlevel and play at the speaker; the suit's are unspatialized.
+        let parameters = hl2_simulation::ai::runtime::sentence_parameters(&request.name)
+            .map(|cue| self.library.draw_params(cue));
+        let volume = request.volume.or(parameters.map(|p| p.0)).unwrap_or(1.);
+        let spatial = request
+            .origin
+            .zip(parameters)
+            .map(|(origin, (_, _, soundlevel))| (origin, soundlevel));
+        // EmitSentence speaks on CHAN_VOICE.
+        let claim = self.claim(commands, request, false, channels::CHAN_VOICE)?;
+        let pcm = mixer::Pcm::parse(wav.into())?;
+        let soundlevel = spatial.map_or(0., |s| s.1);
+        let mix_class = if request.actor.is_some() {
+            "NPC"
+        } else if request.origin.is_none() && !request.ui {
+            "Player"
+        } else {
+            ""
+        };
+        let (gains, fold_mono) = self.start_gains(
+            volume,
+            &MixParams {
+                spatial,
+                music: false,
+                ui: request.ui,
+                path: &path,
+                mix_class,
+                channel: channels::CHAN_VOICE,
+                soundlevel,
+            },
+        );
+        let start = mixer::Start {
+            looped: false,
+            gains,
+            fold_mono,
+            speed: 1.,
+            paused,
+        };
+        let voice = self.mixer.play(pcm, start);
+        let player = commands
+            .spawn((
+                crate::campaign::MapOwned,
+                SoundPlayer {
+                    path: path.clone(),
+                    queued_frame: self.frame,
+                    observed: false,
+                    volume,
+                    spatial,
+                    ambient: None,
+                    source_entity: None,
+                    soundscape: None,
+                    mix_class,
+                    channel: channels::CHAN_VOICE,
+                    soundlevel,
+                    music: false,
+                    ui: request.ui,
+                    emitter: None,
+                },
+                voice,
+            ))
+            .id();
+        self.record(claim, player);
+        self.requested += 1;
+        Some(path)
+    }
+
+    pub fn report(&self) -> serde_json::Value {
+        serde_json::json!({"ready":self.ready,"preparation_ms":self.preparation_ms,"preloaded_waves":self.waves.len(),"preloaded_bytes":self.bytes,"referenced_cues":self.cues,
+            "requested":self.requested,"started_sinks":self.started,"failed_requests":self.failed,"capacity_rejections":self.capacity_rejections,
+            "pending_sinks":self.pending_sinks,"active_sinks":self.active_sinks,"peak_sinks":self.peak_sinks,"peak_empty_sinks":self.peak_empty_sinks,"paused_sinks":self.paused_sinks,
+            "pause_changes":self.pause_changes,"resume_changes":self.resume_changes,"spatial":self.spatial,
+            "channels":{"dynamic":self.channels.playing().0,"static":self.channels.playing().1},"mixer_voices":self.mixer.voices(),"muted":self.muted,"peak_output":self.peak_output,
+            "variants":self.library.variants_played,"decoded":self.library.decoded,"errors":self.library.errors,
+            "soundscape":{"definitions":self.soundscapes.len(),"active":self.soundscape.active(),"started":self.soundscape.started,
+                "loops":self.soundscape.loops(),"random_plays":self.soundscape_plays,"unknown":self.soundscape.unknown},
+            "vox":{"sentences":self.vox.sentences.len(),"words":self.vox.words.len(),"played":self.vox.played,"errors":self.vox.errors},
+            "mixing":"stereo speaker panning and scripts/soundmixers.txt applied per voice; DSP room presets and physics scrapes are not implemented"})
+    }
+}
+
+pub(super) fn update_player(
+    entity: Entity,
+    player: &SoundPlayer,
+    sink: Option<&mixer::Voice>,
+    audio: &mut Audio,
+    ctx: &mut PlayerUpdateCtx<'_, '_, '_>,
+) {
+    // CSoundPatch: the envelope drives volume and pitch (scene time, so pause holds).
+    let mut patched = false;
+    if let Some(envelope) = player
+        .emitter
+        .as_ref()
+        .and_then(|key| audio.patches.get_mut(key))
+    {
+        let (volume, pitch) = envelope.sample(ctx.scene_time);
+        if envelope.stopped {
+            if let Some(key) = &player.emitter {
+                audio.patches.remove(key);
+            }
+            ctx.commands.entity(entity).try_despawn();
+            return;
+        }
+        // An entity's patch moves with it (CSoundPatch follows its entity's origin).
+        let spatial = player.spatial.map(|(origin, soundlevel)| {
+            let followed = player
+                .emitter
+                .as_ref()
+                .filter(|(emitter, _)| *emitter < 1 << 40)
+                .and_then(|(emitter, _)| ctx.states.get(*emitter as usize))
+                .filter(|s| !s.killed)
+                .map_or(origin, |s| {
+                    glam::Vec3::from_array(s.origin.to_array()) + glam::Vec3::Z * 64.
+                });
+            (followed, soundlevel)
+        });
+        if let Some(sink) = sink {
+            audio.apply_mix(sink, volume, spatial, player, ctx.listener);
+            sink.set_speed(pitch.max(1.) / 100.);
+        }
+        patched = true;
+    }
+    if !patched && let Some(sink) = sink {
+        let ambient_override = player
+            .ambient
+            .and_then(|id| audio.ambient_overrides.get(&id).copied());
+        let base = ambient_override.map_or_else(
+            || {
+                player
+                    .soundscape
+                    .and_then(|h| audio.soundscape_volumes.get(&h).copied())
+                    .unwrap_or(player.volume)
+            },
+            |(vol, _)| vol,
+        );
+        if let Some((_, pitch)) = ambient_override {
+            sink.set_speed(pitch.max(1.) / 100.);
+        }
+        let spatial = player.spatial.map(|(origin, soundlevel)| {
+            let live = player
+                .source_entity
+                .and_then(|src| ctx.states.get(src))
+                .filter(|s| !s.killed)
+                .map_or(origin, |s| glam::Vec3::from_array(s.origin.to_array()));
+            (live, soundlevel)
+        });
+        if let Some((distance, level)) = audio.apply_mix(sink, base, spatial, player, ctx.listener)
+        {
+            audio.spatial.push((player.path.clone(), distance, level));
+        }
+    }
+    if let Some(sink) = sink.filter(|_| !player.ui) {
+        sink.set_paused(ctx.paused);
+    }
+}

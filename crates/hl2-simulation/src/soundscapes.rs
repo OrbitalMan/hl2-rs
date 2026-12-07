@@ -438,6 +438,7 @@ pub struct Playback {
     commands: Vec<Command>,
     positions: [Option<Vec3>; 8],
     view: (Vec3, Vec3, Vec3),
+    soundmixer: Option<String>,
     pub started: u64,
     pub unknown: BTreeSet<String>,
 }
@@ -454,12 +455,17 @@ impl Default for Playback {
             commands: Vec::new(),
             positions: [None; 8],
             view: (Vec3::ZERO, Vec3::X, Vec3::NEG_Y),
+            soundmixer: None,
             started: 0,
             unknown: BTreeSet::new(),
         }
     }
 }
 impl Playback {
+    /// Active sound mixer requested by the current soundscape (`soundmixer`), if any.
+    pub fn soundmixer(&self) -> Option<&str> {
+        self.soundmixer.as_deref()
+    }
     /// Names and target volumes of the loops now playing.
     pub fn loops(&self) -> Vec<(String, f32, f32)> {
         self.loops
@@ -520,6 +526,7 @@ impl Playback {
         self.randoms.clear();
         self.next_random = now;
         self.started += 1;
+        self.soundmixer = None;
         self.sub(
             definitions,
             section,
@@ -567,7 +574,11 @@ impl Playback {
                         self.sub(definitions, inner_section, inner, now);
                     }
                 }
-                // DSP, dsp_volume and the sound mixer are not modeled.
+                "soundmixer" => {
+                    if let Some(m) = command.text().filter(|s| !s.is_empty()) {
+                        self.soundmixer = Some(m.to_owned());
+                    }
+                }
                 _ => {}
             }
         }
@@ -1102,6 +1113,28 @@ mod tests {
         );
         assert_eq!(s.update(&world, Vec3::new(10., 0., 0.), |_| false), None);
         assert_eq!(s.params.as_ref().unwrap().soundscape, "hall");
+    }
+
+    #[test]
+    fn soundscape_records_soundmixer_directive() {
+        let defs = Definitions::parse(&[(
+            "t".into(),
+            r#""mixtest" { "soundmixer" "Citadel_Dialog_Only" "playlooping" { "volume" "0.2" "wave" "*a/r.wav" } }"#
+                .into(),
+        )]);
+        let mut pb = Playback::default();
+        pb.update(
+            &defs,
+            Some(&Params {
+                entity: 0,
+                soundscape: "mixtest".into(),
+                positions: [None; 8],
+            }),
+            0.,
+            0.015,
+            (Vec3::ZERO, Vec3::X, Vec3::NEG_Y),
+        );
+        assert_eq!(pb.soundmixer(), Some("Citadel_Dialog_Only"));
     }
 
     #[test]

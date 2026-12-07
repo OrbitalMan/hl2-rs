@@ -18,11 +18,21 @@ pub struct SoundActor {
     pub entity: Option<usize>,
 }
 
-/// ambient_generic sound control (SDK CAmbientGeneric InputPlaySound/InputStopSound).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// ambient_generic sound control (SDK CAmbientGeneric inputs and RampThink).
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AmbientControl {
-    /// Stop the entity's current sound and start it again.
-    Play(usize),
+    /// Stop the entity's current sound and start it again with initial volume (0..=1) and pitch.
+    Play {
+        id: usize,
+        volume: f32,
+        pitch: f32,
+    },
+    /// Update a playing ambient_generic sound's live volume (0..=1) and pitch.
+    Change {
+        id: usize,
+        volume: f32,
+        pitch: f32,
+    },
     Stop(usize),
 }
 
@@ -453,6 +463,8 @@ fn script_params(entry: &source_assets::keyvalues::Entry) -> ScriptParams {
 }
 
 mod library_state;
+pub mod mixers;
+pub mod spatial;
 mod wav;
 pub use library_state::Library;
 pub use wav::decode_pcm;
