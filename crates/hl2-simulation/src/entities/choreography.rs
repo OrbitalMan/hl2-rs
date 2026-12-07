@@ -386,25 +386,6 @@ impl Scene {
         }
     }
 
-    /// Sequence sampling uses the paused choreography clock, not wall/game time.
-    pub fn animation_time(&self, id: usize) -> f32 {
-        let Some(state) = self.states.get(id) else {
-            return 0.;
-        };
-        if let Some(movement) = &state.movement_animation {
-            return movement.elapsed;
-        }
-        let event = state.scene_animation.as_ref().and_then(|a| {
-            let scene = self.choreography.get(&a.owner)?;
-            let elapsed = scene.playback.as_ref()?.elapsed;
-            Some((elapsed, scene.data.events[a.event].start))
-        });
-        if let Some((elapsed, start)) = event {
-            return (elapsed - start as f64).max(0.) as f32;
-        }
-        (self.time - state.animation_started).max(0.) as f32
-    }
-
     /// Read-only capture metadata; this neither advances nor resolves scene readiness.
     pub fn choreography_states(&self, world: &World) -> Vec<ChoreographyState> {
         self.choreography

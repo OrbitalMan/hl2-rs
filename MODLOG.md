@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-07 — Wall chargers (`item_healthcharger`, `item_suitcharger`)
+
+- Agent/model — Antigravity (model id not recorded).
+- Changed —
+  - Added `charger_model` (`models/props_combine/health_charger001.mdl`, `suit_charger001.mdl`) in `crates/source-assets/src/models/pickups.rs`, wired static VPhysics collider / `.phy` loading (`has_model_physics`) in `crates/source-assets/src/models.rs`, and added `"emptyclick"` sequence preloading for chargers in `crates/source-assets/src/models/entity_rigs.rs`.
+  - Added `State::animation_time_override` (`crates/hl2-simulation/src/entities.rs`), parsed `Out*` outputs (`OutRemainingHealth`, `OutRemainingCharge`) in `crates/hl2-simulation/src/entities/startup.rs`, and moved `Scene::animation_time` out of `crates/hl2-simulation/src/entities/choreography.rs` into `entities.rs` (tightening `architecture-baseline.json` `choreography.rs` `1078 -> 1059`).
+  - Added `crates/hl2-simulation/src/chargers.rs` implementing `CNewWallHealth` (`item_healthcharger`) and `CNewRecharge` (`item_suitcharger`) from `Source SDK` `game/server/hl2/{item_healthkit.cpp,func_recharge.cpp}`: `cfg/skill.cfg` capacities (`sk_healthcharger`, `sk_suitcharger`, `sk_suitcharger_citadel`, `sk_suitcharger_citadel_maxarmor`), Kleiner (`0x4000`, `25` pool) and Citadel (`0x2000`, `200` max armor, `+10` armor / `+5` health step) spawnflags, fixed-cycle gauge progression (`0 -> 1`), `emptyclick` when depleted, suit requirement & full-capacity `FCAP_IMPULSE_USE` debounce, `WallHealth.*` / `SuitRecharge.*` start/loop/deny/stop sound envelopes, `OnPlayerUse`/`OnFull`/`OnHalfEmpty`/`OnEmpty`/`OutRemaining*` outputs, and `Recharge`/`SetCharge` inputs on `item_suitcharger`, with unit tests.
+  - Wired continuous `+USE` hold tracking (`use_held`), charger dispatch in `crates/hl2-bevy/src/input.rs`, `gameplay.rs`, `gameplay/empty.rs`, `gameplay/tick_stages.rs`, `refresh_skill` on `Gameplay::load` and `set_skill`, and preloaded all `WallHealth.*` / `SuitRecharge.*` soundscripts in `crates/hl2-bevy/src/audio/cues.rs`.
+- Why — Wall-mounted health and suit chargers previously had no world models, colliders, gauge animations, sound loops, charge pools, or entity I/O.
+- Tested how —
+  - Workspace validation (`validate.sh` — architecture guardrails, `148` Python tests, all `4` plugin selections, `hl2-simulation` `985/985` including `chargers`, `hl2-ui` `373/373`, `hl2-bevy` `369/369`, `hl2-debug` `147/147`, `hl2-advanced-options` `62/62`, `modkit-core` `85/85`, `source-assets` `149/149`, `source-ui` `167/167`, strict Clippy, `rustfmt`, isolation check).
+  - Built macOS Metal release binary (`scripts/build-bevy.sh`) and ran muted packaged replay checks (`scripts/checks/replays.py`, `114/114` passed in `318 s`).
+- Result — All workspace checks, unit tests, and `114` replay checks pass.
+- Still broken or not tested — Live in-map visual gauge movement and audible charging sound loops by ear (runs executed muted, no interactive charger playtest run) are **not tested**; `item_ammo_crate`, `item_item_crate`, and `item_dynamic_resupply` remain open.
+
 ## 2026-12-07 — Pickup history HUD (`HudHistoryResource`, `PickupEvent`, `hud_drawhistory_time`)
 
 - Agent/model — Antigravity (model id not recorded).

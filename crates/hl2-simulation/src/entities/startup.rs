@@ -87,7 +87,7 @@ impl Motion {
 fn entity_outputs(e: &Entity, diagnostics: &mut Diagnostics) -> Vec<super::Output> {
     let mut outputs = Vec::new();
     for (k, v) in &e.properties {
-        if k.starts_with("On") || k == "OutValue" {
+        if k.starts_with("On") || k.starts_with("Out") {
             match output(k, v) {
                 Some(o) => outputs.push(o),
                 None => diagnostics.malformed_outputs += 1,
@@ -131,6 +131,7 @@ impl Scene {
         self.makers = crate::npc_makers::NpcMakers::new(world, &mut self.states);
         self.spotlights = crate::point_spotlight::Spotlights::new(world);
         self.ambient = crate::ambient::AmbientManager::spawn(world, self.time);
+        self.spawn_chargers(world);
         self.setup_spawn_parents(world);
         self.start_logic(world, new_game);
     }
@@ -261,6 +262,7 @@ impl Scene {
                 })
                 .to_lowercase(),
             animation_started: 0.,
+            animation_time_override: None,
             default_animation: e.get("DefaultAnim").unwrap_or("").into(),
             animation_done: None,
             scene_animation: None,

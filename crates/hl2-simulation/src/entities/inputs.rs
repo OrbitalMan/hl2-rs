@@ -84,6 +84,9 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("func_useableladder", |scene, d| {
         scene.trains.player_ladders.input(d.id, d.input)
     }),
+    ("item_suitcharger", |scene, d| {
+        scene.charger_input(d.world, d.id, d.input, d.value)
+    }),
 ];
 
 pub(super) use lights::spawn_lights;

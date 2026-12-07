@@ -377,11 +377,14 @@ pub(crate) fn controls(
         }
         return;
     }
-    if let Some(game) = game.as_deref_mut()
-        && !typing
-    {
-        route_action_keys(game, &devices, cfg);
-        sim.flashlight_toggles += u32::from(devices.just_pressed("impulse 100", cfg));
+    if let Some(game) = game.as_deref_mut() {
+        if !typing {
+            route_action_keys(game, &devices, cfg);
+            game.use_held = devices.pressed("+use", cfg);
+            sim.flashlight_toggles += u32::from(devices.just_pressed("impulse 100", cfg));
+        } else {
+            game.use_held = false;
+        }
     }
     if typing {
         return;

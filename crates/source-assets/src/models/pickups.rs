@@ -32,3 +32,12 @@ pub fn physical_pickup(class: &str) -> bool {
     // Its campaign pickup stays in place (CWeaponBugBait::FallInit).
     (class.starts_with("weapon_") && class != "weapon_bugbait") || supply_model(class).is_some()
 }
+
+/// Default world models for wall-mounted chargers (`MOVETYPE_NONE`, `SOLID_VPHYSICS`).
+pub fn charger_model(class: &str) -> Option<&'static str> {
+    Some(match class {
+        "item_healthcharger" => "models/props_combine/health_charger001.mdl",
+        "item_suitcharger" => "models/props_combine/suit_charger001.mdl",
+        _ => return None,
+    })
+}

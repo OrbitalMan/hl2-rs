@@ -118,6 +118,9 @@ fn wanted(
     if instance.kind.starts_with("npc_") {
         wanted.extend(NPC_BASE_AI_ACTIVITIES.iter().map(|a| a.to_lowercase()));
     }
+    if super::charger_model(&instance.kind).is_some() {
+        wanted.insert("emptyclick".into());
+    }
     wanted.extend(
         ai_activities::instance_ai_sequences(world, instance)
             .iter()

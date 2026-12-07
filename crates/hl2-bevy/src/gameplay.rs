@@ -143,6 +143,7 @@ pub struct Gameplay {
     pub impacts: hl2_simulation::impacts::Impacts,
     pub primary: bool,
     pub secondary: bool,
+    pub use_held: bool,
     pub actions: Vec<Action>,
     queued_primary: bool,
     pub(crate) queued_secondary: bool,
@@ -241,6 +242,9 @@ impl Gameplay {
         if skill != self.skill {
             self.skill = skill;
             self.scene.skill.level = skill;
+            self.scene
+                .chargers
+                .refresh_skill(&self.world, &self.scene.skill);
             self.player_damage.take_scale =
                 hl2_simulation::player_damage::PlayerDamage::take_scale_for(
                     skill,
@@ -392,6 +396,7 @@ impl Gameplay {
             hl2_simulation::player_damage::PlayerDamage::with_skill(2, skill.as_deref());
         if let Some(text) = skill.as_deref() {
             scene.skill = hl2_simulation::skill::Skill::parse(text, 2);
+            scene.chargers.refresh_skill(&world, &scene.skill);
         }
         let mut ai = hl2_simulation::ai::runtime::AiRuntime::new(&world, Some(vfs));
         ai.enabled = AI_ENABLED.load(std::sync::atomic::Ordering::Relaxed);
@@ -717,6 +722,7 @@ impl Gameplay {
         self.secondary_consumed = true;
         self.primary = false;
         self.secondary = false;
+        self.use_held = false;
         self.queued_primary = false;
         self.queued_secondary = false;
         self.actions.clear();

@@ -42,6 +42,7 @@ impl Gameplay {
             impacts: prepared.impacts,
             primary: false,
             secondary: false,
+            use_held: false,
             actions: vec![],
             queued_primary: false,
             queued_secondary: false,

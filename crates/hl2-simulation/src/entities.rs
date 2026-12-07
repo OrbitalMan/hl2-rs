@@ -211,6 +211,8 @@ pub struct State {
     pub animation: String,
     pub default_animation: String,
     pub animation_started: f64,
+    /// Fixed sequence time (seconds) for gauge/pose props driven by simulation cycle (`0..duration`).
+    pub animation_time_override: Option<f32>,
     animation_done: Option<f64>,
     scene_animation: Option<SceneAnimation>,
     movement_animation: Option<MovementAnimation>,
@@ -372,6 +374,7 @@ pub struct Scene {
     pub captions: Vec<crate::captions::CaptionRequest>,
     /// Active ambient_generic modulation, inputs and 5 Hz RampThink state.
     pub ambient: crate::ambient::AmbientManager,
+    pub chargers: crate::chargers::Chargers,
     /// env_soundscape selection for the local player (SDK server soundscape system).
     pub soundscape: crate::soundscapes::Selector,
     /// Damage dealt to the player this tick; negative amounts heal.
@@ -679,13 +682,43 @@ impl Scene {
     /// entity ids never change. Physics, actors, AI and the host register it
     /// separately.
     pub fn spawn_entity(&mut self, world: &mut World, entity: Entity) -> usize {
+        self.spawn_entity_with(world, entity)
+    }
+    fn spawn_entity_with(&mut self, world: &mut World, entity: Entity) -> usize {
         let state = Self::initial_state(world, &entity, &mut self.diagnostics);
         let id = self.states.len();
         debug_assert_eq!(id, world.entities.len());
         self.states.push(state);
         world.entities.push(entity);
+        if self
+            .chargers
+            .spawn_one(world, id, &self.skill, &mut self.states)
+        {
+            self.fire(id, "OnFull", id);
+        }
         id
     }
+    pub fn animation_time(&self, id: usize) -> f32 {
+        let Some(state) = self.states.get(id) else {
+            return 0.;
+        };
+        if let Some(time) = state.animation_time_override {
+            return time;
+        }
+        if let Some(movement) = &state.movement_animation {
+            return movement.elapsed;
+        }
+        let event = state.scene_animation.as_ref().and_then(|a| {
+            let scene = self.choreography.get(&a.owner)?;
+            let elapsed = scene.playback.as_ref()?.elapsed;
+            Some((elapsed, scene.data.events[a.event].start))
+        });
+        if let Some((elapsed, start)) = event {
+            return (elapsed - start as f64).max(0.) as f32;
+        }
+        (self.time - state.animation_started).max(0.) as f32
+    }
+
     /// A map or runtime entity by id.
     pub fn entity<'a>(&self, world: &'a World, id: usize) -> Option<&'a Entity> {
         world.entities.get(id)
@@ -738,6 +771,7 @@ impl Scene {
         self.monitors.tick(&self.states, self.time);
         self.fog.step(self.time);
         self.ambient.tick(self.time, &mut self.sounds);
+        self.tick_chargers(world);
         self.update_color_correction(world);
         self.look_targets.cleanup(self.time, |id| {
             self.states.get(id).is_some_and(|s| !s.killed)

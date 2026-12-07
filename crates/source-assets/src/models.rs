@@ -371,7 +371,7 @@ mod entity_rigs;
 mod geometry;
 mod pickups;
 mod prefetch;
-pub use pickups::{physical_pickup, supply_model};
+pub use pickups::{charger_model, physical_pickup, supply_model};
 mod prop_data;
 mod root_motion;
 pub use ai_activities::{
@@ -460,6 +460,7 @@ fn append_entity_models(world: &mut World, vfs: &Vfs) {
             .filter(|m| m.ends_with(".mdl"))
             .or(script_model.as_deref())
             .or_else(|| supply_model(entity.class()))
+            .or_else(|| charger_model(entity.class()))
             .or(default_model)
         {
             let model_path = model.replace('\\', "/");
@@ -490,7 +491,8 @@ fn append_entity_models(world: &mut World, vfs: &Vfs) {
                 kind: entity.class().into(),
                 // A prop_ragdoll collides through its ragdoll solids, not a model collider.
                 solid: (!(entity.class().starts_with("item_") || entity.class().starts_with("weapon_"))
-                    || physical_pickup(entity.class()))
+                    || physical_pickup(entity.class())
+                    || charger_model(entity.class()).is_some())
                     && entity.class() != "prop_ragdoll"
                     // CRagGib::Spawn: FSOLID_NOT_SOLID, then a client ragdoll.
                     && entity.class() != "raggib"
@@ -508,6 +510,10 @@ fn load_surface_materials(world: &mut World, vfs: &Vfs, warnings: &mut Vec<Strin
         Ok(table) => world.surface_materials = table,
         Err(error) => warnings.push(format!("surfaceproperties: {error:#}")),
     }
+}
+
+fn has_model_physics(kind: &str) -> bool {
+    kind.starts_with("prop_physics") || physical_pickup(kind) || charger_model(kind).is_some()
 }
 
 pub fn append_models_lod(world: &mut World, vfs: &Vfs, root_lod: usize) -> ModelReport {
@@ -635,7 +641,7 @@ pub fn append_models_lod(world: &mut World, vfs: &Vfs, root_lod: usize) -> Model
         }
         // VPhysics props (CPhysicsProp::CreateVPhysics): authored solid parameters and
         // the authored convex pieces as stored (PhysModelCreate: entity space, any root).
-        if (instance.kind.starts_with("prop_physics") || physical_pickup(&instance.kind))
+        if has_model_physics(&instance.kind)
             && !world.model_physics.contains_key(&instance.asset_key())
             && physics_attempted.insert(instance.asset_key())
         {

@@ -15,8 +15,20 @@ impl Gameplay {
     ) {
         self.selection
             .tick(&self.inventory, &self.weapons, self.scene.time);
-        for action in self.take_actions() {
+        let actions = self.take_actions();
+        let just_used = actions.iter().any(|a| matches!(a, Action::Use));
+        for action in actions {
             self.apply_action(action, physics, player, (eye, direction, fly));
+        }
+        if self.use_held
+            && !just_used
+            && !player.dead
+            && self.inventory.carry.is_none()
+            && let Some((id, _)) = physics.ray(eye, direction, 96.)
+            && self.scene.is_charger(id)
+        {
+            self.scene
+                .use_charger(&self.world, id, &mut self.inventory, false);
         }
         if self.selection.pending.is_some()
             && ((self.primary || self.queued_primary) && !self.primary_consumed
@@ -95,6 +107,11 @@ impl Gameplay {
                     return;
                 }
                 if let Some((id, _)) = physics.ray(eye, direction, 96.) {
+                    if self.scene.is_charger(id) {
+                        self.scene
+                            .use_charger(&self.world, id, &mut self.inventory, true);
+                        return;
+                    }
                     let state = self.ai_player_state(player, fly, direction);
                     if !self
                         .ai
