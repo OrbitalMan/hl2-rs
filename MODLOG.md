@@ -1,5 +1,19 @@
 # MODLOG
 
+## 2026-12-07 — HDR sky faces from `$hdrbasetexture` (`Sky_HDR_DX9`)
+
+- **16-bit VTF decoding** (`crates/source-assets/src/vtf.rs`):
+  - Added `Rgba16Image` and `decode_rgba16` to extract raw face-0 16-bit-per-channel words from `RGBA16161616F` (format `24`) and `RGBA16161616` (format `25`) VTF textures, returning `Ok(None)` for 8-bit/compressed formats.
+- **Uncompressed HDR sky loading** (`crates/source-assets/src/sky.rs`, `crates/hl2-bevy/src/assets.rs`):
+  - Extended sky VMT parsing (`SkyMaterial` + `Patch` `include`/`insert`/`replace`) to resolve `$hdrbasetexture` alongside `$hdrcompressedtexture`.
+  - Added `HdrImage::from_rgba16f` (clamping negative/non-finite half floats to zero), `HdrImage::from_rgba16_unorm` (`UNORM * 16.0`), and `HdrImage::from_srgb_ldr` (`sRGB -> linear` fallback), preferring valid `$hdrcompressedtexture` and falling back to `$hdrbasetexture`.
+  - Added `sky::load_with_hdr` and wired `load_skybox` to skip reading and decoding HDR sky VTFs when HDR is off.
+- **Verification**:
+  - Added unit tests in `vtf.rs` (`decode_rgba16` formats `24`/`25`/`0`) and `sky.rs` (`RGBA16161616F`, `RGBA16161616`, sRGB fallback, `$hdrcompressedtexture` precedence & fallback, `Patch` inheritance, `hdr=false` skip), plus `#[ignore]` owned-content check (`owned_hdr_base_skyboxes_decode_linear_rgb` passed against installed VPKs).
+  - `validate.sh` passed (`architecture` guardrails, 148 Python tests, 4/4 plugin selections, Clippy, `cargo fmt`, isolation check, and all workspace Rust tests).
+  - Release build (`scripts/build-bevy.sh`) and muted replay suite passed (`114/114`, `320 s`, including `bg_compare`).
+  - **Not tested**: side-by-side visual screenshot comparison of rendered `$hdrbasetexture` skybox frames.
+
 ## 2026-12-07 — Crates and dynamic resupply (`item_ammo_crate`, `item_item_crate`, `item_dynamic_resupply`)
 
 - **Crate models, bodygroups, and sequences** (`crates/source-assets/src/models/pickups.rs`, `bodygroups.rs`, `entity_rigs.rs`, `models.rs`):

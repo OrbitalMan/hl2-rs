@@ -1,4 +1,4 @@
-//! Static LDR sky assets only; GPU drawing, leaf visibility and HDR are separate.
+//! Static skybox assets (`Sky` / `Sky_HDR_DX9`); GPU drawing and leaf visibility are separate.
 use crate::{bytes, keyvalues, u16le, u32le, vpk, vtf};
 use anyhow::{bail, Context, Result};
 use glam::Vec2;
@@ -42,8 +42,8 @@ pub struct SkyFace {
     pub texture: String,
     pub image: vtf::Image,
     pub transform: UvTransform,
-    /// Sky_HDR_DX9 `$hdrcompressedTexture` (RGBS) decoded per texel to linear RGB
-    /// (rgb * alpha * 8) as RGBA16F bits, when the material has one that decodes.
+    /// `Sky_HDR_DX9` HDR texture (`$hdrcompressedtexture` RGBS or `$hdrbasetexture`
+    /// RGBA16161616F / RGBA16161616 / sRGB LDR fallback) decoded to linear RGBA16F bits.
     pub hdr: Option<HdrImage>,
 }
 
@@ -54,7 +54,7 @@ pub struct HdrImage {
     pub rgba: Vec<u16>,
 }
 impl HdrImage {
-    /// sky_hdr_compressed_rgbs: InputScale 8 times rgb times alpha, read without sRGB.
+    /// `sky_hdr_compressed_rgbs`: `InputScale 8 * rgb * alpha`, read without sRGB.
     pub fn from_rgbs(image: &vtf::Image) -> Self {
         let one = half::f16::ONE.to_bits();
         let rgba = image
@@ -66,6 +66,85 @@ impl HdrImage {
                 let scale = 8. * p[3] as f32 / 255.;
                 [p[0], p[1], p[2]]
                     .map(|c| half::f16::from_f32(c as f32 / 255. * scale).to_bits())
+                    .into_iter()
+                    .chain([one])
+            })
+            .collect();
+        Self {
+            width: image.width,
+            height: image.height,
+            rgba,
+        }
+    }
+
+    /// `Sky_HDR_DX9` uncompressed `$hdrbasetexture` (`RGBA16161616F`), linear half-float RGB.
+    pub fn from_rgba16f(width: u16, height: u16, words: &[u16]) -> Self {
+        let one = half::f16::ONE.to_bits();
+        let rgba = words
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| {
+                [0, 1, 2]
+                    .map(|i| {
+                        let v = half::f16::from_bits(p[i]).to_f32();
+                        if v.is_finite() && v > 0.0 {
+                            p[i]
+                        } else {
+                            0
+                        }
+                    })
+                    .into_iter()
+                    .chain([one])
+            })
+            .collect();
+        Self {
+            width,
+            height,
+            rgba,
+        }
+    }
+
+    /// `Sky_HDR_DX9` integer 16-bit `$hdrbasetexture` (`RGBA16161616`): UNORM * 16.0.
+    pub fn from_rgba16_unorm(width: u16, height: u16, words: &[u16]) -> Self {
+        let one = half::f16::ONE.to_bits();
+        let rgba = words
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| {
+                [0, 1, 2]
+                    .map(|i| half::f16::from_f32(f32::from(p[i]) / 65535.0 * 16.0).to_bits())
+                    .into_iter()
+                    .chain([one])
+            })
+            .collect();
+        Self {
+            width,
+            height,
+            rgba,
+        }
+    }
+
+    /// `Sky_HDR_DX9` fallback when `$hdrbasetexture` names an 8-bit sRGB texture.
+    pub fn from_srgb_ldr(image: &vtf::Image) -> Self {
+        let one = half::f16::ONE.to_bits();
+        let rgba = image
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| {
+                [0, 1, 2]
+                    .map(|i| {
+                        let s = f32::from(p[i]) / 255.0;
+                        let linear = if s <= 0.04045 {
+                            s / 12.92
+                        } else {
+                            ((s + 0.055) / 1.055).powf(2.4)
+                        };
+                        half::f16::from_f32(linear).to_bits()
+                    })
                     .into_iter()
                     .chain([one])
             })
@@ -176,11 +255,30 @@ impl UvTransform {
     }
 }
 
-/// Read six static LDR faces from the map's worldspawn. No worldspawn/skyname
-/// means no sky. An explicit incomplete sky returns an error, never guessed HDR
-/// filenames or a silently partial cube. max_dimension is limited to 1..2048.
+/// Read six static sky faces from the map's worldspawn (including HDR textures when
+/// available). No worldspawn/skyname means no sky. An explicit incomplete sky returns
+/// an error. `max_dimension` is limited to 1..2048.
 pub fn load(vfs: &vpk::Vfs, entities: &[Entity], max_dimension: usize) -> Result<Option<Skybox>> {
-    load_using(entities, max_dimension, &|name| vfs.read(name))
+    load_with_hdr(vfs, entities, max_dimension, true)
+}
+
+/// Read six static sky faces from the map's worldspawn, skipping HDR VTF reads and
+/// decodes when `hdr` is false.
+pub fn load_with_hdr(
+    vfs: &vpk::Vfs,
+    entities: &[Entity],
+    max_dimension: usize,
+    hdr: bool,
+) -> Result<Option<Skybox>> {
+    load_using(entities, max_dimension, hdr, &|name| vfs.read(name))
+}
+
+#[derive(Default)]
+struct SkyMaterial {
+    texture: Option<String>,
+    transform: Option<String>,
+    hdr_compressed: Option<String>,
+    hdr_base: Option<String>,
 }
 
 fn asset_name(name: &str) -> Result<String> {
@@ -195,11 +293,25 @@ fn asset_name(name: &str) -> Result<String> {
     vpk::normalize(name)
 }
 
+fn apply_patch_field(
+    block: &keyvalues::Entry,
+    operation: &str,
+    key: &str,
+    slot: &mut Option<String>,
+) -> Result<()> {
+    if let Some(value) = property(block, key)? {
+        if (operation == "replace") == slot.is_some() {
+            *slot = Some(value);
+        }
+    }
+    Ok(())
+}
+
 fn material_properties(
     read: &impl Fn(&str) -> Result<Option<Vec<u8>>>,
     material: &str,
     depth: usize,
-) -> Result<(Option<String>, Option<String>, Option<String>)> {
+) -> Result<SkyMaterial> {
     if depth > 8 {
         bail!("sky VMT include cycle/depth limit");
     }
@@ -216,34 +328,86 @@ fn material_properties(
         bail!("sky VMT must contain one material block");
     }
     let root = &entries[0];
-    let mut texture = property(root, "$basetexture")?;
-    let mut transform = property(root, "$basetexturetransform")?;
-    let mut hdr = property(root, "$hdrcompressedtexture")?;
+    let mut mat = SkyMaterial {
+        texture: property(root, "$basetexture")?,
+        transform: property(root, "$basetexturetransform")?,
+        hdr_compressed: property(root, "$hdrcompressedtexture")?,
+        hdr_base: property(root, "$hdrbasetexture")?,
+    };
     if root.key.eq_ignore_ascii_case("patch") {
         let include = root
             .get("include")
             .and_then(|e| e.text())
             .context("sky patch missing include")?;
-        let (base, base_transform, base_hdr) = material_properties(read, include, depth + 1)?;
-        texture = texture.or(base);
-        transform = transform.or(base_transform);
-        hdr = hdr.or(base_hdr);
+        let base = material_properties(read, include, depth + 1)?;
+        mat.texture = mat.texture.or(base.texture);
+        mat.transform = mat.transform.or(base.transform);
+        mat.hdr_compressed = mat.hdr_compressed.or(base.hdr_compressed);
+        mat.hdr_base = mat.hdr_base.or(base.hdr_base);
         for operation in ["insert", "replace"] {
             if let Some(block) = root.get(operation) {
-                if let Some(value) = property(block, "$basetexture")? {
-                    if (operation == "replace") == texture.is_some() {
-                        texture = Some(value);
-                    }
-                }
-                if let Some(value) = property(block, "$basetexturetransform")? {
-                    if (operation == "replace") == transform.is_some() {
-                        transform = Some(value);
-                    }
-                }
+                apply_patch_field(block, operation, "$basetexture", &mut mat.texture)?;
+                apply_patch_field(
+                    block,
+                    operation,
+                    "$basetexturetransform",
+                    &mut mat.transform,
+                )?;
+                apply_patch_field(
+                    block,
+                    operation,
+                    "$hdrcompressedtexture",
+                    &mut mat.hdr_compressed,
+                )?;
+                apply_patch_field(block, operation, "$hdrbasetexture", &mut mat.hdr_base)?;
             }
         }
     }
-    Ok((texture, transform, hdr))
+    Ok(mat)
+}
+
+fn read_static_2d_vtf(
+    read: &impl Fn(&str) -> Result<Option<Vec<u8>>>,
+    texture: &str,
+) -> Option<Vec<u8>> {
+    let name = asset_name(texture).ok()?;
+    let name = name
+        .trim_start_matches("materials/")
+        .trim_end_matches(".vtf");
+    let data = read(&format!("materials/{name}.vtf")).ok()??;
+    if data.len() > 64 * 1024 * 1024 {
+        return None;
+    }
+    if u32le(&data, 20).ok()? & 0x4000 != 0 || u16le(&data, 24).ok()? != 1 {
+        return None;
+    }
+    Some(data)
+}
+
+fn load_hdr_face(
+    read: &impl Fn(&str) -> Result<Option<Vec<u8>>>,
+    max_dimension: usize,
+    hdr_compressed: Option<&str>,
+    hdr_base: Option<&str>,
+) -> Option<HdrImage> {
+    if let Some(data) = hdr_compressed.and_then(|name| read_static_2d_vtf(read, name)) {
+        if let Ok(image) = vtf::decode(&data, max_dimension) {
+            return Some(HdrImage::from_rgbs(&image));
+        }
+    }
+    let data = hdr_base.and_then(|name| read_static_2d_vtf(read, name))?;
+    match vtf::decode_rgba16(&data, max_dimension) {
+        Ok(Some(img)) if img.format == 24 => {
+            Some(HdrImage::from_rgba16f(img.width, img.height, &img.words))
+        }
+        Ok(Some(img)) if img.format == 25 => Some(HdrImage::from_rgba16_unorm(
+            img.width, img.height, &img.words,
+        )),
+        Ok(Some(_)) | Err(_) => None,
+        Ok(None) => vtf::decode(&data, max_dimension)
+            .ok()
+            .map(|img| HdrImage::from_srgb_ldr(&img)),
+    }
 }
 
 fn property(block: &keyvalues::Entry, key: &str) -> Result<Option<String>> {
@@ -261,6 +425,7 @@ fn property(block: &keyvalues::Entry, key: &str) -> Result<Option<String>> {
 fn load_using(
     entities: &[Entity],
     max_dimension: usize,
+    hdr: bool,
     read: &impl Fn(&str) -> Result<Option<Vec<u8>>>,
 ) -> Result<Option<Skybox>> {
     if !(1..=2048).contains(&max_dimension) {
@@ -277,10 +442,11 @@ fn load_using(
     let mut faces = Vec::with_capacity(6);
     for suffix in SUFFIXES {
         let material = format!("skybox/{name}{suffix}");
-        let (texture, transform, hdr) = material_properties(read, &material, 0)
+        let props = material_properties(read, &material, 0)
             .with_context(|| format!("sky {name} face {suffix}"))?;
-        let texture =
-            texture.with_context(|| format!("sky {name} face {suffix} has no LDR $basetexture"))?;
+        let texture = props
+            .texture
+            .with_context(|| format!("sky {name} face {suffix} has no LDR $basetexture"))?;
         let texture = asset_name(&texture)?;
         let texture = texture
             .trim_start_matches("materials/")
@@ -308,31 +474,32 @@ fn load_using(
         }
         let image = vtf::decode(&data, max_dimension)
             .with_context(|| format!("decode sky {name} face {suffix}"))?;
-        let transform = transform
+        let transform = props
+            .transform
             .as_deref()
             .map(UvTransform::parse)
             .transpose()
             .with_context(|| format!("sky {name} face {suffix} UV transform"))?
             .unwrap_or_default();
-        // The HDR face is optional: a missing or undecodable one keeps the LDR face.
-        let hdr = hdr.and_then(|name| {
-            let name = asset_name(&name).ok()?;
-            let name = name
-                .trim_start_matches("materials/")
-                .trim_end_matches(".vtf");
-            let data = read(&format!("materials/{name}.vtf")).ok()??;
-            (data.len() <= 64 * 1024 * 1024).then_some(())?;
-            vtf::decode(&data, max_dimension)
-                .ok()
-                .map(|image| HdrImage::from_rgbs(&image))
-        });
+        // The HDR face is optional: when HDR is enabled, decode $hdrcompressedtexture or
+        // fall back to $hdrbasetexture; missing or undecodable HDR keeps the LDR face.
+        let hdr_face = if hdr {
+            load_hdr_face(
+                read,
+                max_dimension,
+                props.hdr_compressed.as_deref(),
+                props.hdr_base.as_deref(),
+            )
+        } else {
+            None
+        };
         faces.push(SkyFace {
             suffix,
             material,
             texture,
             image,
             transform,
-            hdr,
+            hdr: hdr_face,
         });
     }
     let faces = faces
@@ -416,7 +583,7 @@ mod tests {
     #[test]
     fn six_faces_use_actual_ldr_references_and_ignore_commented_transform() {
         let files = fixture();
-        let sky = load_using(&world("demo_hdr"), 512, &|name| {
+        let sky = load_using(&world("demo_hdr"), 512, true, &|name| {
             Ok(files.get(name).cloned())
         })
         .unwrap()
@@ -434,19 +601,19 @@ mod tests {
     }
     #[test]
     fn absent_sky_is_optional_but_explicit_missing_face_is_error() {
-        assert!(load_using(&[], 512, &|_| panic!("must not read"))
+        assert!(load_using(&[], 512, true, &|_| panic!("must not read"))
             .unwrap()
             .is_none());
         let mut files = fixture();
         files.remove("materials/skybox/demo_hdrdn.vmt");
-        let error = load_using(&world("demo_hdr"), 512, &|name| {
+        let error = load_using(&world("demo_hdr"), 512, true, &|name| {
             Ok(files.get(name).cloned())
         })
         .unwrap_err();
         assert!(format!("{error:#}").contains("face dn"));
         let mut files = fixture();
         files.remove("materials/textures/face5.vtf");
-        assert!(load_using(&world("demo_hdr"), 512, &|name| Ok(files
+        assert!(load_using(&world("demo_hdr"), 512, true, &|name| Ok(files
             .get(name)
             .cloned()))
         .is_err());
@@ -461,17 +628,17 @@ mod tests {
             "bad name",
             "a/./b",
         ] {
-            assert!(load_using(&world(name), 512, &|_| panic!("unsafe read")).is_err());
+            assert!(load_using(&world(name), 512, true, &|_| panic!("unsafe read")).is_err());
         }
         let mut files = fixture();
         files.get_mut("materials/textures/face0.vtf").unwrap()[16..18]
             .copy_from_slice(&4096u16.to_le_bytes());
-        assert!(load_using(&world("demo_hdr"), 512, &|name| Ok(files
+        assert!(load_using(&world("demo_hdr"), 512, true, &|name| Ok(files
             .get(name)
             .cloned()))
         .is_err());
-        assert!(load_using(&[], 0, &|_| Ok(None)).is_err());
-        assert!(load_using(&[], 2049, &|_| Ok(None)).is_err());
+        assert!(load_using(&[], 0, true, &|_| Ok(None)).is_err());
+        assert!(load_using(&[], 2049, true, &|_| Ok(None)).is_err());
     }
     #[test]
     fn patch_include_replacement_and_cycle_limit() {
@@ -482,7 +649,7 @@ mod tests {
             b"Sky { $basetexture textures/unavailable $basetexturetransform \"scale 1 1\" }"
                 .to_vec(),
         );
-        let sky = load_using(&world("demo_hdr"), 512, &|name| {
+        let sky = load_using(&world("demo_hdr"), 512, true, &|name| {
             Ok(files.get(name).cloned())
         })
         .unwrap()
@@ -492,7 +659,7 @@ mod tests {
             "materials/base.vmt".into(),
             b"Patch { include materials/base.vmt }".to_vec(),
         );
-        assert!(load_using(&world("demo_hdr"), 512, &|name| Ok(files
+        assert!(load_using(&world("demo_hdr"), 512, true, &|name| Ok(files
             .get(name)
             .cloned()))
         .is_err());
@@ -502,7 +669,7 @@ mod tests {
         let mut files = fixture();
         files.insert("materials/skybox/demo_hdrrt.vmt".into(), b"Patch { include base.vmt insert { $basetexture textures/face0 $basetexturetransform \"scale 2 2\" } }".to_vec());
         files.insert("materials/base.vmt".into(), b"Sky {}".to_vec());
-        let sky = load_using(&world("demo_hdr"), 512, &|name| {
+        let sky = load_using(&world("demo_hdr"), 512, true, &|name| {
             Ok(files.get(name).cloned())
         })
         .unwrap()
@@ -512,7 +679,7 @@ mod tests {
             "materials/base.vmt".into(),
             b"Sky { $basetexture textures/face1 }".to_vec(),
         );
-        let sky = load_using(&world("demo_hdr"), 512, &|name| {
+        let sky = load_using(&world("demo_hdr"), 512, true, &|name| {
             Ok(files.get(name).cloned())
         })
         .unwrap()
@@ -532,7 +699,7 @@ mod tests {
                 "materials/skybox/demo_hdrrt.vmt".into(),
                 material.as_bytes().to_vec(),
             );
-            assert!(load_using(&world("demo_hdr"), 512, &|name| Ok(files
+            assert!(load_using(&world("demo_hdr"), 512, true, &|name| Ok(files
                 .get(name)
                 .cloned()))
             .is_err());
@@ -541,10 +708,172 @@ mod tests {
             let mut files = fixture();
             files.get_mut("materials/textures/face0.vtf").unwrap()[offset..offset + 4]
                 .copy_from_slice(&bytes);
-            assert!(load_using(&world("demo_hdr"), 512, &|name| Ok(files
+            assert!(load_using(&world("demo_hdr"), 512, true, &|name| Ok(files
                 .get(name)
                 .cloned()))
             .is_err());
+        }
+    }
+
+    fn vtf_1x1(format: u32, payload: &[u8]) -> Vec<u8> {
+        let mut image = vec![0; 64 + payload.len()];
+        image[..4].copy_from_slice(b"VTF\0");
+        image[4..8].copy_from_slice(&7u32.to_le_bytes());
+        image[8..12].copy_from_slice(&1u32.to_le_bytes());
+        image[12..16].copy_from_slice(&64u32.to_le_bytes());
+        image[16..18].copy_from_slice(&1u16.to_le_bytes());
+        image[18..20].copy_from_slice(&1u16.to_le_bytes());
+        image[24..26].copy_from_slice(&1u16.to_le_bytes());
+        image[52..56].copy_from_slice(&format.to_le_bytes());
+        image[56] = 1;
+        image[64..].copy_from_slice(payload);
+        image
+    }
+
+    #[test]
+    fn hdr_base_texture_supports_f16_unorm16_srgb_patch_and_skip_when_hdr_off() {
+        let mut files = fixture();
+        // face 0 (rt): RGBA16161616F (format 24) with a negative/NaN word clamped to 0
+        let f16_payload: Vec<u16> = vec![
+            half::f16::from_f32(2.5).to_bits(),
+            half::f16::from_f32(-0.5).to_bits(),
+            0x7e00,
+            0x0000,
+        ];
+        files.insert(
+            "materials/textures/hdr_f16.vtf".into(),
+            vtf_1x1(
+                24,
+                &f16_payload
+                    .iter()
+                    .flat_map(|w| w.to_le_bytes())
+                    .collect::<Vec<_>>(),
+            ),
+        );
+        files.insert(
+            "materials/skybox/demo_hdrrt.vmt".into(),
+            b"Sky { $hdrbasetexture textures/hdr_f16 $basetexture textures/face0 }".to_vec(),
+        );
+        // face 1 (bk): RGBA16161616 (format 25), integer 16-bit * 16.0
+        let u16_payload: Vec<u16> = vec![65535, 32768, 0, 123];
+        files.insert(
+            "materials/textures/hdr_u16.vtf".into(),
+            vtf_1x1(
+                25,
+                &u16_payload
+                    .iter()
+                    .flat_map(|w| w.to_le_bytes())
+                    .collect::<Vec<_>>(),
+            ),
+        );
+        files.insert(
+            "materials/skybox/demo_hdrbk.vmt".into(),
+            b"Sky { $hdrbasetexture textures/hdr_u16 $basetexture textures/face1 }".to_vec(),
+        );
+        // face 2 (lf): 8-bit sRGB RGBA8 fallback
+        files.insert(
+            "materials/textures/hdr_srgb.vtf".into(),
+            vtf_1x1(0, &[255, 128, 0, 10]),
+        );
+        files.insert(
+            "materials/skybox/demo_hdrlf.vmt".into(),
+            b"Sky { $hdrbasetexture textures/hdr_srgb $basetexture textures/face2 }".to_vec(),
+        );
+        // face 3 (ft): valid $hdrcompressedtexture wins over $hdrbasetexture
+        files.insert(
+            "materials/textures/hdr_rgbs.vtf".into(),
+            vtf_1x1(0, &[255, 0, 0, 255]),
+        );
+        files.insert(
+            "materials/skybox/demo_hdrft.vmt".into(),
+            b"Sky { $hdrcompressedtexture textures/hdr_rgbs $hdrbasetexture textures/hdr_f16 $basetexture textures/face3 }".to_vec(),
+        );
+        // face 4 (up): Patch inherits $hdrbasetexture and replaces $hdrcompressedtexture with bogus
+        files.insert(
+            "materials/hdr_patch_base.vmt".into(),
+            b"Sky { $basetexture textures/face4 $hdrbasetexture textures/hdr_f16 }".to_vec(),
+        );
+        files.insert(
+            "materials/skybox/demo_hdrup.vmt".into(),
+            b"Patch { include materials/hdr_patch_base.vmt insert { $hdrcompressedtexture bogus } }"
+                .to_vec(),
+        );
+
+        let sky = load_using(&world("demo_hdr"), 512, true, &|name| {
+            Ok(files.get(name).cloned())
+        })
+        .unwrap()
+        .unwrap();
+
+        let rt = sky.faces[0].hdr.as_ref().unwrap();
+        assert!((half::f16::from_bits(rt.rgba[0]).to_f32() - 2.5).abs() < 0.01);
+        assert_eq!(rt.rgba[1], 0);
+        assert_eq!(rt.rgba[2], 0);
+        assert_eq!(rt.rgba[3], half::f16::ONE.to_bits());
+
+        let bk = sky.faces[1].hdr.as_ref().unwrap();
+        assert!((half::f16::from_bits(bk.rgba[0]).to_f32() - 16.0).abs() < 0.05);
+        assert!((half::f16::from_bits(bk.rgba[1]).to_f32() - 8.0).abs() < 0.05);
+        assert_eq!(bk.rgba[2], 0);
+
+        let lf = sky.faces[2].hdr.as_ref().unwrap();
+        assert!((half::f16::from_bits(lf.rgba[0]).to_f32() - 1.0).abs() < 0.01);
+        assert!((half::f16::from_bits(lf.rgba[1]).to_f32() - 0.215).abs() < 0.02);
+        assert_eq!(lf.rgba[2], 0);
+
+        let ft = sky.faces[3].hdr.as_ref().unwrap();
+        assert!((half::f16::from_bits(ft.rgba[0]).to_f32() - 8.0).abs() < 0.05);
+
+        let up = sky.faces[4].hdr.as_ref().unwrap();
+        assert!((half::f16::from_bits(up.rgba[0]).to_f32() - 2.5).abs() < 0.01);
+
+        // With HDR disabled, HDR textures are never read or decoded.
+        let ldr_only = load_using(&world("demo_hdr"), 512, false, &|name| {
+            assert!(
+                !name.ends_with(".vtf") || !name.contains("hdr_"),
+                "HDR texture {name} must not be read when hdr=false"
+            );
+            Ok(files.get(name).cloned())
+        })
+        .unwrap()
+        .unwrap();
+        assert!(ldr_only.faces.iter().all(|f| f.hdr.is_none()));
+    }
+
+    #[test]
+    #[ignore = "requires the user's installed HL2 content"]
+    fn owned_hdr_base_skyboxes_decode_linear_rgb() {
+        let install = crate::install::discover().unwrap();
+        let vfs = crate::vpk::Vfs::mount(&install).unwrap();
+        let entities = vec![Entity {
+            properties: vec![
+                ("classname".into(), "worldspawn".into()),
+                ("skyname".into(), "sky_day01_09_hdr".into()),
+            ],
+        }];
+        let sky = load(&vfs, &entities, 512).unwrap().unwrap();
+        for face in &sky.faces {
+            let hdr = face
+                .hdr
+                .as_ref()
+                .unwrap_or_else(|| panic!("missing HDR for {}", face.material));
+            assert_eq!(
+                hdr.rgba.len(),
+                usize::from(hdr.width) * usize::from(hdr.height) * 4
+            );
+            let max_rgb = hdr
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| p[..3].iter().copied())
+                .map(|bits| half::f16::from_bits(bits).to_f32())
+                .fold(0f32, f32::max);
+            assert!(
+                max_rgb.is_finite() && max_rgb > 0.0,
+                "{}: max_rgb={max_rgb}",
+                face.material
+            );
         }
     }
 }

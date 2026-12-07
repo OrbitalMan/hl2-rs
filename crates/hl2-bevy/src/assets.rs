@@ -357,19 +357,13 @@ fn load_sky(
     hdr: bool,
     errors: &mut Vec<String>,
 ) -> Option<source_assets::sky::Skybox> {
-    let mut sky = match source_assets::sky::load(vfs, &world.entities, 512) {
-        Ok(sky) => sky?,
+    match source_assets::sky::load_with_hdr(vfs, &world.entities, 512, hdr) {
+        Ok(sky) => sky,
         Err(e) => {
             errors.push(format!("2D sky assets: {e:#}"));
-            return None;
-        }
-    };
-    if !hdr {
-        for face in &mut sky.faces {
-            face.hdr = None;
+            None
         }
     }
-    Some(sky)
 }
 
 pub(super) fn asset_path(name: &str, extension: &str) -> Result<String> {

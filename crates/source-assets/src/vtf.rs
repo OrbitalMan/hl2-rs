@@ -198,6 +198,39 @@ pub fn decode_picmip(data: &[u8], max_dimension: usize, picmip: i32) -> Result<I
     let l = layout_picmip(data, max_dimension, picmip)?;
     decode_face(data, &l, 0)
 }
+
+/// Raw 16-bit-per-channel VTF image (`RGBA16161616F` or `RGBA16161616`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rgba16Image {
+    pub width: u16,
+    pub height: u16,
+    pub format: u32,
+    pub words: Vec<u16>,
+}
+
+/// Reads a 2D face-0 VTF in `RGBA16161616F` (format 24) or `RGBA16161616` (format 25)
+/// as raw little-endian 16-bit channel words (`[R, G, B, A, ...]`), or `Ok(None)` when
+/// the texture uses another VTF format.
+pub fn decode_rgba16(data: &[u8], max_dimension: usize) -> Result<Option<Rgba16Image>> {
+    let l = layout_picmip(data, max_dimension, 0)?;
+    if !matches!(l.format, 24 | 25) {
+        return Ok(None);
+    }
+    let n = size(l.format, l.width, l.height)?;
+    let raw = bytes(data, l.offset, n)?;
+    let words = raw
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_le_bytes(*b))
+        .collect();
+    Ok(Some(Rgba16Image {
+        width: u16::try_from(l.width)?,
+        height: u16::try_from(l.height)?,
+        format: l.format,
+        words,
+    }))
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuFormat {
     Rgba8,
@@ -1010,5 +1043,27 @@ mod tests {
         // Truncated block payload is rejected before copying.
         let (vtf, _) = dxt_vtf(13, 4, 4, &b8);
         assert!(decode_gpu_picmip(&vtf[..vtf.len() - 1], 512, 0, true).is_err());
+    }
+
+    #[test]
+    fn decode_rgba16_reads_f16_and_unorm16_and_returns_none_for_other_formats() {
+        for format in [24u32, 25u32] {
+            let mut d = header(2, 1, 1, 1);
+            d[52..56].copy_from_slice(&format.to_le_bytes());
+            let words = [
+                0x3c00u16, 0x4000, 0x0000, 0x3c00, 0xffff, 0x8000, 0x0001, 0x1234,
+            ];
+            for w in words {
+                d.extend_from_slice(&w.to_le_bytes());
+            }
+            let img = decode_rgba16(&d, 512).unwrap().unwrap();
+            assert_eq!((img.width, img.height, img.format), (2, 1, format));
+            assert_eq!(img.words, words);
+        }
+
+        let mut rgba8 = header(1, 1, 1, 1);
+        rgba8[52..56].copy_from_slice(&0u32.to_le_bytes());
+        rgba8.extend_from_slice(&[10, 20, 30, 255]);
+        assert!(decode_rgba16(&rgba8, 512).unwrap().is_none());
     }
 }
