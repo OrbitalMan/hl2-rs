@@ -14,12 +14,20 @@
     // The poplar's ivy decal, a little out from the wall: the frames keep it outside, not on their room side.
     { "hammerid": 674063, "op": "remove" },
     { "op": "add", "class": "infodecal", "origin": [-1287.36, -1180.88, 127.437], "keys": { "texture": "decals/ivy03" } },
+    // The player starts in the plaza, in front of the frosted door of the hall with the plasma TV.
+    { "hammerid": 919822, "origin": [-2900, -848, 2], "angles": [0, 180, 0] },
+    // No music on the way out of the station. Its trigger stays: it also starts the pigeons and the cup cop.
+    { "hammerid": 1028186, "op": "remove" },
     // Barney in the round room of the bay.
     { "op": "add", "class": "npc_barney", "origin": [-1040, -1296, 66], "angles": [0, 180, 0],
-      "keys": { "targetname": "barney_bay", "additionalequipment": "weapon_smg1" } },
-    // // He follows the player.
-    // { "op": "add", "class": "ai_goal_follow", "origin": [-1040, -1296, 66],
-    //   "keys": { "targetname": "barney_bay_follow", "actor": "barney_bay", "goal": "!player", "SearchType": "0", "StartActive": "1" } },
+      "keys": { "targetname": "barney_bay", "additionalequipment": "weapon_smg1",
+                "OnPlayerUse": "barney_bay_following,ToggleTest,,0,-1" } },
+    // Use on him makes him follow the player, the next one makes him stay.
+    { "op": "add", "class": "ai_goal_follow", "origin": [-1040, -1296, 66],
+      "keys": { "targetname": "barney_bay_follow", "actor": "barney_bay", "goal": "!player", "SearchType": "0", "StartActive": "0" } },
+    { "op": "add", "class": "logic_branch", "origin": [-1040, -1296, 66],
+      "keys": { "targetname": "barney_bay_following", "InitialValue": "0",
+                "OnTrue": "barney_bay_follow,Activate,,0,-1", "OnFalse": "barney_bay_follow,Deactivate,,0,-1" } },
     // He is friendly to the city scanners.
     { "op": "add", "class": "logic_auto", "origin": [-1040, -1296, 66],
       "keys": { "targetname": "barney_bay_likes_scanners", "OnMapSpawn": "barney_bay,SetRelationship,npc_cscanner D_LI 99,1,-1" } },

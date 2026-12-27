@@ -1,5 +1,16 @@
 # MODLOG
 
+## 2026-12-27 - Station extension: Barney follows on Use, a start in the plaza, no exit music
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
+- Changed: `maps/d1_trainstation_02_ext.jsonc`. The bay's Barney toggles an `ai_goal_follow` by `OnPlayerUse` through a `logic_branch`; the master `info_player_start` is in the plaza before the frosted door; the `plaza_music` sound is removed, its trigger kept. A recipe row in the map extension skill.
+- Why: owner request.
+- Tested how (macOS, hidden packaged game, the committed layout): the start after a map load; Use on Barney: he followed out of the bay, stayed, followed and stayed again; the music source is gone; `cargo test -p hl2-map-extensions`, `scripts/checks/validate.sh`.
+- Result: works as described.
+- Still broken or not tested: that the pigeons still appear at the station exit (their trigger was not changed); arriving from `d1_trainstation_01`; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: nothing.
+
 ## 2026-12-27 - Use dismisses a citizen from the squad
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
