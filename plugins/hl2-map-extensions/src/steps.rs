@@ -4,6 +4,7 @@ use crate::angled::carve::{bounds_of, brush_vertices};
 use crate::format::{Hand, Panel};
 use crate::geometry::{Aabb, Facing, Rect};
 use crate::layout::{StairStyle, Stairs};
+use crate::nav::APPROACH;
 use crate::wall::sides::{Hole, Line, Wall, join};
 use glam::{Vec2, Vec3};
 use hl2_map_edit::brush::{self, SIDES, Sides, Texture, side_at, side_rect};
@@ -38,6 +39,19 @@ impl Flight {
     pub(crate) fn tops(&self) -> impl Iterator<Item = glam::Vec3> + '_ {
         let top = |step: &Aabb| ((step.min + step.max) / 2.).with_z(step.max.z);
         self.steps.iter().map(top)
+    }
+
+    /// Where a walker comes to them on the ground: before the first step, and out from there.
+    pub(crate) fn approach(&self) -> [glam::Vec3; 2] {
+        let (first, last) = (self.steps[0], self.steps[self.steps.len() - 1]);
+        let (along, out) = (1 - self.out.axis, self.out.axis);
+        let up = (last.min[along] + last.max[along] - first.min[along] - first.max[along]).signum();
+        let mut foot = ((first.min + first.max) / 2.).with_z(first.min.z);
+        let end = if up > 0. { first.min } else { first.max };
+        foot[along] = end[along] - up * APPROACH;
+        let mut beside = foot;
+        beside[out] += self.out.sign * ((first.max[out] - first.min[out]) / 2. + APPROACH);
+        [foot, beside]
     }
 
     /// The stairs `s` up to the opening at `rect` of a facade that faces `out` on the plane `face`
@@ -284,6 +298,13 @@ mod tests {
         Flight::new(&stairs, rect, (out, 100.), 8.)
     }
     const EAST: Facing = Facing { axis: 0, sign: 1. };
+
+    #[test]
+    fn a_walker_comes_to_them_on_the_ground() {
+        let f = flight(r#", "height": 16, "depth": 18"#, EAST).unwrap();
+        let foot = Vec3::new(124., 94., 8.);
+        assert_eq!(f.approach(), [foot, foot.with_x(188.)]);
+    }
 
     #[test]
     fn steps_climb_to_a_landing_centred_on_the_door() {

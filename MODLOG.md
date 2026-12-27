@@ -1,5 +1,19 @@
 # MODLOG
 
+## 2026-12-27 - The station's front steps reach the plaza
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
+- Changed: each flight of facade stairs adds two walk points on its ground, before the first step and out from there
+  (`steps.rs` `approach`).
+- Why: owner: the station's front steps had no connection to the plaza. The nearest map node was 226 units from the
+  lowest step's point, past the reach of 220.
+- Tested how (macOS): the map extension tests (one new), strict Clippy, the architecture check; hidden packaged game:
+  the plaza's map node links to both new points (232 -> 234 added nodes, 612 -> 620 links).
+- Result: connected.
+- Still broken or not tested: an NPC walking up from the plaza was not watched; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: sparser walk points.
+
 ## 2026-12-27 - Wings: the station's round bay is part of the square building
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.

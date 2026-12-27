@@ -12,7 +12,7 @@ const APART: f32 = 56.;
 /// From a wall to the first floor point.
 const INSET: f32 = 20.;
 /// How far either side of an opening its points stand.
-const APPROACH: f32 = 40.;
+pub(crate) const APPROACH: f32 = 40.;
 /// Where a route leaves a facade for the map's own ground.
 const OUTDOORS: [f32; 2] = [40., 120.];
 
@@ -34,7 +34,9 @@ pub(crate) fn points(building: &Building, openings: &[Opening], catalog: &Catalo
         through(opening, &mut points);
     }
     for facade in &building.facades {
-        points.extend(facade.stairs.iter().flat_map(|flight| flight.tops()));
+        for flight in &facade.stairs {
+            points.extend(flight.tops().chain(flight.approach()));
+        }
     }
     points
 }
