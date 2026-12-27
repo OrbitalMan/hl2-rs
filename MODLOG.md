@@ -13,8 +13,11 @@
   9 s and the I/O log: windows opened and closed, switches pressed, a room darkened by the last to leave, Barney
   lighting the dark hall and following on. With nobody near, the errand is dropped.
 - Result: works. 86 added nodes and 116 links in the station with the new places.
-- Still broken or not tested: somebody whose way is blocked gives up after 30 s; two who come into a dark room
-  together may both walk to the switch, and only the first press counts; Windows and Linux.
+- Still broken or not tested: Barney turns back while he follows: up the stairs into the far room he took 23 s where he
+  switched the upper light on and off on his way, 9 s where it was lit and stayed so. The sitter stands about 25 s after
+  an errand before going back to the seat; another errand came before it sat, so its sitting down was not seen.
+  Somebody whose way is blocked gives up after 30 s; two who come into a dark room together may both walk to the
+  switch, and only the first press counts; Windows and Linux.
 - Plugin rules read: yes; exceptions: none.
 - Next: none.
 
