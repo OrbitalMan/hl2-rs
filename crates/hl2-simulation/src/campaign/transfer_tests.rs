@@ -310,7 +310,7 @@ fn returning_actor_leaves_the_startup_template_without_spawning_other_children()
         &[("Template01", "guard"), ("Template02", "reserve")],
     ));
     let arrivals = snapshot(&old, Some(true)).prepare(&mut new);
-    let mut scene = Scene::with_campaign(&new, false);
+    let mut scene = Scene::with_campaign(&new, crate::entities::MapLoad::Transition);
     assert!(scene.template_pending(1));
     arrivals.restore(
         &new,

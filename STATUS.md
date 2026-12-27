@@ -1,5 +1,10 @@
 # STATUS
 
+Main's sessions 87 and 88 are merged into the map extension branch (2026-12-27). Outputs that are due together go out in
+the reverse of the map's order now; the push switches of map extensions follow it. On an M1 Pro all 104 replays pass with
+no outcome changed and frame times are the same. Walk the route of `d1_trainstation_02` without the station extension,
+which starts the player elsewhere. Windows is **not tested**. See MODLOG "Main's sessions 87 and 88 are merged".
+
 Use dismisses a citizen too (2026-12-27): with `npc_citizen_auto_player_squad 0` and
 `npc_citizen_auto_player_squad_allow_use 1`, Use takes a citizen into the squad or lets him go, with the follow and stay
 lines; with the first at 0 nobody joins on his own. A citizen the map also gives a follow goal keeps walking after the
@@ -16,6 +21,27 @@ repeated `d1_trainstation_02` is playable after 0.85 s instead of 1.2 s. The men
 `cargo test --locked -p hl2-bevy --lib -- face_flex visibility shader_variants`. A GPU fault leaves no line in the
 game's log: a picture that is black throughout is the sign. Windows is **not tested**. See MODLOG "Faces take 2 GB less
 memory".
+
+`d1_trainstation_03` can be walked to its exit again (2026-12-27): the woman who looks out of the kitchen on the
+first floor lets the player in. `Deactivate` of a busy goal lets everybody go whom the goal names, also when it never
+was active; since the day before such a goal ignored it. Five maps have goals like that, and only this one was walked
+after the fix: `d1_trainstation_06`, `d1_canals_07`, `d1_canals_08` and `ep1_c17_02b` are **not tested**. Run
+`cargo test --locked -p hl2-simulation --lib goal_members` and
+`bin/hl2-bevy --mute --map d1_trainstation_03 --route test-inputs/routes/d1_trainstation_03.json --speed 6`. See
+MODLOG "The woman at the kitchen door lets the player in again".
+
+Frames are steadier (2026-12-27): on an RTX 3070 mean frame times fell by 30 to 57% because meshes are drawn directly
+on every adapter, and two stutters of `d1_canals_01` are gone: the HEV suit that tumbled at the start of the map, and
+the sun's lines of sight past a metrocop. `HL2RS_DIRECT_DRAW=0` goes back to indirect drawing. Single frames of 15 to
+23 ms remain. One run of the day ended with a lost graphics device and did not repeat; other graphics cards and Linux
+are **not tested**. Run `cargo test --locked -p hl2-simulation --lib item_floor surface_index` and
+`cargo test --locked -p hl2-bevy --lib sun_depth`. See MODLOG "Steadier frames" and docs/performance.md.
+
+PR #5 is merged (2026-12-27): @OrbitalMan's retail-fidelity branch and main's session 87 are one tree, and new work
+starts from main. On Windows all 104 replay checks pass, three of them against outcomes of their own
+(`test-inputs/expected/windows`), and the agent console, chat and drones work. Run `scripts/checks/replays.py` with
+`JOBS=1`; it takes 15 minutes on a Ryzen 7 3700X. The two map plugins (off by default) were not reviewed line by line.
+See MODLOG "PR #5 is merged".
 
 Maps load faster (2026-12-27, O49): on an M1 Pro `d1_trainstation_01` is playable after 1.4 s instead of 2.1 s hot,
 and after 9.5 s instead of 23 s on a first start; the menu background after 0.55 s instead of 0.79 s, and 7.5 s instead
@@ -5202,6 +5228,29 @@ Main validation: five setup/control tests pass; workspace checks pass with **459
 
 Checkpoint: 2026-10-16 session 21 (native canals pistol comparison: metrocop pistol regulator, assault behavior, aiscripted_schedule, player hitboxes; on wip/npc-ai-20261014, not on main); 2026-10-16 session 20 (F4 overlay redesign, AI on by default + ai_disable, citizen heads, DX-level VMT blocks, RPG launch flash, grate fences/gates, combine ball rules; on wip/npc-ai-20261014, not on main); 2026-10-15 session 19 (template makers, StartNPC, NPC health/hitboxes/sneak attacks, NPC weapons in hands, muzzle flashes/tracers, stunstick glow; on wip/npc-ai-20261014, not on main); 2026-10-15 session 18 (terminal-cop policing like native; DESIGN 14w NPC weapons: equip, weapon-model events, pistol fire/reload; on wip/npc-ai-20261014, not on main); 2026-10-14 session 17 (explosions break props, explosive barrels, arsenal + physics merged to main with deferred leftovers, step 14 next); 2026-10-14 session 16 (prop data, chunk gibs, displacement and clip collision, world hinges); 2026-10-13 session 15 (stacked-prop margin, prop CCD frame drop, gibs, NPC studio decals, hinges, debris props; branch head after b0dc562 + debris); session 14 (frag pickup, stuck-on-props fix, NPC hull boxes, prop drag fractions, VPhysics contact margin, prop impact damage/break sound; branch head 5e170d0+docs); session 13 (frag rigid body default); 2026-10-12 session 12 (Claude Code desktop, claude-opus-5-5): cloud arsenal + physics branches validated and fixed locally on `wip/cloud-physics-20261010` (not merged); 2026-10-10 session 11 (arsenal WIP); main unchanged since session 10 (dedeb19 README).
 
+## Current session 87 (2026-12-26)
+
+Branch wip/session87-20261226 on top of sessions 85 and 86. **None of the three is merged into main** (session 84). bin/ is this session's build.
+
+**What a map starts with** (DESIGN "14z-z45"), found by reading for d1_canals_01a, whose gallery could not work:
+
+- Walking into a map fires OnMapTransition; it never did. Connections of one output fire last one first, as in the installed game's logs.
+- Goals take in NPCs that appear later, and names given by a spawn destination arrive in time: the gallery's eight assaults wait for such names.
+- The massacre's bullseye takes no damage and sets off no trigger; it died in the first tick.
+- Air, drowning and recovery go on across a level change.
+- In a vehicle the HUD shows the rounds of its gun, or none; it showed those of the weapon that was put away.
+- A weapon picked up comes into the hand only if it has ammunition and weighs more than the one held (FShouldSwitchWeapon); it always did. IgnoreDangerSounds works.
+
+**Playtests:** d1_canals_01a in our build only, six walks; **no walk has reached the exit, and retail was not walked** this session. The player now climbs the barricade of boards after the massacre, which no earlier session had walked in the game. The first four walks said nothing about the fights: a mistake of this session (aed92a70) left the route walker with a range of zero, so he fought nobody and died in the pipe (fixed). They showed one fault of the game itself: a weapon picked up always came into the hand, so at this map's start the crowbar replaced the pistol (fixed). The route went into a barred pipe mouth, a tipped railway car and a barricade; it is corrected to where the installed map leaves room. The fifth and sixth walk, with the fixed walker, went further: he shot both cops in the pipe (100 to 78 HP), took health and batteries, climbed the ladder (with Use) and came to the mounted gun after 81 s. He did not get the gun: one cop (room3_cop) still stood on its spot, shot him from 98 to 8 HP and died at 96 s. That third death started the gallery, for the first time in the game itself; the player died at 118 s with his pistol empty.
+
+**Replays** (session 86's build, 75 checks): all 73 fixtures failed at the first layer, on a sound that Half-Life 2 does not have (session 85 asked for it on every map; fixed). Judged from their saved reports without it, every general check and all 16 fixtures with assertions of their own pass (one assertion was out of date: five sand decals load since session 85). 59 of 73 outcomes differ from the recorded ones; causes, with traces of both builds: `filter_multi` works since session 85, so loose props in the storage room of d1_trainstation_01 no longer count as crates and people of the food queue in d1_trainstation_02 no longer start the talk of passers-by. **Nothing is recorded**: today's code changes the order of outputs, so the batch has to run again on it before a merge.
+
+**Pictures:** 26 on the build of aed92a70, the three verifiers pass (26, 17 and 26 assertions). Against session 84's batch only slight differences: the plaza and the energy ball's flash are about 2 % darker over the whole picture (cause not looked for), and the hallway shows the turn's motion blur again, as in every batch before session 84's.
+
+**Checked:** MODLOG "session 87".
+
+**Open:** the rest of d1_canals_01a (the gallery, the station, the exit) and all of it in retail; the replays on this build and then their outcomes recorded; the UI replays; frame times (another project used the PC); a look at what sessions 85 and 86 wrote blind; then the merge. Damage that the player's squad does (OnDamagedByPlayerSquad), the invisible blocker in front of a dropship's exit (2.5 s) and the camera's eye glow are not built. Whether `give weapon_physcannon` (d1_eli_02) puts the gravity gun into the hand in retail, whose script forbids the automatic switch, is not checked.
+
 ## Current session 86 (2026-12-26)
 
 Branch wip/session86-20261226 on top of session 85's. **Neither is merged:** the PC was shared with another project (coding mode, owner), so no game runs, release builds, replays or pictures; bin/ is session 84's build. **Nothing below has been seen in the packaged game.** Normal mode again from session 87 on (owner): release build, replays and pictures first, then d1_canals_01a in both games.
@@ -6130,6 +6179,10 @@ Claude Code desktop, `claude-opus-5-5`. No subagents. New branch `wip/session35-
 - Tests: hl2-simulation 371 (new: settle timing and impact reset; a landed ragdoll rests and an impact wakes it, a forced sleep holds), strict Clippy and fmt clean; hl2-bevy: only the two known release-only should_panic image tests fail (PR #2's, since session 32). Owned suite (HL2_ROOT, --ignored): 63 pass, 0 fail (artifacts/s35/owned-suite.log). Regression artifacts/s35-regression: movement 26/26, weapons 17/17, attention 26/26; finals vs s34-regression: Breen slate 9 px (max 5), the rest identical.
 
 ### Open bugs and issues for future branches (consolidated 2026-10-28, owner request)
+
+Session 87 (details in "Current session 87"):
+- Damage that the player's squad does fires no OnDamagedByPlayerSquad; a dropship has no blocker in front of its exit.
+- Walks across a level change were not repeated since OnMapTransition fires: the tone mapping of the maps after it changes with that.
 
 Session 86 (details in "Current session 86"):
 - Nothing of it was seen in the packaged game: grenades, the dropship, answers, overlays, smoke, flocks, energy cores, squads that take turns. Replays with grenades, explosions or squads will end differently and need a review.
@@ -7074,10 +7127,9 @@ One list of priorities, with claims: an item someone takes gets a GitHub issue a
 
 - Done: macOS support (install discovery, POSIX build/launch scripts), PR #1 by @OrbitalMan, merged 2026-10-07 (ad480e1) after Windows CI passed.
 - Done: HDR lightmap/sky image format fix, PR #2 by @OrbitalMan, merged by the owner 2026-10-08 (dc429c5).
-- Main menu with settings (menus in hl2-ui, wiring in hl2-bevy, settings persisted next to the build; video, audio, mouse/keys, later "High Dynamic Range: None/Full"): @OrbitalMan, [issue #3](https://github.com/kvalls/hl2-rs/issues/3) (opened 2026-10-08). Keep other work out of the hl2-ui menu code and its hl2-bevy wiring meanwhile.
-- HL2 UI and Options implementation (menus, dev console, graphics/gameplay options, guardrails): @OrbitalMan, [PR #4](https://github.com/kvalls/hl2-rs/pull/4) (opened 2026-10-26 against main, 100 commits, 377 files; it also splits hl2-simulation entities.rs/ai runtime.rs and rewrites hl2-ui console.rs). Session 32 kept new commands out of console.rs (F4 option instead).
-- Performance research and optimisations (crowd frame time per NPC, physics queries, NPC steering, shadows, actbusy benches, F1 footer positions): @OrbitalMan, [PR #5](https://github.com/kvalls/hl2-rs/pull/5) (opened 2026-11-15 against main, 32 commits, 91 files). Session 61 left performance (DESIGN 14s) to it and kept away from its files except a few-line hook in hl2-bevy rendering/lighting.rs and fields in hl2-simulation entities.rs. Session 66: PR #5's update of 2026-11-19 15:25 UTC (36 commits, 97 files) also touches hl2-simulation impacts.rs (commit 788d623: the ground_property shortcut that fixes the owner's bench FPS drop), entities.rs (a Scene field), npc.rs, entities/parenting.rs, entities/sequences.rs and modkit-core decals.rs; session 66 reverted its own identical impacts.rs fix and changed entities.rs only in the trigger block and Scene's touch fields.
-  Owner 2026-11-19: main keeps session 64's luggage-shove version merged with PR #5's notarget rule and replay design (STATUS "Current session 64"); PR #5's luggage commit 505adb2 should be dropped when it rebases. Session 64 found that PR #5 (updated 2026-11-18 09:04 UTC, 35 commits, 99 files) also carries a luggage-encounter commit ("Restore the station luggage encounter and reduce NPC crowd overhead": an actor-only ai_script_conditions in hl2-simulation ai/runtime/script_conditions.rs, a bevy-luggage-shove replay), which overlaps session 64's ai_script_conditions and scripted_sequence retry (kept in their own branch commit, not merged into main until the owner decides).
+- Done: main menu, settings, console and UI options, PR #4 by @OrbitalMan, merged 2026-11-03 (f0c8934a); issue #3 is closed.
+- Done: performance research, retail graphics and the agent console, PR #5 by @OrbitalMan, merged 2026-12-27 (0695fb29).
+- Frame rate, the follow-up of PR #5: @OrbitalMan, starting from main of 2026-12-27; no PR is open yet. What session 88 measured and fixed on Windows for it is in docs/performance.md and in rows O34, O61 and O66 to O68 of docs/optimization-backlog.md. Leave the open rows alone unless the owner asks.
 - Save/load: deferred by the owner (2026-10-07) until entity/scene state settles; start with a design issue when it resumes.
 
 Native oracle (private work/hl2-decompiled/original-oracle): run_view_oracle.py <map> label=x,y,eyez,pitch,yaw[,fov] and run_security_gesture_oracle.py. Owner-verified cursor-safe setup (2026-10-07): -nomouse (SDK Init_Mouse returns early) + +cl_mouseenable 0 + the game window disabled (EnableWindow FALSE, WS_EX_NOACTIVATE) on appearance + focus guard + ClipCursor release. Earlier runs trapped the cursor (sessions T040936Z rejected, T053505Z had 91 focus grabs).

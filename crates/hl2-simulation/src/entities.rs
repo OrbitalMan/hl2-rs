@@ -51,6 +51,8 @@ pub mod screen_overlay;
 pub(crate) mod script_search;
 mod sequences;
 pub(crate) use sequences::custom_move_walks;
+mod map_start;
+pub use map_start::MapLoad;
 mod startup;
 pub use startup::weapon_idle_activity;
 mod gun_aim;
@@ -554,7 +556,7 @@ pub struct Scene {
     /// Source's `developer 2` I/O log while the host keeps it (`--io-trace`); None records nothing.
     pub io_trace: Option<IoTrace>,
     /// The logic_auto think the map's spawn scheduled: when, and whether it is a new game.
-    logic_auto_at: Option<(f64, bool)>,
+    logic_auto_at: Option<(f64, MapLoad)>,
     /// Template NPCs and npc_template_makers (DESIGN 14s).
     pub makers: crate::npc_makers::NpcMakers,
     /// env_entity_maker inputs for `entity_maker` (maker, optional spawn point).
@@ -819,11 +821,11 @@ impl Scene {
         &world.entities[id]
     }
     pub fn new(world: &World) -> Self {
-        Self::with_campaign(world, true)
+        Self::with_campaign(world, MapLoad::NewGame)
     }
-    pub fn with_campaign(world: &World, new_game: bool) -> Self {
+    pub fn with_campaign(world: &World, load: MapLoad) -> Self {
         let mut scene = Self::empty_map(world);
-        scene.spawn_entities(world, new_game);
+        scene.spawn_entities(world, load);
         scene
     }
     fn empty_map(world: &World) -> Self {

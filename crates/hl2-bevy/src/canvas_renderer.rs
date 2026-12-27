@@ -170,6 +170,11 @@ impl HudSource {
             weapon.set_key_hint(hint, keys);
         }
     }
+    pub fn set_vehicle(&self, rounds: Option<i32>) {
+        if let Some(weapon) = &self.weapon {
+            weapon.set_vehicle(rounds);
+        }
+    }
     pub fn draw_zoom(&self, inv: &hl2_simulation::gameplay::Inventory, time: f64) {
         if let Some(weapon) = &self.weapon {
             weapon.draw_zoom(inv, time);

@@ -56,6 +56,109 @@ time after the change was not taken.
 Frame time, `d1_trainstation_02`, 1500 uncapped frames, two rounds: mean 3.72 and 3.57 ms before, 3.45 and 3.82 ms after,
 and no pipeline compiled in play.
 
+## Windows before and after PR #5, direct drawing, and two stutters (2026-12-27)
+
+Windows 11, Ryzen 7 3700X, RTX 3070, Vulkan, release builds, a 1920x1080 window on the second monitor, muted,
+`--uncapped --profile`, one settings file for every build (full HDR, no antialiasing, trilinear, world water, high
+shadows, motion blur). Builds alternate, one run of 15 s a side and scene; another editor was open throughout, repeats
+of the same build agree to 0.4 ms, once to 0.9. Frame time in ms, mean / 99th percentile / slowest.
+
+| Scene | Main (session 84) | Main (session 87) | PR #5 merged | With direct drawing |
+|---|---|---|---|---|
+| Plaza, `d1_trainstation_02` | 17.0 / 35 / 77 | 16.9 / 32 / 50 | 9.4 / 12 / 13 | 5.9 / 9 / 13 |
+| The same, on foot | not measured | 17.9 / 41 / 56 | 8.5 / 13 / 20 | 5.9 / 9 / 13 |
+| The same with 24 metrocops | not measured | 26.1 / 44 / 61 | 11.5 / 16 / 27 | 6.9 / 11 / 14 |
+| Canal, `d1_canals_01` | not measured | 16.9 / 34 / 45 | 11.6 / 15 / 29 | 6.5 / 12 / 21 |
+| Coast road, `d2_coast_03` | not measured | 24.0 / 30 / 35 | 17.3 / 21 / 21 | 7.5 / 11 / 16 |
+
+**Direct drawing is the default on every adapter now.** Until this day only the M1 Pro had it, by name. Bevy writes
+four buffers for every indirect batch set, in every view and phase, and wgpu makes a staging buffer for each write. Our
+materials are not bindless, so nearly every mesh is a batch set of its own (1,191 meshes and 966 materials on the
+plaza), and the render thread spent most of its frame on them while the graphics card waited: all timed GPU passes
+together take under 1.5 ms here. Stage means in ms, indirect to direct:
+
+| Stage | Plaza | Coast road | 24 metrocops |
+|---|---|---|---|
+| `render_write` | 1.29 to 0.05 | 4.05 to 0.05 | 1.90 to 0.05 |
+| `render_bindgroups` | 1.32 to 0.32 | 3.61 to 0.36 | 1.85 to 0.31 |
+| `render_graph` | 3.96 to 2.71 | 6.79 to 4.27 | 4.90 to 3.01 |
+
+The cost is the processor's and does not depend on the adapter, so the choice by name is gone; `HL2RS_DIRECT_DRAW=0`
+goes back to indirect drawing. Other adapters and drivers are **not tested**.
+
+### Two places where frames were uneven
+
+`perf_record` along the route of `d1_canals_01` named the seconds, and new marks inside `sim_sounds` and `effects` the
+parts. Both sides below draw directly; one run a side, the first three rows from 62 s of the route, the last from
+standing at the canal.
+
+| `d1_canals_01` | Before | After |
+|---|---|---|
+| Frame, 95th / 99th percentile | 11.3 / 14.0 ms | 8.5 / 10.5 ms |
+| Frames over 11.1 ms | 471 of 10,079 | 76 of 10,285 |
+| Slowest `effects` | 13.6 ms | 2.6 ms |
+| Slowest game step | 16.2 to 16.9 ms (four runs) | 6.7 ms |
+
+- **The suit at the start of the map.** `models/items/hevsuit.mdl` is the only installed pickup without physics. It got
+  a tumbling body from its drawn mesh (2,838 triangles), and every contact asked the mesh for the material it touched
+  by testing the whole mesh again for each of its triangles: up to 8.8 ms a contact, several in one step. Such an item
+  stands still now, as in the Source SDK, and the search looks at each triangle's box once. Bullet marks on models use
+  the same search. 65 campaign maps place a suit; in 41 it was free to tumble. The body came with `22feb75a` (loose
+  pickups get physics, 2026-11-25), the question at every contact with `d090a4f2` (scrape sounds, 2026-12-14); the
+  slow search is as old as the bullet marks (`c0855a75`, 2026-10-05), and `35e4bd17` gave an index to the world only.
+- **A person between the player and the sun.** The sun's 16 lines of sight each posed every triangle of the models near
+  them again (`fc65ebec`, 2026-12-13). On the stairs at `-367 -6854 520` a metrocop stands there. A model is posed once
+  now, only the triangles the lines can meet are kept, and the result is the same.
+
+```
+bin/hl2-bevy --mute --map d1_canals_01 --route test-inputs/routes/d1_canals_01.json --ticks 4135 --uncapped \
+  --profile --report artifacts/canals.json +perf_record artifacts/canals.jsonl
+```
+
+### Where the last slow frames come from on Windows
+
+Between two frames the main thread was one stage, `main_schedule.outside`. A profile now names its parts:
+`outside_wait` (the render thread is not done yet), `outside_extract` (copying the frame for it) and `outside_events`
+(the window's event loop). The render thread's remainder is named too: `render_commands`, `render_sort`,
+`render_cleanup`. The report keeps the eight slowest samples of every stage. 62 s of five routes, direct drawing, both
+fixes above, uncapped; ms:
+
+| Route | Frame, mean / p95 / p99 / max | Game step, mean / p99 / max | `outside_events`, mean / p99 / max | Of the 8 slowest frames, mostly event loop |
+|---|---|---|---|---|
+| `d1_trainstation_02` | 5.9 / 7.9 / 9.2 / 17 | 2.3 / 3.5 / 5.2 | 0.36 / 2.9 / 12 | 5 |
+| `d1_trainstation_03` | 6.6 / 9.5 / 13.0 / 464 | 2.5 / 3.5 / 171 | 0.60 / 6.0 / 457 | 5 |
+| `d1_trainstation_05` | 5.8 / 8.5 / 11.0 / 18 | 1.9 / 2.8 / 4.4 | 0.44 / 4.6 / 13 | 4 |
+| `d1_trainstation_06` | 5.2 / 7.0 / 9.0 / 19 | 1.4 / 2.2 / 5.1 | 0.45 / 4.5 / 14 | 6 |
+| `d1_canals_01` | 6.6 / 9.8 / 12.8 / 278 | 2.5 / 4.0 / 7.4 | 0.71 / 5.8 / 271 | 7 |
+
+- **The event loop waits for Windows, not for the game.** Bevy's window library draws a frame only when Windows sends
+  the window a paint message, so every frame makes a few calls into the window system. Those take turns with every other
+  program on the desktop. The same calls in an empty window without the game, on the same busy desktop: asking for the
+  repaint 0.17 ms in the median and 1.6 at the 99th percentile, the paint message 0.25 and 3.2, once 165 ms. An editor,
+  monitoring tools and a chat program were open. No shader was compiled near these frames. Changing it needs a
+  different event loop than Bevy's; closing other programs should help (**not tested**).
+- **One step of 171 ms** on the stairs of `d1_trainstation_03` was in the scene stage. It did not come back in three
+  recorded runs and one with the main thread's stack sampled (slowest scene stage 1.5 ms), so its cause is not known.
+- **One thread instead of many for a schedule's small jobs (O61).** `PostUpdate`, `ExtractSchedule` or `Render` on
+  Bevy's single-threaded executor, two alternating rounds each, mean frame in ms against the default:
+
+| Scene | Default | `PostUpdate` | `ExtractSchedule` | `Render` |
+|---|---|---|---|---|
+| 24 metrocops | 7.15 | 7.11 | 7.37 | 6.99 |
+| Plaza | 6.11 | 5.94 | 6.18 | 5.83 |
+
+  Repeats differ by up to 0.17 ms. Extraction gets slower, `PostUpdate` is within the noise here (0.22 ms on the
+  M1 Pro), and `Render` was the fastest in all four rounds, by 0.13 to 0.29 ms. Nothing was changed yet.
+- **Thread priority (O34).** 24 metrocops, two alternating rounds each; the busy machine has ten threads of another
+  program at full load on the 16 of the Ryzen 7 3700X. Frame in ms, mean / p95 / p99 / slowest:
+
+| Machine | Scheduler class and raised level (as shipped) | Raised level alone | Neither |
+|---|---|---|---|
+| Quiet | 7.3, 7.2 / 11, 10 / 13, 13 / 17 | 7.2, 7.2 / 10, 10 / 12, 11 / 15 | 7.2, 7.2 / 10, 10 / 12, 12 / 17 |
+| Busy | 9.4, 9.5 / 13, 13 / 17, 17 / 33 | 9.5, 9.5 / 14, 14 / 17, 18 / 32 | 10.7, 10.9 / 18, 18 / 27, 29 / 69 |
+
+  It costs nothing on a quiet machine and takes a third off the slow frames on a busy one, so it stays.
+
 ## Map loads: shader and audio waits (2026-12-27, O49)
 
 Apple M1 Pro, macOS Metal, release builds, hidden and muted at 1280x800. Time from the request until the map can be
@@ -1880,8 +1983,8 @@ digests are in `artifacts/o11/summary.json` and the stamped capture metadata.
 
 For short captures, percentiles still use the original exact order
 statistics. Long reports label p95/p99 as upper bounds. Normal-range buckets
-use 32 subdivisions per factor of two, with exact maximum and three slowest
-sample indices retained for the full run. The analyzer carries the exactness
+use 32 subdivisions per factor of two, with exact maximum and the slowest
+samples (three, eight since 2026-12-27) retained for the full run. The analyzer carries the exactness
 flag into JSON and rounds displayed bounds upward. Focused tests placed
 hitches after sample 4,096 and verified that replay-window resets start a
 fresh exact recording. The F1 recorder test verified a growing frame count
@@ -2825,8 +2928,8 @@ batch observations, not interactive FPS guarantees or an isolated world-pass GPU
 Artifacts: advanced-only-native, region-native-still, tier-activation. Weapon raw reduction
 processes about 24% of full texels in the idle probe; projection costs about 0.002 ms/call.
 
-Supported direct drawing is automatic only on the measured M1 Pro/Metal adapter, with a
-startup override. Other hardware defaults are unchanged. It cuts render buffer-write CPU
+Supported direct drawing is automatic only on the measured M1 Pro/Metal adapter (on every
+adapter since 2026-12-27), with a startup override. It cuts render buffer-write CPU
 cost from several ms to about 0.02 ms. At 720p the earlier Ultra path improves about 58 to
 110 FPS; CPU work/frame falls about 34% across batches. No watt/energy claim is made.
 Both cooperative kernels retain correct GPU results but no Metal speedup; their code,

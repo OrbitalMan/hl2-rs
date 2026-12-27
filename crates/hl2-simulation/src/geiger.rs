@@ -287,7 +287,7 @@ mod tests {
             ..Default::default()
         };
         assert!(has_radiation_trigger(&world));
-        let mut scene = Scene::with_campaign(&world, false);
+        let mut scene = Scene::with_campaign(&world, crate::entities::MapLoad::Transition);
         // Player center is at feet + (0, 0, 36); place feet so center is at x=100 (dist=50 -> *3 = 150 -> quantized 148).
         scene.tick(&world, Vec3::new(100., 0., -36.), 0.25);
         assert_eq!(scene.geiger.range(), 148);

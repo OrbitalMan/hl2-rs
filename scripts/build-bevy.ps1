@@ -19,7 +19,10 @@ try {
     # Stale workspace artifacts and old incremental sessions (third-party caches are kept); it skips
     # itself while Cargo holds the target, and a failure or a missing Python never stops the build.
     $cleaner = Join-Path $projectRoot 'scripts\checks\clean_target.py'
-    $python = Get-Command python, python3 -ErrorAction SilentlyContinue | Select-Object -First 1
+    # Not the python.exe of WindowsApps: without an installed Python it is a link to the store,
+    # which can wait for minutes instead of failing.
+    $python = Get-Command python, python3, py -CommandType Application -All -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source -notlike '*\WindowsApps\*' } | Select-Object -First 1
     if (!$NoClean -and $python -and (Test-Path -LiteralPath $cleaner -PathType Leaf)) {
         Write-Host 'Cleaning stale target directory remnants...'
         try { & $python.Source $cleaner --stale } catch { Write-Warning "Stale target cleanup failed: $_" }

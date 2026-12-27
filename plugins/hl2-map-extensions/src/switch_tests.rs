@@ -65,19 +65,20 @@ fn a_switch_triggers_both_relays_of_each_circuit_and_a_push_button_goes_back() {
     // `~` is in no circuit's name, so no circuit cancels what waits for another.
     let cancel = |circuit: &str| format!("{circuit}~back_*,CancelPending,,0,-1");
     let all = [
-        &[cancel("hall")],
         &sent[..2],
-        &[cancel("cellar")],
+        &[cancel("hall")],
         &sent[2..],
+        &[cancel("cellar")],
     ];
     assert_eq!(outputs(switch, "OnPressed"), all.concat());
     assert!(crate::circuits::check_name("hall~back").is_err());
     assert!(outputs(switch, "OnOut").is_empty());
     let [hall_on, hall_off, cellar_on, _] = &sent;
     let back = |circuit: &str| format!("{circuit}~back_b_button.wall_1_button,Trigger,,0,-1");
+    // The last goes out first: the other way round a press would cancel its own way back.
     let pressed = [
-        [cancel("cellar"), cellar_on.clone(), back("cellar")],
-        [cancel("hall"), hall_off.clone(), back("hall")],
+        [cellar_on.clone(), back("cellar"), cancel("cellar")],
+        [hall_off.clone(), back("hall"), cancel("hall")],
     ];
     assert_eq!(outputs(push, "OnPressed"), pressed.concat());
     assert_eq!(push.get("wait"), Some("0.5"));

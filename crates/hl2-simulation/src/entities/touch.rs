@@ -189,6 +189,9 @@ impl Scene {
         for n in 0..self.states.len() {
             let class = self.ent(world, n).class();
             if is_npc_class(class) {
+                if crate::bullseyes::sets_off_no_trigger(self.ent(world, n)) {
+                    continue;
+                }
                 candidates.npcs.push(n);
             } else if is_vphysics_class(class) {
                 candidates.objects.push(n);

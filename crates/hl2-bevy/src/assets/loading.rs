@@ -1,6 +1,7 @@
 //! Off-thread map preparation and stage diagnostics.
 use super::{LoadedMap, add_static_decals, normalize_bsp_render_winding};
 use anyhow::{Context, Result, bail};
+use hl2_simulation::entities::MapLoad;
 use modkit_core::World;
 use source_assets::{bsp::Bsp, models, vpk::Vfs};
 use std::time::Instant;
@@ -59,6 +60,15 @@ pub(crate) struct LoadMode {
     pub extra_weapons: std::collections::BTreeSet<String>,
     pub extra_npc_weapons: std::collections::BTreeSet<String>,
     pub world_extensions: Vec<Arc<dyn modkit_core::world_extension::WorldExtension>>,
+}
+impl LoadMode {
+    fn reason(&self, new_game: bool) -> MapLoad {
+        match (self.background, new_game) {
+            (true, _) => MapLoad::Background,
+            (_, true) => MapLoad::NewGame,
+            _ => MapLoad::Transition,
+        }
+    }
 }
 
 pub fn load_with_progress(
@@ -176,8 +186,8 @@ pub(crate) fn load_silent(input: LoadInput<'_>, mut mode: LoadMode) -> Result<Si
     } = prepare_world(&bsp, &vfs, (game, map), config, &mut timing, &mut mode)?;
     progress.report(0.50, "LoadingProgress_SignonDataLocal");
     let player_weapons = carried_weapons(&world, &mode);
-    let mut gameplay =
-        prepare_gameplay(world, &vfs, bsp.revision, new_game, config, &player_weapons)?;
+    let load = mode.reason(new_game);
+    let mut gameplay = prepare_gameplay(world, &vfs, bsp.revision, load, config, &player_weapons)?;
     let world = gameplay.world.clone();
     timing.mark("gameplay");
     mode.cancel.check()?;
@@ -274,7 +284,7 @@ fn prepare_gameplay(
     world: World,
     vfs: &Vfs,
     revision: u32,
-    new_game: bool,
+    load: MapLoad,
     config: &hl2_ui::config::Config,
     extra_weapons: &std::collections::BTreeSet<String>,
 ) -> Result<crate::gameplay::Gameplay> {
@@ -282,7 +292,7 @@ fn prepare_gameplay(
         world,
         vfs,
         revision,
-        new_game,
+        load,
         extra_weapons,
     )?;
     let world = gameplay.world.clone();
@@ -291,7 +301,7 @@ fn prepare_gameplay(
         &world,
         config.gameplay.commentary,
         config.video.hdr.is_hdr(),
-        new_game,
+        load != MapLoad::Transition,
     );
     Ok(gameplay)
 }

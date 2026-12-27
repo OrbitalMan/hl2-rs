@@ -247,6 +247,20 @@ impl super::Simulation {
         label
     }
 
+    /// Whom he can shoot at, by the chest, or by the head where only that shows. Behind what stops
+    /// bullets a foe is safe, and so is the player.
+    fn targets(&self, near: &[[Foe; 2]], sight: &PhysicsSight) -> Vec<Foe> {
+        let open = |foe: &&Foe| {
+            let way = foe.at - self.eye;
+            let (dir, away) = (way.normalize_or_zero(), way.length());
+            let hit = self.physics.bullet_ray(self.eye, dir, away, &[]);
+            sight.visible(self.eye, foe.at, &[foe.id]) && hit.is_none_or(|hit| hit.entity == foe.id)
+        };
+        near.iter()
+            .filter_map(|places| places.iter().find(open).copied())
+            .collect()
+    }
+
     /// The route's move for this tick; it waits while the player has no control.
     fn route_command(&mut self, game: Option<&crate::gameplay::Gameplay>) -> Option<Command> {
         let game = game?;
@@ -257,15 +271,14 @@ impl super::Simulation {
             return None;
         }
         let mut route = self.route.take()?;
-        let near = self.foes(game);
+        let at_gun = game.scene.tanks.player_gun().is_some();
+        let near = self.foes(game, route.range(at_gun));
         let sight = PhysicsSight {
             physics: &self.physics,
             world: &game.world,
         };
         let clear = |eye: glam::Vec3, foe: &Foe| sight.visible(eye, foe.at, &[foe.id]);
-        // His chest, or his head where only that shows.
-        let shown = |places: &[Foe; 2]| places.iter().find(|foe| clear(self.eye, foe)).copied();
-        let foes: Vec<Foe> = near.iter().filter_map(shown).collect();
+        let foes = self.targets(&near, &sight);
         let hidden = |feet: glam::Vec3| {
             let eye = feet + glam::Vec3::Z * hl2_simulation::ai::host::EYE_HEIGHT;
             !near.iter().any(|[_, head]| clear(eye, head))
@@ -286,6 +299,7 @@ impl super::Simulation {
             hidden: &hidden,
             floor: &floor,
             arms: self.arms(game),
+            at_gun,
         });
         let command = hands.zip(route.step()).map(|(hands, (at, step))| {
             let starts = hands.starts == Some(at);
@@ -359,9 +373,9 @@ impl super::Simulation {
         line
     }
 
-    /// Everybody near who would shoot the player or strike him, nearest first: his chest and
-    /// his head.
-    fn foes(&self, game: &crate::gameplay::Gameplay) -> Vec<[Foe; 2]> {
+    /// Everybody within `range` who would shoot the player or strike him, nearest first: his
+    /// chest and his head.
+    fn foes(&self, game: &crate::gameplay::Gameplay, range: f32) -> Vec<[Foe; 2]> {
         let left_alone = |class: &str| LEFT_ALONE.iter().any(|part| class.contains(part));
         let entities = game.world.entities.iter().zip(&game.scene.states);
         let mut foes: Vec<[Foe; 2]> = entities
@@ -376,7 +390,7 @@ impl super::Simulation {
                     at: feet + glam::Vec3::Z * ai_hull::aim_height(entity.class(), share),
                 })
             })
-            .filter(|[chest, _]| chest.at.distance(self.eye) < super::route::FAR)
+            .filter(|[chest, _]| chest.at.distance(self.eye) < range)
             .collect();
         let away = |foe: &[Foe; 2]| foe[0].at.distance_squared(self.eye);
         foes.sort_by(|a, b| away(a).total_cmp(&away(b)));

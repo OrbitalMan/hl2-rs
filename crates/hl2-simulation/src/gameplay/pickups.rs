@@ -42,25 +42,31 @@ impl Inventory {
             return false;
         }
         let w = &weapons[class];
-        if !self.owned.contains_key(class) {
-            self.give(class, weapons, scene.time);
-            // Weapon_Equip keeps the weapon's own clip (an NPC's drop was refilled by Weapon_Drop).
-            if let Some(clip) = entity
-                .get("ammo")
-                .and_then(|v| v.parse::<i32>().ok())
-                .filter(|_| w.magazine > 0)
-            {
-                self.owned
-                    .insert(class.to_owned(), clip.clamp(0, w.magazine));
-            }
-            true
-        } else {
-            let ammo = entity
-                .get("ammo")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(w.default_clip);
-            self.give_ammo(&w.ammo_type, ammo, weapons) > 0
+        let own_clip = entity.get("ammo").and_then(|v| v.parse::<i32>().ok());
+        if self.owned.contains_key(class) {
+            let ammo = own_clip.unwrap_or(w.default_clip);
+            return self.give_ammo(&w.ammo_type, ammo, weapons) > 0;
         }
+        self.insert_owned(class, weapons);
+        // Weapon_Equip keeps the weapon's own clip (an NPC's drop was refilled by Weapon_Drop).
+        if let Some(clip) = own_clip.filter(|_| w.magazine > 0) {
+            let clip = clip.clamp(0, w.magazine);
+            self.owned.insert(class.to_owned(), clip);
+        }
+        if self.is_better(w, weapons) {
+            self.give(class, weapons, scene.time);
+        }
+        true
+    }
+
+    /// CSingleplayRules::FShouldSwitchWeapon: a weapon he picks up comes into his hand if it has
+    /// ammunition and his hand is empty or what he holds weighs less.
+    fn is_better(&self, w: &Weapon, weapons: &BTreeMap<String, Weapon>) -> bool {
+        let held = weapons.get(&self.active);
+        let beats = |held: &Weapon| {
+            !w.no_autoswitch_to && !held.no_autoswitch_from && w.weight > held.weight
+        };
+        self.has_any_ammo(w) && held.is_none_or(beats)
     }
 
     /// An item (not a weapon) the player takes on touch or through `give`: ammunition, the
@@ -190,6 +196,7 @@ fn suit_logon(suit: &Entity) -> SoundRequest {
 #[cfg(test)]
 mod tests {
     use super::{loose, Inventory, PickupEvent, Weapon};
+    use modkit_core::Entity;
     use std::collections::BTreeMap;
 
     #[test]
@@ -313,5 +320,45 @@ mod tests {
         ] {
             assert!(!loose(class, &weapons), "{class} is not taken on touch");
         }
+    }
+
+    #[test]
+    fn a_weapon_he_picks_up_comes_into_his_hand_only_if_it_is_better() {
+        let worth = |(class, mut weapon): (String, Weapon), weight| {
+            weapon.weight = weight;
+            (class, weapon)
+        };
+        let weapons = BTreeMap::from([
+            worth(gun("weapon_crowbar", "None", 0), 0),
+            worth(gun("weapon_pistol", "Pistol", 150), 2),
+            worth(gun("weapon_smg1", "SMG1", 225), 3),
+        ]);
+        let scene = crate::entities::Scene::default();
+        let mut inv = Inventory::default();
+        let mut takes = |class: &str, clip: &str| {
+            let weapon = Entity {
+                properties: vec![
+                    ("classname".into(), class.into()),
+                    ("ammo".into(), clip.into()),
+                ],
+            };
+            assert!(inv.take_weapon(&weapon, &weapons, &scene) && inv.owned.contains_key(class));
+            inv.active.clone()
+        };
+        assert_eq!(takes("weapon_pistol", "1"), "weapon_pistol");
+        // d1_canals_01a's start: the crowbar lies beside the pistol.
+        assert_eq!(takes("weapon_crowbar", ""), "weapon_pistol");
+        assert_eq!(
+            takes("weapon_smg1", "0"),
+            "weapon_pistol",
+            "without a round"
+        );
+        let mut inv = Inventory::default();
+        inv.give("weapon_crowbar", &weapons, 0.);
+        let pistol = Entity {
+            properties: vec![("classname".into(), "weapon_pistol".into())],
+        };
+        assert!(inv.take_weapon(&pistol, &weapons, &scene));
+        assert_eq!(inv.active, "weapon_pistol");
     }
 }

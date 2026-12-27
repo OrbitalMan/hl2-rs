@@ -1,5 +1,33 @@
 # MODLOG
 
+## 2026-12-27 - Main's sessions 87 and 88 are merged into the map extension branch
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed: merges main at `a20b60d9` (17 commits). New here: the outputs of one name that are due together go out in the
+  reverse of the map's order; `logic_auto` knows a new game, a level change and a background map apart; goals take in
+  who appears later, and `Deactivate` lets everybody go whom the goal names; items without physics stand on the floor;
+  direct drawing on every adapter; the sun's lines of sight pose a model once; vehicle HUD, replay outcomes of Windows'
+  own, the walker's routes.
+- Ownership: nothing was built twice. Only MODLOG, STATUS and docs/performance.md conflicted and keep the entries of both
+  sides. Main dropped two tests of the choice of direct drawing by adapter name, with that choice.
+- Fixed in the merge: a push switch of a map extension sends the end of an earlier wait and the start of its own at the
+  same time. In the new order the end came last, and the light would have stayed on. The list is turned round
+  (`switches.rs`); `switch_tests.rs` asserts the order, `game-tests/switches` the light. The other output lists the
+  extensions make do not depend on the order.
+- Why: owner: merge main here.
+- Tested how (M1 Pro, macOS): owned-file tests of all crates (318); all 104 replays, run fresh; the packaged game walked
+  the routes of `d1_trainstation_02`, `d1_trainstation_03` and `d1_canals_01a` at `--speed 6`; the map extension game
+  tests `switches` and `nav`; frame times of `d1_trainstation_02` at 1920x1080 against the build before the merge, two
+  alternating runs each.
+- Result: no replay outcome changed. The two station routes reach their exits with 100 health; `d1_canals_01a` ends at
+  step 145 of 175, where main's own best walk ends. Mean frame, before to after: static spawn 3.57 to 3.55 ms,
+  `mixed-crowd.json` 8.21 to 7.99 ms, both within the noise (direct drawing was already on here).
+- Still broken or not tested: with the station extension loaded the route of `d1_trainstation_02` starts in the plaza and
+  waits out its first 19 steps; walk it without the extension. `d1_trainstation_06`, `d1_canals_07`, `d1_canals_08` and
+  `ep1_c17_02b` after the change to `Deactivate`, the habits of residents after the merge, Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: none.
+
 ## 2026-12-27 - People open windows and switch lights in map extensions
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
@@ -198,6 +226,105 @@
 - Plugin rules read: yes; exceptions: none.
 - Next: O49, the texture upload after the install (80 to 93 ms, traced), then Bevy's own pipelines.
 
+## 2026-12-27 - Thread priority on Windows measured; d1_canals_01a walked to its barnacle hall
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 88. No subagents.
+- Changed: documents and two routes. O34 is measured and done. The route of `d1_canals_01a` has 175 steps now: out by
+  the window after the gallery, over the wrecked van, around two barnacles, up into the pipe, out of the sewer, the
+  bridge over the mud. The route of `d1_trainstation_03` no longer waits 40 s for a break-in that has already begun.
+- Why: O34 waited for a Windows machine; `d1_canals_01a` is the next map of the campaign playtest.
+- Tested how (Windows 11, Ryzen 7 3700X, RTX 3070, the build of `e4175385`): 24 metrocops with and without ten busy
+  threads beside the game; the routes of all six finished maps at `--speed 6`; fifteen walks through `d1_canals_01a`.
+- Result: thread priorities change nothing on a quiet machine and take a third off the slow frames on a busy one
+  (docs/performance.md). `d1_trainstation_01`, `_02`, `_03`, `_05`, `_06` and `d1_canals_01` are walked from start to
+  exit with 97 to 100 health. All 104 replays pass. No fault of the game was found on the way through `d1_canals_01a`.
+- Still broken or not tested: `d1_canals_01a` is not walked to its exit. The best walk got to step 145 of 175
+  with 88 health; there the map pushes the player into a pit of barnacles, which he has to shoot first. The map was not walked in the retail game, and no pictures of it were looked at.
+- Plugin rules read: yes; exceptions: none.
+- Next: the same route to the exit, then the same walk in the retail game.
+
+## 2026-12-27 - The woman at the kitchen door lets the player in again
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 88. No subagents.
+- Changed:
+  - `Deactivate` of an `ai_goal_actbusy` lets everyone it names go, also when the goal never was active
+    (`ai/runtime/goal_inputs.rs`; Source SDK `game/server/hl2/ai_behavior_actbusy.cpp`,
+    `CAI_ActBusyGoal::InputDeactivate`). Such a goal keeps people busy by `ForceNPCToActBusy` alone.
+  - The walker of playtests runs on with bare hands, presses Use again where a step asks for it (`again`), stays at a
+    mounted gun only while he has it, takes a foe for one only where a bullet gets there, and walks on while he shoots
+    at whom he cannot hurt.
+  - A profile names what the main thread does between two frames and what the render thread did unnamed.
+- Why: the owner watched the walker push against the woman who looks out of a kitchen in `d1_trainstation_03`. She
+  should leave when the player comes near. `aed92a70` (2026-12-26) had given every kind of goal the rule that an
+  inactive one ignores `Deactivate`.
+- Tested how (Windows 11, Ryzen 7 3700X, RTX 3070): the walk through `d1_trainstation_03` in the builds of session 84,
+  session 87 and today with the entity log: she leaves in the first, stays in the second, leaves again now; a unit
+  test; the installed maps read for goals of this kind.
+- Result: the fault was in main since session 87 and reached five maps: `d1_trainstation_03` (three people),
+  `d1_trainstation_06`, `d1_canals_07`, `d1_canals_08` and `ep1_c17_02b`.
+  The map can be walked from its start to its exit again with full health (its route goes round the cabinet in the
+  second floor's hall now).
+- Still broken or not tested: the other four maps were not played. Retail was not run again for this; its picture of
+  the place from session 81 shows the doorway empty.
+- Plugin rules read: yes; exceptions: none.
+- Next: `d1_canals_01a` to its exit in both games.
+
+## 2026-12-27 - Steadier frames: direct drawing everywhere, a suit that stands still, cheaper lines to the sun
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 88. No subagents.
+- Changed:
+  - Meshes are drawn directly on every adapter, not only on the M1 Pro (`rendering/drawing.rs`).
+    `HL2RS_DIRECT_DRAW=0` goes back to indirect drawing.
+  - An item whose model has no physics is set on the floor and stands there (`hl2-simulation/src/item_floor.rs`; Source
+    SDK `game/server/item_world.cpp`). Of the installed items this is the HEV suit, which lies at the start of 65 maps;
+    in 41 of them it tumbled.
+  - The material under a contact or a bullet on a model is found with one look at each triangle's box, not with one
+    search of the mesh for each triangle (`impacts/surface_index.rs`).
+  - The lines of sight to the sun and to glows pose a model near them once, and test only the triangles they can meet
+    (`effects/sun_depth`).
+  - A profile names the parts of `sim_sounds` and of `effects`.
+- Why: owner request. @OrbitalMan reported frame rates that fall from 120 to 90, 50 or even 20.
+- Tested how (Windows 11, Ryzen 7 3700X, RTX 3070, 1920x1080, uncapped): alternating profiled runs of five scenes, and
+  62 s of the route of `d1_canals_01` with `perf_record`; unit tests that compare both searches with testing every
+  triangle; strict Clippy, formatting, the architecture check; all 104 replays pass on Windows with the outcomes
+  recorded before (one of them takes the suit of `d1_canals_01`); twelve pictures against the build before; the suit of
+  `d1_trainstation_05` and four views of the canals beside the retail game.
+- Result: mean frame times fell by 30 to 57% (plaza 9.4 to 5.9 ms, 24 metrocops 11.7 to 6.9, coast road 17.3 to 7.5).
+  On the canal route the 99th percentile fell from 14.0 to 10.5 ms and frames over 11.1 ms from 471 to 76. Tables:
+  docs/performance.md "Windows before and after PR #5, direct drawing, and two stutters".
+- Still broken or not tested: one run ended after 3 s with an unexpected error of the Vulkan driver ("device lost");
+  Windows logged nothing, and it did not come back in the runs of the day (one such launch was noted on
+  2026-11-30 too, long before direct drawing). Single frames of 15 to 23 ms remain, in other places each run. Not
+  tested: other graphics cards, Linux, the Mac after this change (it drew directly before), and the other 40 maps whose
+  suit used to tumble.
+- Plugin rules read: yes; exceptions: none.
+- Next: the same record along the routes of the other maps, then the campaign from `d1_canals_01a`.
+
+## 2026-12-27 - PR #5 is merged: the retail-fidelity branch and main's session 87 are one tree
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 88. No subagents.
+- Changed:
+  - Merge of PR #5 (@OrbitalMan, head `fe2dc55c`) with main's session 87. Conflicts were joined, not chosen: both
+    sides' rules stay. The PR's own entries below describe what it brings.
+  - Beyond the conflicts: entities that a map removes at its start go through the PR's `remove_entity`; the HUD's
+    canvas renderer names the player's vehicle; session 87's goal inputs run inside the PR's split `think`; a test
+    moved into its own file to stay under the size limit; the Windows build script passes over the store's Python stub.
+  - Replays: outcomes of their own for Windows (`test-inputs/expected/windows`) where its processor rounds physics
+    elsewhere, in three fixtures; `options_status` hovers Shader detail where Windows shows it.
+- Why: owner request. The branch had grown beside main since October.
+- Tested how (Windows 11, Ryzen 7 3700X, RTX 3070): strict Clippy, formatting and the architecture check; CI of the
+  merged branch on Windows (unit tests) and @OrbitalMan's CI on both systems for the PR's head; all 104 replay checks
+  (70 gameplay, 34 menu), the first full run of the PR's new checks on Windows; the picture batch against session 87's
+  pictures, four pairs looked at: the same scenes, with sharper paving, leaves and wires; four views of the canals
+  beside the retail game: water, reflections and light alike; the agent console, chat, status line and a drone with its
+  camera in the packaged game.
+- Result: 99 of the 104 checks agreed at once; four differed by the rounding above and one by the taller dialog. All
+  pass now.
+- Still broken or not tested: the two map plugins (off by default) were not reviewed line by line; no map was
+  played through with the merged build; the one-request `prompt` command (it needs a sign-in); Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: frame times on Windows, then the campaign from `d1_canals_01a`.
+
 ## 2026-12-27 - Maps load faster, most of all after a first start (O49)
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
@@ -356,6 +483,19 @@
 - Still broken or not tested: the goal of two minutes is not reached. Frame time was not measured: a run without a script has no new system, and the shaders are unchanged. Windows.
 - Plugin rules read: yes; exceptions: none.
 - Next: steps 9 and 10 (remember passes, checks for the changed files); step 12b needs the owner's yes.
+
+## 2026-12-26 session 87: what a map starts with, goals that take in newcomers, the HUD of a vehicle (Claude Code desktop, claude-opus-5-6)
+
+- Agent/model: Claude Code desktop, `claude-opus-5-6`. No subagents. Several of the faults were first named by the owner's parallel research agents (Codex; exact model not recorded); each was checked here against the Source SDK and the installed files before it was changed.
+- Changed: wip/session87-20261226, on top of session 86's branch: aed92a70 `entities/map_start.rs` (OnNewGame, OnMapTransition, OnBackgroundMap before OnMapSpawn), outputs of one delay fire last one first, `ai/runtime/goal_inputs/members.rs` (UpdateActors for newcomers), RenameNPC before OnSpawnNPC, `bullseyes.rs`, clocks of air and recovery across maps, `hud/vehicle.rs`, the combine cannon's sound only on maps that have one, `mounted` steps for the route walker. DESIGN "14z-z45". 937dbea0 a replay assertion that still wanted five sand decals to be missing. ba57d355: a picked-up weapon comes into the hand only by FShouldSwitchWeapon (`gameplay/pickups.rs`), IgnoreDangerSounds (`goal_inputs/danger.rs`), the route walker fights again (`simulation/script.rs`), the route `test-inputs/routes/d1_canals_01a.json` (118 steps, walked only in part).
+- Why: the owner asked for normal mode again: release build, replays and pictures first, then d1_canals_01a in both games. That map's gallery could not work: its cops get their names from spawn destinations and its assaults wait for those names.
+- Tested how: Source SDK 2013 for each rule; the order of outputs also against recorded logs of the installed game (118 of 119 lists reversed, seven maps); the installed maps for the names, flags and filters; unit tests in the crate that owns each rule. Packaged: six walks of d1_canals_01a at five to six times the speed, read from the report and the log of inputs and outputs; the fifth also with pictures (four kept). The weights that decide about a pickup are those of the installed weapon scripts (crowbar 0, pistol 2).
+- Result: see STATUS "Current session 87".
+- Checked: on ba57d355 the simulation's 1331 unit tests and those of the host crate (199 passed, 2 failed: the two known ones that fail only in an optimized build); on aed92a70 333 of hl2-ui; strict Clippy for the changed crates, formatting, architecture check; release build of ba57d355 in bin/. All 101 tests of the simulation over the installed files. Not run: the installed-file tests of the other crates, the UI replays, Clippy over the whole workspace.
+- Replays: 75 on session 86's build (980c2160's code), one at a time. All 73 fixtures failed at the first layer, on a sound that Half-Life 2 does not have (session 85 asked for it on every map; fixed). Judged from their saved reports without it, every general check and all 16 fixtures with assertions of their own pass (one assertion was out of date: five sand decals load since session 85). 59 of 73 outcomes differ from the recorded ones; causes, with traces of both builds: `filter_multi` works since session 85, so loose props in the storage room of d1_trainstation_01 no longer count as crates and people of the food queue in d1_trainstation_02 no longer start the talk of passers-by. **Nothing is recorded**: today's code changes the order of outputs, so the batch has to run again on it before a merge.
+- Frame time: **not measured** (another project used the processor and graphics card). New work: one pass over the goals when an NPC appears; nothing per tick or frame beyond a look at the vehicle's rounds for the HUD.
+- Still broken or not tested: the replays, the UI replays and frame times on this build; the looks at what sessions 85 and 86 wrote blind; OnMapTransition was tested in small worlds and against retail's log of the walk into d1_canals_01a, not in a packaged walk across a level change; the driving HUD against the installed layout file, not on the screen. 
+- Next: artifacts/s87/next-session-prompt.txt.
 
 ## 2026-12-26 - Faster replays, and checks that fail only for defects
 

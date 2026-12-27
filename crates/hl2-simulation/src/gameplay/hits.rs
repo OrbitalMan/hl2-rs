@@ -406,6 +406,9 @@ pub(super) fn refuse_damage(
     {
         return true;
     }
+    if (world.entities.get(id)).is_some_and(crate::bullseyes::takes_no_damage) {
+        return true;
+    }
     if damage_refused(world, scene, id, attacker) {
         if attacker == Attacker::Player {
             damaged_by_player(scene, id);

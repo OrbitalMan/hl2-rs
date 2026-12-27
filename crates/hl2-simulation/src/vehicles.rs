@@ -256,6 +256,13 @@ impl Vehicles {
         self.ride.is_some()
     }
 
+    /// While he is in a vehicle, the rounds of its gun, below zero without one (m_nAmmoCount).
+    pub fn rounds(&self) -> Option<i32> {
+        let (_, vehicle) = self.driven()?;
+        let gun = &vehicle.gun;
+        Some(if gun.mounted { gun.charge() } else { -1 })
+    }
+
     /// He is in one, or the next tick puts him there.
     pub fn takes_player(&self) -> bool {
         self.occupied() || self.boarding.is_some() || self.arriving.is_some()

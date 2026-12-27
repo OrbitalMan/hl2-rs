@@ -157,9 +157,6 @@
   "crates/hl2-simulation/src/ai/runtime.rs::tick": [
    226
   ],
-  "crates/hl2-simulation/src/ai/runtime/goal_inputs.rs::assault_goal_input": [
-   167
-  ],
   "crates/hl2-simulation/src/ai/runtime/requests.rs::apply_requests": [
    263
   ],
@@ -274,18 +271,18 @@
  },
  "min_tests": {
   "hl2-advanced-options": 62,
-  "hl2-bevy": 543,
+  "hl2-bevy": 549,
   "hl2-debug": 222,
   "hl2-map-edit": 41,
   "hl2-map-extensions": 290,
-  "hl2-simulation": 1786,
-  "hl2-ui": 402,
+  "hl2-simulation": 1798,
+  "hl2-ui": 403,
   "modkit-core": 131,
-  "source-assets": 201,
+  "source-assets": 202,
   "source-ui": 173
  },
  "test_files": {
-  "crates/hl2-simulation/src/ai/runtime/tests.rs": 2199,
+  "crates/hl2-simulation/src/ai/runtime/tests.rs": 2161,
   "crates/hl2-ui/src/console/tests.rs": 4458,
   "crates/hl2-ui/src/gameui/options/tests.rs": 2839
  },

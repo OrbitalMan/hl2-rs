@@ -317,16 +317,19 @@ fn wire(
         let relay = |on| circuits::relay_name(name, on);
         // No circuit has this sign in its name, so the pattern finds no relay of another.
         let waits = format!("{name}~back_");
-        outputs.push(format!("{waits}*,CancelPending,,0,-1"));
+        // Outputs that are due together go out last to first: the wait ends before a new one begins.
+        let cancel = format!("{waits}*,CancelPending,,0,-1");
         let Some(delay) = delay else {
             // The one that would change nothing is disabled.
             outputs.extend([true, false].map(|on| format!("{},Trigger,,0,-1", relay(on))));
+            outputs.push(cancel);
             continue;
         };
         let back = format!("{waits}{button}");
         outputs.extend([
             format!("{},Trigger,,0,-1", relay(!on)),
             format!("{back},Trigger,,0,-1"),
+            cancel,
         ]);
         let own = [
             ("classname", "logic_relay".to_owned()),

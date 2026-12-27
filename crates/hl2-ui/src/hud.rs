@@ -13,6 +13,7 @@ mod quick_info;
 mod rules;
 mod scheme;
 pub mod squad;
+mod vehicle;
 pub use squad::SquadStatus;
 mod vitals;
 mod zoom;
@@ -919,9 +920,8 @@ impl WeaponHud {
             effects.panels[NumericPanel::Suit as usize],
         );
         self.poison_indicator(effects.panels[NumericPanel::PoisonDamageIndicator as usize]);
-        // HIDEHUD_WEAPONSELECTION is a player hide-bit. Opening the bucket selector
-        // does not set it; the active weapon's ammunition remains visible.
-        let Some(weapon) = weapons.get(&inv.active) else {
+        // Opening the bucket selector does not hide the active weapon's ammunition.
+        let Some(weapon) = self.shown_weapon(&effects, inv, weapons) else {
             return;
         };
         if !weapon.ammo_type.is_empty() && !weapon.ammo_type.eq_ignore_ascii_case("none") {
