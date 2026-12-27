@@ -25,12 +25,12 @@ class MapCheckTests(unittest.TestCase):
     def test_every_map_file_and_each_of_its_places_is_understood(self):
         for file in map_check.MAPS.glob("*_ext.json*"):
             data = json.loads(map_check.strip_jsonc(file.read_text(encoding="utf-8")))
-            for building in data["buildings"]:
-                for facade in building["facades"]:
+            for building in map_check.parts(data):
+                for facade in building.get("facades", []):
                     map_check.place_view(data, facade["facade_id"])
                     for number in range(len(facade["openings"])):
                         map_check.place_view(data, f"{facade['facade_id']}.{number}")
-                for storey in building["storeys"]:
+                for storey in building.get("storeys", []):
                     for room in storey["rooms"]:
                         map_check.place_view(data, room["room_id"])
 
@@ -54,6 +54,13 @@ class MapCheckTests(unittest.TestCase):
         for wrong, named in (("attic", "main, hall"), ("main.4", "0 to 0")):
             with self.assertRaisesRegex(map_check.CheckError, named):
                 map_check.place_view(DATA, wrong)
+
+    def test_a_wing_has_places_and_a_pose_of_its_own(self):
+        wing = {**DATA["buildings"][0], "wing_id": "bay", "pose": [1000, 0, 0]}
+        data = {"buildings": [{"pose": [0, 500, 90], "wings": [wing]}]}
+        x, y, *_ = map_check.place_view(data, "hall")
+        there, aside, *_ = map_check.place_view(DATA, "hall")
+        self.assertEqual((x, y), (there + 1000, aside))
 
     def test_a_style_has_places_of_its_own(self):
         data = {**DATA, "styles": [{"style": "Night", "buildings": DATA["buildings"]}]}

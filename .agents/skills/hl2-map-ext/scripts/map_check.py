@@ -104,6 +104,11 @@ def posed(building: dict, view: tuple) -> tuple:
     return (pose[0] + x * cos - y * sin, pose[1] + x * sin + y * cos, z, yaw + pose[2], pitch)
 
 
+def parts(data: dict) -> list[dict]:
+    """A file's buildings and their wings, each with a pose of its own."""
+    return [p for b in data.get("buildings", []) for p in (*b.get("wings", []), b)]
+
+
 def place_view(data: dict, place: str, style: str = "") -> tuple:
     """The eye position, yaw and pitch of a place named on the command line, `style`'s too."""
     numbers = place.split(",")
@@ -112,7 +117,7 @@ def place_view(data: dict, place: str, style: str = "") -> tuple:
     name, _, part = place.partition(".")
     known = []
     styles = [s for s in data.get("styles", []) if s.get("style", "").lower() == style.lower()]
-    for building in [b for part in (data, *styles) for b in part.get("buildings", [])]:
+    for building in [b for file in (data, *styles) for b in parts(file)]:
         for facade in building.get("facades", []):
             known.append(facade["facade_id"])
             if facade["facade_id"] == name:
