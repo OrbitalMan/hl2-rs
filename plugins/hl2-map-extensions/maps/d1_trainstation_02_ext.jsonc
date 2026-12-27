@@ -368,51 +368,54 @@
       ]
     },
     {
-      // The round bay has its own angle, and is listed before "square", which takes the front of bay_room.
-      "building_id": "square_bay",
-      "kit": "room.basic",
-      "pose": [-1040, -1296, 11.25],
-      "facades": [{
-        "facade_id": "bay_arch", "corner": [-96, 56, 64], "facing": 180,
-        // Measured brick faces as [distance right, depth from the facade plane].
-        "profile": [[2.349,15.928], [37.27,1.845], [74.926,1.492], [109.429,16.041]],
-        "width": 112, "height": 128,
-        "openings": [
-          { "opening": "window.arched", "x": 19, "y": 32, "width": 61, "depth": 1.35, "to": "bay_room" }
-        ]
-      }, {
-        // The second window, over the one painted on the south side. The same brick faces as bay_arch,
-        // turned 67.5 degrees about the round room, so here they slant away from a -y wall.
-        "facade_id": "bay_arch_south", "corner": [-82.56, -96, 64], "facing": 270,
-        "profile": [[2.349,42.55], [29.22,16.18], [63.88,1.44], [101.32,1.68]],
-        "width": 104, "height": 128,
-        "openings": [
-          { "opening": "window.arched", "x": 25.4, "y": 32, "width": 58, "depth": 1.35, "to": "bay_room" }
-        ]
-      }],
-      "storeys": [{
-        "storey_id": "bay", "z": [64, 184],
-        "rooms": [{
-          "room_id": "bay_room", "min": [-78.3, -78.3], "max": [78.3, 78.3],
-          "style": { "floor": "floor.wood", "walls": "wall.indoor.plaster", "thickness": 0 },
-          // Follow the bay's facets 16 units inside the brick. bay_passage opens it to the corridor.
-          "wall_max_y": { "thickness": 4 },
-          "outline": [
-            [-66.4,-44.4], [-44.4,-66.4], [-15.6,-78.3],
-            [15.6,-78.3], [44.4,-66.4], [66.4,-44.4], [78.3,-15.6],
-            [78.3,15.6], [66.4,44.4], [44.4,66.4], [15.6,78.3],
-            [-15.6,78.3], [-44.4,66.4],
-            [-66.4,44.4], [-78.3,15.6], [-78.3,-15.6]
-          ],
-          "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim" }] }
-        }]
-      }]
-    },
-    {
       // Everything behind the straight front on the square: the entrance, the window rooms and the stair.
       "building_id": "square",
       "kit": "room.basic",
       "pose": [-1409.84, -1030.49, 45],
+      "wings": [
+        {
+          // The round bay has its own angle: a wing, built as "square_bay".
+          "wing_id": "bay",
+          "pose": [-1040, -1296, 11.25],
+          // Its ceiling is the kit's, not the building's worn one.
+          "style": { "ceiling": "ceiling.plaster" },
+          "facades": [{
+            "facade_id": "bay_arch", "corner": [-96, 56, 64], "facing": 180,
+            // Measured brick faces as [distance right, depth from the facade plane].
+            "profile": [[2.349,15.928], [37.27,1.845], [74.926,1.492], [109.429,16.041]],
+            "width": 112, "height": 128,
+            "openings": [
+              { "opening": "window.arched", "x": 19, "y": 32, "width": 61, "depth": 1.35, "to": "bay_room" }
+            ]
+          }, {
+            // The second window, over the one painted on the south side. The same brick faces as bay_arch,
+            // turned 67.5 degrees about the round room, so here they slant away from a -y wall.
+            "facade_id": "bay_arch_south", "corner": [-82.56, -96, 64], "facing": 270,
+            "profile": [[2.349,42.55], [29.22,16.18], [63.88,1.44], [101.32,1.68]],
+            "width": 104, "height": 128,
+            "openings": [
+              { "opening": "window.arched", "x": 25.4, "y": 32, "width": 58, "depth": 1.35, "to": "bay_room" }
+            ]
+          }],
+          "storeys": [{
+            "storey_id": "bay", "z": [64, 184],
+            "rooms": [{
+              "room_id": "bay_room", "min": [-78.3, -78.3], "max": [78.3, 78.3],
+              "style": { "floor": "floor.wood", "walls": "wall.indoor.plaster", "thickness": 0 },
+              // Follow the bay's facets 16 units inside the brick. bay_passage opens it to the corridor.
+              "wall_max_y": { "thickness": 4 },
+              "outline": [
+                [-66.4,-44.4], [-44.4,-66.4], [-15.6,-78.3],
+                [15.6,-78.3], [44.4,-66.4], [66.4,-44.4], [78.3,-15.6],
+                [78.3,15.6], [66.4,44.4], [44.4,66.4], [15.6,78.3],
+                [-15.6,78.3], [-44.4,66.4],
+                [-66.4,44.4], [-78.3,15.6], [-78.3,-15.6]
+              ],
+              "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim" }] }
+            }]
+          }]
+        }
+      ],
       "facades": [{
         // One front, 128 of it set back 16.8 around the door. All rooms behind it start at x = 20.
         "facade_id": "square_front", "corner": [-16.8, 64, 0], "facing": 180,

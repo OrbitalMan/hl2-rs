@@ -9,7 +9,7 @@
 //! overrides it. Unknown keys are errors, so a misspelt or outdated field is named instead of
 //! ignored.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// A house: the facades cut into the map's building and the storeys of rooms behind them, built
 /// from one room kit (walls, reveals, default floor and ceiling, slabs).
@@ -31,6 +31,48 @@ pub struct Building {
     pub facades: Vec<Facade>,
     #[serde(default)]
     pub storeys: Vec<Storey>,
+    /// Parts of the house that are turned their own way. Each is built as a building of its own,
+    /// `building_id_wing_id`, before this one, with this one's kit and style under its own.
+    #[serde(default)]
+    pub wings: Vec<Wing>,
+}
+
+/// A part of a building with a `pose` of its own.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wing {
+    #[serde(rename = "wing_id")]
+    pub id: String,
+    #[serde(default)]
+    pub pose: Option<[f32; 3]>,
+    #[serde(default)]
+    pub style: Style,
+    #[serde(default)]
+    pub facades: Vec<Facade>,
+    #[serde(default)]
+    pub storeys: Vec<Storey>,
+}
+
+/// A file's buildings with their wings as buildings of their own, each before its building, so
+/// that the building's facades may follow a wing's rooms (`profile_of`).
+pub(crate) fn with_wings<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Building>, D::Error> {
+    let mut all = Vec::new();
+    for mut building in Vec::<Building>::deserialize(from)? {
+        for wing in std::mem::take(&mut building.wings) {
+            all.push(Building {
+                id: format!("{}_{}", building.id, wing.id),
+                kit: building.kit.clone(),
+                space: building.space,
+                pose: wing.pose,
+                style: wing.style.over(&building.style),
+                facades: wing.facades,
+                storeys: wing.storeys,
+                wings: Vec::new(),
+            });
+        }
+        all.push(building);
+    }
+    Ok(all)
 }
 
 /// A part of the map's own outer wall: its new surface, if any, and every door and window in it.
@@ -361,4 +403,38 @@ pub struct Link {
     /// Of hollow stairs: how wide the slanted plank is that carries each end of the steps not
     /// at a wall; none if unset.
     pub beam: Option<f32>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct File {
+        #[serde(deserialize_with = "with_wings")]
+        buildings: Vec<Building>,
+    }
+
+    #[test]
+    fn a_wing_is_built_first_as_its_own_building() {
+        let file: File = serde_json::from_str(
+            r#"{ "buildings": [ {
+                "building_id": "house", "kit": "room.basic", "pose": [0, 0, 45],
+                "style": { "floor": "floor.wood", "ceiling": "ceiling.plaster.worn" },
+                "wings": [ { "wing_id": "bay", "pose": [8, 0, 11.25],
+                             "style": { "ceiling": "ceiling.plaster" } } ]
+            } ] }"#,
+        )
+        .unwrap();
+        let ids: Vec<_> = file.buildings.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, ["house_bay", "house"]);
+        let wing = &file.buildings[0];
+        assert_eq!(
+            (wing.kit.as_str(), wing.pose),
+            ("room.basic", Some([8., 0., 11.25]))
+        );
+        assert_eq!(wing.style.floor.as_deref(), Some("floor.wood"));
+        assert_eq!(wing.style.ceiling.as_deref(), Some("ceiling.plaster"));
+        assert!(file.buildings[1].wings.is_empty());
+    }
 }

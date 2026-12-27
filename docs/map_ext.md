@@ -278,6 +278,11 @@ BUILDING
                   ceiling ceiling.plaster, sides of holes reveal.concrete
   "pose"          none: [x, y, yaw] of the building's own coordinates in the map, yaw in degrees
                   about z; its rooms, facades, fixtures and stairs are placed and turned by it
+  "wings"         none; parts of the same building turned their own way:
+                  [{ "wing_id": required, "pose", "style", "facades", "storeys" }]. A wing takes the
+                  building's kit and its style under the wing's own. It is built before its building,
+                  as a building called building_id_wing_id, so the building's "profile_of" may name
+                  its rooms, and its parts are addressed by that name
   "style"         the kit's; a storey's "style" goes over it, then a room's, then a surface's "panel"
     "walls", "floor", "ceiling"   a panel
     "thickness"                   the wall panel's own

@@ -565,7 +565,7 @@ pub struct MapExtension {
     pub map: String,
     #[serde(default)]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::layout::with_wings")]
     pub buildings: Vec<crate::layout::Building>,
     /// Brush edits, applied in order after this file's buildings.
     #[serde(default)]

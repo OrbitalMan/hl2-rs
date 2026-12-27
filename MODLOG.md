@@ -1,5 +1,18 @@
 # MODLOG
 
+## 2026-12-27 - Wings: the station's round bay is part of the square building
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
+- Changed: a building may have `wings`, parts with their own `pose`, `style`, `facades` and `storeys`; each is built
+  before its building as `building_id_wing_id` (`layout.rs`). `square_bay` is now the wing `bay` of `square`.
+- Why: owner: it is one building. A single `pose` would have distorted the bay, which is turned against the front.
+- Tested how (macOS): `cargo test -p hl2-map-extensions --release -- --include-ignored` (298 passed, one new), strict
+  Clippy, the architecture check; the station's world digest and its parsed buildings before and after.
+- Result: the same world (`034080e15b30e192`) and names; only the wing's unused default style differs.
+- Still broken or not tested: a live `map_ext load` of a file with wings; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: the station stairs' link to the plaza.
+
 ## 2026-12-27 - Extension links that are walked down only
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
