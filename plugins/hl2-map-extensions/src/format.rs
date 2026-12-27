@@ -595,6 +595,9 @@ pub struct MapExtension {
     /// Lamps that are switched together, by name.
     #[serde(default)]
     pub circuits: BTreeMap<String, Circuit>,
+    /// Who sees to the windows and lights of its buildings.
+    #[serde(default)]
+    pub(crate) habits: crate::habits::Habits,
     /// Materials shown in place of others all over the map.
     #[serde(default)]
     pub(crate) materials: BTreeMap<String, crate::styles::Shown>,
@@ -676,6 +679,7 @@ impl MapExtension {
             placed: Vec::new(),
             reflections: BTreeMap::new(),
             circuits: BTreeMap::new(),
+            habits: Default::default(),
             materials: BTreeMap::new(),
             skybox: Default::default(),
             sun: Default::default(),

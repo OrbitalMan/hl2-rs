@@ -1,5 +1,23 @@
 # MODLOG
 
+## 2026-12-27 - People open windows and switch lights in map extensions
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed: a map file's `habits` name `residents`, who now and then open or close a window that opens or press a light
+  switch, and `visitors`. Both light a dark room they come into and darken a lit one they leave empty, the player
+  counted. `habits.rs` makes it of the game's entities: scripted sequences with the button press, relays, triggers, a
+  random timer. The places they stand at are walk points. The station: the sauna's sitter and the map's wandering
+  citizens are residents, Barney is a visitor.
+- Why: owner: NPCs should occasionally use the windows and lights, above all as they enter or leave.
+- Tested how (macOS): the map extension tests (four new), strict Clippy; hidden packaged game with the timer at 6 to
+  9 s and the I/O log: windows opened and closed, switches pressed, a room darkened by the last to leave, Barney
+  lighting the dark hall and following on. With nobody near, the errand is dropped.
+- Result: works. 86 added nodes and 116 links in the station with the new places.
+- Still broken or not tested: somebody whose way is blocked gives up after 30 s; two who come into a dark room
+  together may both walk to the switch, and only the first press counts; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: none.
+
 ## 2026-12-27 - Scripts take who can play them, near them; an enabled relay fires at once
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

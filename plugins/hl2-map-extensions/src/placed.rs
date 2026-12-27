@@ -73,6 +73,23 @@ impl Frame {
     }
 }
 
+/// The name of what stands in the `n`th opening of `facade`.
+pub(crate) fn name(facade: &Facade, n: usize) -> String {
+    format!("{}_{n}", facade.id)
+}
+
+/// The point `far` from the back of the wall in front of the middle of a facade's opening, at
+/// its sill, and the way from the wall to there.
+pub(crate) fn behind(slot: &PlacedOpening, far: f32) -> (Vec3, Vec3) {
+    let frame = Frame::in_facade(slot);
+    let out = frame.room().normal();
+    let mut at = frame.point(slot, [slot.opening.width / 2., 0., 0.]);
+    let hole = slot.hole().rect;
+    let axis = frame.facing.axis;
+    at[axis] = slot.wall.back.at((hole.min + hole.max) / 2.) + out[axis] * far;
+    (at, out)
+}
+
 /// Appends the entities and glass of every placed opening of `facade`.
 pub fn place(
     facade: &Facade,
@@ -83,7 +100,7 @@ pub fn place(
     let slots = facade.placed.iter().enumerate();
     slots
         .map(|(n, slot)| {
-            let name = format!("{}_{n}", facade.id);
+            let name = name(facade, n);
             let frame = Frame::in_facade(slot);
             place_opening(slot, (&frame, &name), catalog, world, leaves)
         })
@@ -202,7 +219,7 @@ pub(crate) fn named<'a>(
     })
 }
 
-fn coordinates([x, y, z]: [f32; 3]) -> String {
+pub(crate) fn coordinates([x, y, z]: [f32; 3]) -> String {
     format!("{x} {y} {z}")
 }
 

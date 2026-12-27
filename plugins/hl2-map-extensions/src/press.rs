@@ -10,7 +10,7 @@ use modkit_core::world_extension::ModelClips;
 use std::collections::BTreeSet;
 
 /// What a map file names in `m_iszPlay`.
-const PRESS: &str = "hl2rs_press";
+pub(crate) const PRESS: &str = "hl2rs_press";
 const SOURCE: &str = "models/humans/group01/male_07.mdl";
 const IDLE: &str = "idle_subtle";
 const GESTURE: &str = "gesturebutton";

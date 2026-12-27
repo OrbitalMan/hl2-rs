@@ -95,6 +95,10 @@ pub fn furnish(room: &str, levels: &[Level], catalog: &Catalog, world: &mut Worl
                 max: frame.origin,
             };
             switch.add(world, &name, entities, boxes.unwrap_or(point));
+            if switch.lights(placed.circuit.as_deref()) {
+                let out = frame.side.normal();
+                crate::habits::note(world, (frame.origin, out), inner);
+            }
         }
         edits += world.entities.len() - first;
     }

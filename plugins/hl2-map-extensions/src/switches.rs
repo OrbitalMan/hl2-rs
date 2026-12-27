@@ -166,6 +166,13 @@ impl Placed {
         &self.controls
     }
 
+    /// Whether it is a light switch for whoever passes: not locked, no push button, and nothing
+    /// that switches its `own` circuit, as a TV does.
+    pub(crate) fn lights(&self, own: Option<&str>) -> bool {
+        let apart = self.controls.iter().all(|c| Some(c.as_str()) != own);
+        apart && self.mode == Mode::Toggle && !self.locked
+    }
+
     /// Adds the button, around the fixture's `boxes` and to be fitted around its models, which
     /// are the `entities` last ones.
     pub(crate) fn add(&self, world: &mut World, name: &str, entities: usize, boxes: Aabb) {
@@ -207,6 +214,12 @@ impl Placed {
         let name = format!("{name}_button");
         spawn_model(world, ("func_button", &name, origin), shape, &own);
     }
+}
+
+/// The first circuit that a button switches, until `fit`.
+pub(crate) fn first_controlled(button: &Entity) -> &str {
+    let all = button.get(CONTROLS).unwrap_or_default();
+    all.split(' ').next().unwrap_or_default()
 }
 
 /// Finishes the buttons among the entities from `from` on, where their buildings stand: each

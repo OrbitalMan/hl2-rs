@@ -154,6 +154,9 @@
     { "model": "models/props_foliage/tree_deciduous_03b.mdl", "origin": [-3008, -1040, 0] }
   ],
   "circuits": { "corridor": { "on": true }, "hall": { "on": true }, "bathroom": { "on": true }, "tv": { "on": false } },
+  // They open and close the windows and switch the lights now and then; Barney only the light of a room
+  // he comes into or leaves. sitter_attic is not one of them: only a ladder leads down from there.
+  "habits": { "residents": ["sitter_sauna", "citizen_random_individual"], "visitors": ["barney_bay"] },
   "buildings": [
     {
       "building_id": "station_west",

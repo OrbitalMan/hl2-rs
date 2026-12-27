@@ -318,6 +318,14 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
   "circuits"              { "hall": { "on": true } }: lamps join one with "circuit". "ent_fire hall_off Trigger" and
                           "ent_fire hall_on Trigger" switch it. "on" is how it starts; a reload leaves it as it is
                           switched. A name is made of a-z, 0-9, "_", "-" and ".", and is used once in a map
+  "habits"                who sees to the windows that open in outer walls and to the wall switches of circuits, by
+                          "targetname"; a name may end in "*". Not to a TV that switches itself, a push button or a
+                          locked switch. The nearest within 512 units walks there and presses, unless in a fight or
+                          in another scene; nobody comes if none is near, and one who cannot get there gives up
+    "residents"           none; ["ann", "guest_*"], use one of them now and then, and see to the lights as visitors do
+    "visitors"            none; switch on the light of a dark room they come into, and off that of a lit one
+                          they leave empty, without the player too
+    "every"               [45, 120], seconds between two things residents do, at least and at most
   "entities"              the map's own entities: { "hammerid": required, "model", "origin", "angles", "keys": {} } or
                           { "hammerid": required, "op": "remove" }; "map_dump near x y z r" gives the Hammer ID.
                           A new one: { "op": "add", "class": required, "origin": required, "angles", "keys": {} }

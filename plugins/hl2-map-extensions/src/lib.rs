@@ -25,6 +25,9 @@ mod edits;
 mod effects;
 mod fixtures;
 pub mod format;
+mod habits;
+#[cfg(test)]
+mod habits_tests;
 mod handles;
 mod json;
 mod ladder_climb;
@@ -529,6 +532,7 @@ impl Library {
             applied.edit_sky(file, world);
             let clashes = circuits::wire(&file.circuits, world, before.entities());
             applied.problems.extend(clashes);
+            habits::wire(&file.circuits, world, before.entities());
             let unguarded = breaks::guard(world, before.entities(), models);
             applied.problems.extend(unguarded);
             let shapeless = switches::fit(world, before.entities(), &file.circuits, models);

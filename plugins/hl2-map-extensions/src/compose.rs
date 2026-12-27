@@ -76,7 +76,9 @@ fn build(
     let edits = (0..all.len())
         .filter(|&n| all[n].space == space)
         .filter_map(|n| Some((crate::lower::building(all, n, catalog).ok()?, all[n].pose)))
-        .map(|(b, pose)| apply_building(&b, catalog, (world, &mut *leaves), cut, pose))
+        .map(|(b, pose)| {
+            apply_building(&b, catalog, (world, &mut *leaves), cut, (pose, &ext.habits))
+        })
         .sum::<usize>();
     // What is built around them takes every wall for a solid one.
     for (brush, sides) in
@@ -102,7 +104,7 @@ fn apply_building(
     catalog: &Catalog,
     (world, leaves): (&mut World, &mut Vec<Leaf>),
     problems: &mut Vec<String>,
-    pose: Option<[f32; 3]>,
+    (pose, habits): (Option<[f32; 3]>, &crate::habits::Habits),
 ) -> usize {
     let Some(kit) = catalog.room(&building.kit) else {
         return 0;
@@ -110,6 +112,7 @@ fn apply_building(
     let reveal = catalog.panel(&kit.reveal);
     let mut edits = 0;
     let mut cuts = Vec::new();
+    let entities = world.entities.len();
     // A box is all that the plain cut takes, out of boxes.
     let shaped = building
         .facades
@@ -180,6 +183,16 @@ fn apply_building(
         .collect();
     edits += crate::building::build(building, (kit, catalog), &facades, leaves, world);
     walk_points(building, &cuts, catalog, world);
+    crate::habits::add(habits, building, catalog, (world, entities));
+    open_rooms(building, &cuts, world);
+    if let (Some(pose), Some(start)) = (transform, start) {
+        pose.finish(start, world, leaves);
+    }
+    edits
+}
+
+/// Has the rooms of a building seen from where its first opening is.
+fn open_rooms(building: &Building, cuts: &[(Cut, &Facade)], world: &mut World) {
     // The rooms read the map's leaf data outside the building's first opening. Rooms with no
     // opening still keep what stands in them from being culled.
     let anchor = cuts
@@ -192,10 +205,6 @@ fn apply_building(
             anchor: anchor.unwrap_or((b.min + b.max) / 2.),
         });
     }
-    if let (Some(pose), Some(start)) = (transform, start) {
-        pose.finish(start, world, leaves);
-    }
-    edits
 }
 
 /// The original map can be solid between two newly hollowed rooms.
