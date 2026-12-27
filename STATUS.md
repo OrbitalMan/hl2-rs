@@ -1,5 +1,10 @@
 # STATUS
 
+Textures of a new map are uploaded together (2026-12-27, O49): on an M1 Pro `d1_trainstation_02` is playable after 0.84 s
+instead of 0.99 s as the second load of a run, and level changes are 60 to 90 ms shorter. A first start is not faster.
+Run `cargo test --locked -p hl2-bevy --lib texture_batch`. What the frame after an install waits for now is
+`allocate_and_free_meshes`. Windows is **not tested**. See MODLOG "The textures of a map are uploaded together".
+
 Faces take less memory (2026-12-27, O49): the peak of three gameplay loads fell from 5.9 to 3.2 GB on an M1 Pro, and a
 repeated `d1_trainstation_02` is playable after 0.85 s instead of 1.2 s. The menu's first background no longer flashes when it appears. Run
 `cargo test --locked -p hl2-bevy --lib -- face_flex visibility shader_variants`. A GPU fault leaves no line in the

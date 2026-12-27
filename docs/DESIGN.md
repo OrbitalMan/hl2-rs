@@ -6267,9 +6267,15 @@ shader cache (a first start, or a changed shader) nearly all of it.
   delta and a channel for each. Bevy still allocates, uploads and places them. Its vertex stages cannot read the
   table, so `SourceMaterial`, the only material of morphed meshes, gives them one of its own for all passes. An
   instance new in a frame has no descriptor yet, so the stage checks every index against its buffer.
+- **Textures** (`texture_batch.rs`). Bevy uploads a texture at a time, and wgpu gives every mip level of every layer a
+  staging buffer of its own, thousands for a map, on the queue the meshes need too. When 32 or more textures are new in a
+  frame, a system just before Bevy's own takes them, fills mapped buffers of 16 MB on all cores, records the copies and
+  gives Bevy the finished textures. It leaves changed and removed images, those without data and volumes to Bevy.
+  Considered and dropped: keeping textures from map to map. It needs an identity for each across games, map archives and
+  settings, and only 69 of 179 MB repeat from Station 01 to 02.
 
-Limits: only on macOS, since Bevy compiles in the background elsewhere (the faces are the same everywhere); only this
-project's materials. Another material on a morphed mesh would need the same vertex stage. Bevy's own
+Limits: shader variants only on macOS, since Bevy compiles in the background elsewhere (faces and textures are the
+same everywhere); only this project's materials. Another material on a morphed mesh would need the same vertex stage. Bevy's own
 pipelines, about 46 at the first start, still compile one after another: warming them would cost every start a
 little to save one start in the life of an installation. No crate is patched and no dependency is added.
 

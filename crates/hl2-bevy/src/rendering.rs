@@ -65,6 +65,7 @@ pub(crate) mod runtime_prebuilt;
 pub(crate) mod shader_variants;
 pub(crate) mod simple_pass;
 pub(crate) mod switches;
+pub(crate) mod texture_batch;
 pub mod variant_warmup;
 pub(crate) mod water;
 mod weapons;

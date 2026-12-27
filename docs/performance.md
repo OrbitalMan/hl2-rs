@@ -1,4 +1,39 @@
 # Performance measurements - 2026-10-05
+## Map loads: textures uploaded together (2026-12-27, O49)
+
+Apple M1 Pro, macOS Metal, release builds, hidden and muted at 1280x800, alternating runs of each build; medians and the
+range. Request to playable, as in the next sections. Hot: five runs of three loads in a process.
+
+| Hot load | Before | After |
+|---|---|---|
+| `d1_trainstation_01`, first of the process | 1,261 ms (1,236-1,333) | 1,225 ms (1,204-1,286) |
+| `d1_trainstation_02`, second | 991 ms (938-1,059) | 839 ms (829-862) |
+| `d1_trainstation_02` again | 847 ms (829-938) | 759 ms (733-778) |
+| Peak memory | 3.22 GB (2.98-3.38) | 3.28 GB (3.09-3.40) |
+| Level change, Station 01 to 02 | 974 ms (961-1,021) | 885 ms (864-899) |
+| Level change, Station 02 to 03 | 735 ms (712-777) | 676 ms (654-696) |
+| Peak memory of the level changes | 3.25 GB (3.05-3.30) | 3.06 GB (2.99-3.27) |
+
+First start, six runs, the three loads in the same order: 8,772 to 8,739 ms, 1,801 to 1,728 ms and 874 to 847 ms, within
+the noise. Its peak memory was 3.43 GB (3.05-3.84) before and 3.67 GB (3.26-3.81) after; the last four runs alone gave
+3.54 GB for both.
+
+What an install uploads, counted by a temporary probe: 795 textures of 175 MB for `d1_trainstation_01`, 819 of 179 MB for
+`d1_trainstation_02`. Of those, 395 (69 MB) were also in Station 01; a repeated load repeats all. In the frame after
+the install, five alternating runs of builds with the probe, while another game was running (medians, ms):
+
+| | Image preparation, before | after | `allocate_and_free_meshes`, before | after |
+|---|---|---|---|---|
+| Station 01 | 66 | 23 | 130 | 93 |
+| Station 02, second | 165 | 122 | 217 | 172 |
+| Station 02 again | 137 | 91 | 193 | 174 |
+
+A stub that shrank 103 MB of Station 02's textures to 4x4 pixels, compared in the same runs, made its loads playable 150 ms earlier than
+before, the batch 95 to 100 ms. The meshes are ready last in each of these frames, so they come next.
+
+Frame time, `d1_trainstation_02`, 1500 uncapped frames, three rounds: mean 3.48, 3.52 and 3.50 ms before, 3.47, 3.62 and
+3.59 ms after. In play the change is one comparison a frame.
+
 ## Map loads: morph targets without their empty rows (2026-12-27, O49)
 
 Apple M1 Pro, macOS Metal, release builds, hidden and muted at 1280x800, three alternating runs of each build, three
