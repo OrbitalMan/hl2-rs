@@ -1,5 +1,25 @@
 # MODLOG
 
+## 2026-12-27 - Sparser walk points in map extensions
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`) and Claude Opus 5.6
+  (`claude-opus-5-6`). No subagents.
+- Changed: `NavSpace` has `fill` beside `points`. Points by doors, windows, stairs and front steps always stay; those on
+  floors, in doorways and along stairs are only fill. Once all links are tried, a fill node goes if its neighbours are
+  linked among themselves or can be, and if another node within 96 units walks to each spot it stood in for and back
+  (`npc/extend/thin.rs`). Routes use the added nodes only once that is done.
+- Why: owner: a plain square room should not be full of nodes. The installed d1_trainstation_01 to 06 have a median of
+  80 units to the nearest node, 142 a link, 3 links a node and 55 from a door to its nearest node.
+- Tested how (macOS): the NPC and map extension tests (new: fill stays only where routes need it), strict Clippy, the
+  architecture check; a script compared which nodes reach which before and after; hidden packaged game with the
+  station's file: Barney from the bay over the plaza, the front steps and the door into the hall.
+- Result: 234 -> 83 added nodes, 620 -> 111 links. Built over 185 -> 277 ticks, 46 -> 66 ms in all, the worst tick
+  1.7 ms (Apple Silicon). No two places lost their connection; some ways in the attic are over 1.5 times longer.
+- Still broken or not tested: that comparison was made before a cover had to be walked to, which only keeps more
+  nodes; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: places of interest in the geometry overlay.
+
 ## 2026-12-27 - The station's front steps reach the plaza
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.

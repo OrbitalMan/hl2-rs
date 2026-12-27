@@ -21,7 +21,8 @@ pub(crate) fn summary(world: &World, added: &NavAdded) -> String {
     let climbable = by_ladder(added);
     let (mut ladder, mut cut_off) = (Vec::new(), Vec::new());
     for (name, space) in rooms(world) {
-        let has_points = world.nav.points.iter().any(|p| holds(space, *p));
+        let mut points = world.nav.points.iter().chain(&world.nav.fill);
+        let has_points = points.any(|p| holds(space, *p));
         let mut inside = (added.nodes.iter().enumerate()).filter(|(_, (p, _))| holds(space, *p));
         if !has_points || inside.clone().any(|(_, (_, reached))| *reached) {
             continue;

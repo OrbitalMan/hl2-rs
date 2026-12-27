@@ -552,7 +552,7 @@ impl Planner<'_> {
         let route = plan(
             world,
             self.extension
-                .filter(|e| e.covers(from) || e.covers(destination.feet))
+                .filter(|e| e.done() && (e.covers(from) || e.covers(destination.feet)))
                 .map(|e| &e.graph)
                 .or(self.graph),
             self.restrictions,

@@ -1109,7 +1109,7 @@ fn walk_points_stand_on_raised_floors() {
     extensions.extend("hl2", "m", &mut world, &crate::NO_MODELS);
     let report = extensions.take_report().join("\n");
     assert!(!report.contains("no wall"), "{report}");
-    let points = &world.nav.points;
+    let points = [&world.nav.points[..], &world.nav.fill[..]].concat();
     let floor = |p: &&Vec3| p.x > -100. && p.x < 100. && p.z < 150.;
     assert!(points.iter().filter(floor).count() > 4);
     assert!(points.iter().filter(floor).all(|p| (p.z - 64.).abs() < 0.1));

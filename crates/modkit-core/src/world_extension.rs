@@ -47,8 +47,12 @@ pub struct AmbientVolume {
 /// Places for characters to route over that no map file of the game knows of.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NavSpace {
-    /// Points on floors.
+    /// Points kept wherever a character fits: by doors and windows, at the ends of stairs and
+    /// at places of interest.
     pub points: Vec<Vec3>,
+    /// Points on floors and along the way, kept only where routes would miss them.
+    #[serde(default)]
+    pub fill: Vec<Vec3>,
     pub ladders: Vec<NavLadder>,
     /// Characters that climb these ladders with sequences an extension gave them.
     #[serde(default)]
@@ -66,7 +70,7 @@ pub struct NavClimber {
 
 impl NavSpace {
     pub fn is_empty(&self) -> bool {
-        self.points.is_empty() && self.ladders.is_empty()
+        self.points.is_empty() && self.fill.is_empty() && self.ladders.is_empty()
     }
 }
 

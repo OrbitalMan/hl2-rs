@@ -8,12 +8,16 @@ use super::{Controller, GoalState, STALE_RECHECK_TIME};
 use crate::ai_hull::HullType;
 use crate::npc_probe::{self, GroundConfig, NpcCollisionWorld, Query};
 use glam::Vec3;
+
+mod thin;
 use modkit_core::world_extension::{NavAdded, NavLadder, NavLink, NavSpace};
 use source_assets::navigation::{Graph, Link, Node, NODE_CLIMB, NODE_GROUND};
 
 /// Points dropped to the ground and links tried in one movement tick.
 const POINTS_PER_TICK: usize = 8;
 const PROBES_PER_TICK: usize = 6;
+/// Fill nodes tried for removal in one tick.
+const THIN_PER_TICK: usize = 2;
 /// Added nodes closer than this are not both kept.
 const APART: f32 = 24.;
 /// The longest link between added nodes, and from one to a node of the map.
@@ -43,7 +47,12 @@ pub(super) struct Extension {
     heads: std::collections::BTreeSet<usize>,
     /// Points still to drop to the ground, then pairs still to try.
     points: Vec<Vec3>,
+    fill: Vec<Vec3>,
     pairs: Option<Vec<(usize, usize)>>,
+    /// Nodes of fill points not tried for removal yet, and those removed, each with the node that
+    /// routes from there use instead.
+    optional: Vec<usize>,
+    dropped: std::collections::BTreeMap<usize, usize>,
 }
 
 impl Extension {
@@ -58,11 +67,16 @@ impl Extension {
         });
         let mut points = space.points.clone();
         points.reverse();
+        let mut fill = space.fill.clone();
+        fill.reverse();
         let mut extension = Self {
             installed: (graph.nodes.len(), graph.links.len()),
             graph,
             points,
+            fill,
             pairs: None,
+            optional: Vec::new(),
+            dropped: Default::default(),
             heads: Default::default(),
         };
         space.ladders.iter().for_each(|l| extension.ladder(l));
@@ -115,8 +129,10 @@ impl Extension {
             .iter()
             .any(|n| n.origin.distance_squared(point) < NEAR * NEAR)
     }
-    fn done(&self) -> bool {
-        self.points.is_empty() && self.pairs.as_ref().is_some_and(Vec::is_empty)
+    /// Whether routes may use it: until then its nodes may still change places.
+    pub(super) fn done(&self) -> bool {
+        let placed = self.points.is_empty() && self.fill.is_empty();
+        placed && self.pairs.as_ref().is_some_and(Vec::is_empty) && self.optional.is_empty()
     }
     fn added(&self) -> (usize, usize) {
         (
@@ -175,10 +191,15 @@ impl Extension {
             done: self.done(),
         }
     }
-    fn place<W: NpcCollisionWorld>(&mut self, world: &W, config: GroundConfig, query: Query<'_>) {
-        let Some(point) = self.points.pop() else {
-            return;
-        };
+    /// Drops a point to the ground and makes it a node if a character fits there; an `optional`
+    /// one may be taken out again.
+    fn place<W: NpcCollisionWorld>(
+        &mut self,
+        world: &W,
+        (point, optional): (Vec3, bool),
+        config: GroundConfig,
+        query: Query<'_>,
+    ) {
         let top = point + Vec3::Z * LIFT;
         let down = top - Vec3::Z * (LIFT + DROP);
         let hit = world.npc_trace_hull(top, down, config.hull, query).trace;
@@ -191,6 +212,9 @@ impl Extension {
             .any(|n| n.node_type == NODE_GROUND && n.origin.distance_squared(feet) < APART * APART);
         if crowded || !npc_probe::stand(world, feet, config, query) {
             return;
+        }
+        if optional {
+            self.optional.push(self.graph.nodes.len());
         }
         self.push(feet, 0., NODE_GROUND);
     }
@@ -228,8 +252,11 @@ impl Extension {
                 })
                 .collect();
             near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-            let chosen = near.into_iter().take(NEIGHBORS);
-            pairs.extend(chosen.map(|(b, _)| (a.min(b), a.max(b))));
+            // The nearest node of the map has a place beside them, so that they join it.
+            let of_map = near.iter().skip(NEIGHBORS).find(|(b, _)| *b < first);
+            let of_map = of_map.filter(|_| near.iter().take(NEIGHBORS).all(|(b, _)| *b >= first));
+            let chosen = near.iter().take(NEIGHBORS).chain(of_map);
+            pairs.extend(chosen.map(|&(b, _)| (a.min(b), a.max(b))));
         }
         pairs.into_iter().rev().collect()
     }
@@ -245,23 +272,16 @@ impl Extension {
         let (Some(from), Some(to)) = (self.stand(a), self.stand(b)) else {
             return;
         };
-        let walks = |from, to| walks(world, (from, to), config, query);
         let (low, high, a, b) = match from.z <= to.z {
             true => (from, to, a, b),
             false => (to, from, b, a),
         };
-        let level = high.z - low.z <= RISES;
-        let down = walks(high, low);
-        let up = (level && down) || walks(low, high);
-        if !up && !down {
-            return;
-        }
-        if !level && down && !(up && climbs(world, (low, high), config, query)) {
+        match travel(world, (low, high), config, query) {
+            Travel::Both => self.link(a, b, MOVE_GROUND),
             // From the higher end to the lower.
-            self.link(b, a, MOVE_GROUND | MOVE_DOWN_ONLY);
-            return;
+            Travel::Down => self.link(b, a, MOVE_GROUND | MOVE_DOWN_ONLY),
+            Travel::Neither => {}
         }
-        self.link(a, b, MOVE_GROUND);
     }
     fn step<W: NpcCollisionWorld>(&mut self, world: &W, doors: &[usize]) {
         if self.done() {
@@ -279,12 +299,56 @@ impl Extension {
             ..Default::default()
         };
         if !self.points.is_empty() {
-            (0..POINTS_PER_TICK).for_each(|_| self.place(world, config, query));
+            for _ in 0..POINTS_PER_TICK {
+                if let Some(point) = self.points.pop() {
+                    self.place(world, (point, false), config, query);
+                }
+            }
+        } else if !self.fill.is_empty() {
+            for _ in 0..POINTS_PER_TICK {
+                if let Some(point) = self.fill.pop() {
+                    self.place(world, (point, true), config, query);
+                }
+            }
         } else if self.pairs.is_none() {
+            self.order_fill();
             self.pairs = Some(self.candidates());
-        } else {
+        } else if self.pairs.as_ref().is_some_and(|p| !p.is_empty()) {
             (0..PROBES_PER_TICK).for_each(|_| self.try_link(world, config, query));
+        } else {
+            (0..THIN_PER_TICK).for_each(|_| self.thin(world, config, query));
+            if self.optional.is_empty() {
+                self.compact();
+            }
         }
+    }
+}
+
+/// How a link between a lower and a higher place is walked.
+#[derive(PartialEq)]
+enum Travel {
+    Both,
+    /// From the higher one only.
+    Down,
+    Neither,
+}
+
+fn travel<W: NpcCollisionWorld>(
+    world: &W,
+    (low, high): (Vec3, Vec3),
+    config: GroundConfig,
+    query: Query<'_>,
+) -> Travel {
+    let walks = |from, to| walks(world, (from, to), config, query);
+    let level = high.z - low.z <= RISES;
+    let down = walks(high, low);
+    let up = (level && down) || walks(low, high);
+    if !up && !down {
+        Travel::Neither
+    } else if !level && down && !(up && climbs(world, (low, high), config, query)) {
+        Travel::Down
+    } else {
+        Travel::Both
     }
 }
 

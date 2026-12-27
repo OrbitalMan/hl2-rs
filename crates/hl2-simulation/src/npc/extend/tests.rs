@@ -63,6 +63,40 @@ fn linked_points_route_through_a_doorway_and_dropping_them_restores_the_graph() 
     assert!(controller.nav_extension().is_none());
 }
 
+/// A bare floor needs few of the points offered on it, and routes still get around a wall.
+#[test]
+fn fill_points_stay_only_where_routes_need_them() {
+    let physics = walled();
+    let mut controller = make_controller(None);
+    let fill = NavSpace {
+        fill: grid(),
+        ..Default::default()
+    };
+    controller.set_nav_space(&fill);
+    let (nodes, _) = built(&physics, &mut controller);
+    assert!(nodes < grid().len() / 3, "{nodes} nodes");
+    // Nothing that was taken out split the rest.
+    let graph = &controller.extension.as_ref().expect("fill").graph;
+    let mut reached = std::collections::BTreeSet::from([0]);
+    let mut open = vec![0];
+    while let Some(from) = open.pop() {
+        for l in graph.links.iter() {
+            let other = [(l.source, l.destination), (l.destination, l.source)];
+            for (_, to) in other.into_iter().filter(|&(a, _)| a == from) {
+                if reached.insert(to) {
+                    open.push(to);
+                }
+            }
+        }
+    }
+    assert_eq!(reached.len(), graph.nodes.len());
+    let target = Vec3::new(200., 0., 0.);
+    let state = controller.request(key(1), request(target), pose(Vec3::ZERO), &physics, &[]);
+    assert_eq!(state, GoalState::Moving);
+    let route = &controller.snapshots()[0].route_feet;
+    assert!(route.iter().any(|p| p.y > 224.), "{route:?}");
+}
+
 /// The ends of a ladder are linked to the floors around them, and only climbers go between.
 #[test]
 fn a_ladder_of_added_space_is_routed_up_by_climbers_alone() {

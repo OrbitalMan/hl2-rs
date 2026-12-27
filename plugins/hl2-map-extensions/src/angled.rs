@@ -25,6 +25,7 @@ pub(crate) struct Start {
     volumes: usize,
     ladders: usize,
     points: usize,
+    fill: usize,
 }
 impl Start {
     pub fn new(w: &World, leaves: &[Leaf]) -> Self {
@@ -39,6 +40,7 @@ impl Start {
             leaves: leaves.len(),
             volumes: w.ambient_volumes.len(),
             points: w.nav.points.len(),
+            fill: w.nav.fill.len(),
             ladders: w.nav.ladders.len(),
         }
     }
@@ -205,7 +207,8 @@ impl Pose {
             });
             (volume.min, volume.max) = (b.min, b.max);
         }
-        for point in &mut w.nav.points[start.points..] {
+        let added = w.nav.points[start.points..].iter_mut();
+        for point in added.chain(&mut w.nav.fill[start.fill..]) {
             *point = self.point(*point);
         }
         for ladder in &mut w.nav.ladders[start.ladders..] {

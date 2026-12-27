@@ -483,5 +483,5 @@ fn a_door_has_walk_points_on_both_sides() {
     }
     // The volumes of the two rooms overlap in the doorway between them.
     let between = |p: &Vec3| lit.holds(*p + Vec3::Z) && dark.holds(*p + Vec3::Z);
-    assert!(world.nav.points.iter().any(between));
+    assert!(world.nav.fill.iter().any(between));
 }

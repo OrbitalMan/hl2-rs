@@ -48,7 +48,11 @@ pub enum LinkState {
 impl Controller {
     /// The graph routes are searched in: the map's, with what map files added.
     pub fn network(&self) -> Option<&Graph> {
-        let extended = self.extension.as_ref().map(|e| &e.graph);
+        let extended = self
+            .extension
+            .as_ref()
+            .filter(|e| e.done())
+            .map(|e| &e.graph);
         extended.or(self.graph.as_ref())
     }
     /// The state of a link of `network`.

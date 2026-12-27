@@ -1,11 +1,13 @@
-//! Where characters may walk in what a building adds: points on its floors, through its doors
-//! and openings and up its stairs. The game drops each to the ground, keeps those a character
-//! fits at and links them into the map's node graph.
+//! Where characters may walk in what a building adds. Points by its doors and openings and at
+//! the ends of its stairs are always wanted; points on its floors, in its doorways and along its
+//! stairs only where routes would miss them. The game drops each to the ground, keeps those a
+//! character fits at and links them into the map's node graph.
 
 use crate::Catalog;
 use crate::geometry::{Facing, Rect};
 use crate::plan::{Building, PlacedLink, Room, Storey};
 use glam::{Vec2, Vec3};
+use modkit_core::world_extension::NavSpace;
 
 /// Between floor points: under twice a character's width, so none misses a doorway by much.
 const APART: f32 = 56.;
@@ -19,26 +21,28 @@ const OUTDOORS: [f32; 2] = [40., 120.];
 /// A facade opening: the facing of its wall, the planes of its two sides and its rectangle.
 pub(crate) type Opening = (Facing, (f32, f32), Rect);
 
-pub(crate) fn points(building: &Building, openings: &[Opening], catalog: &Catalog) -> Vec<Vec3> {
-    let mut points = Vec::new();
+pub(crate) fn points(
+    building: &Building,
+    openings: &[Opening],
+    catalog: &Catalog,
+    nav: &mut NavSpace,
+) {
     for (s, storey) in building.storeys.iter().enumerate() {
-        floors(storey, &mut points);
-        doors(storey, &mut points);
+        floors(storey, &mut nav.fill);
+        doors(storey, nav);
         if let Some(above) = building.storeys.get(s + 1) {
             for link in storey.links.iter().filter(|link| !link.ladder) {
-                stairs(link, (storey, above), catalog, &mut points);
+                stairs(link, (storey, above), catalog, nav);
             }
         }
     }
     for &opening in openings {
-        through(opening, &mut points);
+        through(opening, building, nav);
     }
-    for facade in &building.facades {
-        for flight in &facade.stairs {
-            points.extend(flight.tops().chain(flight.approach()));
-        }
+    for flight in building.facades.iter().flat_map(|facade| &facade.stairs) {
+        nav.fill.extend(flight.tops());
+        nav.points.extend(flight.approach());
     }
-    points
 }
 
 /// From `low` to `high` at most [`APART`] apart, both ends included.
@@ -51,29 +55,36 @@ fn spread(low: f32, high: f32) -> impl Iterator<Item = f32> {
     (0..=steps).map(move |n| low + (high - low) * n as f32 / steps.max(1) as f32)
 }
 
+/// A grid over each room's floor, from its middle out.
 fn floors(storey: &Storey, points: &mut Vec<Vec3>) {
     for room in &storey.rooms {
+        let first = points.len();
         for x in spread(room.min[0], room.max[0]) {
             let column = spread(room.min[1], room.max[1]);
             let floor = |y| room.lining.floor_at(Vec2::new(x, y), storey.floor);
             points.extend(column.map(|y| Vec3::new(x, y, floor(y))));
         }
+        let middle = (Vec2::from(room.min) + Vec2::from(room.max)) / 2.;
+        let out = |p: &Vec3| p.truncate().distance_squared(middle);
+        points[first..].sort_by(|a, b| out(a).total_cmp(&out(b)));
     }
 }
 
-fn doors(storey: &Storey, points: &mut Vec<Vec3>) {
+fn doors(storey: &Storey, nav: &mut NavSpace) {
     for door in &storey.doors {
         let gap = door.gap();
         let middle = ((gap.min + gap.max) / 2.).with_z(gap.min.z);
         let mut across = Vec3::ZERO;
         let axis = door.outward.axis;
         across[axis] = (gap.max[axis] - gap.min[axis]) / 2. + APPROACH;
-        points.extend([middle - across, middle, middle + across]);
+        nav.points.extend([middle - across, middle + across]);
+        nav.fill.push(middle);
     }
 }
 
-/// Points either side of a facade opening, and out on the ground before it.
-fn through((facing, depth, rect): Opening, points: &mut Vec<Vec3>) {
+/// Points either side of a facade opening, and out on the ground before it. Inside, a window's
+/// point is on the floor under it.
+fn through((facing, depth, rect): Opening, building: &Building, nav: &mut NavSpace) {
     let (a, b) = facing.tangents();
     let mut middle = Vec3::ZERO;
     (middle[a], middle[b]) = ((rect.min.x + rect.max.x) / 2., rect.min.y);
@@ -81,16 +92,30 @@ fn through((facing, depth, rect): Opening, points: &mut Vec<Vec3>) {
         true => depth,
         false => (depth.1, depth.0),
     };
-    let mut at = |plane: f32| {
+    let at = |plane: f32| {
         let mut point = middle;
         point[facing.axis] = plane;
-        points.push(point);
+        point
     };
-    at(inner - facing.sign * APPROACH);
-    at((inner + face) / 2.);
-    for out in OUTDOORS {
-        at(face + facing.sign * out);
-    }
+    let inside = at(inner - facing.sign * APPROACH);
+    nav.points
+        .push(inside.with_z(floor_under(building, inside)));
+    nav.fill.push(at((inner + face) / 2.));
+    nav.points
+        .extend(OUTDOORS.map(|out| at(face + facing.sign * out)));
+}
+
+/// The floor under `point` of the room it is in, or its own height outside them.
+pub(crate) fn floor_under(building: &Building, point: Vec3) -> f32 {
+    let at = point.truncate();
+    let rooms = building.storeys.iter();
+    rooms
+        .flat_map(|s| s.rooms.iter().map(move |room| (room, s.floor)))
+        .filter(|(r, _)| at.cmpge(r.min.into()).all() && at.cmple(r.max.into()).all())
+        .map(|(r, floor)| r.lining.floor_at(at, floor))
+        .filter(|&floor| floor <= point.z + 1.)
+        .max_by(f32::total_cmp)
+        .unwrap_or(point.z)
 }
 
 /// Every other step of the flight from `foot` to `arrive`, and where it starts and ends.
@@ -98,7 +123,7 @@ fn stairs(
     link: &PlacedLink,
     (storey, above): (&Storey, &Storey),
     catalog: &Catalog,
-    points: &mut Vec<Vec3>,
+    nav: &mut NavSpace,
 ) {
     let origin = Vec2::new(link.origin[0], link.origin[1]);
     let holds =
@@ -118,12 +143,12 @@ fn stairs(
     let forward = Vec2::new(cos.round(), sin.round());
     let at = |along: f32, z: f32| (origin + forward * along).extend(z);
     let length = steps as f32 * kit.tread;
-    points.push(at(-INSET, foot));
-    points.extend((0..steps).step_by(2).map(|n| {
+    nav.points.push(at(-INSET, foot));
+    nav.fill.extend((0..steps).step_by(2).map(|n| {
         let z = foot + rise * (n + 1) as f32 / steps as f32;
         at((n as f32 + 0.5) * kit.tread, z)
     }));
-    points.extend([
+    nav.points.extend([
         at(length + INSET, arrive),
         at(length + APPROACH * 2., arrive),
     ]);
