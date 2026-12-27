@@ -65,7 +65,7 @@ pub(super) fn scripted_sequence(scene: &mut Scene, d: &Delivery) -> bool {
         "beginsequence" => scene.begin_sequence(d.world, d.id),
         "movetoposition" => scene.move_to_position(d.world, d.id),
         crate::entities::sequences::SCRIPT_THINK => scene.script_think(d.world, d.id),
-        "cancelsequence" => scene.end_sequence(d.world, d.id, true),
+        "cancelsequence" => scene.cancel_sequence(d.world, d.id),
         _ => return false,
     }
     true

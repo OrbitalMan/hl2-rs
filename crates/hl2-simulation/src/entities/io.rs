@@ -414,7 +414,8 @@ impl Scene {
         if Scene::hides_when_disabled(class) {
             self.states[id].visible = enabled && !inputs::hidden_by_render(self, id, e);
         }
-        if enabled {
+        // A relay's is when it fires again: CLogicRelay::InputEnable leaves that alone.
+        if enabled && class != "logic_relay" {
             self.states[id].timer_at = self.time
                 + if class == "logic_timer" {
                     self.timer_interval(e)

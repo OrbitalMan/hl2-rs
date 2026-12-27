@@ -1,7 +1,7 @@
 //! Scripted sequences and the AI's animation bridge: activities, sequence events, script moves
 //! and scripted_sequence playback.
 
-use super::{metropolice_idle_activity, number, sequence_finish, Pending, Scene, SceneMoveCommand};
+use super::{metropolice_idle_activity, number, sequence_finish, Scene, SceneMoveCommand};
 use crate::physics;
 use glam::Vec3;
 use modkit_core::World;
@@ -358,21 +358,6 @@ impl Scene {
         self.queue_script_input(id, input, 1.);
     }
 
-    /// Queues a script's own BeginSequence or MoveToPosition `delay` seconds from now.
-    fn queue_script_input(&mut self, id: usize, input: &str, delay: f64) {
-        self.sequence += 1;
-        self.queue.push(Pending {
-            due: self.time + delay,
-            sequence: self.sequence,
-            target: format!("#{id}"),
-            input: input.into(),
-            parameter: String::new(),
-            caller: id,
-            activator: usize::MAX,
-            opener: None,
-        });
-    }
-
     /// MoveToPosition: the actor goes to the mark and idles there (m_iszIdle) until
     /// BeginSequence plays the action.
     pub(super) fn move_to_position(&mut self, world: &World, id: usize) {
@@ -401,26 +386,9 @@ impl Scene {
 
     fn start_script(&mut self, world: &World, id: usize) {
         let script = self.ent(world, id);
-        let name = script.get("m_iszEntity").unwrap_or("");
         // Where the script is now: a dropship brings its own along.
         let mark = self.states[id].origin;
-        let actor = world
-            .entities
-            .iter()
-            .enumerate()
-            .filter(|(i, e)| {
-                !self.states[*i].killed
-                    && e.is_actor()
-                    && (e.is_named(name) || e.class().eq_ignore_ascii_case(name))
-            })
-            .min_by(|(a, _), (b, _)| {
-                self.states[*a]
-                    .origin
-                    .distance_squared(mark)
-                    .total_cmp(&self.states[*b].origin.distance_squared(mark))
-            })
-            .map(|(i, _)| i);
-        let Some(actor) = actor else {
+        let Some(actor) = self.find_script_actor(world, id) else {
             return self.retry_script_search(id);
         };
         if self.states[actor]
@@ -494,17 +462,6 @@ impl Scene {
             }
         }
         self.start_script_play(world, id, actor);
-    }
-
-    /// CAI_ScriptedSequence::ScriptThink without an NPC: CancelScript (OnCancelSequence, and
-    /// OnCancelFailedSequence for a script that never started) and another search in 1 s, so
-    /// an actor a point_template spawns later is found (d1_trainstation_01's ss_luggageShove).
-    /// The think rides the input queue under SCRIPT_THINK, which is not an entity input: not
-    /// counted, not traced. The cancel of other scripts of the same name is not modeled.
-    fn retry_script_search(&mut self, id: usize) {
-        self.fire(id, "OnCancelSequence", usize::MAX);
-        self.fire(id, "OnCancelFailedSequence", usize::MAX);
-        self.queue_script_input(id, SCRIPT_THINK, 1.);
     }
 
     /// The retry's think: the same search, still waiting for BeginSequence if it was.
@@ -657,6 +614,12 @@ impl Scene {
         for output in fired {
             self.fire(id, &output, actor);
         }
+    }
+
+    /// CancelSequence: with the script goes its search for an actor (StopThink).
+    pub(super) fn cancel_sequence(&mut self, world: &World, id: usize) {
+        self.stop_script_search(id);
+        self.end_sequence(world, id, true);
     }
 
     pub(super) fn end_sequence(&mut self, world: &World, id: usize, cancel: bool) {

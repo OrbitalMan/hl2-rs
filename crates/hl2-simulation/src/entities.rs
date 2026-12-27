@@ -48,6 +48,7 @@ mod riding;
 pub use parenting::Parent;
 pub mod pushers;
 pub mod screen_overlay;
+pub(crate) mod script_search;
 mod sequences;
 pub(crate) use sequences::custom_move_walks;
 mod startup;
@@ -266,6 +267,8 @@ pub struct State {
     pub facing: facing_queue::FacingQueue,
     script_actor: Option<usize>,
     pub scripted_by: Option<usize>,
+    /// Its NPC's state at the last decision, for the scripts that look for an actor.
+    pub(crate) mind: script_search::Mind,
     /// Map I/O can suppress automatic sleep and chatter without taking over the actor.
     pub(crate) in_script: bool,
     /// TurnBoneFollowersOff: nothing meets the bones of npc_dog.

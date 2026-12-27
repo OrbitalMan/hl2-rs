@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-27 - Scripts take who can play them, near them; an enabled relay fires at once
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed: a `scripted_sequence` looks for its actor within `m_flRadius`, by name (which may end in `*`), else by class.
+  It leaves alone who is in a fight, and who is alert if it asks by class, unless it overrides the state (flag 64); who
+  plays another script is the last resort. `CancelSequence` also ends the search for an actor. `Enable` no longer keeps
+  a `logic_relay` from firing for a second.
+- Why: retail (Source SDK `game/server/scripted.cpp` FindScriptEntity and InputCancelSequence, `ai_basenpc.cpp`
+  CanPlaySequence, `logicrelay.cpp`), found on the way to people who use windows and lights.
+- Tested how (macOS): `cargo test -p hl2-simulation --lib` (1796 passed, five new), strict Clippy, the architecture
+  check, the 104 packaged replays (all pass; `physcannon-npc-impact` missed its screenshot file once and passed when
+  run again with the same inputs).
+- Result: as in the SDK, but that of several who fit the nearest is taken, not the first of the map's entities.
+- Still broken or not tested: no comparison with the native game; whether a campaign script now waits for an actor it
+  used to find too far away was checked only by the packaged replays; Windows and Linux.
+- Next: people who use windows and lights.
+
 ## 2026-12-27 - Nobody gets stuck on the side planks of hollow stairs
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

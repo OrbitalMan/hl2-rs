@@ -303,6 +303,29 @@ mod tests {
         }
     }
 
+    /// CLogicRelay::InputEnable only clears the flag: a Trigger right after it fires.
+    #[test]
+    fn an_enabled_relay_fires_at_once() {
+        let relay = [
+            ("classname", "logic_relay"),
+            ("targetname", "relay"),
+            ("StartDisabled", "1"),
+            ("OnTrigger", "count,Add,1,0,-1"),
+        ];
+        let count = entity(&[("classname", "math_counter"), ("targetname", "count")]);
+        let world = World {
+            entities: vec![entity(&relay), count],
+            ..Default::default()
+        };
+        let mut scene = Scene::new(&world);
+        for input in ["Trigger", "Enable", "Trigger"] {
+            scene.send_named("relay", input, "", 0.);
+            scene.tick(&world, Vec3::ZERO, 0.015);
+        }
+        scene.tick(&world, Vec3::ZERO, 0.015);
+        assert_eq!(scene.states[1].value, 1.);
+    }
+
     #[test]
     fn a_color_blend_sends_the_color_between_its_two() {
         let world = World {

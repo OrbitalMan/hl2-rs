@@ -382,6 +382,7 @@ impl Scene {
             facing: Default::default(),
             script_actor: None,
             scripted_by: None,
+            mind: Default::default(),
             in_script: false,
             bones_off: false,
             player_goes_through: false,

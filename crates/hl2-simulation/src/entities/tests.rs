@@ -27,6 +27,7 @@ mod parenting;
 mod root_motion;
 mod scenes;
 mod script_play;
+mod script_search;
 mod touch;
 mod trains;
 #[test]

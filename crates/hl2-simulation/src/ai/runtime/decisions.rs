@@ -1,6 +1,7 @@
 //! Decision cadence for quiet actors. Movement and animation events have their own clocks.
 use super::{AiActor, AiClass, AiRuntime, NpcState, PlayerState, THINK_INTERVAL};
 use crate::ai::{efficiency::efficiency, senses::sound};
+use crate::entities::script_search::Mind;
 use crate::entities::Scene;
 use modkit_core::Entity;
 use serde::Serialize;
@@ -39,7 +40,7 @@ impl AiRuntime {
                         && now >= actor.last_think + self.decision_interval(id, scene, player))))
     }
 
-    pub(super) fn record_decision(&mut self, id: usize, scene: &Scene, player: PlayerState) {
+    pub(super) fn record_decision(&mut self, id: usize, scene: &mut Scene, player: PlayerState) {
         let interval = self.decision_interval(id, scene, player);
         let actor = self
             .actors
@@ -48,6 +49,7 @@ impl AiRuntime {
         actor.decisions.count += 1;
         actor.decisions.interval = interval;
         actor.next_think = scene.time + interval;
+        scene.states[id].mind = Mind::of(actor.npc.state, actor.npc.ideal_state);
     }
 
     fn decision_interval(&self, id: usize, scene: &Scene, player: PlayerState) -> f64 {
