@@ -1,5 +1,11 @@
 # STATUS
 
+Use dismisses a citizen too (2026-12-27): with `npc_citizen_auto_player_squad 0` and
+`npc_citizen_auto_player_squad_allow_use 1`, Use takes a citizen into the squad or lets him go, with the follow and stay
+lines; with the first at 0 nobody joins on his own. A citizen the map also gives a follow goal keeps walking after the
+player, as the SDK has it (`d3_c17_10a`). Run `cargo test --locked -p hl2-simulation --lib squad_use`. The native game
+side by side and Windows are **not tested**.
+
 Textures of a new map are uploaded together (2026-12-27, O49): on an M1 Pro `d1_trainstation_02` is playable after 0.84 s
 instead of 0.99 s as the second load of a run, and level changes are 60 to 90 ms shorter. A first start is not faster.
 Run `cargo test --locked -p hl2-bevy --lib texture_batch`. What the frame after an install waits for now is

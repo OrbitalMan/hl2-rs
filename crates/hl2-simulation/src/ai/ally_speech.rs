@@ -27,7 +27,17 @@ const CONCEPTS: [(&str, bool, f32, f32); 5] = [
 ];
 
 /// What the player's use and what he throws is answered with.
-const ANSWER_CONCEPTS: [&str; 4] = ["TLK_USE", HELLO, "TLK_IDLE", HIT_BY_PLAYER];
+const ANSWER_CONCEPTS: [&str; 7] = [
+    "TLK_USE",
+    HELLO,
+    "TLK_IDLE",
+    HIT_BY_PLAYER,
+    "TLK_STARTFOLLOW",
+    "TLK_STOPFOLLOW",
+    "TLK_COMMANDED",
+];
+/// What a squad member's answer to the player brings along besides [`KNOWN_CRITERIA`].
+const COMMAND_CRITERIA: [&str; 2] = ["numselected", "useradio"];
 /// Something that the player threw hit him.
 pub const HIT_BY_PLAYER: &str = "TLK_PLYR_PHYSATK";
 const HELLO: &str = "TLK_HELLO";
@@ -196,7 +206,7 @@ impl AllySpeech {
         let concepts: Vec<&str> = CONCEPTS.iter().map(|c| c.0).collect();
         let mut responses = talker.responses_for_concepts(&concepts);
         let mut known = CriteriaSet::default();
-        for key in KNOWN_CRITERIA {
+        for key in KNOWN_CRITERIA.into_iter().chain(COMMAND_CRITERIA) {
             known.append(key, "", 1.);
         }
         let map = OnMap::new(world);
@@ -253,6 +263,11 @@ impl AllySpeech {
         let changed = npc.last_schedule.as_deref() != schedule;
         npc.last_schedule = schedule.map(str::to_owned);
         changed && schedule.is_some()
+    }
+    /// SetSpokeConcept(TLK_HELLO): he greets no more.
+    pub fn mark_greeted(&mut self, id: usize) {
+        let npc = self.npcs.entry(id).or_default();
+        npc.history.entry(HELLO.to_owned()).or_default();
     }
     /// CAI_PlayerAlly::SpeakIfAllowed(concept): what the speaker says, if he may and a rule
     /// answers, else why not. `random` draws in [0, 1).

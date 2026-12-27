@@ -345,6 +345,9 @@ pub(super) struct CommanderState {
     pub(super) update_at: f64,
     /// `npc_citizen_auto_player_squad_allow_use`: Use on a citizen asks it into the squad.
     pub(super) allow_use: bool,
+    /// `npc_citizen_auto_player_squad` 0 (stored inverted: the game's own value is 1): nobody joins
+    /// on his own, and an allowed Use also dismisses.
+    pub(super) manual: bool,
 }
 
 /// One autosquad candidate (SDK SquadCandidate_t).
@@ -375,7 +378,9 @@ impl AiRuntime {
         let precriminal = scene.globals.is_on("gordon_precriminal");
         self.track_last_close(scene, &player, now);
         self.remove_stragglers(world, scene, physics, &player, now);
-        self.autosquad(world, scene, physics, &player, precriminal, now);
+        if !self.commander.manual {
+            self.autosquad(world, scene, physics, &player, precriminal, now);
+        }
     }
 
     /// Both authored members and new recruits inherit the representative's order.
@@ -446,13 +451,18 @@ impl AiRuntime {
         PhysicsSight { physics, world }.visible(eye, player.eye(), &[id])
     }
 
-    /// RemoveFromPlayerSquad: leave the named squad and stop following
-    /// (unless the citizen follows by spawnflag alone).
+    /// RemoveFromPlayerSquad: leave the named squad and stop following, also a citizen who
+    /// followed by `SF_CITIZEN_FOLLOW` (ClearFollowTarget).
     fn leave_player_squad(&mut self, world: &World, scene: &mut Scene, id: usize) {
         self.remove_from_squad(id, PLAYER_SQUAD_NAME, false, world, scene);
         // Keep joined_at for the 60-second rejoin gate.
         let actor = self.actors.get_mut(&id).expect("leaving member");
         actor.order(None);
+        if let AiClass::Humanoid(h) = &mut actor.class {
+            if let Some(follow) = &mut h.follow {
+                follow.sf_follow = false;
+            }
+        }
         if let Some(original) = actor.squad_name.clone() {
             self.add_to_squad(id, &original, scene.time);
         }

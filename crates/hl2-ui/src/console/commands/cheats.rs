@@ -63,6 +63,14 @@ pub(super) fn ladder_use_only_value(console: &Console) -> Option<String> {
     Some(u8::from(console.ladder_use_only).to_string())
 }
 
+pub(super) fn squad_auto(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    bool_cvar(console, spec, args, |c| &mut c.squad_auto)
+}
+
+pub(super) fn squad_auto_value(console: &Console) -> Option<String> {
+    Some(u8::from(console.squad_auto).to_string())
+}
+
 pub(super) fn squad_allow_use(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
     bool_cvar(console, spec, args, |c| &mut c.squad_allow_use)
 }

@@ -1,5 +1,16 @@
 # MODLOG
 
+## 2026-12-27 - Use dismisses a citizen from the squad
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
+- Changed: `npc_citizen_auto_player_squad` (default 1). At 0 the autosquad step is skipped (stragglers still leave) and an allowed Use toggles membership, speaking TLK_STARTFOLLOW, TLK_COMMANDED or TLK_STOPFOLLOW with `numselected` and `useradio`. A Use the squad takes gives no greeting. Leaving the squad also ends following by `SF_CITIZEN_FOLLOW`.
+- Why: owner request.
+- Tested how (macOS): unit tests (`squad_use`, the cvar golden); in the hidden packaged game on `d1_canals_01` (spawned citizen: lines and HUD on both presses) and `d3_c17_10a` (a spawned citizen followed while in the squad and stayed once dismissed; a map member's dismissal dropped the HUD count, and the map's `ai_goal_follow` kept him walking); `scripts/checks/validate.sh`.
+- Result: works as described.
+- Still broken or not tested: a side-by-side run of the native game, the replay suite, Windows and Linux. Frame time was not measured: the change runs only on a Use press and in the 2 s squad evaluation, where it removes work.
+- Plugin rules read: yes; exceptions: none.
+- Next: join and order speech.
+
 ## 2026-12-27 - The textures of a map are uploaded together (O49)
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). One review subagent (model not recorded).

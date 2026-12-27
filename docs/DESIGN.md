@@ -5869,9 +5869,10 @@ outright (`bTestEnemies = false` in `ShouldAutoSummon`); after the long
 wait the long-time branch pre-empts that branch and the test applies again.
 Explicit recall bypasses that check. The timer is shared across the order. Deferred items include
 TargetOrder entity semantics, per-member valid-goal adjustment (shared goal
-here), order speech, +USE toggle behind
-`npc_citizen_auto_player_squad_allow_use` (default 0), and the cvars
-themselves (SDK defaults as constants). Verification: synthetic tests
+here), order speech and the cvars
+themselves (SDK defaults as constants; the two `npc_citizen_auto_player_squad` cvars of the Use
+toggle exist since 2026-12-27: CNPC_Citizen::CommanderUse, TogglePlayerSquadState, and
+RemoveFromPlayerSquad clearing the follow target). Verification: synthetic tests
 (send goal point, double-press recall, deny without squad); packaged
 SEND and subsequent movement checked on `d3_c17_10a` on 2026-12-17.
 

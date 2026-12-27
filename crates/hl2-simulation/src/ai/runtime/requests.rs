@@ -650,8 +650,9 @@ impl AiRuntime {
             return false;
         };
         if push::companion(&actor.class) {
-            self.companion_used(id, world, scene, physics, player);
-            self.commander_use(id, world, scene);
+            if !self.commander_use(id, world, scene, physics, player) {
+                self.companion_used(id, world, scene, physics, player);
+            }
             return true;
         }
         if actor.class.cop().is_none() {

@@ -189,6 +189,13 @@ pub const COMMANDS: &[Spec] = &[
         cheats::ladder_use_only_value,
     ),
     cvar(
+        "npc_citizen_auto_player_squad",
+        "npc_citizen_auto_player_squad [0|1]: citizens join the player's squad on their own",
+        BOOLEAN,
+        cheats::squad_auto,
+        cheats::squad_auto_value,
+    ),
+    cvar(
         "npc_citizen_auto_player_squad_allow_use",
         "npc_citizen_auto_player_squad_allow_use [0|1]: let Use ask a citizen into the player's squad",
         BOOLEAN,

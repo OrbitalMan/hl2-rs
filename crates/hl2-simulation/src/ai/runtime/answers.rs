@@ -2,8 +2,10 @@
 //! CommanderUse and SimpleUse, npc_barney.cpp UseFunc), and what the actors of a scene say to
 //! what he does around them (InterjectResponse, which d1_trainstation_05 sends).
 //!
-//! Not reconstructed: the squad that follows the player and what its members say when used
-//! (d3_c17), and the answer of a citizen beside the one who puts a question.
+//! A use that changes the squad is `squads/commander_use.rs`'s instead.
+//!
+//! Not reconstructed: the idle question of a citizen who could join the squad, and the answer of a
+//! citizen beside the one who puts a question.
 use super::{speech, AiRuntime, PlayerState};
 use crate::{entities::Scene, physics::Physics, player_use::ALLIES};
 use modkit_core::World;

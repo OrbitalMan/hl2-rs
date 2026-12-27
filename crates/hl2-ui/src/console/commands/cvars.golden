@@ -36,6 +36,19 @@ sv_ladder_useonly
     value Some("0")
   1 1: error "sv_ladder_useonly [0|1]: require Use to mount an authored ladder"
     value Some("0")
+npc_citizen_auto_player_squad
+  query: no effect
+    | "npc_citizen_auto_player_squad" = "1"
+    value Some("1")
+  0: no effect
+    | npc_citizen_auto_player_squad 0
+    value Some("0")
+  x: error "npc_citizen_auto_player_squad [0|1]: citizens join the player's squad on their own"
+    value Some("1")
+  9: error "npc_citizen_auto_player_squad [0|1]: citizens join the player's squad on their own"
+    value Some("1")
+  1 1: error "npc_citizen_auto_player_squad [0|1]: citizens join the player's squad on their own"
+    value Some("1")
 npc_citizen_auto_player_squad_allow_use
   query: no effect
     | "npc_citizen_auto_player_squad_allow_use" = "0"
