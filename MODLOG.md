@@ -1,5 +1,19 @@
 # MODLOG
 
+## 2026-12-27 - The geometry overlay shows places of interest
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`) and Claude Opus 5.6
+  (`claude-opus-5-6`). No subagents.
+- Changed: `debug_geometry 3` marks every hint entity, seats among them, and every place a `scripted_sequence` sends its
+  NPC to: a turquoise diamond with the way they face, and within 384 units what is done there.
+- Why: owner: seats and the places by the plasma TV should be seen as walk points are.
+- Tested how (macOS): the debug plugin tests (one new), strict Clippy; hidden packaged game: the seats of the station's
+  sofa and `tv_press_start`, `tv_press_stop` before the TV.
+- Result: as asked. The TV is no hint; what is marked is where its viewer stands to press it.
+- Still broken or not tested: the frame time of the overlay; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: characters on the planks of hollow stairs.
+
 ## 2026-12-27 - Sparser walk points in map extensions
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`) and Claude Opus 5.6

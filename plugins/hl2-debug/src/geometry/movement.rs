@@ -1,9 +1,12 @@
 //! `debug_geometry 3`: what NPCs move by. The nodes of the map's network and the links between
-//! them, the box each NPC moves with, and what it runs into, stands on or is touched by.
+//! them, the places of interest hints mark, the box each NPC moves with, and what it runs into,
+//! stands on or is touched by.
 
 use super::outline::{edges_seen, label, segment};
 use super::shape::{Pose, Shape, box_edges, brush_edges};
 use super::{Camera, Survey};
+
+mod places;
 use glam::{Mat4, Vec2, Vec3};
 use hl2_map_edit::geometry::Aabb;
 use hl2_simulation::npc::network::{
@@ -36,6 +39,8 @@ pub enum Ink {
     Air,
     Climb,
     Jump,
+    /// A place of interest: a hint of the map or of an extension.
+    Place,
     /// A link an NPC just failed on, and one that is switched off.
     Stale,
     Off,
@@ -53,6 +58,14 @@ pub struct Line {
     pub ends: [Vec2; 2],
     pub ink: Ink,
     pub alpha: f32,
+}
+
+/// A name on the image, in the colour of what it names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Label {
+    pub at: Vec2,
+    pub text: String,
+    pub ink: Ink,
 }
 
 /// One NPC as it moves.
@@ -79,20 +92,22 @@ pub struct Scene<'a> {
 /// What the mode knows between frames.
 #[derive(Default)]
 pub struct Movement {
-    /// The map and its counts of nodes and links.
-    stamp: (String, [usize; 2]),
+    /// The map and its counts of nodes, links and entities.
+    stamp: (String, [usize; 3]),
     tick: usize,
     /// The nodes nothing hid when they were last looked for.
     seen: Vec<bool>,
     /// How each link is travelled, with its ends.
     links: Vec<Option<(Way, [usize; 2])>>,
+    places: Vec<places::Place>,
     lines: Vec<Line>,
-    labels: Vec<(Vec2, String)>,
+    labels: Vec<Label>,
 }
 
 impl Movement {
     fn update(&mut self, world: &World, network: Option<&Graph>) {
-        let counts = network.map_or([0, 0], |g| [g.nodes.len(), g.links.len()]);
+        let [nodes, links] = network.map_or([0, 0], |g| [g.nodes.len(), g.links.len()]);
+        let counts = [nodes, links, world.entities.len()];
         if self.stamp.0 == world.name && self.stamp.1 == counts {
             return;
         }
@@ -103,6 +118,7 @@ impl Movement {
         self.links = links
             .map(|l| Some((Way::of_any(l)?.1, ends(l.source, l.destination)?)))
             .collect();
+        self.places = places::of(world);
         // The first frame looks for all of them.
         self.tick = 0;
     }
@@ -118,12 +134,10 @@ impl Movement {
         }
     }
 
-    fn network(&mut self, scene: &Scene, camera: &Camera) {
+    fn network(&mut self, scene: &Scene, camera: &Camera, first: bool) {
         let Some(graph) = scene.network else {
             return;
         };
-        let first = self.tick == 0;
-        self.tick += 1;
         let part = self.tick % PARTS;
         for (n, node) in graph.nodes.iter().enumerate() {
             let Some(at) = place(node) else {
@@ -218,13 +232,16 @@ fn faded(distance: f32) -> f32 {
 
 impl Survey {
     /// What `debug_geometry 3` draws for this camera, the most telling lines last, and the names
-    /// of what ended moves. `look` with the same world comes first.
-    pub fn movement(&mut self, scene: &Scene, camera: &Camera) -> (&[Line], &[(Vec2, String)]) {
+    /// of places and of what ended moves. `look` with the same world comes first.
+    pub fn movement(&mut self, scene: &Scene, camera: &Camera) -> (&[Line], &[Label]) {
         let mut movement = std::mem::take(&mut self.movement);
         movement.lines.clear();
         movement.labels.clear();
         movement.update(scene.world, scene.network);
-        movement.network(scene, camera);
+        let first = movement.tick == 0;
+        movement.tick += 1;
+        movement.network(scene, camera, first);
+        movement.places(scene, camera, first);
         let mut met: Vec<(Shape, Ink)> = Vec::new();
         for mover in scene.movers {
             if !in_sight(scene, camera, mover.bounds) {
@@ -245,7 +262,9 @@ impl Survey {
         for (shape, ink) in met {
             let segments = self.contact_segments(scene, camera, shape);
             if ink == Ink::Stopped {
-                movement.labels.extend(label(scene.world, shape, &segments));
+                let name = label(scene.world, shape, &segments);
+                let name = name.map(|(at, text)| Label { at, text, ink });
+                movement.labels.extend(name);
             }
             let lines = segments.into_iter().map(|ends| Line {
                 ends,

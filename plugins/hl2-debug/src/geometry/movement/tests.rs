@@ -98,7 +98,7 @@ impl Setup {
             clear: &self.clear,
         };
         let (lines, labels) = survey.movement(&scene, &camera);
-        let names = labels.iter().map(|(_, name)| name.clone());
+        let names = labels.iter().map(|label| label.text.clone());
         (lines.to_vec(), names.collect())
     }
     fn count(&self, ink: Ink) -> usize {
@@ -195,4 +195,57 @@ fn a_clip_brush_of_an_entity_is_outlined_though_nobody_sees_it() {
     let (lines, names) = setup.draw(&mut Survey::default());
     assert_eq!(lines.iter().filter(|l| l.ink == Ink::Stopped).count(), 12);
     assert_eq!(names, ["entity 0 func_brush"]);
+}
+
+#[test]
+fn a_hint_is_marked_and_named_by_what_is_done_there() {
+    let mut setup = Setup::default();
+    let mut hint = |keys: &[(&str, &str)]| {
+        let properties = keys.iter().map(|&(k, v)| (k.into(), v.into())).collect();
+        setup
+            .world
+            .entities
+            .push(modkit_core::Entity { properties });
+    };
+    hint(&[
+        ("classname", "info_node_hint"),
+        ("targetname", "sofa_seat0"),
+        ("origin", "0 0 0"),
+        ("hinttype", "12"),
+        ("hintactivity", "ACT_BUSY_SIT_CHAIR"),
+    ]);
+    hint(&[
+        ("classname", "info_hint"),
+        ("origin", "0 40 0"),
+        ("hinttype", "13"),
+    ]);
+    hint(&[("classname", "info_node"), ("origin", "0 0 0")]);
+    // Marks share a spot; a sequence played on the spot has none.
+    for name in ["tv_on", "tv_off"] {
+        hint(&[
+            ("classname", "scripted_sequence"),
+            ("targetname", name),
+            ("origin", "0 -40 0"),
+            ("m_fMoveTo", "1"),
+            ("m_iszPlay", "press"),
+        ]);
+    }
+    hint(&[
+        ("classname", "scripted_sequence"),
+        ("origin", "0 80 0"),
+        ("m_fMoveTo", "0"),
+    ]);
+    let (lines, names) = setup.draw(&mut Survey::default());
+    assert_eq!(
+        names,
+        [
+            "sofa_seat0 ACT_BUSY_SIT_CHAIR",
+            "hint 13",
+            "tv_on press, tv_off press"
+        ]
+    );
+    let marks = lines.iter().filter(|l| l.ink == Ink::Place).count();
+    assert_eq!(marks, 3 * (4 + 1));
+    setup.clear = |_, _| false;
+    assert_eq!(setup.count(Ink::Place), 0);
 }
