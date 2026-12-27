@@ -7,6 +7,7 @@ use crate::format::{LadderKit, Panel, StairsKit};
 use crate::geometry::{Aabb, Facing};
 use crate::placed::entity;
 use crate::plan::PlacedLink;
+use crate::profile::Lining;
 use glam::{Vec2, Vec3};
 use modkit_core::world_extension::NavLadder;
 use modkit_core::{Entity, Surface, World};
@@ -36,6 +37,29 @@ pub struct Levels {
     pub foot: f32,
     pub arrive: f32,
     pub under: f32,
+}
+
+/// The floors a link climbs between: that of the room at its foot, where it stands, and of the
+/// room above where its stairs end or its ladder stands; `floor` and `top` are those of the
+/// storeys, which a room's profile may stand off.
+pub(crate) fn floors(
+    link: &PlacedLink,
+    (lining, floor): (&Lining, f32),
+    upper: Option<(&Lining, Vec2, Vec2)>,
+    top: f32,
+) -> (f32, f32) {
+    let origin = Vec2::new(link.origin[0], link.origin[1]);
+    let foot = lining.floor_at(origin, floor);
+    // Stairs arrive where they end: about twice as far along as they climb.
+    let end = origin + Vec2::from_angle(link.yaw.to_radians()) * ((top - foot) * 1.5);
+    let arrive = upper.map_or(top, |(lining, min, max)| {
+        let at = match link.ladder {
+            true => origin,
+            false => end.clamp(min, max),
+        };
+        lining.floor_at(at, top)
+    });
+    (foot, arrive)
 }
 
 /// A link's frame: its foot, the horizontal direction it climbs or faces, and that turned left.

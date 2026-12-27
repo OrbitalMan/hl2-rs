@@ -154,13 +154,14 @@ fn owned_square_stairs_reach_the_landing() {
     let p = pose.rotation.conjugate() * (player.feet - pose.origin);
     assert!(p.z >= 191. && p.x > 475., "stopped at {p}");
 
+    // Just over the thin layers laid on the floor of the doorways.
     let path = [
-        Vec3::new(224., 0., 64.1),
-        Vec3::new(224., -119., 64.1),
-        Vec3::new(100., -119., 64.1),
-        Vec3::new(100., -265., 64.1),
-        Vec3::new(90., -335., 64.1),
-        Vec3::new(90., -447., 64.1),
+        Vec3::new(224., 0., 64.2),
+        Vec3::new(224., -119., 64.2),
+        Vec3::new(100., -119., 64.2),
+        Vec3::new(100., -335., 64.2),
+        Vec3::new(90., -335., 64.2),
+        Vec3::new(90., -447., 64.2),
     ];
     let hull_min = Vec3::new(-16., -16., 0.);
     let hull_max = Vec3::new(16., 16., 72.);

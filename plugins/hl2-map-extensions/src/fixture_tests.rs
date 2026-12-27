@@ -20,6 +20,11 @@ const PRIVATE: &[(&str, &str)] = &[
         "covers the handles painted on that door",
     ),
     ("glass.poplar", "shows its share of one decal of the map"),
+    (
+        "sills.wood",
+        "floors the doorways of one building, along its round room's wall",
+    ),
+    ("sills.concrete", "the other choice for those doorways"),
 ];
 
 #[test]

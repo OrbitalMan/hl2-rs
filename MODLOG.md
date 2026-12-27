@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2026-12-27 - Walk points on raised floors, and the station's square buildings as one
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
+- Changed: `nav.rs` puts floor points on a room's `floor.profile` and climbs stairs from the floors the builder uses
+  (`links::floors`, shared with `building.rs`). A facade opening that a door between two rooms of the same building
+  already opened no longer reports `no wall of the map is there`. `maps/d1_trainstation_02_ext.jsonc`: the owner's
+  layout, which merges `square_entry`, `square_window` and `square_stair` into `square` and lays a thin layer over its
+  doorway floors (`sills.wood`, `sills.concrete`); two owned-install tests follow its names and doorways.
+- Why: with that layout the floor points of the raised rooms lay inside their floors and were dropped, so the bay's
+  Barney could not follow out.
+- Tested how (macOS): `cargo test -p hl2-map-extensions --release -- --include-ignored` (one stair walk path then
+  adjusted and rerun alone), strict Clippy, the architecture check; in the hidden packaged game Use on Barney: he came
+  from the bay to the street. `map_ext status`: 232 nodes, 612 links, 2 climbed; only the attic (ladder only) is not
+  reached on foot.
+- Result: works as described.
+- Still broken or not tested: whether a character climbs to the attic; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: links beside stairwells that only go down.
+
 ## 2026-12-27 - Station extension: Barney follows on Use, a start in the plaza, no exit music
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.

@@ -9,7 +9,7 @@ use crate::miniature::{NO_SKY, Space};
 use crate::plan::{Building, Facade, InteriorDoor, PlacedOpening};
 use crate::wall::sides::Hole;
 use glam::Vec3;
-use modkit_core::{OpenedRegion, World};
+use modkit_core::{Brush, OpenedRegion, World};
 use std::collections::BTreeSet;
 
 const SOLID: u32 = 1;
@@ -231,16 +231,19 @@ fn carve_building(
         }
     }
     let doors = building.storeys.iter().flat_map(|s| &s.doors);
-    for volume in doors.filter_map(InteriorDoor::volume) {
-        edits += pose.carve(world, &volume).len();
+    let doors: Vec<Brush> = doors.filter_map(InteriorDoor::volume).collect();
+    for volume in &doors {
+        edits += pose.carve(world, volume).len();
     }
     for facade in &building.facades {
         let first = world.brushes.len();
         let mut changed = BTreeSet::new();
         for (n, slot) in facade.placed.iter().enumerate() {
             let volume = slot.wall.volume(slot.hole(), facade.face);
-            let cut = volume.map_or(Vec::new(), |v| pose.carve(world, &v));
-            if cut.is_empty() {
+            let cut = volume.as_ref().map_or(Vec::new(), |v| pose.carve(world, v));
+            // A door between two of its rooms at the same place has opened it already.
+            let opened = |v| doors.iter().any(|d| crate::angled::carve::overlap(d, v));
+            if cut.is_empty() && !volume.as_ref().is_some_and(opened) {
                 let path = &facade.path;
                 problems.push(format!("{path}/openings/{n}: no wall of the map is there"));
             }

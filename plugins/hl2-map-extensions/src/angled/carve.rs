@@ -309,6 +309,12 @@ fn heights(points: &[Vec3], plane: &Plane) -> (f32, f32) {
     (lo, hi)
 }
 
+/// Whether the boxes around two volumes share space.
+pub(crate) fn overlap(a: &Brush, b: &Brush) -> bool {
+    let [a, b] = [a, b].map(|brush| bounds_of(&brush_vertices(brush)));
+    overlaps(a, b)
+}
+
 pub(crate) fn bounds_of(points: &[Vec3]) -> Aabb {
     let mut min = Vec3::splat(f32::INFINITY);
     let mut max = Vec3::splat(f32::NEG_INFINITY);

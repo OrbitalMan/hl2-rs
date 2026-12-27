@@ -100,6 +100,33 @@
     { "id": "entry.tile", "kind": "fixture", "parts": [
       { "min": [0, 0, -6], "max": [72, 128, 1], "material": "tile/tilefloor011a" }
     ] },
+    // One layer over the floor in all the passages of "square", so that wood and concrete never show together and
+    // flicker. The room "bay_link" places one of these two: see OPTION there. Heights count from the raised floor.
+    { "id": "sills.concrete", "kind": "fixture", "parts": [
+      // bay_link, window_room, cross_hall. The concrete at the round room shows by itself.
+      { "min": [0, 44, 0], "max": [72, 52.125, 0.1], "material": "concrete/concretefloor028c", "texture": { "repeat": 64 } },
+      { "min": [0, 184, 0], "max": [72, 192.125, 0.1], "material": "concrete/concretefloor028c", "texture": { "repeat": 64 } },
+      { "min": [124, 286, 0], "max": [196, 294.125, 0.1], "material": "concrete/concretefloor028c", "texture": { "repeat": 64 } }
+    ] },
+    { "id": "sills.wood", "kind": "fixture", "parts": [
+      { "min": [0, 44, 0], "max": [72, 52.125, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [0, 184, 0], "max": [72, 192.125, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [124, 286, 0], "max": [196, 294.125, 0.1], "material": "wood/woodfloor005a" },
+      // At the round room, in strips that end along its curved wall.
+      { "min": [0, -13.4, 0], "max": [5, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [5, -12.5, 0], "max": [15, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [15, -13.5, 0], "max": [20, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [20, -14.5, 0], "max": [25, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [25, -15.5, 0], "max": [30, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [30, -16.5, 0], "max": [35, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [35, -17.5, 0], "max": [40, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [40, -18.7, 0], "max": [42, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [42, -20, 0], "max": [44, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [44, -21.3, 0], "max": [46, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [46, -22.7, 0], "max": [48, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [48, -24, 0], "max": [50, 0, 0.1], "material": "wood/woodfloor005a" },
+      { "min": [50, -25.3, 0], "max": [52, 0, 0.1], "material": "wood/woodfloor005a" }
+    ] },
     // Pull handles over those painted on the entrance door: a grip on two posts, with room for fingers behind it.
     { "id": "handle.square.painted", "kind": "fixture", "parts": [
       { "min": [-0.7, -4, 0], "max": [0.7, 4, 0.25], "material": "metal/metalpipe009a" },
@@ -341,30 +368,7 @@
       ]
     },
     {
-      "building_id": "square_entry",
-      "kit": "room.basic",
-      "pose": [-1409.84, -1030.49, 45],
-      "facades": [{
-        "facade_id": "square_door", "corner": [0, 64, 0], "facing": 180,
-        "width": 128, "height": 256, "thickness": 20,
-        "openings": [
-          { "opening": "door.square", "x": 31.848, "y": 0, "width": 64, "height": 112,
-            "depth": 1.35, "opens": "both", "to": "entry_hall" }
-        ]
-      }],
-      "style": { "walls": "wall.indoor.plaster.twotone", "floor": "floor.tile", "ceiling": "ceiling.plaster.worn" },
-      "storeys": [
-        { "storey_id": "street", "z": [0, 184], "rooms": [{
-          "room_id": "entry_hall", "min": [20, -64], "max": [272, 64],
-          "floor": { "fixtures": [{ "fixture": "entry.tile", "x": 0, "y": 0 }] },
-          "ceiling": { "fixtures": [
-            { "fixture": "lamp.ceiling.dome", "x": 52, "y": 64 },
-            { "fixture": "lamp.ceiling.dome.dim", "x": 204, "y": 64 }
-          ] }
-        }] }
-      ]
-    },
-    {
+      // The round bay has its own angle, and is listed before "square", which takes the front of bay_room.
       "building_id": "square_bay",
       "kit": "room.basic",
       "pose": [-1040, -1296, 11.25],
@@ -405,21 +409,21 @@
       }]
     },
     {
-      "building_id": "square_window",
+      // Everything behind the straight front on the square: the entrance, the window rooms and the stair.
+      "building_id": "square",
       "kit": "room.basic",
       "pose": [-1409.84, -1030.49, 45],
       "facades": [{
-        "facade_id": "square_arch", "corner": [-16.8, -174, 64], "facing": 180,
-        "width": 132, "height": 128, "thickness": 24,
+        // One front, 128 of it set back 16.8 around the door. All rooms behind it start at x = 20.
+        "facade_id": "square_front", "corner": [-16.8, 64, 0], "facing": 180,
+        "profile": [[0,16.8], [128,16.8], [128.01,0], [370,0]],
+        "width": 370, "height": 256, "thickness": 36.8,
         "openings": [
-          { "opening": "window.arched", "x": 50, "y": 32, "depth": 1.35, "to": "window_room", "glass": "glass.poplar" }
-        ]
-      }, {
-        // The next bay toward the door, over the window painted behind the poplar.
-        "facade_id": "square_arch_left", "corner": [-16.8, -64, 64], "facing": 180,
-        "width": 110, "height": 128, "thickness": 24,
-        "openings": [
-          { "opening": "window.arched", "x": 32, "y": 32, "depth": 1.35, "to": "cross_hall", "glass": "glass.poplar" }
+          { "opening": "door.square", "x": 31.848, "y": 0, "width": 64, "height": 112,
+            "depth": 18.15, "opens": "both", "to": "entry_hall" },
+          // Over the windows painted behind the poplar.
+          { "opening": "window.arched", "x": 160, "y": 96, "depth": 1.35, "to": "cross_hall", "glass": "glass.poplar" },
+          { "opening": "window.arched", "x": 288, "y": 96, "depth": 1.35, "to": "window_room", "glass": "glass.poplar" }
         ]
       }, {
         // The stair runs inside the vestibule. Its top step is the full landing.
@@ -431,6 +435,15 @@
                       "side": "wood/woodfloor005a", "riser": "wood/woodfloor005a", "tread": "wood/woodfloor005a" }
         }]
       }, {
+        // Between raised floors: as facades, whose walk routes start at the raised floor.
+        "facade_id": "window_passage", "corner": [272, -165.875, 64], "facing": 90,
+        "width": 252, "height": 120, "thickness": 8.125,
+        "openings": [{ "opening": "passage", "x": 136, "to": "window_room" }]
+      }, {
+        "facade_id": "link_passage", "corner": [192, -305.875, 64], "facing": 90,
+        "width": 172, "height": 120, "thickness": 8.125,
+        "openings": [{ "opening": "passage", "x": 56, "to": "bay_link" }]
+      }, {
         // The corridor stops outside the round room, which it opens into.
         "facade_id": "bay_passage", "corner": [32.248, -384, 64], "facing": 270,
         "profile_of": "bay_room",
@@ -439,47 +452,52 @@
       }],
       "style": { "walls": "wall.indoor.plaster.twotone", "floor": "floor.wood", "ceiling": "ceiling.plaster.worn" },
       "storeys": [
-        { "storey_id": "ground", "z": [64, 184], "rooms": [
+        // The entrance is at street level; the floors of the other rooms are raised by 64, up its steps.
+        { "storey_id": "ground", "z": [0, 184], "rooms": [
+          {
+            // One hall from the door to the stair. Its floor rises under the landing of the entrance steps,
+            // and the first 64 of the stair's climb are inside that landing.
+            "room_id": "entry_hall", "min": [20, -64], "max": [564, 64],
+            "floor": { "profile": [[0, 0], [160, 0], [224, 64], [544, 64]], "along": "x",
+                       "fixtures": [{ "fixture": "entry.tile", "x": 0, "y": 0 }] },
+            "ceiling": { "fixtures": [
+              { "fixture": "lamp.ceiling.dome", "x": 52, "y": 64 },
+              { "fixture": "lamp.ceiling.dome.dim", "x": 204, "y": 64 }
+            ] },
+            // The passages of this storey open the walls here; the facades at the same places add the steps and walk routes.
+            "wall_min_y": { "openings": [{ "opening": "passage", "x": 304, "y": 64, "to": "cross_hall" }] },
+            "links": [{ "link_id": "up", "link": "stairs.wood", "x": 196, "y": 64, "yaw": 0 }]
+          },
           {
             "room_id": "cross_hall", "min": [20, -166], "max": [272, -72],
-            "wall_min_y": { "openings": [{ "opening": "passage", "x": 136, "to": "window_room" }] },
+            "wall_min_y": { "openings": [{ "opening": "passage", "x": 136, "y": 64, "to": "window_room" }] },
+            "floor": { "profile": [[0, 64], [252, 64]], "along": "x" },
             "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome" }] }
           },
           {
-            "room_id": "window_room", "min": [7.2, -306], "max": [192, -174],
-            "wall_min_y": { "openings": [{ "opening": "passage", "x": 56, "to": "bay_link" }] },
+            "room_id": "window_room", "min": [20, -306], "max": [192, -174],
+            "wall_min_y": { "openings": [{ "opening": "passage", "x": 56, "y": 64, "to": "bay_link" }] },
+            "floor": { "profile": [[0, 64], [172, 64]], "along": "x" },
             "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome" }] }
           },
           {
             // The brick outside stands at x = 51 here.
-            "room_id": "bay_link", "min": [60, -358], "max": [152, -314]
+            "room_id": "bay_link", "min": [60, -358], "max": [152, -314],
+            "floor": { "profile": [[0, 64], [92, 64]], "along": "x",
+                       // OPTION: the floor in all the doorways here: "sills.wood" (the floor) or "sills.concrete" (the cutouts).
+                       "fixtures": [{ "fixture": "sills.wood", "x": 4, "y": 0 }] }
           }
-        ] }
-      ]
-    },
-    {
-      "building_id": "square_stair", "kit": "room.basic",
-      "pose": [-1409.84, -1030.49, 45],
-      "facades": [{
-        "facade_id": "stair_passage", "corner": [272, 64, 64], "facing": 180,
-        "width": 128, "height": 120, "thickness": 8,
-        "openings": [{ "opening": "passage", "x": 28, "to": "stair_hall" }]
-      }],
-      "style": { "walls": "wall.indoor.plaster.twotone", "floor": "floor.wood", "ceiling": "ceiling.plaster.worn" },
-      "storeys": [
-        { "storey_id": "ground", "z": [64, 184], "rooms": [{
-          "room_id": "stair_hall", "min": [280, -64], "max": [564, 64],
-          "links": [{ "link_id": "up", "link": "stairs.wood", "x": 32, "y": 64, "yaw": 0 }]
-        }] },
+        ] },
         { "storey_id": "flats", "z": [192, 312], "rooms": [{
-          "room_id": "entry_landing", "min": [280, -64], "max": [564, 64],
+          // As long as the stair below it, from where that starts inside the entrance landing.
+          "room_id": "entry_landing", "min": [200, -64], "max": [564, 64],
           "partitions": [
-            { "from": [248, 0], "to": [284, 36], "panel": "wall.indoor.plaster.twotone" },
-            { "from": [284, 92], "to": [248, 128], "panel": "wall.indoor.plaster.twotone" }
+            { "from": [328, 0], "to": [364, 36], "panel": "wall.indoor.plaster.twotone" },
+            { "from": [364, 92], "to": [328, 128], "panel": "wall.indoor.plaster.twotone" }
           ],
           "ceiling": { "fixtures": [
-            { "fixture": "lamp.ceiling.dome", "x": 220, "y": 64 },
-            { "fixture": "lamp.ceiling.dome", "x": 64, "y": 64 }
+            { "fixture": "lamp.ceiling.dome", "x": 300, "y": 64 },
+            { "fixture": "lamp.ceiling.dome", "x": 144, "y": 64 }
           ] }
         }] }
       ]

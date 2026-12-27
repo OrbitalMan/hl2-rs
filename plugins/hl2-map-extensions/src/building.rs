@@ -258,7 +258,6 @@ fn holds(inner: Aabb, p: Vec2) -> bool {
 /// Where the foot and the top of a link from `room` stand, and the lowest its ceiling comes.
 fn levels_of(shells: &[Shell], (room, link): (&Shell, &PlacedLink), top: f32) -> links::Levels {
     let origin = Vec2::new(link.origin[0], link.origin[1]);
-    let forward = Vec2::from_angle(link.yaw.to_radians());
     let ceiling = room.lining.ceiling.as_ref();
     let span = footprint(room.inner);
     let lowest = ceiling.map_or(room.inner.max.z, |line| {
@@ -266,17 +265,11 @@ fn levels_of(shells: &[Shell], (room, link): (&Shell, &PlacedLink), top: f32) ->
         line.furthest((span.min[run], span.max[run]), -1.)
     });
     let mut upper = shells.iter().filter(|r| r.storey == room.storey + 1);
-    let upper = upper.find(|r| holds(r.inner, origin));
-    let foot = room.lining.floor_at(origin, room.inner.min.z);
-    // Stairs arrive where they end: about twice as far along as they climb.
-    let end = origin + forward * ((top - foot) * 1.5);
-    let arrive = upper.map_or(top, |r| {
-        let at = match link.ladder {
-            true => origin,
-            false => end.clamp(r.inner.min.truncate(), r.inner.max.truncate()),
-        };
-        r.lining.floor_at(at, top)
+    let upper = upper.find(|r| holds(r.inner, origin)).map(|r| {
+        let span = footprint(r.inner);
+        (r.lining, span.min, span.max)
     });
+    let (foot, arrive) = links::floors(link, (room.lining, room.inner.min.z), upper, top);
     links::Levels {
         foot,
         arrive,

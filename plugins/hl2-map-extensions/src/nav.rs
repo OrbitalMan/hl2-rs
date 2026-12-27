@@ -4,7 +4,7 @@
 
 use crate::Catalog;
 use crate::geometry::{Facing, Rect};
-use crate::plan::{Building, PlacedLink, Storey};
+use crate::plan::{Building, PlacedLink, Room, Storey};
 use glam::{Vec2, Vec3};
 
 /// Between floor points: under twice a character's width, so none misses a doorway by much.
@@ -26,7 +26,7 @@ pub(crate) fn points(building: &Building, openings: &[Opening], catalog: &Catalo
         doors(storey, &mut points);
         if let Some(above) = building.storeys.get(s + 1) {
             for link in storey.links.iter().filter(|link| !link.ladder) {
-                stairs(link, (storey.floor, above.floor), catalog, &mut points);
+                stairs(link, (storey, above), catalog, &mut points);
             }
         }
     }
@@ -53,7 +53,8 @@ fn floors(storey: &Storey, points: &mut Vec<Vec3>) {
     for room in &storey.rooms {
         for x in spread(room.min[0], room.max[0]) {
             let column = spread(room.min[1], room.max[1]);
-            points.extend(column.map(|y| Vec3::new(x, y, storey.floor)));
+            let floor = |y| room.lining.floor_at(Vec2::new(x, y), storey.floor);
+            points.extend(column.map(|y| Vec3::new(x, y, floor(y))));
         }
     }
 }
@@ -93,18 +94,26 @@ fn through((facing, depth, rect): Opening, points: &mut Vec<Vec3>) {
 /// Every other step of the flight from `foot` to `arrive`, and where it starts and ends.
 fn stairs(
     link: &PlacedLink,
-    (foot, arrive): (f32, f32),
+    (storey, above): (&Storey, &Storey),
     catalog: &Catalog,
     points: &mut Vec<Vec3>,
 ) {
-    let Some(kit) = catalog.stairs(&link.link) else {
+    let origin = Vec2::new(link.origin[0], link.origin[1]);
+    let holds =
+        |room: &&Room| origin.cmpge(room.min.into()).all() && origin.cmple(room.max.into()).all();
+    // Only what the building has room for is built.
+    let (Some(kit), Some(room)) = (catalog.stairs(&link.link), storey.rooms.iter().find(holds))
+    else {
         return;
     };
+    let upper = above.rooms.iter().find(holds);
+    let upper = upper.map(|r| (&r.lining, r.min.into(), r.max.into()));
+    let (foot, arrive) =
+        crate::links::floors(link, (&room.lining, storey.floor), upper, above.floor);
     let rise = arrive - foot;
     let steps = (rise / kit.max_rise).ceil().max(1.) as usize;
     let (sin, cos) = link.yaw.to_radians().sin_cos();
     let forward = Vec2::new(cos.round(), sin.round());
-    let origin = Vec2::new(link.origin[0], link.origin[1]);
     let at = |along: f32, z: f32| (origin + forward * along).extend(z);
     let length = steps as f32 * kit.tread;
     points.push(at(-INSET, foot));

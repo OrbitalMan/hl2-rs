@@ -172,7 +172,8 @@ fn owned_plaza_facade_is_found_and_cut() {
     // Map commands address these individual panes by name, including bay_arch_0_glass_5.
     for (opening, count) in [
         ("bay_arch_0", 9),
-        ("square_arch_0", 9),
+        ("square_front_1", 9),
+        ("square_front_2", 9),
         ("main_1", 4),
         ("side_1", 4),
         ("side_left_0", 4),
@@ -1084,4 +1085,35 @@ fn overlapping_reflections_across_files_are_rejected() {
     let other =
         r#"{ "game": "hl2", "map": "n", "name": "two", "reflections": { "stone/floor": 2 } }"#;
     assert!(MapExtensions::parse(PANELS, &[one, other]).is_ok());
+}
+
+/// A floor raised off its storey carries the walk points with it, also those of stairs that
+/// start on it, and a passage a door has opened already is no miss.
+#[test]
+fn walk_points_stand_on_raised_floors() {
+    let stairs = r#"{ "id": "s", "kind": "stairs", "max_rise": 8, "tread": 12, "width": 48, "headroom": 96, "treads": "w", "risers": "w", "sides": "w" }"#;
+    let raised = r#""floor": { "profile": [[0, 64], [256, 64]], "along": "x" }"#;
+    let storeys = format!(
+        r#"[{{ "z": [0, 184], "rooms": [
+            {{ "room_id": "a", "min": [-400, 0], "max": [-144, 128], {raised},
+               "links": [{{ "link_id": "up", "link": "s", "x": 32, "y": 64, "yaw": 0 }}],
+               "wall_max_x": {{ "openings": [{{ "opening": "g", "x": 32, "y": 64, "width": 64, "height": 100, "to": "b" }}] }} }},
+            {{ "room_id": "b", "min": [-136, 0], "max": [120, 128], {raised} }}
+        ] }}, {{ "z": [192, 312], "rooms": [{{ "room_id": "top", "min": [-400, 0], "max": [-144, 128] }}] }}]"#
+    );
+    let passage = r#"[{ "facade_id": "p", "corner": [-144, 128, 64], "facing": 180, "width": 128, "height": 100, "thickness": 8,
+        "openings": [{ "opening": "g", "x": 32, "y": 0, "width": 64, "height": 100, "to": "b" }] }]"#;
+    let descriptors = [PANELS, &[stairs]].concat();
+    let extensions = MapExtensions::parse(&descriptors, &[&map_with(passage, &storeys)]).unwrap();
+    let mut world = World::default();
+    extensions.extend("hl2", "m", &mut world, &crate::NO_MODELS);
+    let report = extensions.take_report().join("\n");
+    assert!(!report.contains("no wall"), "{report}");
+    let points = &world.nav.points;
+    let floor = |p: &&Vec3| p.x > -100. && p.x < 100. && p.z < 150.;
+    assert!(points.iter().filter(floor).count() > 4);
+    assert!(points.iter().filter(floor).all(|p| (p.z - 64.).abs() < 0.1));
+    // The stairs climb from the raised floor: 128 in 16 steps of 8.
+    assert!(points.iter().any(|p| (p.z - 72.).abs() < 0.1), "{points:?}");
+    assert!(!points.iter().any(|p| p.z < 63.), "{points:?}");
 }
