@@ -1,4 +1,26 @@
 # Performance measurements - 2026-10-05
+## Map loads: morph targets without their empty rows (2026-12-27, O49)
+
+Apple M1 Pro, macOS Metal, release builds, hidden and muted at 1280x800, three alternating runs of each build, three
+loads in a process; medians and the range. Request to playable, as in the next section.
+
+| Hot load | Before | After |
+|---|---|---|
+| `d1_trainstation_01`, first of the process | 1,392 ms (1,339-1,533) | 1,308 ms (1,231-1,630) |
+| `d1_trainstation_02`, second | 1,343 ms (1,337-1,530) | 962 ms (916-972) |
+| `d1_trainstation_02` again | 1,203 ms (1,174-1,217) | 849 ms (812-921) |
+| Peak memory | 5.93 GB (5.87-5.97) | 3.22 GB (3.12-3.36) |
+
+First start, two runs, before the last bounds checks went into the vertex stage; in the same order: 9.18 and 9.28 s (no gain), 2.17 and 1.81 s, 1.09 and 0.84 s; peak 5.77 and 3.20 GB.
+
+Before, by map: `d1_trainstation_02` 364 MB of morph targets in 157 meshes with 17% of the rows used, beside 76 MB of
+vertices; `d1_trainstation_01` 539 MB in 198 meshes; `d1_canals_01` 221 MB in 53. In the frame after an install
+`allocate_and_free_meshes` took 140 to 170 ms (traced), and copying the morph targets was the largest part. The traced
+time after the change was not taken.
+
+Frame time, `d1_trainstation_02`, 1500 uncapped frames, two rounds: mean 3.72 and 3.57 ms before, 3.45 and 3.82 ms after,
+and no pipeline compiled in play.
+
 ## Map loads: shader and audio waits (2026-12-27, O49)
 
 Apple M1 Pro, macOS Metal, release builds, hidden and muted at 1280x800. Time from the request until the map can be

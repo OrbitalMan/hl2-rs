@@ -1,5 +1,6 @@
 //! Facial flexes on the bind positions of an actor's draws, before skinning (GPU and CPU paths).
 mod morph;
+mod sparse;
 use super::AnimatedMesh;
 use crate::source_to_bevy;
 use bevy::{
@@ -9,6 +10,7 @@ use bevy::{
 };
 pub(super) use morph::{MorphChannels, apply_morph_channels, build_morph_targets};
 use source_assets::flexes::FaceModel;
+pub(crate) use sparse::{MORPH_VERTEX, add_vertex_stage, finish_pipeline};
 use std::collections::HashMap;
 
 /// Facial flex and eyeball data per model asset key (setup-loaded; no frame IO).

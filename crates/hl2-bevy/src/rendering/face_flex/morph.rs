@@ -1,10 +1,11 @@
 //! GPU facial flex morph target construction and per-frame weight updates.
+use super::sparse::{self, Delta};
 use crate::source_to_bevy;
 use bevy::{
     math::Vec3,
     mesh::{
         Mesh,
-        morph::{MAX_MORPH_WEIGHTS, MeshMorphWeights, MorphAttributes},
+        morph::{MAX_MORPH_WEIGHTS, MeshMorphWeights},
     },
 };
 use source_assets::flexes::{FaceModel, MeshFlex};
@@ -21,10 +22,6 @@ pub(crate) struct MorphChannels {
 }
 
 impl MorphChannels {
-    pub(crate) fn len(&self) -> usize {
-        self.channels.len()
-    }
-
     pub(crate) fn weights_component(&self) -> MeshMorphWeights {
         MeshMorphWeights::Value {
             weights: vec![0.; self.channels.len()],
@@ -57,7 +54,7 @@ pub(crate) fn build_morph_targets(
     let mut channels = Vec::new();
     let mut first = vec![None::<([u32; 4], usize)>; face.flex.descriptors.len()];
     let mut extra = Vec::<(usize, [u32; 4], usize)>::new();
-    let mut deltas = Vec::<(usize, usize, Vec3)>::new();
+    let mut deltas = Vec::new();
     for_each_flex_delta(
         face,
         flex,
@@ -84,17 +81,17 @@ pub(crate) fn build_morph_targets(
             } else {
                 push_extra_channel(&mut extra, &mut channels, descriptor, targets, bits)
             };
-            deltas.push((ch_idx, v_idx, delta));
+            deltas.push(Delta {
+                vertex: v_idx as u32,
+                channel: ch_idx as u32,
+                position: delta,
+            });
         },
     );
     if channels.is_empty() || channels.len() > MAX_MORPH_WEIGHTS {
         return None;
     }
-    let mut targets = vec![MorphAttributes::default(); channels.len() * vertex_count];
-    for (ch_idx, v_idx, delta) in deltas {
-        targets[ch_idx * vertex_count + v_idx].position += delta;
-    }
-    mesh.set_morph_targets(targets);
+    mesh.set_morph_targets(sparse::table(vertex_count, deltas));
     Some(MorphChannels { channels })
 }
 
@@ -178,7 +175,7 @@ pub(crate) fn apply_morph_channels(
     scale: f32,
 ) {
     let vertex_count = mesh.count_vertices();
-    let mut targets = vec![MorphAttributes::default(); channels.len() * vertex_count];
+    let mut deltas = Vec::new();
     if vertex_count > 0
         && let Some(face) = face
         && flex.iter().any(Option::is_some)
@@ -191,12 +188,16 @@ pub(crate) fn apply_morph_channels(
             vertex_count,
             |descriptor, ramp, v_idx, delta| {
                 if let Some(ch_idx) = channel_index.get(descriptor, ramp.map(f32::to_bits)) {
-                    targets[ch_idx * vertex_count + v_idx].position += delta;
+                    deltas.push(Delta {
+                        vertex: v_idx as u32,
+                        channel: ch_idx as u32,
+                        position: delta,
+                    });
                 }
             },
         );
     }
-    mesh.set_morph_targets(targets);
+    mesh.set_morph_targets(sparse::table(vertex_count, deltas));
 }
 
 fn vertices_by_key(flex: &[Option<[u16; 3]>]) -> Vec<([u16; 3], u32)> {
@@ -382,10 +383,8 @@ mod tests {
             ),
         );
         let channels = build_morph_targets(&mut mesh, &face, &flex_vertices, scale).unwrap();
-        assert_eq!(channels.len(), 3);
+        assert_eq!(channels.channels.len(), 3);
         let targets = mesh.morph_targets().expect("morph targets uploaded");
-        let n = bind_source.len();
-        assert_eq!(targets.len(), channels.len() * n);
 
         let mut cpu_deltas = Vec::new();
         let mut weights = Vec::new();
@@ -405,8 +404,8 @@ mod tests {
                 ));
                 let mut gpu_pos =
                     source_to_bevy(Vec3::from_array((bind_source[v_idx] * scale).to_array()));
-                for (ch_idx, w) in weights.iter().enumerate() {
-                    gpu_pos += targets[ch_idx * n + v_idx].position * *w;
+                for (channel, delta) in sparse::entries(targets, v_idx) {
+                    gpu_pos += delta * weights[channel];
                 }
                 assert!(
                     (cpu_pos - gpu_pos).length() < 1e-5,
@@ -468,7 +467,7 @@ mod tests {
         let mut lod0 = Mesh::new(PrimitiveTopology::TriangleList, Default::default());
         lod0.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0f32; 3]; 1]);
         let channels = build_morph_targets(&mut lod0, &face, &[Some([0, 0, 5])], scale).unwrap();
-        assert_eq!(channels.len(), 1);
+        assert_eq!(channels.channels.len(), 1);
         let mut lod1 = Mesh::new(PrimitiveTopology::TriangleList, Default::default());
         lod1.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0f32; 3]; 2]);
         apply_morph_channels(
@@ -479,11 +478,9 @@ mod tests {
             scale,
         );
         let targets = lod1.morph_targets().expect("lod1 morph targets");
-        assert_eq!(targets[0].position, Vec3::ZERO);
-        assert_eq!(
-            targets[1].position,
-            source_to_bevy(Vec3::new(0.0, 2.0, 0.0))
-        );
+        assert!(sparse::entries(targets, 0).is_empty());
+        let moved = source_to_bevy(Vec3::new(0.0, 2.0, 0.0));
+        assert_eq!(sparse::entries(targets, 1), [(0, moved)]);
     }
 
     #[ignore]
@@ -539,11 +536,11 @@ mod tests {
             let channels = build_morph_targets(&mut mesh, &face, &flex_vertices, 1.0)
                 .unwrap_or_else(|| panic!("{name} failed morph target construction"));
             assert!(
-                !channels.channels.is_empty() && channels.len() <= MAX_MORPH_WEIGHTS,
+                !channels.channels.is_empty() && channels.channels.len() <= MAX_MORPH_WEIGHTS,
                 "{name} channel count {} out of budget 1..={MAX_MORPH_WEIGHTS}",
-                channels.len()
+                channels.channels.len()
             );
-            eprintln!("{name}: {} morph channels", channels.len());
+            eprintln!("{name}: {} morph channels", channels.channels.len());
             tested += 1;
         }
         assert!(

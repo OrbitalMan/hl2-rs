@@ -20,7 +20,7 @@ fn variant(red: bool, size: i32) -> Variant {
     ];
     Variant {
         name: AssetId::Uuid {
-            uuid: variant_name(AssetIndex::from_bits(7), &defs),
+            uuid: variant_name(7, &defs),
         },
         source: id(7),
         defs,
@@ -56,6 +56,17 @@ fn every_stage_is_named_after_its_final_definitions() {
     .collect();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].source, strong.id());
+}
+
+#[test]
+fn the_vertex_stage_of_faces_has_variants_like_a_loaded_shader() {
+    let named = AssetId::Uuid { uuid: NAMED[0] };
+    let mut shader = Handle::Uuid(NAMED[0], Default::default());
+    let defs = [ShaderDefVal::from("SKINNED")];
+    tag_stage(&mut shader, &defs);
+    assert_ne!(shader.id(), named);
+    assert_eq!(variant_source(shader.id(), &defs), Some(named));
+    assert_eq!(variant_source(shader.id(), &[]), None);
 }
 
 #[test]

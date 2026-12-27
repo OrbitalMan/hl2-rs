@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-27 - Faces take 2 GB less memory, and the menu's plaza no longer flashes (O49)
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed:
+  - `rendering/face_flex/sparse.rs`, `source_morph.wesl`: the morph targets of a face hold only the deltas that exist, in a table each vertex finds its own entries in. Bevy's layout has 48 bytes for every vertex in every channel, and five of six rows moved nothing. `SourceMaterial` gives morphed draws a vertex stage that reads the table, in the color and the depth passes. Plan and limits: docs/DESIGN.md "Faster map loads".
+  - `rendering/shader_variants.rs`: a shader known by a UUID can have variants too, so these pipelines are still composed and compiled on all cores.
+  - `visibility.rs`: a draw whose bounds are not known yet counts as seen by every camera. For one frame after a new map's variant warm-up no draw had bounds, and each camera dropped them all: the plaza of `background01` vanished and only the sky and the sun's glow were left, a bright flash.
+- Why: owner requests, the upload after a map install, and the flicker when the first chapter's background loads.
+- Result (Apple M1 Pro, hot, medians of three alternating runs): peak memory of three gameplay loads `5.93 -> 3.22 GB`. Request to playable: `d1_trainstation_01` `1,392 -> 1,308 ms`, `d1_trainstation_02` `1,343 -> 962 ms`, again `1,203 -> 849 ms`. A first start of `d1_trainstation_01` is not faster (9.2 and 9.3 s). The flash is gone: the average brightness of the first plaza frames went `109 -> 195 -> 109`, now it only rises from 98 to 109 while the sun's glow fades in.
+- Tested how (macOS): unit tests of the table, the vertex stage choice, the variant names and the visibility of a draw without bounds (fails without the fix); the G-Man's speech in the intro from both builds, eight pairs of pictures, no difference seen; frame time of `d1_trainstation_02` unchanged; the replay suite, with no GPU error in the system log; `scripts/checks/validate.sh`.
+- Rejected on the way: a first vertex stage trusted the table for the length of its loop. An instance new in a frame has no descriptor yet, only an index past the last one, so it read past the buffers, and Metal dropped the whole picture without a word in the game's log. Every read is bounded now.
+- Still broken or not tested: Windows and Linux, and the flashlight shadow of a face that moves, are **not tested** (the replay of that shadow has a masked Metrocop). The other measures of O49 were not run (see its row).
+- Plugin rules read: yes; exceptions: none.
+- Next: O49, the texture upload after the install (80 to 93 ms, traced), then Bevy's own pipelines.
+
 ## 2026-12-27 - Maps load faster, most of all after a first start (O49)
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

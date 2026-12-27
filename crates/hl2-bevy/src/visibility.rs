@@ -29,12 +29,23 @@ struct Tested {
 /// reflection uses the water's, as its mirrored eye often lies in solid.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct PvsEye(pub glam::Vec3);
-#[derive(Component, Default)]
+#[derive(Component)]
 pub struct PvsDraw {
     pub culled: bool,
     /// Which of the frame's eyes see it, a bit for each.
     seen: u32,
     tested: Option<Tested>,
+}
+impl Default for PvsDraw {
+    /// Every eye sees a draw not tested yet: one without bounds is not, and a draw has none
+    /// while its frustum culling is off (the variant warm-up of a new map).
+    fn default() -> Self {
+        Self {
+            culled: false,
+            seen: u32::MAX,
+            tested: None,
+        }
+    }
 }
 #[derive(Resource)]
 pub struct SourceVisibility {
@@ -758,10 +769,12 @@ mod tests {
             world.spawn(box_at(-10.)).id(),
         );
         let other = world.spawn_empty().id();
+        // Its bounds are not known yet, as in the frame after a new map's variant warm-up.
+        let unbounded = world.spawn(PvsDraw::default()).id();
         // Bevy found all of them in front of both cameras. One has its eye elsewhere.
         let class = std::any::TypeId::of::<Mesh3d>();
         let mut all = VisibleEntities::default();
-        all.get_mut(class).extend([front, back, other]);
+        all.get_mut(class).extend([front, back, other, unbounded]);
         let at = GlobalTransform::from_translation(Vec3::X * 100.);
         let main = world.spawn((Camera::default(), at, all.clone())).id();
         let mirror =
@@ -774,8 +787,8 @@ mod tests {
                 .unwrap()
                 .get(class)
         };
-        assert_eq!(drawn(main), [front, other]);
-        assert_eq!(drawn(mirror), [back, other]);
+        assert_eq!(drawn(main), [front, other, unbounded]);
+        assert_eq!(drawn(mirror), [back, other, unbounded]);
         assert_eq!(app.world().resource::<SourceVisibility>().kept_apart, 2);
     }
 }

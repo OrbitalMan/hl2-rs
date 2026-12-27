@@ -59,16 +59,39 @@ fn tag_stages(descriptor: &mut RenderPipelineDescriptor) {
 }
 
 fn tag_stage(shader: &mut Handle<Shader>, defs: &[ShaderDefVal]) {
-    if let AssetId::Index { index, .. } = shader.id() {
-        *shader = Handle::Uuid(variant_name(index, defs), Default::default());
+    if let Some(source) = source_bits(shader.id()) {
+        *shader = Handle::Uuid(variant_name(source, defs), Default::default());
     }
 }
 
-fn variant_name(index: AssetIndex, defs: &[ShaderDefVal]) -> Uuid {
+/// Shaders with a UUID of their own that variants are made from. They count down from the top,
+/// where no asset index comes.
+const NAMED: [Uuid; 1] = [super::face_flex::MORPH_VERTEX];
+
+/// A source shader as the top half of a variant name.
+fn source_bits(id: AssetId<Shader>) -> Option<u64> {
+    match id {
+        AssetId::Index { index, .. } => Some(index.to_bits()),
+        AssetId::Uuid { uuid } => {
+            let place = NAMED.iter().position(|named| *named == uuid)?;
+            Some(u64::MAX - place as u64)
+        }
+    }
+}
+
+fn source_of(bits: u64) -> AssetId<Shader> {
+    let named = usize::try_from(u64::MAX - bits).ok();
+    match named.and_then(|place| NAMED.get(place)) {
+        Some(&uuid) => AssetId::Uuid { uuid },
+        None => AssetIndex::from_bits(bits).into(),
+    }
+}
+
+fn variant_name(source: u64, defs: &[ShaderDefVal]) -> Uuid {
     let mut hasher = std::hash::DefaultHasher::new();
     defs.hash(&mut hasher);
     let hash = hasher.finish() & ((1 << HASH_BITS) - 1);
-    Uuid::from_u64_pair(index.to_bits(), MARKER << HASH_BITS | hash)
+    Uuid::from_u64_pair(source, MARKER << HASH_BITS | hash)
 }
 
 /// The shader `id` is a variant of, if it is the variant name for `defs`.
@@ -76,8 +99,8 @@ fn variant_source(id: AssetId<Shader>, defs: &[ShaderDefVal]) -> Option<AssetId<
     let AssetId::Uuid { uuid } = id else {
         return None;
     };
-    let index = AssetIndex::from_bits(uuid.as_u64_pair().0);
-    (variant_name(index, defs) == uuid).then(|| index.into())
+    let bits = uuid.as_u64_pair().0;
+    (variant_name(bits, defs) == uuid).then(|| source_of(bits))
 }
 
 /// A variant some waiting pipeline needs.

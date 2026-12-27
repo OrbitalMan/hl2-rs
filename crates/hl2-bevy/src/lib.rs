@@ -280,6 +280,7 @@ fn add_runtime_plugins(app: &mut App) {
         .add_plugins(rendering::shader_variants::ShaderVariantsPlugin)
         .add_plugins((
             rendering::water::WaterPlugin,
+            rendering::face_flex::add_vertex_stage,
             point_view::PointViewPlugin,
             loose_models::LooseModelsPlugin,
         ))

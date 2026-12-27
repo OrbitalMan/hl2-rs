@@ -6261,7 +6261,15 @@ shader cache (a first start, or a changed shader) nearly all of it.
 - **Worker**. The impact triangle trees, the NPC animation files and the draw geometry no longer wait for each
   other or for the audio.
 
-Limits: only on macOS, since Bevy compiles in the background elsewhere; only this project's materials. Bevy's own
+- **Faces** (`face_flex/sparse.rs`, `source_morph.wesl`). Bevy keeps a face's morph targets as one row of 48 bytes for
+  every vertex in every channel: 364 MB for `d1_trainstation_02`, in the main world, in the render world's copy and
+  on the GPU, with five of six rows empty. The rows now carry a table: where each vertex's entries begin, then a
+  delta and a channel for each. Bevy still allocates, uploads and places them. Its vertex stages cannot read the
+  table, so `SourceMaterial`, the only material of morphed meshes, gives them one of its own for all passes. An
+  instance new in a frame has no descriptor yet, so the stage checks every index against its buffer.
+
+Limits: only on macOS, since Bevy compiles in the background elsewhere (the faces are the same everywhere); only this
+project's materials. Another material on a morphed mesh would need the same vertex stage. Bevy's own
 pipelines, about 46 at the first start, still compile one after another: warming them would cost every start a
 little to save one start in the life of an installation. No crate is patched and no dependency is added.
 

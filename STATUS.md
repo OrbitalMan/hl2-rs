@@ -1,5 +1,11 @@
 # STATUS
 
+Faces take less memory (2026-12-27, O49): the peak of three gameplay loads fell from 5.9 to 3.2 GB on an M1 Pro, and a
+repeated `d1_trainstation_02` is playable after 0.85 s instead of 1.2 s. The menu's first background no longer flashes when it appears. Run
+`cargo test --locked -p hl2-bevy --lib -- face_flex visibility shader_variants`. A GPU fault leaves no line in the
+game's log: a picture that is black throughout is the sign. Windows is **not tested**. See MODLOG "Faces take 2 GB less
+memory".
+
 Maps load faster (2026-12-27, O49): on an M1 Pro `d1_trainstation_01` is playable after 1.4 s instead of 2.1 s hot,
 and after 9.5 s instead of 23 s on a first start; the menu background after 0.55 s instead of 0.79 s, and 7.5 s instead
 of 15 s. On macOS the shader variants of a map are composed and compiled on all cores. Run
