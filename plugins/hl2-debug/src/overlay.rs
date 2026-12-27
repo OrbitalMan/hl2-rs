@@ -291,6 +291,7 @@ impl OverlayPainter<'_> {
 fn ink(ink: Ink) -> [f32; 3] {
     match ink {
         Ink::Ground => [0., 0.9, 0.3],
+        Ink::Drop => [1., 0.75, 0.2],
         Ink::Air => [0.5, 0.85, 1.],
         Ink::Climb => [1., 0.2, 1.],
         Ink::Jump => [0.5, 0.4, 1.],

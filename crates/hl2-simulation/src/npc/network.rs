@@ -7,6 +7,8 @@ pub use source_assets::navigation::{Graph, Link, Node, NODE_AIR, NODE_CLIMB, NOD
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
     Ground,
+    /// On foot, from the higher end to the lower alone.
+    Drop,
     Jump,
     Climb,
     Fly,
@@ -22,7 +24,10 @@ impl Way {
             (links::MOVE_FLY, Self::Fly),
         ];
         let way = ways.into_iter().find(|(bits, _)| types & bits != 0);
-        way.map(|(_, way)| way)
+        match way.map(|(_, way)| way) {
+            Some(Self::Ground) if links::down_only(link, hull) => Some(Self::Drop),
+            way => way,
+        }
     }
     /// How the first hull that can travel a link does, a person's before the others.
     pub fn of_any(link: &Link) -> Option<(HullType, Self)> {
@@ -86,6 +91,7 @@ mod tests {
             (4, Way::Fly),
             (8, Way::Climb),
             (0x80, Way::Climb),
+            (1 | 0x40, Way::Drop),
         ] {
             map.links[1].accepted_move_types[HullType::Tiny.index()] = bits;
             let link = &map.links[1];

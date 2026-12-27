@@ -82,13 +82,22 @@ pub struct NavLadder {
 
 /// The added walk nodes and their links, as they stand now.
 pub struct NavAdded {
-    /// Where each stands, and whether a walking route from the map's own graph gets to it.
+    /// Where each stands, and whether a walking route from the map's own graph gets to it and
+    /// back.
     pub nodes: Vec<(Vec3, bool)>,
-    /// Two nodes by their place in `nodes`, or past its end for a node of the map, and whether
-    /// the link between them is climbed.
-    pub links: Vec<(usize, usize, bool)>,
+    pub links: Vec<NavLink>,
     /// Whether every link has been tried.
     pub done: bool,
+}
+
+/// A link of `NavAdded`.
+#[derive(Clone, Copy, Debug)]
+pub struct NavLink {
+    /// Two nodes by their place in `nodes`, or past its end for a node of the map.
+    pub ends: [usize; 2],
+    pub climbed: bool,
+    /// Walked from the first end down to the second alone.
+    pub down: bool,
 }
 
 impl AmbientVolume {

@@ -170,3 +170,59 @@ fn what_hangs_on_a_door_is_left_out_of_links_with_it() {
         [1]
     );
 }
+
+/// A stair climbed from its side is one step high at one tread and two at the next: it is taken
+/// down only, while the flight itself is walked both ways.
+#[test]
+fn a_lip_beside_stairs_is_only_walked_down() {
+    let mut solids = vec![
+        cube(Vec3::new(-600., -600., -16.), Vec3::new(600., 600., 0.)),
+        // The floor beside the stairs, at their top.
+        cube(Vec3::new(-200., -200., 0.), Vec3::new(300., 0., 64.)),
+    ];
+    for n in 0..8 {
+        let (x, top) = (n as f32 * 12., (n + 1) as f32 * 8.);
+        solids.push(cube(Vec3::new(x, 0., 0.), Vec3::new(x + 12., 48., top)));
+    }
+    solids.push(cube(Vec3::new(96., 0., 0.), Vec3::new(300., 48., 64.)));
+    let physics = Physics::new(&world(solids));
+    // Where a hull stands there: on the highest tread under it.
+    let stair = [-40., 20., 44., 68., 128.].map(|x: f32| {
+        let top = (((x + 15.) / 12.).floor() + 1.).clamp(0., 8.) * 8.;
+        Vec3::new(x, 24., top)
+    });
+    let beside = Vec3::new(56., -40., 64.);
+    let mut controller = make_controller(None);
+    controller.set_nav_space(&space(stair.into_iter().chain([beside]).collect()));
+    built(&physics, &mut controller);
+    let added = controller.nav_added().expect("points");
+    assert!(
+        added.nodes.iter().all(|&(_, reached)| !reached),
+        "no map node"
+    );
+    let graph = &controller.extension.as_ref().expect("points").graph;
+    let landing = graph
+        .nodes
+        .iter()
+        .position(|n| n.origin.distance(beside) < 8.)
+        .expect("the floor's node");
+    let off = |l: &&Link| l.source == landing || l.destination == landing;
+    let sideways: Vec<_> = graph.links.iter().filter(off).collect();
+    let lower = sideways.iter().filter(|l| {
+        let other = l.source + l.destination - landing;
+        graph.nodes[other].origin.z < beside.z - 4.
+    });
+    let lower: Vec<_> = lower.collect();
+    assert!(!lower.is_empty(), "{sideways:?}");
+    for link in lower {
+        assert_eq!(link.source, landing, "{link:?}");
+        assert_eq!(link.accepted_move_types[0], 1 | 0x40, "{link:?}");
+    }
+    let along = |l: &&Link| l.source != landing && l.destination != landing;
+    let flight = graph.links.iter().filter(along);
+    assert!(flight.clone().count() >= 4);
+    assert!(
+        flight.clone().all(|l| l.accepted_move_types[0] == 1),
+        "{graph:?}"
+    );
+}

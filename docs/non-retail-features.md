@@ -419,6 +419,7 @@ and leaves out mode 2's other outlines and the hitboxes, which would bury the re
 | Node in the air (a box), and a link that is flown | light blue |
 | Climb node (a box with a line where it faces), and a link that is climbed | magenta |
 | Link that is only jumped | violet |
+| Link of a map extension that is walked down alone (an edge beside stairs) | amber |
 | Link an NPC failed to move along in the last seconds, which routes avoid | dark red |
 | Link that is switched off (`info_node_link`) | grey |
 | The box an NPC moves with | yellow |

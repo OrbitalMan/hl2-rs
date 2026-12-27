@@ -9,32 +9,54 @@ use std::collections::BTreeMap;
 /// The most nodes a listing names.
 const LISTED: usize = 40;
 
-/// How many were added, and the rooms no walking route gets to.
+/// How many were added, and the rooms that walking does not get to.
 pub(crate) fn summary(world: &World, added: &NavAdded) -> String {
-    let climbed = added.links.iter().filter(|l| l.2).count();
+    let climbed = added.links.iter().filter(|l| l.climbed).count();
     let mut line = format!(
         "map_ext: {} walk nodes and {} links added, {climbed} of them climbed{}",
         added.nodes.len(),
         added.links.len(),
         if added.done { "" } else { "; still linking" }
     );
-    let cut_off: Vec<_> = rooms(world)
-        .into_iter()
-        .filter(|(_, space)| {
-            let mut inside = added
-                .nodes
-                .iter()
-                .filter(|(p, _)| holds(*space, *p))
-                .peekable();
-            let has_points = world.nav.points.iter().any(|p| holds(*space, *p));
-            has_points && inside.all(|(_, reached)| !reached)
-        })
-        .map(|(name, _)| name)
-        .collect();
-    if added.done && !cut_off.is_empty() {
-        line += &format!("\nmap_ext: no walking route reaches {}", cut_off.join(", "));
+    let climbable = by_ladder(added);
+    let (mut ladder, mut cut_off) = (Vec::new(), Vec::new());
+    for (name, space) in rooms(world) {
+        let has_points = world.nav.points.iter().any(|p| holds(space, *p));
+        let mut inside = (added.nodes.iter().enumerate()).filter(|(_, (p, _))| holds(space, *p));
+        if !has_points || inside.clone().any(|(_, (_, reached))| *reached) {
+            continue;
+        }
+        match inside.any(|(n, _)| climbable[n]) {
+            true => ladder.push(name),
+            false => cut_off.push(name),
+        }
+    }
+    for (what, names) in [
+        ("only a ladder leads to", ladder),
+        ("no route reaches", cut_off),
+    ] {
+        if added.done && !names.is_empty() {
+            line += &format!("\nmap_ext: {what} {}", names.join(", "));
+        }
     }
     line
+}
+
+/// Which added nodes a walker or a climber gets to from those a walker does.
+fn by_ladder(added: &NavAdded) -> Vec<bool> {
+    let mut reached: Vec<bool> = added.nodes.iter().map(|n| n.1).collect();
+    let mut spread = true;
+    while spread {
+        spread = false;
+        for link in added.links.iter().filter(|l| !l.down) {
+            let [a, b] = link.ends;
+            if let (Some(&from), Some(&to)) = (reached.get(a), reached.get(b)) {
+                (reached[a], reached[b]) = (from || to, from || to);
+                spread |= from != to;
+            }
+        }
+    }
+    reached
 }
 
 /// Each room by its name, `building/storey/room`, with the space its brushes take.
@@ -84,14 +106,16 @@ pub(crate) fn listing(added: Option<&NavAdded>, (eye, radius): (Vec3, f32)) -> V
         near.len()
     )];
     lines.extend(near.iter().take(LISTED).map(|&(_, n, p, reached)| {
-        let links = added.links.iter().filter(|l| l.0 == n || l.1 == n);
+        let links = added.links.iter().filter(|l| l.ends.contains(&n));
         let to: Vec<_> = links
             .map(|l| {
-                let other = name(if l.0 == n { l.1 } else { l.0 });
-                if l.2 {
-                    format!("{other} (climbed)")
-                } else {
-                    other
+                let [a, b] = l.ends;
+                let other = name(if a == n { b } else { a });
+                match (l.climbed, l.down) {
+                    (true, _) => format!("{other} (climbed)"),
+                    (_, true) if a == n => format!("{other} (down to)"),
+                    (_, true) => format!("{other} (down from)"),
+                    _ => other,
                 }
             })
             .collect();

@@ -22,6 +22,9 @@ pub(super) const MOVE_CLIMB: u8 = 8;
 /// A climb link of a ladder that map files build. Characters without climb animations of their
 /// own climb these with the game's (`Controller::set_climbers`), and never the map's own.
 pub(super) const MOVE_ADDED_CLIMB: u8 = 0x80;
+/// Added to the types of a link between added nodes that is walked down alone, from the higher of
+/// its ends to the lower: an edge a walker steps off and may not get back over.
+pub(super) const MOVE_DOWN_ONLY: u8 = 0x40;
 /// sv_gravity x GetJumpGravity and CAI_BaseNPC::GetMaxJumpSpeed.
 const JUMP_GRAVITY: f32 = 600.;
 const MAX_JUMP_SPEED: f32 = 350.;
@@ -203,6 +206,9 @@ impl MoveCaps {
         to: Vec3,
     ) -> Option<f32> {
         let rise = to.z - from.z;
+        if rise > 0. && down_only(link, hull) {
+            return None;
+        }
         match self.link_nav(link, hull)? {
             Nav::Ground => Some(1.),
             Nav::Jump => {
@@ -213,6 +219,11 @@ impl MoveCaps {
             Nav::Climb { .. } => Some(2. * if rise > 0. { 0.5 } else { 4. }),
         }
     }
+}
+/// The link is walked from its higher end to its lower alone (`MOVE_DOWN_ONLY`).
+pub(super) fn down_only(link: &Link, hull: HullType) -> bool {
+    let types = link.accepted_move_types.get(hull.index());
+    types.is_some_and(|types| types & MOVE_DOWN_ONLY != 0)
 }
 /// The nav type of each route waypoint (`nodes[i]` is reached by the link from `nodes[i - 1]`,
 /// and the leg off the graph at the end walks). Empty for ground movers.

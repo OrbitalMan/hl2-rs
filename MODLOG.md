@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-27 - Extension links that are walked down only
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
+- Changed: an added link whose ends differ in height stays two-way only if a ground move walks up it, also from either
+  side of its lower end (`npc/extend.rs`). Otherwise it goes down only (`MOVE_DOWN_ONLY`): routes, the usable graph
+  and the reached-room check follow the direction, `debug_geometry 3` draws it amber and `map_ext nav` says
+  `down to` / `down from`. `map_ext status` says which rooms only a ladder leads to.
+- Why: owner: walkers must not be led up a side edge of a stairwell.
+- Tested how (macOS): `cargo test -p hl2-simulation --lib npc::` (new test: a lip beside stairs), the map extension
+  and debug tests, strict Clippy, the architecture check; hidden packaged game: every room reached but the ladder-only
+  attic, the link over the stairwell edge in `station_west` down only, Barney up and down both stairs.
+- Result: works as described.
+- Still broken or not tested: whether an NPC got stuck on the removed 16-unit sideways step before (the probe walks
+  it from the node itself); a shortcut SimplifyPath takes from where a walker stands; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: one building for the square and its bay.
+
 ## 2026-12-27 - Walk points on raised floors, and the station's square buildings as one
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.

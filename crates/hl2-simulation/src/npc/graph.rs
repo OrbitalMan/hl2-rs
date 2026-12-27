@@ -40,8 +40,15 @@ impl super::Controller {
                 && positions[link.source].is_some()
                 && positions[link.destination].is_some()
             {
-                adjacent[link.source].push(link.destination);
-                adjacent[link.destination].push(link.source);
+                let height = |n: usize| positions[n].map_or(0., |p| p.z);
+                let (from, to) = (height(link.source), height(link.destination));
+                let down = super::links::down_only(link, hull);
+                if !down || to <= from {
+                    adjacent[link.source].push(link.destination);
+                }
+                if !down || from <= to {
+                    adjacent[link.destination].push(link.source);
+                }
             }
         }
         Some((positions, adjacent))

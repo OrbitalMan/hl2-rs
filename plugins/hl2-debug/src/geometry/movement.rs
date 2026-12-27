@@ -31,6 +31,8 @@ const FACING: f32 = 16.;
 pub enum Ink {
     /// Nodes and links by the way they are travelled.
     Ground,
+    /// A link walked down alone.
+    Drop,
     Air,
     Climb,
     Jump,
@@ -154,6 +156,7 @@ impl Movement {
                 (LinkState::Off, _) => Ink::Off,
                 (LinkState::Stale, _) => Ink::Stale,
                 (LinkState::Open, Way::Ground) => Ink::Ground,
+                (LinkState::Open, Way::Drop) => Ink::Drop,
                 (LinkState::Open, Way::Jump) => Ink::Jump,
                 (LinkState::Open, Way::Climb) => Ink::Climb,
                 (LinkState::Open, Way::Fly) => Ink::Air,

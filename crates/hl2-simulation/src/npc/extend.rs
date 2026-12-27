@@ -3,12 +3,12 @@
 //! The map's own nodes and links keep their places at the start, so what counts them still
 //! holds, and a route that neither starts nor ends near added space uses the map's graph.
 
-use super::links::MOVE_ADDED_CLIMB;
+use super::links::{down_only, MOVE_ADDED_CLIMB, MOVE_DOWN_ONLY, MOVE_GROUND};
 use super::{Controller, GoalState, STALE_RECHECK_TIME};
 use crate::ai_hull::HullType;
 use crate::npc_probe::{self, GroundConfig, NpcCollisionWorld, Query};
 use glam::Vec3;
-use modkit_core::world_extension::{NavAdded, NavLadder, NavSpace};
+use modkit_core::world_extension::{NavAdded, NavLadder, NavLink, NavSpace};
 use source_assets::navigation::{Graph, Link, Node, NODE_CLIMB, NODE_GROUND};
 
 /// Points dropped to the ground and links tried in one movement tick.
@@ -23,6 +23,10 @@ const TO_MAP: f32 = 220.;
 const NEIGHBORS: usize = 6;
 /// A route this close to an added node may use them.
 const NEAR: f32 = 96.;
+/// Ends this far apart in height make a link one that goes up.
+const RISES: f32 = 4.;
+/// How far off a node a walker may be when it starts up a link from it.
+const MARGIN: f32 = 12.;
 /// How far a point is dropped to find the ground, and lifted to start.
 const DROP: f32 = 24.;
 const LIFT: f32 = 18.;
@@ -123,27 +127,33 @@ impl Extension {
     fn listed(&self) -> NavAdded {
         let count = self.graph.nodes.len();
         let first = self.installed.0;
-        let mut beside = vec![Vec::new(); count];
-        for link in self
-            .graph
-            .links
-            .iter()
-            .filter(|l| super::graph::ground_link(l, HullType::Human))
-        {
-            beside[link.source].push(link.destination);
-            beside[link.destination].push(link.source);
-        }
-        let mut reached: Vec<bool> = (0..count).map(|n| n < first).collect();
-        let mut open: Vec<usize> = (0..first).collect();
-        while let Some(from) = open.pop() {
-            for &to in &beside[from] {
-                if !std::mem::replace(&mut reached[to], true) {
-                    open.push(to);
-                }
+        // Reached: there is a way to it from the map's graph, and one back.
+        let (mut from, mut to) = (vec![Vec::new(); count], vec![Vec::new(); count]);
+        let ground = self.graph.links.iter();
+        for link in ground.filter(|l| super::graph::ground_link(l, HullType::Human)) {
+            let (a, b) = (link.source, link.destination);
+            from[a].push(b);
+            to[b].push(a);
+            if !down_only(link, HullType::Human) {
+                from[b].push(a);
+                to[a].push(b);
             }
         }
+        let flood = |beside: &[Vec<usize>]| {
+            let mut reached: Vec<bool> = (0..count).map(|n| n < first).collect();
+            let mut open: Vec<usize> = (0..first).collect();
+            while let Some(from) = open.pop() {
+                for &to in &beside[from] {
+                    if !std::mem::replace(&mut reached[to], true) {
+                        open.push(to);
+                    }
+                }
+            }
+            reached
+        };
+        let (there, back) = (flood(&from), flood(&to));
         let nodes = (first..count)
-            .filter_map(|n| Some((self.stand(n)?, reached[n])))
+            .filter_map(|n| Some((self.stand(n)?, there[n] && back[n])))
             .collect();
         // Added nodes are numbered from none, the map's after them.
         let place = |n: usize| match n.checked_sub(first) {
@@ -152,7 +162,12 @@ impl Extension {
         };
         let links = self.graph.links[self.installed.1..].iter().map(|l| {
             let climbed = l.accepted_move_types[0] & MOVE_ADDED_CLIMB != 0;
-            (place(l.source), place(l.destination), climbed)
+            let down = down_only(l, HullType::Human);
+            NavLink {
+                ends: [place(l.source), place(l.destination)],
+                climbed,
+                down,
+            }
         });
         NavAdded {
             nodes,
@@ -230,14 +245,23 @@ impl Extension {
         let (Some(from), Some(to)) = (self.stand(a), self.stand(b)) else {
             return;
         };
-        let walks = |from, to: Vec3| {
-            let moved = npc_probe::ground_move(world, from, to, config, query);
-            moved.completed && moved.end.distance(to) <= 1.
+        let walks = |from, to| walks(world, (from, to), config, query);
+        let (low, high, a, b) = match from.z <= to.z {
+            true => (from, to, a, b),
+            false => (to, from, b, a),
         };
-        if !walks(from, to) && !walks(to, from) {
+        let level = high.z - low.z <= RISES;
+        let down = walks(high, low);
+        let up = (level && down) || walks(low, high);
+        if !up && !down {
             return;
         }
-        self.link(a, b, 1);
+        if !level && down && !(up && climbs(world, (low, high), config, query)) {
+            // From the higher end to the lower.
+            self.link(b, a, MOVE_GROUND | MOVE_DOWN_ONLY);
+            return;
+        }
+        self.link(a, b, MOVE_GROUND);
     }
     fn step<W: NpcCollisionWorld>(&mut self, world: &W, doors: &[usize]) {
         if self.done() {
@@ -262,6 +286,41 @@ impl Extension {
             (0..PROBES_PER_TICK).for_each(|_| self.try_link(world, config, query));
         }
     }
+}
+
+/// A ground move from `from` ends at `to`.
+fn walks<W: NpcCollisionWorld>(
+    world: &W,
+    (from, to): (Vec3, Vec3),
+    config: GroundConfig,
+    query: Query<'_>,
+) -> bool {
+    let moved = npc_probe::ground_move(world, from, to, config, query);
+    moved.completed && moved.end.distance(to) <= 1.
+}
+
+/// The way up is there for a walker that does not start exactly on the lower node: from the
+/// places either side of the link where one fits no higher, a ground move still gets to `high`.
+/// A stair climbed from its side is over a step high a tread lower.
+fn climbs<W: NpcCollisionWorld>(
+    world: &W,
+    (low, high): (Vec3, Vec3),
+    config: GroundConfig,
+    query: Query<'_>,
+) -> bool {
+    let along = ((high - low) * Vec3::new(1., 1., 0.)).normalize_or_zero();
+    let across = along.cross(Vec3::Z) * MARGIN;
+    [across, -across].iter().all(|&side| {
+        let Some(start) = npc_probe::floor_point(world, low + side, config, query) else {
+            return true;
+        };
+        // A higher place beside it is not on the way up from it.
+        let lower = (low.z - config.step_height..=low.z + 1.).contains(&start.z);
+        !lower
+            || !npc_probe::fits(world, start, config.hull, query)
+            || !npc_probe::stand(world, start, config, query)
+            || walks(world, (start, high), config, query)
+    })
 }
 
 impl Controller {
