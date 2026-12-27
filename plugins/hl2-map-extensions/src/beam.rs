@@ -7,7 +7,9 @@ use glam::{Vec2, Vec3};
 use hl2_map_edit::polygon;
 use modkit_core::{Brush, Plane, Surface, Vertex, World};
 
-const SOLID: u32 = 1;
+/// CONTENTS_OPAQUE: it stops light and sight, but nobody walks up its slope beside the steps, where
+/// a character finds no footing.
+const SLOPE: u32 = 0x80;
 
 /// A flight seen from its side: how many steps, how deep and how high each is, and how thick
 /// its slabs are.
@@ -86,7 +88,7 @@ impl Profile {
         });
         world.brushes.push(Brush {
             planes: planes.collect(),
-            contents: SOLID,
+            contents: SLOPE,
         });
         let material = panel.material.to_ascii_lowercase();
         world.brush_side_materials.push(vec![material; sides.len()]);

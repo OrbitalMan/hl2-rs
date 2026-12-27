@@ -1,5 +1,19 @@
 # MODLOG
 
+## 2026-12-27 - Nobody gets stuck on the side planks of hollow stairs
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed: the steps of hollow stairs are solid over the whole width, and the slanted plank beside them stops only light
+  and sight (`beam.rs`, `links.rs`).
+- Why: a citizen and Barney stood still on the station's hall stairs. Whoever touched the plank rose to its slope,
+  where a character finds no footing within a step, so no route began there, and they blocked each other.
+- Tested how (macOS): the map extension tests, those on the installed game included; hidden packaged game: Barney up
+  the same stairs, where he had failed three times of three.
+- Result: he climbs them.
+- Still broken or not tested: bullets go through the parts of a plank above and below the steps; Windows and Linux.
+- Plugin rules read: yes; exceptions: none.
+- Next: scripted sequences that look for their actor.
+
 ## 2026-12-27 - The geometry overlay shows places of interest
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`) and Claude Opus 5.6

@@ -992,14 +992,14 @@ fn hollow_stairs_between_storeys_are_slabs_with_space_below() {
     }
 }
 
-/// The planks of hollow stairs stand within their width at the ends with no wall, and the steps
-/// give way to them.
+/// The planks of hollow stairs stand within their width at the ends with no wall. The steps are
+/// solid under them, and nobody walks up a plank itself.
 #[test]
 fn hollow_stairs_have_a_plank_at_each_open_end() {
     let mut descriptors = PANELS.to_vec();
     descriptors.push(r#"{ "id": "flight", "kind": "stairs", "max_rise": 16, "tread": 16, "width": 48, "treads": "w", "risers": "w", "sides": "w" }"#);
     // In the middle of the room, and along its +y wall.
-    for (y, steps, planks) in [(64., [42., 86.], 2), (104., [82., 128.], 1)] {
+    for (y, steps, planks) in [(64., [40., 88.], 2), (104., [80., 128.], 1)] {
         let storeys = format!(
             r#"[ {{ "z": [0, 120], "rooms": [{{ "room_id": "low", "min": [-216, 0], "max": [-16, 128],
                     "links": [{{ "link": "flight", "x": 176, "y": {y}, "yaw": 180, "style": "hollow", "beam": 2 }}] }}] }},
@@ -1016,7 +1016,8 @@ fn hollow_stairs_have_a_plank_at_each_open_end() {
         assert_eq!(slabs.len(), 8);
         assert!(slabs.iter().all(|b| [b.min.y, b.max.y] == steps));
         let slanted = world.brushes.iter().filter(|b| Aabb::of_brush(b).is_none());
-        assert_eq!(slanted.count(), planks);
+        let slanted: Vec<_> = slanted.map(|b| b.contents & 1).collect();
+        assert_eq!(slanted, vec![0; planks]);
     }
 }
 

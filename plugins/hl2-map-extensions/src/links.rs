@@ -154,7 +154,9 @@ fn stairs(
         let (z0, z1) = ((i - 1) as f32 * rise, i as f32 * rise);
         let foot = hollow.map_or(0., |thickness| (z1 - thickness).max(0.));
         let step = frame.span([f0, right, foot], [f1, left, z1]);
-        world.brushes.push(step.brush(SOLID));
+        // Solid under the planks too: whoever steps there stands on the tread.
+        let solid = frame.span([f0, -half, foot], [f1, half, z1]);
+        world.brushes.push(solid.brush(SOLID));
         world
             .brush_side_materials
             .push(vec![treads.material.to_ascii_lowercase(); 6]);
