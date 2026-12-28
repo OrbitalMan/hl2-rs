@@ -15,15 +15,7 @@ this file as `backlog`, when the game runs from a checkout.
 
 ## Open
 
-### The drone's city scanner body should lose its rear tail
-
-- *Seen*: `d1_trainstation_02`, 2026-12-28, asked by the player: keep the city scanner as the drone's body (best look
-  for its cost), but without the rear tail part.
-- *Try it*: `drone spawn claude claude`, then look at it from the side.
-- *Suspected*: a guess: the tail is part of the one skinned mesh of `models/combine_scanner.mdl` with bones of its own,
-  so the drone's drawing would have to collapse or skip them; the game's own scanners (`zippy`) keep the tail.
-- *Tried*: nothing in the code; no console command hides a part of the drone's body.
-- *Where to look*: the drawing of the `drone` command's body.
+*(None.)*
 
 
 

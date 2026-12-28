@@ -40,6 +40,8 @@ pub struct LooseModel {
     pub visible: bool,
     /// The sequence it is in; `None` for how it stands otherwise.
     pub playing: Option<Playing>,
+    /// Bone names (and their descendants) collapsed to zero scale.
+    pub hidden_bones: Vec<String>,
 }
 
 /// A moment of one of a model's sequences, by its name.
@@ -176,12 +178,20 @@ impl Shown {
 }
 
 impl LooseModel {
-    /// Whether it is in a sequence that its model has.
+    /// Whether it needs its GPU skeleton: a known sequence or collapsed bones.
     fn moves(&self, parts: Option<&Parts>) -> bool {
-        let (Some(playing), Some(Parts::Ready { moving, .. })) = (&self.playing, parts) else {
+        let Some(Parts::Ready {
+            moving: Some(moving),
+            ..
+        }) = parts
+        else {
             return false;
         };
-        (moving.as_ref()).is_some_and(|moving| moving.knows(&playing.sequence))
+        !self.hidden_bones.is_empty()
+            || self
+                .playing
+                .as_ref()
+                .is_some_and(|playing| moving.knows(&playing.sequence))
     }
 }
 
@@ -242,12 +252,18 @@ fn present(
             );
         }
         let shown = shown.get_mut(name).expect("inserted above");
-        if let (Some(bones), Some(playing)) = (&mut shown.bones, &wanted.playing)
-            && let Some(Parts::Ready { moving, .. }) = parts.get(&wanted.model)
-            && let Some(moving) = moving
+        if let Some(bones) = &mut shown.bones
+            && let Some(Parts::Ready {
+                moving: Some(moving),
+                ..
+            }) = parts.get(&wanted.model)
         {
             let queries = (&mut draws, &mut joints);
-            moving.update(bones, (playing, transform), queries);
+            moving.update(
+                bones,
+                (wanted.playing.as_ref(), &wanted.hidden_bones, transform),
+                queries,
+            );
         }
         let seen = match wanted.visible {
             true => Visibility::Visible,
@@ -426,6 +442,7 @@ mod tests {
             tint: [1.; 3],
             visible: true,
             playing: None,
+            hidden_bones: Vec::new(),
         };
         models.show("one", at(1.));
         models.show("two", at(2.));

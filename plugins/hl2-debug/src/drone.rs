@@ -93,6 +93,27 @@ impl Quality {
     }
 }
 
+/// The glowing eye on the front of a drone's scanner lens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Eye {
+    #[default]
+    Theme,
+    Color([f32; 3]),
+    Off,
+}
+
+impl Eye {
+    /// The sRGB glow colour for `theme`, or `None` when off.
+    pub fn color(self, theme: Theme) -> Option<[f32; 3]> {
+        match self {
+            Self::Theme => Some(theme.label()),
+            Self::Color(rgb) => Some(rgb),
+            Self::Off => None,
+        }
+    }
+}
+
 /// What one drone is asked. Angles are in degrees as `setang` takes them: pitch down, yaw.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -110,6 +131,12 @@ pub enum Order {
     Clear(bool),
     /// Keeps the drone alive after the current prompt request ends.
     Keep(bool),
+    /// Shows (`true`) or hides (`false`, default Portal-core look) the scanner's rear tail.
+    Tail(bool),
+    /// Sets the front lens glow colour, resets it to the agent's theme, or turns it off.
+    Eye(Eye),
+    /// Overrides the shell tint (`None` resets to the agent's theme).
+    Color(Option<[f32; 3]>),
     Pos,
     Map(f32),
     Npc(f32),
@@ -153,6 +180,9 @@ const VERBS: &[&str] = &[
     "stay",
     "clear",
     "keep",
+    "tail",
+    "eye",
+    "color",
     "pos",
     "map",
     "npc",
@@ -169,7 +199,7 @@ const VERBS: &[&str] = &[
 pub const fn spec<C: Host>() -> Spec<C> {
     Spec {
         name: COMMAND,
-        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
+        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | tail <name> <0|1> | eye <name> <r g b|theme|off> | color <name> <r g b|theme> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
         args: &[
             Arg::Values(VERBS),
             Arg::Free,
@@ -248,6 +278,9 @@ fn usage(verb: &str) -> String {
         "watch" => "watch <name|off>",
         "clear" => "clear <name> <0|1>",
         "keep" => "keep <name> <0|1>",
+        "tail" => "tail <name> <0|1>",
+        "eye" => "eye <name> <r g b | theme | off>",
+        "color" => "color <name> <r g b | theme>",
         "status" => "status <name> [text]",
         "listen" => {
             "listen [name|player] [radius] [seconds], or listen [name|player] recent [radius]"
@@ -313,6 +346,12 @@ fn order(verb: &str, rest: &[String]) -> Option<Order> {
         ("stay", []) => Order::Stay,
         ("clear", [flag]) => Order::Clear(parse_toggle(flag)?),
         ("keep", [flag]) => Order::Keep(parse_toggle(flag)?),
+        ("tail", [flag]) => Order::Tail(parse_toggle(flag)?),
+        ("eye", [word]) if word.eq_ignore_ascii_case("theme") => Order::Eye(Eye::Theme),
+        ("eye", [word]) if word.eq_ignore_ascii_case("off") || word == "0" => Order::Eye(Eye::Off),
+        ("eye", [_, _, _]) => Order::Eye(Eye::Color(parse_rgb_srgb(rest)?)),
+        ("color", [word]) if word.eq_ignore_ascii_case("theme") => Order::Color(None),
+        ("color", [_, _, _]) => Order::Color(Some(parse_rgb_tint(rest)?)),
         ("pos", []) => Order::Pos,
         ("watch", []) => Order::Watch,
         ("status", words) => Order::Status(short_status(&words.join(" "))),
@@ -475,6 +514,12 @@ pub struct Drone {
     pub sequence: Option<(String, f32)>,
     /// Whether the drone pushes its target clear of solid world brushes.
     pub keep_clear: bool,
+    /// Whether the city scanner's rear tail is shown (false = Portal-core look).
+    pub tail: bool,
+    /// Glowing eye mode on the front lens.
+    pub eye: Eye,
+    /// Optional custom linear shell tint (`None` uses `theme.tint()`).
+    pub color: Option<[f32; 3]>,
     /// Made for one request: it goes when that ends.
     pub temporary: bool,
 }
@@ -561,6 +606,9 @@ impl Roster {
                 flashlight: false,
                 sequence: None,
                 keep_clear: false,
+                tail: false,
+                eye: Eye::Theme,
+                color: None,
                 temporary,
             }),
         }
@@ -678,6 +726,25 @@ fn parse_toggle(word: &str) -> Option<bool> {
     }
 }
 
+fn parse_rgb_srgb(words: &[String]) -> Option<[f32; 3]> {
+    let [r, g, b]: [u8; 3] = [
+        words.first()?.parse().ok()?,
+        words.get(1)?.parse().ok()?,
+        words.get(2)?.parse().ok()?,
+    ];
+    Some([
+        f32::from(r) / 255.,
+        f32::from(g) / 255.,
+        f32::from(b) / 255.,
+    ])
+}
+
+fn parse_rgb_tint(words: &[String]) -> Option<[f32; 3]> {
+    let [r, g, b] = parse_rgb_srgb(words)?;
+    // Match Theme::tint()'s linear scale (up to 2.8) so custom shell paints read clearly.
+    Some([r.powf(2.2) * 2.8, g.powf(2.2) * 2.8, b.powf(2.2) * 2.8])
+}
+
 /// If `origin` (expanded by `radius`) overlaps any solid world brush, returns the nearest point
 /// pushed clear of it (iterating up to 4 planes for corners, ceilings, and floors).
 pub fn clear_of_brushes(world: &modkit_core::World, origin: Vec3, radius: f32) -> Option<Vec3> {
@@ -729,7 +796,7 @@ pub fn place(drone: &Drone) -> serde_json::Value {
     serde_json::json!({
         "name": drone.name, "agent": drone.theme, "origin": origin.to_array().map(tenth),
         "pitch": tenth(pitch), "yaw": tenth(yaw), "following": drone.follow,
-        "keep_clear": drone.keep_clear, "temporary": drone.temporary,
+        "keep_clear": drone.keep_clear, "tail": drone.tail, "temporary": drone.temporary,
         "flashlight": drone.flashlight,
     })
 }

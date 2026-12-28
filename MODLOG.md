@@ -1,5 +1,25 @@
 # MODLOG
 
+## 2026-12-28 - Hide drone scanner tail by default (Portal-core mode) and add `drone tail`, `eye`, and `color`
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `hidden_bones: Vec<String>` to `LooseModel` (`crates/hl2-bevy/src/loose_models.rs`, `moving.rs`)
+  to collapse named bones and their descendants to zero scale on the GPU skeleton (waiting until newly spawned joint
+  entities exist before caching the pose); added `drone tail <name> <0|1>` (default off, hiding `Scanner.Tail` for a
+  round Portal-core look while keeping the tail toggleable back on), `drone eye <name> <r g b | theme | off>` (layered
+  glowing lens eye via `OverlayPainter::draw_core_eye` in `plugins/hl2-debug/src/overlay.rs`, pulsing gently while
+  speaking or active), and `drone color <name> <r g b | theme>` (custom shell tint override) in
+  `plugins/hl2-debug/src/drone.rs` and `bevy/drones.rs`; added unit tests in `loose_models/moving.rs` and
+  `drone/tests.rs` and cleared the final open entry in `docs/prompt-backlog.md`.
+- Why: owner asked for the drone to resemble a Portal core without the scanner's rear tail (optionally toggleable),
+  plus customizable eye glow and shell color while keeping the flashlight white for accurate debug captures.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-bevy loose_models` (4 passed), `cargo test -p hl2-debug --features
+  bevy` (241 passed), in-game `d1_trainstation_02` side-by-side capture (`agy` default Portal-core vs `claude` with
+  `drone tail claude 1`, plus glowing core eye on front view), and full workspace validation.
+- Result: tail collapses cleanly with zero artifacts, toggles back on cleanly, and all tests pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: all entries in `docs/prompt-backlog.md` are resolved; ready for the owner's next task.
+
 ## 2026-12-28 - Add NPC-to-NPC narrow-passage give-way via `COND_GIVE_WAY`
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

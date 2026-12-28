@@ -35,6 +35,8 @@ pub(super) struct Bones {
     root: Entity,
     pub(super) skeleton: Skeleton,
     posed: Option<Playing>,
+    hidden: Vec<String>,
+    initialized: bool,
 }
 
 fn seconds(clip: &Clip) -> f32 {
@@ -115,41 +117,104 @@ impl Moving {
             root,
             skeleton: Skeleton::spawn(commands, binds, &self.rig, 1., root),
             posed: None,
+            hidden: Vec::new(),
+            initialized: false,
         }
     }
 
-    /// The pose of a moment: none when it is the one that is there.
-    fn pose(&self, bones: &mut Bones, playing: &Playing) -> Option<Vec<glam::Mat4>> {
-        let (name, clip) = self.rig.clip(&playing.sequence)?;
-        let mut now = playing.clone();
-        if !clip.looping {
-            now.seconds = now.seconds.min(seconds(clip));
+    /// Marks every bone named in `hidden` (case-insensitive) and all of its descendants.
+    fn hidden_mask(&self, hidden: &[String]) -> Vec<bool> {
+        let mut mask: Vec<bool> = self
+            .rig
+            .bones
+            .iter()
+            .map(|b| hidden.iter().any(|h| b.name.eq_ignore_ascii_case(h)))
+            .collect();
+        if mask.iter().any(|&m| m) {
+            for _ in 0..mask.len() {
+                let mut changed = false;
+                for (i, bone) in self.rig.bones.iter().enumerate() {
+                    if !mask[i] && bone.parent.is_some_and(|p| mask.get(p) == Some(&true)) {
+                        mask[i] = true;
+                        changed = true;
+                    }
+                }
+                if !changed {
+                    break;
+                }
+            }
         }
-        if bones.posed.as_ref() == Some(&now) {
+        mask
+    }
+
+    /// The pose of a moment: none when it and the hidden bones match what is already there.
+    fn pose(
+        &self,
+        bones: &mut Bones,
+        playing: Option<&Playing>,
+        hidden: &[String],
+    ) -> Option<Vec<glam::Mat4>> {
+        let clamped = playing.and_then(|playing| {
+            let (name, clip) = self.rig.clip(&playing.sequence)?;
+            let mut now = playing.clone();
+            if !clip.looping {
+                now.seconds = now.seconds.min(seconds(clip));
+            }
+            Some((name, now))
+        });
+        let target = clamped.as_ref().map(|(_, now)| now.clone());
+        if bones.initialized && bones.posed == target && bones.hidden == hidden {
             return None;
         }
-        let pose = self.rig.matrices(name, now.seconds);
-        bones.posed = Some(now);
+        let pose = match &clamped {
+            Some((name, now)) => self.rig.matrices(name, now.seconds),
+            None => match self.sequences.first() {
+                Some(first) => self.rig.matrices(&first.name, 0.),
+                None => self
+                    .rig
+                    .bones
+                    .iter()
+                    .map(|b| b.inverse_bind.inverse())
+                    .collect(),
+            },
+        };
+        bones.posed = target;
+        bones.hidden = hidden.to_vec();
+        bones.initialized = true;
         Some(pose)
     }
 
     pub(super) fn update(
         &self,
         bones: &mut Bones,
-        (playing, transform): (&Playing, Transform),
+        (playing, hidden, transform): (Option<&Playing>, &[String], Transform),
         (roots, joints): (&mut Roots, &mut Joints),
     ) {
         if let Ok((mut at, _)) = roots.get_mut(bones.root) {
             at.set_if_neq(transform);
         }
-        let Some(pose) = self.pose(bones, playing) else {
+        if bones
+            .skeleton
+            .joints
+            .first()
+            .is_some_and(|j| !joints.contains(*j))
+        {
+            return;
+        }
+        let Some(pose) = self.pose(bones, playing, hidden) else {
             return;
         };
+        let mask = self.hidden_mask(hidden);
         let bones = bones.skeleton.joints.iter().zip(&self.rig.bones);
-        for ((joint, bone), matrix) in bones.zip(&pose) {
+        for (i, ((joint, bone), matrix)) in bones.zip(&pose).enumerate() {
             if let Ok(mut at) = joints.get_mut(*joint) {
-                let matrix = *matrix * bone.inverse_bind.inverse();
-                at.set_if_neq(Transform::from_matrix(gpu_skinning::convert(matrix, 1.)));
+                let next = if mask[i] {
+                    Transform::from_scale(bevy::prelude::Vec3::ZERO)
+                } else {
+                    let matrix = *matrix * bone.inverse_bind.inverse();
+                    Transform::from_matrix(gpu_skinning::convert(matrix, 1.))
+                };
+                at.set_if_neq(next);
             }
         }
     }
@@ -245,13 +310,15 @@ mod tests {
                 inverse_bindposes: Handle::default(),
             },
             posed: None,
+            hidden: Vec::new(),
+            initialized: false,
         };
         let mut pose = |sequence: &str, seconds: f32| {
             let playing = Playing {
                 sequence: sequence.into(),
                 seconds,
             };
-            let pose = moving.pose(&mut bones, &playing);
+            let pose = moving.pose(&mut bones, Some(&playing), &[]);
             pose.map(|m| m[0].transform_point3(glam::Vec3::ZERO).x.round())
         };
         assert_eq!(pose("open", 0.1), Some(10.));
@@ -259,6 +326,33 @@ mod tests {
         assert_eq!(pose("open", 0.9), None);
         assert_eq!(pose("hover", 0.1), Some(10.));
         assert_eq!(pose("hover", 0.3), Some(10.));
-        assert_eq!(pose("nothing", 0.3), None);
+        // Unknown sequence falls back to default standing pose once, then caches.
+        assert_eq!(pose("nothing", 0.3), Some(0.));
+        assert_eq!(pose("nothing", 0.6), None);
+    }
+
+    #[test]
+    fn hidden_mask_collapses_named_bone_and_its_descendants() {
+        let mut m = moving();
+        m.rig.bones.push(Bone {
+            name: "Scanner.Tail".into(),
+            parent: Some(0),
+            bind: Pose {
+                position: glam::Vec3::ZERO,
+                rotation: glam::Quat::IDENTITY,
+            },
+            inverse_bind: glam::Mat4::IDENTITY,
+        });
+        m.rig.bones.push(Bone {
+            name: "Scanner.TailTip".into(),
+            parent: Some(1),
+            bind: Pose {
+                position: glam::Vec3::ZERO,
+                rotation: glam::Quat::IDENTITY,
+            },
+            inverse_bind: glam::Mat4::IDENTITY,
+        });
+        assert_eq!(m.hidden_mask(&["scanner.tail".into()]), [false, true, true]);
+        assert_eq!(m.hidden_mask(&[]), [false, false, false]);
     }
 }

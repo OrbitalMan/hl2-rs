@@ -169,13 +169,18 @@ fn fly(
             model: MODEL.to_owned(),
             origin: body.pose.origin + body.bob(),
             rotation: body.pose.rotation(),
-            tint: drone.theme.tint(),
+            tint: drone.color.unwrap_or_else(|| drone.theme.tint()),
             // From inside it would cover the view.
             visible: state.veil == 0
                 && watched.as_ref() != Some(&drone.name)
                 && body.pose.origin.distance(eye) >= IN_THE_FACE
                 && !sim.background_level,
             playing,
+            hidden_bones: if drone.tail {
+                Vec::new()
+            } else {
+                vec!["Scanner.Tail".to_owned()]
+            },
         };
         models.show(&model_name(&drone.name), model);
         if state.silhouette.is_none() {
@@ -296,6 +301,9 @@ impl State {
             Order::Stay => drone.follow = false,
             Order::Clear(on) => drone.keep_clear = on,
             Order::Keep(keep) => drone.temporary = !keep,
+            Order::Tail(tail) => drone.tail = tail,
+            Order::Eye(eye) => drone.eye = eye,
+            Order::Color(color) => drone.color = color,
             Order::Pos => {}
             Order::Watch => {
                 self.roster.watch(Some(&name));
@@ -524,6 +532,23 @@ impl RuntimeExtension for Drones {
             }
             let wall = || (context.simulation.physics).impact_ray(camera.origin, along, away);
             let lost = away > PLAIN_SIGHT || wall().is_some();
+            if !lost && let Some(eye_rgb) = drone.eye.color(drone.theme) {
+                let forward = body.pose.rotation() * Vec3::X;
+                let eye_pos = origin + forward * 12.5;
+                let to_cam = (camera.origin - eye_pos).normalize_or_zero();
+                if forward.dot(to_cam) > 0.15
+                    && let Some(eye_at) = camera.project(eye_pos)
+                {
+                    let active = status.is_some() || state.abilities.speaking(&drone.name);
+                    let pulse = if active {
+                        1.0 + 0.18 * (state.clock * 8.0).sin() as f32
+                    } else {
+                        1.0
+                    };
+                    let radius = (280. / away).clamp(2.5, 16.) * painter.scale;
+                    painter.draw_core_eye(eye_at, radius, eye_rgb, pulse);
+                }
+            }
             if let (true, Some(silhouette)) = (lost, &mut state.silhouette) {
                 let known = state.contours.entry(drone.name.clone()).or_default();
                 let place = (origin, body.pose.rotation());

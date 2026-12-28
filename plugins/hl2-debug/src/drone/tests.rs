@@ -441,3 +441,22 @@ fn clear_and_keep_orders_parse_and_push_out_of_solid_brushes() {
     assert!(pushed.z <= 120. - BODY_RADIUS, "{pushed:?}");
     assert_eq!(clear_of_brushes(&world, pushed, BODY_RADIUS), None);
 }
+
+#[test]
+fn portal_core_tail_eye_and_color_orders_parse() {
+    assert_eq!(order_of("tail claude 1"), Order::Tail(true));
+    assert_eq!(order_of("tail claude off"), Order::Tail(false));
+    assert_eq!(order_of("eye claude theme"), Order::Eye(Eye::Theme));
+    assert_eq!(order_of("eye claude off"), Order::Eye(Eye::Off));
+    assert_eq!(
+        order_of("eye claude 0 255 255"),
+        Order::Eye(Eye::Color([0., 1., 1.]))
+    );
+    assert_eq!(order_of("color claude theme"), Order::Color(None));
+    let Order::Color(Some(tint)) = order_of("color claude 255 0 255") else {
+        panic!("color");
+    };
+    assert!((tint[0] - 2.8).abs() < 1e-4 && tint[1] < 1e-4 && (tint[2] - 2.8).abs() < 1e-4);
+    assert_eq!(Eye::Theme.color(Theme::Agy), Some(Theme::Agy.label()));
+    assert_eq!(Eye::Off.color(Theme::Agy), None);
+}
