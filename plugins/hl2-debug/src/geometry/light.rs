@@ -21,6 +21,7 @@ pub enum RayKind {
     SkyLeak,
     LightHit,
     ShadowCaster,
+    Cubemap,
 }
 
 #[derive(Clone, Debug)]
@@ -184,6 +185,14 @@ pub fn probe(
     trace_lights(world, &solids, start, hit.normal, &mut rays, &mut lines);
     trace_shadow_casters(
         world, states, &solids, point, hit.normal, &mut rays, &mut lines,
+    );
+    trace_reflection(
+        world,
+        &solids,
+        (point, hit.normal),
+        &hit.material,
+        &mut rays,
+        &mut lines,
     );
 
     Some(LightProbe {
@@ -445,7 +454,48 @@ fn trace_shadow_casters(
     }
 }
 
-/// Projects the pinned probe's 3D rays and labels into screen space.
+fn trace_reflection(
+    world: &World,
+    solids: &[SolidBrush],
+    (point, normal): (Vec3, Vec3),
+    material: &str,
+    rays: &mut Vec<ProbeRay>,
+    lines: &mut Vec<String>,
+) {
+    let gloss = modkit_core::look::of(material)
+        .and_then(|l| l.gloss)
+        .map(|g| format!(" gloss={g:.2}"))
+        .unwrap_or_default();
+    let nearest = world
+        .cubemap_origins
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| {
+            a.distance_squared(point)
+                .total_cmp(&b.distance_squared(point))
+        });
+    let Some((idx, &origin)) = nearest else {
+        lines.push(format!("  reflect: no env_cubemap in map{gloss}"));
+        return;
+    };
+    let delta = origin - point;
+    let dist = delta.length();
+    let occluded =
+        dist > 1. && nearest_hit(solids, point + normal * 0.5, delta / dist, dist - 1.).is_some();
+    let state = if occluded { "through wall" } else { "clear" };
+    lines.push(format!(
+        "  reflect: cubemap#{idx} at ({:.0}, {:.0}, {:.0}) d={dist:.0} [{state}]{gloss}",
+        origin.x, origin.y, origin.z
+    ));
+    rays.push(ProbeRay {
+        from: point,
+        to: origin,
+        kind: RayKind::Cubemap,
+        label: Some(format!("cubemap#{idx} [{state}]")),
+    });
+}
+
+/// Projects the pinned probe's 3D rays, source/caster/cubemap box markers, and labels into screen space.
 pub fn project(probe: &LightProbe, camera: &Camera) -> (Vec<ProbeLine>, Vec<ProbeLabel>) {
     let mut lines = Vec::new();
     let mut labels = Vec::new();
@@ -464,8 +514,50 @@ pub fn project(probe: &LightProbe, camera: &Camera) -> (Vec<ProbeLine>, Vec<Prob
                 });
             }
         }
+        let marker = match ray.kind {
+            RayKind::LightHit => Some(8.),
+            RayKind::ShadowCaster => Some(12.),
+            RayKind::Cubemap => Some(10.),
+            RayKind::SkyLeak => None,
+        };
+        if let Some(half) = marker {
+            push_box(camera, ray.to, half, ray.kind, &mut lines);
+        }
     }
     (lines, labels)
+}
+
+fn push_box(camera: &Camera, center: Vec3, half: f32, kind: RayKind, out: &mut Vec<ProbeLine>) {
+    let c = |sx: f32, sy: f32, sz: f32| center + Vec3::new(sx * half, sy * half, sz * half);
+    let corners = [
+        c(-1., -1., -1.),
+        c(1., -1., -1.),
+        c(1., 1., -1.),
+        c(-1., 1., -1.),
+        c(-1., -1., 1.),
+        c(1., -1., 1.),
+        c(1., 1., 1.),
+        c(-1., 1., 1.),
+    ];
+    const EDGES: [(usize, usize); 12] = [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
+    ];
+    for (a, b) in EDGES {
+        if let Some(ends) = segment(camera, corners[a], corners[b]) {
+            out.push(ProbeLine { ends, kind });
+        }
+    }
 }
 
 #[cfg(test)]
@@ -549,6 +641,7 @@ mod tests {
                 ("origin".into(), "0 0 40".into()),
             ],
         });
+        world.cubemap_origins.push(Vec3::new(32., 0., 48.));
         let result = probe(
             &world,
             &[],
@@ -564,6 +657,10 @@ mod tests {
         assert!(
             result.rays.iter().any(|r| r.kind == RayKind::ShadowCaster),
             "expected upwind shadow caster ray"
+        );
+        assert!(
+            result.rays.iter().any(|r| r.kind == RayKind::Cubemap),
+            "expected nearest env_cubemap ray"
         );
     }
 }

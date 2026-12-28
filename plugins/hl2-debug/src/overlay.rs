@@ -238,6 +238,7 @@ impl OverlayPainter<'_> {
             RayKind::SkyLeak => Color::new(0., 0.9, 1., 0.95),
             RayKind::LightHit => Color::new(1., 0.88, 0.25, 0.9),
             RayKind::ShadowCaster => Color::new(0.62, 0.35, 1., 0.95),
+            RayKind::Cubemap => Color::new(0.25, 0.95, 0.5, 0.95),
         };
         for line in lines {
             let [from, to] = line.ends;

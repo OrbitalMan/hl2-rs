@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-28 - Add `env_cubemap` reflection probe and 3D wireframe markers to `debug_light`
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: `plugins/hl2-debug/src/geometry/light.rs` adds `RayKind::Cubemap` (`trace_reflection` reporting nearest
+  `world.cubemap_origins`, distance, `[clear]`/`[through wall]`, and any `?gloss=` override) and 3D wireframe box
+  markers (`push_box`) around light sources (yellow), shadow casters (violet), and cubemap probes (green); updated
+  `overlay.rs` and `commands.rs` help text and unit test `detects_sky_leak_direct_light_and_upwind_shadow_caster`.
+- Why: owner asked to include the nearest `env_cubemap` reflection readout and 3D outlines/labels around light sources
+  and shadow casters in `debug_light`.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --features bevy` (239 passed), headless `d1_trainstation_02`
+  capture in `pool_hall` with `+debug_light` (rendered yellow lamp box, green `cubemap#144 [through wall]` box, violet
+  caster boxes, and cyan sky-leak ray), and full workspace validation.
+- Result: all 4 ray categories, labels, and 3D wireframe boxes render cleanly with zero core changes.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (#4 — ivy in front of a glossy pane, or #5 — night baked
+  light).
+
 ## 2026-12-28 - Add `debug_light [clear]` crosshair lighting, sky-leak and shadow-caster tracer
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

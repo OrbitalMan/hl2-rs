@@ -320,7 +320,7 @@ const fn debug_pick_spec<C: Host>() -> Spec<C> {
 const fn debug_light_spec<C: Host>() -> Spec<C> {
     command(
         "debug_light",
-        "debug_light [clear]: trace sky leaks (cyan), direct lights (yellow) and upwind shadow casters (violet) at the crosshair, pinning rays until cleared",
+        "debug_light [clear]: trace sky leaks (cyan), direct lights (yellow), upwind shadow casters (violet) and nearest cubemap (green) at the crosshair, pinning rays until cleared",
         &[Arg::Values(&["clear"])],
         debug_light,
     )
