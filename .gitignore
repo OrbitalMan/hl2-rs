@@ -92,3 +92,4 @@
 !apps/hl2rs/Info.plist
 !apps/hl2rs/src/
 !apps/hl2rs/src/*.rs
+plugins/hl2-map-extensions/maps/*_edits.json

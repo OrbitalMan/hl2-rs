@@ -168,6 +168,7 @@ LAMPS AND FURNITURE ("fixtures" of a floor, ceiling or wall; on a wall they face
   table.chess          for floors
   table.plain          for floors, without the board
   bucket               for floors
+  bucket.wood          for floors; wooden sauna bucket with metal hoops
   sink.pedestal        for walls, with a tap; "y" 22.8 stands it on the floor
   picture              for walls
   clock.wall           for walls; it shows three o'clock

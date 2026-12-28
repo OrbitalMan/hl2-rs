@@ -98,9 +98,10 @@
       "keys": { "targetname": "stroll_to_hall", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3200, -976, 64], "angles": [0, 270, 0],
       "keys": { "targetname": "stroll_to_bathroom", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
-    // Just inside the door: further in, whoever sits on the bench is in her way.
-    { "op": "add", "class": "scripted_sequence", "origin": [-3384, -1190, -96], "angles": [0, 180, 0],
-      "keys": { "targetname": "stroll_to_sauna", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    // In front of the stove, where she pours water on the stones.
+    { "op": "add", "class": "scripted_sequence", "origin": [-3458, -1156, -96], "angles": [0, 180, 0],
+      "keys": { "targetname": "stroll_to_sauna", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_iszPlay": "hl2rs_press", "m_fMoveTo": "1",
+                "OnBeginSequence": "sauna_steam_pour,Trigger,,0.6,-1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3468, -936, -96], "angles": [0, 0, 0],
       "keys": { "targetname": "stroll_to_pool", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3128, -848, 192], "angles": [0, 0, 0],
@@ -117,6 +118,33 @@
                 "JetLength": "44", "Roll": "20", "Twist": "0", "rendercolor": "215 235 245", "renderamt": "130" } },
     { "op": "add", "class": "ambient_generic", "origin": [-3212, -936, -80],
       "keys": { "targetname": "pool_fountain_sound", "_circuit": "pool", "message": "ambient/water/water_flow_loop1.wav", "health": "4", "pitch": "110", "radius": "500", "spawnflags": "0" } },
+    // Steam off the sauna stove's stones: now and then, as if water were poured on them, a puff and its hiss.
+    { "op": "add", "class": "env_smokestack", "origin": [-3491, -1168, -52],
+      "keys": { "targetname": "sauna_steam", "InitialState": "0", "SmokeMaterial": "particle/particle_smokegrenade.vmt",
+                "BaseSpread": "6", "SpreadSpeed": "12", "Speed": "28", "StartSize": "6", "EndSize": "38", "Rate": "24",
+                "JetLength": "76", "Roll": "12", "Twist": "0", "rendercolor": "225 225 228", "renderamt": "65" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3491, -1168, -50],
+      "keys": { "targetname": "sauna_steam_hiss", "message": "ambient/gas/steam_loop1.wav", "health": "4", "pitch": "110", "radius": "400", "spawnflags": "16" } },
+    { "op": "add", "class": "logic_timer", "origin": [-3491, -1168, -40],
+      "keys": { "targetname": "sauna_steam_timer", "UseRandomTime": "1", "LowerRandomBound": "15", "UpperRandomBound": "35",
+                "OnTimer": "sauna_steam_pour,Trigger,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3491, -1168, -38],
+      "keys": { "targetname": "sauna_steam_pour", "spawnflags": "2", "OnTrigger": "sauna_steam,TurnOn,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3491, -1168, -36],
+      "keys": { "targetname": "sauna_steam_pour", "spawnflags": "2", "OnTrigger": "sauna_steam,TurnOff,,4,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3491, -1168, -34],
+      "keys": { "targetname": "sauna_steam_pour", "spawnflags": "2", "OnTrigger": "sauna_steam_hiss,PlaySound,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3491, -1168, -32],
+      "keys": { "targetname": "sauna_steam_pour", "spawnflags": "2", "OnTrigger": "sauna_steam_hiss,StopSound,,3.5,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3491, -1168, -30],
+      "keys": { "targetname": "sauna_water_poured", "_circuit": "sauna_water", "spawnflags": "2", "OnTrigger": "sauna_steam_pour,Trigger,,0,-1" } },
+    // Now and then the sauna's sitter gets up and pours water on the stones himself.
+    { "op": "add", "class": "scripted_sequence", "origin": [-3458, -1156, -96], "angles": [0, 180, 0],
+      "keys": { "targetname": "sauna_pour_sitter", "spawnflags": "4", "m_iszEntity": "sitter_sauna", "m_iszPlay": "hl2rs_press", "m_fMoveTo": "1",
+                "OnBeginSequence": "sauna_steam_pour,Trigger,,0.6,-1" } },
+    { "op": "add", "class": "logic_timer", "origin": [-3491, -1168, -28],
+      "keys": { "targetname": "sauna_pour_sitter_timer", "UseRandomTime": "1", "LowerRandomBound": "40", "UpperRandomBound": "90",
+                "OnTimer": "sauna_pour_sitter,BeginSequence,,0,-1" } },
     // Citizens who sit down by themselves wherever a seat of their group is free.
     { "op": "add", "class": "npc_citizen", "origin": [-3420, -1175, -96],
       "keys": { "targetname": "sitter_sauna", "hintgroup": "sauna_seats" } },
@@ -189,12 +217,17 @@
       "picture": { "material": "building_template/building_template014i",
                    "texture_px": [512, 512], "face_px": [384, 64, 128, 512], "painted_handle": "right" } }
     ,
-    // Breakable panes of the square windows where the poplar stood: clear, with its ivy on the glass itself.
-    { "id": "glass.poplar", "kind": "glass", "classname": "func_breakable", "thickness": 0.4,
+    // The poplar's ivy on the square windows where it stood: a breakable layer just outside their own, glossy panes.
+    { "id": "glass.poplar", "kind": "glass", "classname": "func_breakable", "thickness": 0.2,
       "material": { "base": "decals/ivy03", "gloss": 0 },
       // One 256-unit ivy across both windows, where the poplar's decal had it.
       "texture": { "repeat": 256, "offset": [-65, 255] },
-      "keyvalues": { "material": "0", "health": "1", "spawnflags": "0" } }
+      "keyvalues": { "material": "0", "health": "1", "spawnflags": "0" } },
+    // As window.arched, its frame so thin that it is hidden inside that one's.
+    { "id": "window.poplar", "kind": "window", "width": 64, "height": 80,
+      "shape": { "arch": { "rise": 12 } }, "glass": "glass.poplar",
+      "frame": { "panel": "trim.painted", "width": 1.5, "depth": 0.2 },
+      "grid": { "columns": 3, "rows": 3, "rail": 1, "row_height": 31.6 } }
   ],
   // The lock on the diagonal entrance has a separate invisible use and collision brush.
   "remove_brush_doors": [1023548],
@@ -212,7 +245,9 @@
     "window_room": { "on": true }, "entry_landing": { "on": true },
     "tv": { "on": false },
     // Not of lamps: the water of the pool is high while it is on.
-    "pool_level": { "on": true }
+    "pool_level": { "on": true },
+    // Use on the sauna stove: on for a moment, and each time it goes on, a puff of steam.
+    "sauna_water": { "on": false }
   },
   "waters": [{
     "water_id": "pool", "water": "water.pool", "min": [-3424, -1040, -176], "max": [-3176, -832, -104],
@@ -497,7 +532,7 @@
               "room_id": "sauna",
               "min": [-3512, -1264], "max": [-3356, -1136],
               "style": { "walls": "wall.indoor.wood", "ceiling": "floor.wood.planks" },
-              "floor": { "panel": "floor.wood.planks", "fixtures": [{ "fixture": "stove.sauna", "x": 15, "y": 104 }, { "fixture": "bucket", "x": 52, "y": 116 }] },
+              "floor": { "panel": "floor.wood.planks", "fixtures": [{ "fixture": "stove.sauna", "x": 15, "y": 104, "controls": ["sauna_water"], "switch": { "mode": "push", "delay": 4, "sound": false, "habits": false } }, { "fixture": "bucket.wood", "x": 11, "y": 75 }] },
               "wall_max_x": { "fixtures": [{ "fixture": "lamp.wall.cage.dim", "x": 68, "y": 86, "circuit": "sauna" }, { "fixture": "switch.wall", "x": 36, "y": 48, "controls": ["sauna"] }] },
               "wall_min_x": { "fixtures": [{ "fixture": "doll.hula", "x": 12, "y": 48 }] },
               "wall_max_y": { "fixtures": [
@@ -580,8 +615,11 @@
           { "opening": "door.square", "x": 31.848, "y": 0, "width": 64, "height": 112,
             "depth": 18.15, "opens": "both", "to": "entry_hall" },
           // Over the windows painted behind the poplar.
-          { "opening": "window.arched", "x": 160, "y": 96, "depth": 1.35, "to": "cross_hall", "glass": "glass.poplar" },
-          { "opening": "window.arched", "x": 288, "y": 96, "depth": 1.35, "to": "window_room", "glass": "glass.poplar" }
+          { "opening": "window.arched", "x": 160, "y": 96, "depth": 1.35, "to": "cross_hall" },
+          { "opening": "window.arched", "x": 288, "y": 96, "depth": 1.35, "to": "window_room" },
+          // The ivy in front of their panes. These share the holes above: "no wall of the map is there" is expected.
+          { "opening": "window.poplar", "x": 160, "y": 96, "depth": 0.5, "to": "cross_hall" },
+          { "opening": "window.poplar", "x": 288, "y": 96, "depth": 0.5, "to": "window_room" }
         ]
       }, {
         // The stair runs inside the vestibule. Its top step is the full landing.
@@ -667,6 +705,16 @@
         }] }
       ]
     }
+  ],
+  // "map_ext reload night" shows it, "map_ext reload" goes back to day.
+  "styles": [
+    { "style": "night",
+      "skybox": "sky_day01_09_hdr",
+      // The moon.
+      "sun": { "disc": { "material": "sprites/light_glow02_add_noz", "color": [170, 195, 255], "size": 6, "brightness": 0.6, "glare": false } },
+      // It starts behind the eye, so that what is near is dimmed too: the baked light stays that of day.
+      "fog": { "color": [4, 8, 22], "start": -1500, "end": 900, "density": 0.86,
+               "sky": { "color": [8, 12, 26], "start": -2300, "end": 9000, "density": 0.85 } } }
   ],
   "brushes": [
     // The pavement goes on to the station wall at the hall door: the flower bed is parted there by a cut under
