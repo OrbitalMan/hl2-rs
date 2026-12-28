@@ -1,5 +1,11 @@
 # STATUS
 
+Map extensions start from a building template (2026-12-28): `map_ext template`, or the example `map_template` from a shell,
+tells a map's facades with doors, windows, storeys and free rooms, and prints a building to paste. On the station it agrees
+with the numbers taken by hand. Run `cargo test --locked -p hl2-map-extensions --lib survey`, with `-- --include-ignored`
+for the installed game. Windows painted without a mask are only named, and a live `prompt` with the new
+instruction and Windows are **not tested**. See MODLOG "Building templates" and docs/non-retail-features.md.
+
 Drones have ears, a voice, moving petals and a flashlight (2026-12-28): `drone listen`, `say`, `anim` and `flashlight`,
 and the player walks through one with a clear view. NPCs notice neither voice nor light. Run
 `cargo test --locked -p hl2-debug --all-features` and `cargo test --locked -p hl2-bevy --lib -- direct loose_models

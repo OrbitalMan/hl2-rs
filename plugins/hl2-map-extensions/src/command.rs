@@ -35,6 +35,8 @@ pub enum Op {
     Props(Option<String>),
     /// The wall under the crosshair, the space behind it and a building to start from.
     Wall,
+    /// The running map's template: the facade under the crosshair, or one by its id or place.
+    Template(Option<String>),
     /// Print the running map's sky, sun and fog as keys of a map file.
     Style,
 }
@@ -87,12 +89,16 @@ const OPS: &[(&str, &str)] = &[
         "wall",
         "measure the wall under the crosshair and the free space behind it, and print a building for a map file",
     ),
+    (
+        "template",
+        "template [facade|building|x,y,z]: the map's buildings as installed, with the doors, windows, storeys and free space of the facade under the crosshair, and a building for a map file; the whole list goes to artifacts/map-templates",
+    ),
 ];
 
 pub fn spec() -> Spec<hl2_ui::console::Console> {
     Spec {
         name: "map_ext",
-        help: "map_ext <enabled|load|clear|push|reload|builtin|status|nav|props|wall|style> [0|1|file|folder|json|style|radius]: load map extensions and edit them live",
+        help: "map_ext <enabled|load|clear|push|reload|builtin|status|nav|props|wall|template|style> [0|1|file|folder|json|style|radius|facade]: load map extensions and edit them live",
         args: &[Arg::Choices(OPS), Arg::Free],
         run,
         value: None,
@@ -134,6 +140,8 @@ pub fn parse(args: &[String]) -> Option<Op> {
         ("builtin", []) => Op::Builtin,
         ("status", []) => Op::Status,
         ("wall", []) => Op::Wall,
+        ("template", []) => Op::Template(None),
+        ("template", words) => Op::Template(Some(words.join(","))),
         ("style", []) => Op::Style,
         ("nav", []) => Op::Nav(None),
         ("nav", [radius]) if radius.parse::<f32>().is_ok() => Op::Nav(Some(radius.clone())),

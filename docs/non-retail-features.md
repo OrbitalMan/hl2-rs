@@ -712,6 +712,29 @@ To edit a map file with an assistant, start from the one-page guide in `.agents/
 
 Off by default; build with `--plugins advanced-options,debug-tools,map-extensions`. Automatic loading is off by default: a map file applies only once enabled or loaded by command. `map_ext enabled [0|1]` prints or saves whether the default map extensions load automatically across restarts (stored in `extensions.map_ext_enabled`) and updates the running map; explicit session selections (`map_ext load`, `builtin`, `push` or `HL2_RS_MAP_EXTENSIONS`) keep priority. `map_ext load <folder>/maps/<map>_ext.jsonc` uses that file alone and, if its map is being played, changes the running map to match, as `push`, `reload`, `builtin` and `clear` do (for another map it names the one to run); `map_ext load <folder>` uses every file of a folder with `entities/` and `maps/` inside, and plain `map_ext load` the folder in use, or the plugin's own from a checkout. `map_ext wall` measures the map wall under the crosshair: its width and height from the ground, the way it faces, places with no wall in it, and for each storey how deep the space behind is free along it, in 16-unit steps up to 512 deep, and what comes then (the map's own space, the sky or what an edit built); it then prints a building to paste into a map file, with that wall as the facade and a room with a door (a window upstairs) at the crosshair. It changes nothing, and only sees straight walls along x or y. `map_ext builtin` uses the files built into the plugin, `map_ext clear` goes back to the map as installed, and `map_ext status` names what is loaded. A map file may list `styles`, other looks of the map with their own materials, reflections and additions: `map_ext reload <style>` (or `map_ext load <path> <style>`) shows one, without a name the file as it is. At startup, use `+map_ext load <path>` or `HL2_RS_MAP_EXTENSIONS=<path>`. A map file (`maps/<map>_ext.jsonc`) lists buildings: facades, the parts of the map's outer wall with every door and window onto the street, and the storeys of rooms behind them, joined by doors, stairs and ladders. Map files and descriptors are `.json` or `.jsonc`, read the same way: `//` and `/* */` comments and a comma after the last item are fine (the `edits` file loses its comments when a command rewrites it), and one file may not be there under both names. The end of `maps/d1_trainstation_02_ext.jsonc` lists everything a map file can place, with the keys and their defaults. A facade has the `corner` at its bottom left as seen from the street, the way it faces (`facing`: 0 is +x, 90 is +y; only multiples of 90 so far), its `width` and `height`, and optionally `thickness` (16 units if unset: how far behind its face the rooms its openings lead to start, whatever `min` or `max` they give on that side) and `repaint` (a `panel`, from `y` up). On every wall `x` and `y` start at the bottom left corner as you face it, a facade from the street and a room's wall from inside; on a floor or ceiling, at the room's min corner. They place a door or window by its own bottom left corner and a lamp by its middle. `to` names the room behind the opening; the hole goes through whatever the map has between the facade and that room. An opening that meets no wall is named in the console. A map brush that reaches into a room loses that part; the rest of it stays. Where the map's wall is thinner than the space between the facade and the room, the room's own wall fills it. Grass goes from ground that an edit paints, covers or takes away. Rooms are composed from `entities/*.json` descriptors: panels (installed material, thickness, texture repeat) and room kits.
 
+### Building templates
+
+`map_ext template [facade_id|building_id|x,y,z]` tells what an installed map has to extend: without a word the facade
+under the crosshair, else the one named or nearest to a place, with its neighbours in a line each. The same from a shell,
+without the game: `cargo run --release --locked -q --features survey -p hl2-map-extensions --example map_template --
+<map> [<facade_id>|<building_id>|<x,y,z>]`.
+
+- **Told:** corner, facing, size, the bends of a round front (`profile`) and the `pose` of a building at an angle; doors,
+  windows and gaps from the facade's corner; storeys and, for each, the free depth along the wall and the largest room.
+  Numbers and ids are those of a map file. It ends with a building to paste: its painted windows and doors opened, or
+  a new door where there are none, and a room behind them. Where a brush of the wall is no box, as at a mitred corner,
+  that building has `"pose": [0, 0, 0]`, without which it could not cut the wall.
+- **Painted windows** are read out of the wall's texture: where a material keeps its shine in the alpha channel of its
+  picture, the glass is there to the texel. A picture without one is only named as "not measured".
+- **Certain or likely:** doors are certain as entities, as props or by the name of their material. A patch of another
+  material as big as a door, and a window that something covers a part of, are marked "likely".
+- **Free space** counts the solid sky around a map as free and says so. It is that of the map as installed; the console
+  command adds which rooms map files have built there.
+- **Kept** in `artifacts/map-templates/<game>/<map>.json` below the working folder, for as long as the map file and the
+  generator stay the same. It is measured off the owned game and is not part of the repository.
+- **Not in it:** walls that are not upright, props and terrain that stand in the way, the 3D skybox, walls nobody gets
+  near (over 1024 from every walk node), and walls with neither an opening nor room behind them. These are counted.
+
 `skybox`, `sun` and `fog`, at the top level of a map file or in a style, change
 the 2D sky, the sun's disc with its glare, the fog of the map and of its 3D
 skybox, and the way the shadows of moving things fall. They change live. The

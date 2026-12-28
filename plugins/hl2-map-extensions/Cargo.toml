@@ -6,7 +6,9 @@ license = "MIT"
 
 [features]
 default = []
-bevy = ["dep:hl2-bevy", "dep:source-assets"]
+bevy = ["dep:hl2-bevy", "survey"]
+# Reads installed maps for `map_ext template`.
+survey = ["dep:source-assets"]
 
 [dependencies]
 modkit-core.workspace = true
@@ -21,3 +23,7 @@ source-assets = { workspace = true, optional = true }
 
 [dev-dependencies]
 source-assets.workspace = true
+
+[[example]]
+name = "map_template"
+required-features = ["survey"]

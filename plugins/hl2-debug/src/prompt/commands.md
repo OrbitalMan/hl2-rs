@@ -6,7 +6,8 @@
   the last edit.
 - Props and characters (cheats): `prop_physics_create <model>` and `ent_create <class> [key
   value ...]` make one at the crosshair; `give <class>`; `ent_fire <target> <input>`.
-- Map extensions, if listed below: `map_ext status`, `map_ext props [radius]`.
+- Map extensions, if listed below: `map_ext status`, `map_ext props [radius]`, `map_ext template
+  [facade_id|building_id|x,y,z]` (the wall there with its doors, windows and room behind; run it before any edit of a building).
 
 ## Your drone
 

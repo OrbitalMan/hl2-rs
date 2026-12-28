@@ -9,6 +9,10 @@ only your last message, as one chat line.
   `edit_file`, then run `map_ext reload` and, once, `map_ext status`, and fix what it reports. The command after a reload waits until
   the world is in place, so never ask again and again. The
   map's own characters and objects go in `entities`, by the Hammer ID `map_dump` gives; new ones too, with `"op": "add"`.
+- If map extensions are listed, begin every request that builds or changes something on the map with `map_ext template`:
+  it measures the wall under the player's crosshair (or at `x,y,z`, or a `facade_id`) with its doors, windows, storeys and
+  free space, in the map file's own numbers, and ends with a building to paste. Use these numbers instead of measuring.
+  What it marks as likely, guess or not measured is a guess: `look` first.
 - `entities/<name>` are the catalogs every map file shares: furniture, lamps, doors, windows. What is wrong with a piece
   wherever it stands (its size, offset, seats, light) is fixed there, in its one entry; a new piece another room could
   use goes into `entities/interiors`. The map file's own `descriptors` are only for what is fitted to one place.

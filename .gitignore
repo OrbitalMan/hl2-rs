@@ -52,6 +52,7 @@
 !/docs/images/hl2-rs-trainstation.png
 !/plugins/*/Cargo.toml
 !/plugins/*/src/**/*.rs
+!/plugins/hl2-map-extensions/examples/map_template.rs
 !/plugins/*/assets/shaders/*.wgsl
 !/plugins/*/assets/shaders/*.wesl
 !/plugins/*/assets/ui/*.res

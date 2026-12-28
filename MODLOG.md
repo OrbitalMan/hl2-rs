@@ -1,5 +1,38 @@
 # MODLOG
 
+## 2026-12-28 - Building templates: a map measures its own facades
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, `hl2-map-extensions`: `map_ext template [facade_id|building_id|x,y,z]`, and the same from a shell as the example
+  `map_template`, tell the facades of an installed map with their doors, windows, storeys and the free room behind, in the
+  numbers of a map file, and end with a building to paste (docs/non-retail-features.md "Building templates"). Painted
+  windows are read out of the texture's alpha channel, where the glass shines. The result is kept in
+  `artifacts/map-templates/` until the map or the generator changes. The space behind a wall is measured by one module
+  for this and `map_ext wall`.
+- Changed, instructions: the template is the first step of every request in the `hl2-map-ext` skill and, for buildings, of
+  the in-game `prompt` agent.
+- Fixed: `map_ext wall` took an upright triangle of terrain anywhere on the map for ground under the wall.
+- Why: owner's request; every room, window and door so far was measured by hand first.
+- Tested how (M1 Pro, macOS): unit tests on made-up streets; two tests on the installed game; the generator on 22 maps of
+  Half-Life 2, Episode One and Episode Two; buildings as printed, loaded in the packaged game, hidden and muted, on
+  `d3_c17_02`, `d1_town_01` and `d1_trainstation_02`, and looked at; the full validation.
+- Result, against the station's hand-measured facades: plane, foot and facing of the flat ones are the same to 0.1. A template's
+  facade is the whole wall, so it starts elsewhere: `x` is 16 more than by hand on `main`, 256 more on `side` and 128 more
+  on `side_left`, which are one wall, and the same on `back`. Glass is within 0.5 of the hand's numbers,
+  and `window.tilting.station` and `window.arched` stand 2 to 3.5 around it on every side, their frame. The recessed door
+  of the square is the same to 0.1, marked as likely. The round bay faces 10.71 degrees where the hand took 11.25, and its
+  two windows are 58.4 wide, by hand 61 and 58. The door of `main` replaces a painted window and that of `back` is new, so
+  neither has a counterpart. The four `*_passage` facades are between added rooms and in no map.
+- Result, pasting: on four maps 818 of 1114 facades have room behind them and 689 of these print a building; the others have
+  nothing to cut. Of the printed ones a sample of 104 loaded without a problem. Walls with mitred ends are cut only by a
+  building with a `pose`, so theirs have one.
+- Speed: 0.2 to 3.4 s for a map the first time, 0.04 s afterwards, on a thread beside the game.
+- Still broken or not tested: windows in textures without such a mask are only named as "not measured", not found. Props and
+  terrain in front of a wall are not seen. A live `prompt` request with the new instruction, frame time while a template
+  is made, Windows and Linux are **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: rooms, windows and doors of the coming requests start from the template.
+
 ## 2026-12-28 - Drones listen, speak, move their petals and carry a light
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

@@ -1,8 +1,9 @@
 //! `map_ext wall`: measures the map wall under the crosshair and the space behind it, and writes
 //! a building to start from. Read-only.
 
+use crate::behind::{Behind, Face, Run, STOREY, Used, ground};
 use crate::compose::BLOCKS;
-use crate::geometry::{Aabb, Facing, Rect, rect_minus};
+use crate::geometry::{Facing, Rect, rect_minus};
 use crate::layout::FACADE_THICKNESS;
 use crate::wall::Front;
 use glam::{Vec2, Vec3};
@@ -10,14 +11,8 @@ use hl2_map_edit::brush::{self, side_at, side_rect};
 use hl2_map_edit::command::{LOOK_RANGE, facing_of, tenth};
 use modkit_core::World;
 
-/// Farthest the wall is followed from the crosshair, and the space behind it measured.
+/// Farthest the wall is followed from the crosshair.
 const REACH: f32 = 1024.;
-const DEEP: f32 = 512.;
-/// The space behind is measured every `CELL` units along and up, `STEP` deep at a time.
-const CELL: f32 = 16.;
-const STEP: f32 = 8.;
-/// A storey, floor to ceiling, and the slab over it.
-const STOREY: f32 = 128.;
 /// Left around a new room.
 const WALL: f32 = 8.;
 /// The smallest and largest side of the room written out.
@@ -35,20 +30,6 @@ struct Wall {
     aim: Vec2,
     /// Places with no wall, from its corner.
     gaps: Vec<Rect>,
-}
-
-/// What stands behind a piece of wall: how far in, and what.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Behind {
-    depth: f32,
-    what: &'static str,
-}
-
-/// A stretch of a storey, from `x` to `to` along the wall, with the same space behind it.
-struct Run {
-    x: f32,
-    to: f32,
-    behind: Behind,
 }
 
 /// The lines of `map_ext wall` for the wall the ray `(origin, direction)` meets.
@@ -74,10 +55,12 @@ pub(crate) fn report(world: &World, ray: (Vec3, Vec3)) -> Result<Vec<String>, St
     if world.lighting.is_none() {
         lines.push("  the map does not say where its open space is: only the sky counts".into());
     }
-    let space = Space::behind(world, &wall);
+    let face = wall.seen();
+    let used = Used::of(world);
+    let space = used.behind(&face);
     let mut room = None;
     for floor in wall.storeys() {
-        let runs = space.runs(&wall, floor);
+        let runs = space.runs(&face, floor);
         let described = runs.iter().take(LISTED).map(|run| {
             let Behind { depth, what } = run.behind;
             format!("x {} to {}: {depth} deep, then {what}", run.x, run.to)
@@ -172,14 +155,19 @@ impl Wall {
         floors.take_while(move |y| *y == 0. || y + STOREY <= height)
     }
 
-    /// The world point `depth` behind the face at `(x, y)` on the wall.
-    fn inside(&self, at: Vec2, depth: f32) -> Vec3 {
+    /// The wall as the space behind it is measured from.
+    fn seen(&self) -> Face {
         let facing = self.front.facing;
-        let mut p = Vec3::ZERO;
-        p[facing.axis] = self.face - facing.sign * depth;
-        p[1 - facing.axis] = self.front.left + facing.right() * at.x;
-        p.z = self.front.bottom + at.y;
-        p
+        let mut corner = Vec3::new(0., 0., self.front.bottom);
+        corner[facing.axis] = self.face;
+        corner[1 - facing.axis] = self.front.left;
+        Face {
+            corner,
+            right: Vec3::AXES[1 - facing.axis] * facing.right(),
+            inward: -facing.normal(),
+            size: self.size,
+            profile: Vec::new(),
+        }
     }
 
     /// The room that fits a run the crosshair is on: its floor, then its near and far corner as
@@ -200,10 +188,11 @@ impl Wall {
     /// A building for a map file: this wall as its facade, with that room and a door or a window
     /// into it at the crosshair.
     fn building(&self, (floor, room): &(f32, [Vec2; 2])) -> Vec<String> {
-        let [near, far] = room.map(|p| self.inside(Vec2::new(p.x, *floor), p.y));
+        let face = self.seen();
+        let [near, far] = room.map(|p| face.inside(Vec2::new(p.x, *floor), p.y));
         let show = |v: f32| tenth(v).to_string();
         let pair = |v: Vec3| format!("[{}, {}]", show(v.x), show(v.y));
-        let corner = self.inside(Vec2::ZERO, 0.).to_array().map(show).join(", ");
+        let corner = face.inside(Vec2::ZERO, 0.).to_array().map(show).join(", ");
         // As wide as the plain door, and clear of the room's corners.
         let (width, side) = (50., 4.);
         let x = self.aim.x - width / 2.;
@@ -284,139 +273,15 @@ fn extent(parts: &[Rect], aim: Vec2) -> Rect {
     out
 }
 
-/// The height of the ground under a point: the first brush or terrain below it.
-fn ground(world: &World, picker: &brush::Picker, from: Vec3) -> Option<f32> {
-    let brush = picker.hit((from, -Vec3::Z), REACH).map(|h| h.point.z);
-    let terrain = world.terrain.iter().flat_map(|s| {
-        let corners = s.indices.as_chunks::<3>().0.iter();
-        corners.map(|t| t.map(|i| s.vertices[i as usize].position))
-    });
-    let under = terrain.filter_map(|t| {
-        let flat = t.map(|p| p.with_z(0.));
-        let w = hl2_map_edit::baked::weights(flat, from.with_z(0.));
-        let z: f32 = t.iter().zip(w).map(|(p, w)| p.z * w).sum();
-        (w.iter().all(|w| *w >= 0.) && z <= from.z).then_some(z)
-    });
-    under.chain(brush).reduce(f32::max)
-}
-
 fn common(a: Rect, b: Rect) -> Option<Rect> {
     let (min, max) = (a.min.max(b.min), a.max.min(b.max));
     min.cmplt(max).all().then_some(Rect { min, max })
 }
 
-/// What is already used behind a wall.
-struct Space<'a> {
-    world: &'a World,
-    /// Sky brushes there, and those that fill space the map calls open.
-    sky: Vec<Aabb>,
-    solid: Vec<Aabb>,
-}
-
-impl<'a> Space<'a> {
-    fn behind(world: &'a World, wall: &Wall) -> Self {
-        let (a, b) = (wall.inside(Vec2::ZERO, 0.), wall.inside(wall.size, DEEP));
-        let region = Aabb {
-            min: a.min(b) - STOREY,
-            max: a.max(b) + STOREY,
-        };
-        let (mut sky, mut solid) = (Vec::new(), Vec::new());
-        for i in brush::find(world, region) {
-            let Some(b) = brush::bounds(world, i) else {
-                continue;
-            };
-            let materials = world.brush_side_materials.get(i);
-            if materials.is_some_and(|m| m.iter().any(|m| hl2_map_edit::sky::is_sky(m))) {
-                sky.push(b);
-            } else if world.brushes[i].contents & BLOCKS != 0 {
-                solid.push(b);
-            }
-        }
-        Self { world, sky, solid }
-    }
-
-    /// What uses a point, if anything: a room must not reach it.
-    fn used(&self, p: Vec3) -> Option<&'static str> {
-        if self.world.opened.iter().any(|o| o.contains(p)) {
-            return Some("what an edit built");
-        }
-        if self.sky.iter().any(|b| b.contains(p)) {
-            return Some("the sky");
-        }
-        let map = self.world.lighting.as_deref()?;
-        let leaf = map.leaf_at(p)?;
-        // A brush too small to bound the map's open space lies in it.
-        let open = map.leaves[leaf].contents & brush::SOLID as i32 == 0
-            && !self.solid.iter().any(|b| b.contains(p));
-        open.then_some("the map's own space")
-    }
-
-    fn at(&self, wall: &Wall, at: Vec2) -> Behind {
-        let used = |depth: f32| self.used(wall.inside(at, depth));
-        let mut depth = STEP / 2.;
-        while depth < DEEP {
-            if let Some(what) = used(depth) {
-                let (mut free, mut met) = ((depth - STEP).max(0.), depth);
-                while met - free > 0.5 {
-                    let middle = (free + met) / 2.;
-                    match used(middle) {
-                        Some(_) => met = middle,
-                        None => free = middle,
-                    }
-                }
-                let depth = met.floor();
-                return Behind { depth, what };
-            }
-            depth += STEP;
-        }
-        Behind {
-            depth: DEEP,
-            what: "still nothing",
-        }
-    }
-
-    /// The storey that stands on `floor` along the wall, each place as deep as its shallowest.
-    fn runs(&self, wall: &Wall, floor: f32) -> Vec<Run> {
-        // Every `CELL` units and at both ends, just inside them.
-        let places = |length: f32| {
-            let inner = (1..).map(|n| n as f32 * CELL);
-            let inner = inner.take_while(move |v| *v < length - 1.);
-            let ends = (1., length - 1.);
-            std::iter::once(ends.0).chain(inner).chain([ends.1])
-        };
-        let height = STOREY.min(wall.size.y - floor);
-        let columns = places(wall.size.x).filter_map(|x| {
-            let at = places(height).map(|y| self.at(wall, Vec2::new(x, floor + y)));
-            let shallowest = at.min_by(|a, b| a.depth.total_cmp(&b.depth))?;
-            Some((x, shallowest))
-        });
-        let columns: Vec<(f32, Behind)> = columns.collect();
-        let mut runs: Vec<Run> = Vec::new();
-        for pair in columns.windows(2) {
-            let [(from, a), (to, b)] = [pair[0], pair[1]];
-            let behind = if a.depth <= b.depth { a } else { b };
-            match runs.last_mut() {
-                Some(last) if last.behind == behind => last.to = to,
-                _ => runs.push(Run {
-                    x: from,
-                    to,
-                    behind,
-                }),
-            }
-        }
-        if let Some(first) = runs.first_mut() {
-            first.x = 0.;
-        }
-        if let Some(last) = runs.last_mut() {
-            last.to = tenth(wall.size.x);
-        }
-        runs
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geometry::Aabb;
     use crate::{DESCRIPTORS, MapExtensions};
     use hl2_map_edit::brush::Sides;
     use modkit_core::lighting::{LightLeaf, LightNode, LightingData};

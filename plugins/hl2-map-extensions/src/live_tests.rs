@@ -250,6 +250,10 @@ fn map_ext_arguments_parse() {
     assert_eq!(parse(&words("status")), Some(Op::Status));
     assert_eq!(parse(&words("nav 64")), Some(Op::Nav(Some("64".into()))));
     assert_eq!(parse(&words("wall")), Some(Op::Wall));
+    assert_eq!(parse(&words("template")), Some(Op::Template(None)));
+    let place = Some(Op::Template(Some("1,-2,3".into())));
+    assert_eq!(parse(&words("template 1,-2,3")), place);
+    assert_eq!(parse(&words("template 1 -2 3")), place);
     assert_eq!(parse(&words("push")), None);
     assert_eq!(parse(&words("load a b c")), None);
     assert_eq!(parse(&words("reload a b")), None);

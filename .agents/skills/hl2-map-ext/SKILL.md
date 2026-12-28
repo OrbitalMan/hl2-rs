@@ -9,16 +9,37 @@ Edit the file, check it with one command, look at one picture. This page is enou
 
 ## Steps
 
-1. Read only the part you change: `grep -n '_id"\|"opening"' <file>`, then those lines. For the keys of one thing, read its part of `docs/map_ext.md`: `grep -n -A12 "door.hinged  " docs/map_ext.md`.
-2. Make every change of the request in one go. Keep the player's comments and layout.
-3. `python3 .agents/skills/hl2-map-ext/scripts/map_check.py --see <place>...` loads the file in a hidden game of its own and prints errors, what changed and what stands at each place. Fix what it names; repeat.
-4. When the text is right, run it once more with `--shot` and open one picture, the one that shows the change. `--plain` leaves out the orange outline and its panel, to judge looks.
-5. To check behaviour (a switch, a door, a lamp that breaks), write the steps once instead of single commands: `python3 .agents/skills/hl2-map-ext/scripts/map_test.py steps.txt` prints a short table. `--help` lists the steps; `plugins/hl2-map-extensions/game-tests/switches/` is an example.
-6. `map_check.py --stop` when done. For a player already using the file, `map_ext reload` rereads it and its catalogs. From a fresh game or `map_ext builtin`, first run `map_ext load plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc` (substitute the target file).
+1. Get the map's building template first, for every request (it is made once per map and used again; make no measurements of your own that it already has):
+
+   ```bash
+   cargo run --release --locked -q --features survey -p hl2-map-extensions --example map_template -- d1_trainstation_02 -2529,-1120,320
+   ```
+
+   It tells the facade nearest to a place, or one by its `facade_id` or `building_id`; with the map alone, all buildings. See "The building template".
+2. Read only the part you change: `grep -n '_id"\|"opening"' <file>`, then those lines. For the keys of one thing, read its part of `docs/map_ext.md`: `grep -n -A12 "door.hinged  " docs/map_ext.md`.
+3. Make every change of the request in one go. Keep the player's comments and layout.
+4. `python3 .agents/skills/hl2-map-ext/scripts/map_check.py --see <place>...` loads the file in a hidden game of its own and prints errors, what changed and what stands at each place. Fix what it names; repeat.
+5. When the text is right, run it once more with `--shot` and open one picture, the one that shows the change. `--plain` leaves out the orange outline and its panel, to judge looks.
+6. To check behaviour (a switch, a door, a lamp that breaks), write the steps once instead of single commands: `python3 .agents/skills/hl2-map-ext/scripts/map_test.py steps.txt` prints a short table. `--help` lists the steps; `plugins/hl2-map-extensions/game-tests/switches/` is an example.
+7. `map_check.py --stop` when done. For a player already using the file, `map_ext reload` rereads it and its catalogs. From a fresh game or `map_ext builtin`, first run `map_ext load plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc` (substitute the target file).
 
 A place is a `facade_id` (from the street), `facade_id.N` (its opening N, from 0), a `room_id`, or an eye `x,y,z,yaw,pitch`. The check prints each place's eye numbers: change them for another angle. `--do "<console command>"` runs first and may be repeated, such as `--do "ent_fire main_1 Open"`. Another file: name it before the options. Outside a checkout's `maps/` folder it needs the `entities/` folder beside.
 
 With a template-aware packaged game, **JSON/JSONC edits need no rebuild**, including new templates and model paths. The checker loads the file from disk. Rebuild for Rust changes or to refresh the embedded `map_ext builtin` copy.
+
+## The building template
+
+The map as installed, measured: each building's facades with `corner`, `facing`, `width`, `height` (and `pose`, `profile`), their doors and windows, storeys and the free room behind each. Numbers and ids are a map file's, so paste them. The answer ends with a building to paste, its windows opened and a room behind them.
+
+- **certain** openings are measured: glass out of the texture, door entities, props and materials. Those marked "likely, look first" are guesses by size or partly covered; "not measured" names a picture with something on it. Look at these (`--see` with the eye it prints, `--shot`) before you use a number.
+- An opening is the glass itself. `window.tilting.station` has a frame 3 wide around that: `x` - 3, `y` - 2.5.
+- `"pose": [0, 0, 0]` on the building it prints is needed: a brush of that wall is no box (a mitred corner), and only a building with a pose cuts those. Coordinates stay the map's.
+- Two facades of one building go into one entry of `buildings`: paste one and add the other's facade, openings and rooms, under new room ids.
+- "no wall behind it": a real door or window with its hole already, so it is not in the building it prints.
+- **From a shell the free space ignores what map files build**: before you use it on a map that has a file, look in that file or run `map_ext template` in the game, which names the rooms already there.
+- "room up to" is the largest room that fits. "partly in the solid sky" is allowed, but look at it from outside, above too.
+- A door in the ground, a wall in the way of a window, furniture in the street: it does not judge. Look.
+- The file is `artifacts/map-templates/<game>/<map>.json`, a building to a line: `grep` it for a material or an id. It is measured off the game: never commit it. It is made again when the map or the generator changes. It has nothing to do with the `"templates"` of descriptors.
 
 ## Adding props and fixtures
 
@@ -117,7 +138,7 @@ Model doors (`door.plain`, `door.frosted`) take `"handle": "none"`, `"lever"` or
 
 Colour, opacity, reflection or light of its own for one place: a material may be written as a look wherever one is named, `{ "base": "wood/wooddoor015a", "tint": [160, 60, 50], "opacity": 1, "gloss": 0.2, "glow": 0 }`, with only the keys that change. For glass, make a `glass` descriptor with that material and name it as the `glass` of the window, of one pane of its grid, or of one of a door's `windows`. In a command: `wood/wooddoor015a?tint=160,60,50`.
 
-A new facade: `--see x,y,z,yaw,pitch --do "setpos ..." --do "setang ..." --do "map_ext wall"` in front of the wall measures it and prints a building to paste (`setpos` takes the feet, 64 under the eye).
+A new facade: paste the building its template ends with and change it. Where the template has no such wall, or another edit already stands behind it: `--see x,y,z,yaw,pitch --do "setpos ..." --do "setang ..." --do "map_ext wall"` in front of the wall measures it on the running map and prints a building too (`setpos` takes the feet, 64 under the eye).
 
 ## Reading the answer
 

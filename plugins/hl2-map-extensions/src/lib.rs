@@ -10,6 +10,8 @@ mod arch;
 mod bake;
 mod bars;
 mod beam;
+#[cfg(any(test, feature = "bevy", feature = "survey"))]
+mod behind;
 #[cfg(feature = "bevy")]
 pub mod bevy;
 mod breaks;
@@ -88,6 +90,8 @@ mod steps;
 #[cfg(test)]
 mod style_tests;
 mod styles;
+#[cfg(any(test, feature = "bevy", feature = "survey"))]
+pub mod survey;
 #[cfg(test)]
 mod switch_tests;
 mod switches;

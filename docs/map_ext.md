@@ -1,6 +1,7 @@
 # Map extension files: keys and defaults
 
-How to edit and check them: `.agents/skills/hl2-map-ext/SKILL.md`. Tests read this page and place
+How to edit and check them: `.agents/skills/hl2-map-ext/SKILL.md`. The numbers of a map's own walls, doors and windows:
+`map_ext template` (docs/non-retail-features.md, "Building templates"). Tests read this page and place
 every name it lists with its defaults.
 
 ```text
