@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::{Map, Value};
 
 /// The keys of a map file and of a style.
-pub(crate) const KEYS: [&str; 3] = ["skybox", "sun", "fog"];
+pub(crate) const KEYS: [&str; 4] = ["skybox", "sun", "fog", "light"];
 /// Farther from the light in the map than this many degrees, the sun is seen to be elsewhere.
 const APART: f32 = 15.;
 /// The flattest shadows of the installed maps, in degrees; flatter ones would leave the ground.
@@ -49,6 +49,8 @@ pub(crate) struct Outdoors {
     sun: Option<Sun>,
     #[serde(default)]
     fog: Part<Fog>,
+    #[serde(default)]
+    light: Option<Light>,
 }
 
 /// A thing that a file changes, takes out with `false`, or does not name.
@@ -121,6 +123,15 @@ struct Fog {
     sky: Part<Box<Fog>>,
 }
 
+/// Scales and tints the map's baked daylight (sun and sky), leaving switched lamps and local
+/// lights bright.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Light {
+    color: Option<[u8; 3]>,
+    brightness: Option<f32>,
+}
+
 fn within(what: &str, value: Option<f32>, low: f32, high: f32) -> Result<(), String> {
     match value.is_none_or(|v| (low..=high).contains(&v)) {
         true => Ok(()),
@@ -165,6 +176,9 @@ impl Outdoors {
                     return Err("sky: it has no sky of its own".into());
                 }
             }
+        }
+        if let Some(light) = &self.light {
+            within("brightness", light.brightness, 0., 10.)?;
         }
         Ok(())
     }
@@ -212,6 +226,9 @@ impl Outdoors {
             edits += sun.apply(world, &mut notes);
         }
         edits += self.fog.apply(world, &mut notes);
+        if let Some(light) = &self.light {
+            edits += light.apply(world);
+        }
         (edits, notes)
     }
 
@@ -436,6 +453,91 @@ impl Fog {
             || self.start.is_some()
             || self.end.is_some()
             || self.density.is_some()
+    }
+}
+
+fn scale_rgba16f(rgba: &mut [u16], scale: Vec3) {
+    use crate::bake::page::{half, whole};
+    let s = scale.to_array();
+    for texel in rgba.as_chunks_mut::<4>().0 {
+        for c in 0..3 {
+            texel[c] = half(whole(texel[c]) * s[c]);
+        }
+    }
+}
+
+fn scale_style_zero(styles: &mut modkit_core::StyleSamples, scale: Vec3) {
+    let s = scale.to_array();
+    for (style, samples) in styles {
+        if *style == 0 {
+            for rgb in samples {
+                for c in 0..3 {
+                    rgb[c] *= s[c];
+                }
+            }
+        }
+    }
+}
+
+impl Light {
+    fn scale(&self) -> Vec3 {
+        let tint = self.color.map_or(Vec3::ONE, |[r, g, b]| {
+            Vec3::new(
+                (f32::from(r) / 255.).powf(2.2),
+                (f32::from(g) / 255.).powf(2.2),
+                (f32::from(b) / 255.).powf(2.2),
+            )
+        });
+        tint * self.brightness.unwrap_or(1.)
+    }
+
+    fn apply(&self, world: &mut World) -> usize {
+        let scale = self.scale();
+        if (scale - Vec3::ONE).abs().max_element() < 1e-6 {
+            return 0;
+        }
+        for page in &mut world.lightmaps {
+            scale_rgba16f(&mut page.rgba, scale);
+            if let Some(bump) = &mut page.bump {
+                for sub in bump.iter_mut() {
+                    scale_rgba16f(sub, scale);
+                }
+            }
+        }
+        for styled in &mut world.lightmap_styles {
+            scale_style_zero(&mut styled.styles, scale);
+            if let Some(bump) = &mut styled.bump_styles {
+                for sub in bump.iter_mut() {
+                    scale_style_zero(sub, scale);
+                }
+            }
+        }
+        if let Some(lighting) = &mut world.lighting {
+            let lighting = std::sync::Arc::make_mut(lighting);
+            for light in &mut lighting.lights {
+                if matches!(light.kind, EmitType::Sky | EmitType::SkyAmbient) {
+                    light.intensity *= scale;
+                }
+            }
+            for sample in &mut lighting.ambient {
+                for face in &mut sample.cube {
+                    *face *= scale;
+                }
+            }
+        }
+        for ambient in world.model_ambient.values_mut() {
+            for face in &mut ambient.cube {
+                *face *= scale;
+            }
+        }
+        for volume in &mut world.ambient_volumes {
+            for (_, ambient) in &mut volume.samples {
+                for face in &mut ambient.cube {
+                    *face *= scale;
+                }
+            }
+        }
+        1
     }
 }
 

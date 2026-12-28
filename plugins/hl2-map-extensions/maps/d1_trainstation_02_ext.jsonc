@@ -697,8 +697,9 @@
       "skybox": "sky_day01_09_hdr",
       // The moon.
       "sun": { "disc": { "material": "sprites/light_glow02_add_noz", "color": [170, 195, 255], "size": 6, "brightness": 0.6, "glare": false } },
-      // It starts behind the eye, so that what is near is dimmed too: the baked light stays that of day.
-      "fog": { "color": [4, 8, 22], "start": -1500, "end": 900, "density": 0.86,
+      // Dim and tint the baked daylight to moonlight, keeping switched room lamps bright.
+      "light": { "color": [130, 165, 255], "brightness": 0.14 },
+      "fog": { "color": [4, 8, 22], "start": 80, "end": 2200, "density": 0.72,
                "sky": { "color": [8, 12, 26], "start": -2300, "end": 9000, "density": 0.85 } } }
   ],
   "brushes": [

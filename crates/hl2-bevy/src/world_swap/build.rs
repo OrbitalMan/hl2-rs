@@ -463,6 +463,9 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let mut old = Version::new(decoded.clone(), input, &input.versions[0], &base)?;
     let mut new = Version::new(decoded, input, &input.versions[1], &base)?;
     cancel.check()?;
+    if (0..base.pages).any(|i| !same_page((&old.world, i), (&new.world, i))) {
+        bail!("the map's own baked light changed");
+    }
     let own = check_base(&old.world, &new.world)?;
     let returning = own.returning.iter();
     let returning = returning.map(|&id| Ok((id, own_brush_entity(&new.world, id)?)));

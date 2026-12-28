@@ -61,19 +61,6 @@ this file as `backlog`, when the game runs from a checkout.
   narrow for two are claimed by one walker at a time; `map_ext status` warns of new passages too narrow to pass in.
   The player confirmed it for the backlog (2026-12-28), preferring the NPC behaviour to only avoiding tight openings.
 
-### A map style cannot change the baked light, so night still has daylight
-
-- *Seen*: `d1_trainstation_02` with its extension, the style `night` on the square, 2026-12-28, reported by the player.
-  The sky, moon and fog turn to night, but the lightmaps and the light on props stay those of day: sunlit walls and
-  street, daytime shadows. It should be lit as at night.
-- *Try it*: `map_ext reload night`, then look around the plaza; `map_ext reload` goes back to day.
-- *Suspected*: the styles of `docs/map_ext.md` have no key for the map's own light (`sun.position` moves only the disc
-  and the shadows of moving things). Likely needs code: a style key that scales and tints the baked light of sun and
-  sky, or bakes it anew, with lamps left bright.
-- *Tried*: only dark fog starting behind the eye (in the style now), `env_tonemap_controller SetTonemapScale 0.2` and
-  a blue `env_fade`; none of these relights anything. Not tried: tinting each material in the style's "materials".
-- *Where to look*: `styles` in the map file; "THE MAP ITSELF" in `reference`; the code for lightmaps and tone mapping.
-
 
 
 

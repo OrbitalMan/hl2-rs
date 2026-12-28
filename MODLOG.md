@@ -1,5 +1,25 @@
 # MODLOG
 
+## 2026-12-28 - Add `light` style key to tint/dim baked daylight while keeping interior lamps bright
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `"light": { "color": [r, g, b], "brightness": 0..10 }` to `outdoors::KEYS`, `Outdoors`, and
+  `MapExtension` (`plugins/hl2-map-extensions/src/outdoors.rs`, `format.rs`), scaling and tinting `world.lightmaps`,
+  style-0 `world.lightmap_styles`, `EmitType::Sky`/`SkyAmbient` world lights, leaf ambient cubes, and the base `cube`
+  of `model_ambient` / `ambient_volumes` while leaving switched lamp styles (`style >= 1`, `ModelAmbient::styles`) and
+  local `Point`/`Spot`/`Surface` lights untouched; updated `world_swap/build.rs` to reload in place when base lightmap
+  pages change; updated the `"night"` style in `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc`,
+  documented `"light"` in `docs/map_ext.md`, added unit test `light_scales_daylight_and_keeps_switched_lamps_bright`
+  in `outdoors_tests.rs`, and cleared the resolved entry in `docs/prompt-backlog.md`.
+- Why: `map_ext reload night` changed sky, moon, and fog but left daytime baked lightmaps and prop lighting.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-map-extensions outdoors_tests` (8 passed), `style_tests` (11 passed),
+  `cargo test -p hl2-bevy world_swap` (12 passed), in-game `d1_trainstation_02` capture with `+map_ext reload night`
+  showing dark moonlit exterior walls/plaza with warm glowing interior rooms through the arched and bay windows, and
+  full workspace validation.
+- Result: night style genuinely relights the map and props while keeping switched interior lamps bright.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: tackle #1 (NPC narrow-passage give-way) and #10 (drone wishes) from `docs/prompt-backlog.md`.
+
 ## 2026-12-28 - Project `infodecal` onto built glass panes and sort brush-entity decals over glossy glass
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

@@ -410,10 +410,12 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
                           that of the sun, "glare": false or { "material", "color", "size" } }
   "fog"                   the map's; false or { "color": [r, g, b], "color2": none, seen looking the other way, "start",
                           "end", "density": 0 to 1, "sky": the same keys for the 3D skybox }
+  "light"                 the map's; { "color": [r, g, b], "brightness": 0 to 10 }: scales and tints baked daylight
+                          (lightmaps, style 0, sky lights and ambient cubes), keeping switched lamps and local lights bright
   "styles"                [{ "style": "night", ... }]: other looks of the map. "map_ext reload night" shows one,
                           "map_ext reload" the file as it is without one. Each has
     "style"               required; its name
-    "materials", "reflections", "skybox", "sun", "fog"
+    "materials", "reflections", "skybox", "sun", "fog", "light"
                           as above; only what differs, and null takes a key back to the installed map
     "buildings", "descriptors", "circuits", "brushes", "models", "entities", "remove_static_props",
     "look_static_props"

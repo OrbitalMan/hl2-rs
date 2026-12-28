@@ -224,6 +224,10 @@ fn errors_name_the_place() {
         (json!({ "fog": { "density": 2 } }), ["fog", "density"]),
         (json!({ "fog": { "sky": { "sky": {} } } }), ["fog", "sky"]),
         (
+            json!({ "light": { "brightness": 11 } }),
+            ["light", "brightness"],
+        ),
+        (
             json!({ "styles": [{ "style": "n", "fog": { "far": null } }] }),
             ["style n", "far"],
         ),
@@ -345,4 +349,71 @@ fn what_the_map_has_is_printed_as_keys_that_change_nothing() {
 #[cfg(feature = "bevy")]
 fn fogs(world: &World) -> impl Iterator<Item = &Entity> {
     world.entities[2..4].iter()
+}
+
+#[test]
+fn light_scales_daylight_and_keeps_switched_lamps_bright() {
+    use modkit_core::lighting::{AmbientSample, WorldLight};
+    use modkit_core::world_extension::ModelAmbient;
+    use modkit_core::{Lightmap, StyledLightmap};
+
+    let mut world = installed();
+    let one = crate::bake::page::half(1.0);
+    world.lightmaps.push(Lightmap {
+        width: 1,
+        height: 1,
+        rgba: vec![one, one, one, one],
+        bump: None,
+    });
+    world.lightmap_styles.push(StyledLightmap {
+        page: 0,
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+        styles: vec![(0, vec![[1., 1., 1.]]), (64, vec![[2., 1., 0.5]])],
+        bump_styles: None,
+    });
+    let mut lighting = (*world.lighting.take().unwrap()).clone();
+    lighting.lights.push(WorldLight {
+        kind: EmitType::Point,
+        intensity: glam::Vec3::new(3., 2., 1.),
+        ..lighting.lights[0].clone()
+    });
+    lighting.ambient.push(AmbientSample {
+        cube: [glam::Vec3::ONE; 6],
+        position: [128; 3],
+    });
+    world.lighting = Some(std::sync::Arc::new(lighting));
+    world.model_ambient.insert(
+        0,
+        ModelAmbient {
+            cube: [glam::Vec3::ONE; 6],
+            styles: vec![(64, [glam::Vec3::splat(2.); 6])],
+            ..Default::default()
+        },
+    );
+
+    let keys = json!({ "light": { "color": [0, 255, 255], "brightness": 0.5 } });
+    let (world, _) = made(world, keys, DEFAULT);
+
+    let px: Vec<f32> = world.lightmaps[0].rgba[..3]
+        .iter()
+        .map(|&b| crate::bake::page::whole(b))
+        .collect();
+    assert!(
+        px[0] < 1e-4 && (px[1] - 0.5).abs() < 1e-2 && (px[2] - 0.5).abs() < 1e-2,
+        "{px:?}"
+    );
+    let s0 = world.lightmap_styles[0].styles[0].1[0];
+    let s64 = world.lightmap_styles[0].styles[1].1[0];
+    assert!(s0[0] < 1e-4 && (s0[1] - 0.5).abs() < 1e-4);
+    assert_eq!(s64, [2., 1., 0.5], "switched lamp stays bright");
+    let lighting = world.lighting.as_ref().unwrap();
+    assert!(lighting.lights[0].intensity.x < 1e-4);
+    assert_eq!(lighting.lights[1].intensity, glam::Vec3::new(3., 2., 1.));
+    assert!((lighting.ambient[0].cube[0].y - 0.5).abs() < 1e-4);
+    let ma = &world.model_ambient[&0];
+    assert!(ma.cube[0].x < 1e-4 && (ma.cube[0].y - 0.5).abs() < 1e-4);
+    assert_eq!(ma.styles[0].1[0], glam::Vec3::splat(2.));
 }

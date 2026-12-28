@@ -628,6 +628,8 @@ pub struct MapExtension {
     pub(crate) sun: serde_json::Value,
     #[serde(default)]
     pub(crate) fog: serde_json::Value,
+    #[serde(default)]
+    pub(crate) light: serde_json::Value,
     /// Other looks of the map, by name.
     #[serde(default)]
     pub(crate) styles: Vec<serde_json::Map<String, serde_json::Value>>,
@@ -675,7 +677,7 @@ pub const EDITS: &str = "edits";
 impl MapExtension {
     /// What it says of the outdoors at its top level.
     pub(crate) fn outdoors(&self) -> crate::outdoors::Keys {
-        let values = [&self.skybox, &self.sun, &self.fog];
+        let values = [&self.skybox, &self.sun, &self.fog, &self.light];
         let own = std::iter::zip(crate::outdoors::KEYS, values);
         let own = own.filter(|(_, value)| !value.is_null());
         own.map(|(key, value)| (key.to_owned(), value.clone()))
@@ -705,6 +707,7 @@ impl MapExtension {
             skybox: Default::default(),
             sun: Default::default(),
             fog: Default::default(),
+            light: Default::default(),
             styles: Vec::new(),
             looks: Vec::new(),
         }
