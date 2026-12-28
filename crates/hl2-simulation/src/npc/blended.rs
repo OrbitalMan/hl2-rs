@@ -188,6 +188,21 @@ impl super::Controller {
             .iter()
             .any(|(key, goal)| key.actor == entity && goal.state.is_moving() && goal.motor.slowing)
     }
+    /// The entity currently blocking this actor's movement goal, if any.
+    pub fn blocked_by(&self, entity: usize) -> Option<usize> {
+        self.goals.iter().find_map(|(key, goal)| {
+            if key.actor != entity {
+                return None;
+            }
+            match &goal.state {
+                super::GoalState::Blocked(GoalBlockReason::Collision {
+                    blocker: Some(blocker),
+                    ..
+                }) => Some(*blocker),
+                _ => None,
+            }
+        })
+    }
 }
 
 /// The yaw `goal` arrives with (GetArrivalDirection).

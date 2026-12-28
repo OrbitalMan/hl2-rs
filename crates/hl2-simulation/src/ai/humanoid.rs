@@ -18,7 +18,7 @@ mod push;
 pub(crate) mod train;
 use super::assault::Assault;
 use super::conditions::{
-    Cond, Conditions, COND_HEAR_DANGER, COND_HEAR_MOVE_AWAY, COND_LOW_PRIMARY_AMMO,
+    Cond, Conditions, COND_GIVE_WAY, COND_HEAR_DANGER, COND_HEAR_MOVE_AWAY, COND_LOW_PRIMARY_AMMO,
     COND_NO_PRIMARY_AMMO, COND_PLAYER_PUSHING, COND_SEE_ENEMY, LAST_SHARED_CONDITION,
 };
 use super::metropolice::CopRequest;
@@ -535,7 +535,7 @@ impl Humanoid {
             return "SCHED_TAKE_COVER_FROM_BEST_SOUND".into();
         }
         // The latter is SelectSchedulePriorityAction's SelectSchedulePlayerPush.
-        let asked = npc.conditions.has(COND_HEAR_MOVE_AWAY);
+        let asked = npc.conditions.has(COND_HEAR_MOVE_AWAY) || npc.conditions.has(COND_GIVE_WAY);
         if (asked || npc.conditions.has(COND_PLAYER_PUSHING)) && !at_gun {
             return "SCHED_MOVE_AWAY".into();
         }

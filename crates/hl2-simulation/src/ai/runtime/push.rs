@@ -2,11 +2,19 @@
 //! npc_playercompanion.cpp Touch and PredictPlayerPush): COND_PLAYER_PUSHING, on which they step
 //! out of the way.
 use super::{humanoid, AiClass, AiRuntime, Disposition, PlayerState};
-use crate::ai::{conditions::COND_PLAYER_PUSHING, schedule::AiNpc};
+use crate::ai::{
+    conditions::{COND_GIVE_WAY, COND_PLAYER_PUSHING},
+    schedule::AiNpc,
+};
 use crate::entities::Scene;
 use glam::Vec3;
 use modkit_core::World;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How long an NPC must stay blocked by another friendly NPC before one yields.
+const BLOCK_GRACE: f64 = 0.6;
+/// Minimum seconds before the same NPC is asked to give way again.
+const YIELD_COOLDOWN: f64 = 3.0;
 
 /// SF_NPC_NO_PLAYER_PUSHAWAY.
 const NO_PUSHAWAY: u32 = 1 << 14;
@@ -27,6 +35,12 @@ const TOUCH: f32 = 1.;
 pub struct Pushes {
     pushed: BTreeSet<usize>,
     #[serde(skip)]
+    give_way: BTreeSet<usize>,
+    #[serde(skip)]
+    blocked_since: BTreeMap<(usize, usize), f64>,
+    #[serde(skip)]
+    yield_until: BTreeMap<usize, f64>,
+    #[serde(skip)]
     pub(super) spots: Spots,
 }
 
@@ -37,6 +51,9 @@ impl Pushes {
         });
         Self {
             pushed: BTreeSet::new(),
+            give_way: BTreeSet::new(),
+            blocked_since: BTreeMap::new(),
+            yield_until: BTreeMap::new(),
             spots: Spots(spots.map(|e| (e.origin(), 0.)).collect()),
         }
     }
@@ -110,24 +127,36 @@ fn behind(player: &PlayerState, feet: Vec3, other: Vec3) -> bool {
         && to.perp_dot(away).abs() < WIDTH + 0.1
 }
 
-/// A think takes a push. One that already steps aside and brakes for its spot starts over from
-/// where it is (CNPC_PlayerCompanion::GatherConditions).
-pub(super) fn hear(npc: &mut AiNpc, slowing: bool) {
-    npc.conditions.set(COND_PLAYER_PUSHING);
+/// A think takes a player push and/or an NPC-to-NPC give-way request. One that already steps
+/// aside and brakes for its spot starts over from where it is
+/// (CNPC_PlayerCompanion::GatherConditions).
+pub(super) fn hear(npc: &mut AiNpc, (player, give_way): (bool, bool), slowing: bool) {
+    if !player && !give_way {
+        return;
+    }
+    if player {
+        npc.conditions.set(COND_PLAYER_PUSHING);
+    }
+    if give_way {
+        npc.conditions.set(COND_GIVE_WAY);
+    }
     if slowing && npc.schedule.as_deref() == Some("SCHED_MOVE_AWAY") {
         npc.schedule = None;
     }
 }
 
 impl AiRuntime {
-    /// Every tick: the companions the player touches. They hear of it at their next think.
+    /// Every tick: companions the player touches and companions persistently blocked by another
+    /// companion. They hear of it at their next think.
     pub(super) fn note_pushes(
         &mut self,
         world: &World,
         scene: &Scene,
+        controller: &crate::npc::Controller,
         player: PlayerState,
         precriminal: bool,
     ) {
+        self.note_npc_blocks(world, scene, |id| controller.blocked_by(id), precriminal);
         if !pushes(&player) {
             return;
         }
@@ -147,8 +176,8 @@ impl AiRuntime {
             self.pass_push(id, world, scene, (player, precriminal));
         }
     }
-    /// At a companion's think: whether it was pushed since the last one, or is about to be.
-    /// SelectSchedulePlayerPush minds neither before Gordon is wanted.
+    /// At a companion's think: whether it was pushed by the player or asked to give way to
+    /// another NPC. SelectSchedulePlayerPush minds player pushes only once Gordon is wanted.
     pub(super) fn take_push(
         &mut self,
         id: usize,
@@ -156,7 +185,7 @@ impl AiRuntime {
         scene: &Scene,
         player: PlayerState,
         precriminal: bool,
-    ) -> bool {
+    ) -> (bool, bool) {
         if pushes(&player)
             && companion(&self.actors[&id].class)
             && predicts(&player, scene.states[id].origin)
@@ -164,7 +193,86 @@ impl AiRuntime {
         {
             self.pass_push(id, world, scene, (player, precriminal));
         }
-        self.pushes.pushed.remove(&id) && !precriminal
+        (
+            self.pushes.pushed.remove(&id) && !precriminal,
+            self.pushes.give_way.remove(&id),
+        )
+    }
+
+    /// Every tick: friendly companions persistently blocked by another companion in a narrow
+    /// passage pick one to step aside (`COND_GIVE_WAY`).
+    pub(super) fn note_npc_blocks(
+        &mut self,
+        world: &World,
+        scene: &Scene,
+        blocked_by: impl Fn(usize) -> Option<usize>,
+        precriminal: bool,
+    ) {
+        let now = scene.time;
+        let mut current = BTreeSet::new();
+        for (&walker, actor) in &self.actors {
+            if !companion(&actor.class) || !scene.states[walker].visible {
+                continue;
+            }
+            let Some(blocker) = blocked_by(walker) else {
+                continue;
+            };
+            if blocker == walker
+                || !scene.states.get(blocker).is_some_and(|s| s.visible)
+                || !self
+                    .actors
+                    .get(&blocker)
+                    .is_some_and(|b| companion(&b.class))
+                || !yields(world, blocker)
+                || matches!(
+                    self.npc_disposition(world, blocker, walker, precriminal),
+                    Disposition::HT | Disposition::FR
+                )
+            {
+                continue;
+            }
+            current.insert((walker, blocker));
+            self.pushes
+                .blocked_since
+                .entry((walker, blocker))
+                .or_insert(now);
+        }
+        self.pushes
+            .blocked_since
+            .retain(|pair, _| current.contains(pair));
+        for &(walker, blocker) in &current {
+            let Some(&since) = self.pushes.blocked_since.get(&(walker, blocker)) else {
+                continue;
+            };
+            if now - since < BLOCK_GRACE {
+                continue;
+            }
+            let head_on = current.contains(&(blocker, walker));
+            if head_on && walker > blocker {
+                continue;
+            }
+            let ready = |id: usize| {
+                self.pushes.yield_until.get(&id).copied().unwrap_or(0.) <= now
+                    && self.actors[&id].npc.schedule.as_deref() != Some("SCHED_MOVE_AWAY")
+            };
+            let chosen = if head_on {
+                if ready(blocker) {
+                    Some(blocker)
+                } else if ready(walker) {
+                    Some(walker)
+                } else {
+                    None
+                }
+            } else {
+                ready(blocker).then_some(blocker)
+            };
+            if let Some(id) = chosen {
+                self.pushes.give_way.insert(id);
+                self.pushes.yield_until.insert(id, now + YIELD_COOLDOWN);
+                self.pushes.blocked_since.remove(&(walker, blocker));
+                self.pushes.blocked_since.remove(&(blocker, walker));
+            }
+        }
     }
     /// One pushed, and with it the friends that stand behind it in the player's way.
     fn pass_push(
@@ -262,7 +370,7 @@ mod tests {
         ] {
             let mut npc = AiNpc::new(0);
             npc.schedule = Some(schedule.into());
-            hear(&mut npc, slowing);
+            hear(&mut npc, (true, false), slowing);
             assert!(npc.conditions.has(COND_PLAYER_PUSHING));
             assert_eq!(npc.schedule.is_some(), kept, "{schedule} {slowing}");
         }
@@ -287,8 +395,9 @@ mod tests {
         };
         let scene = Scene::new(&world);
         let mut ai = AiRuntime::new(&world, None);
-        ai.note_pushes(&world, &scene, player, precriminal);
-        let heard = [0, 1].map(|id| ai.take_push(id, &world, &scene, player, precriminal));
+        let controller = crate::npc::Controller::new(None, Default::default());
+        ai.note_pushes(&world, &scene, &controller, player, precriminal);
+        let heard = [0, 1].map(|id| ai.take_push(id, &world, &scene, player, precriminal).0);
         assert!(ai.pushes.pushed.is_empty(), "a think takes the push");
         heard
     }
@@ -301,5 +410,46 @@ mod tests {
         assert_eq!(pushed("0", walker(-29., 100.), true), [false, false]);
         // Not there yet, but 0.4 s away.
         assert_eq!(pushed("0", walker(-100., 190.), false), [true, true]);
+    }
+
+    #[test]
+    fn blocked_companions_yield_after_grace_even_when_precriminal() {
+        let citizen = |x: &str| modkit_core::Entity {
+            properties: [("classname", "npc_citizen"), ("origin", x)]
+                .map(|(k, v)| (k.into(), v.into()))
+                .to_vec(),
+        };
+        let world = World {
+            entities: vec![citizen("0 0 0"), citizen("30 0 0")],
+            ..Default::default()
+        };
+        let mut scene = Scene::new(&world);
+        let mut ai = AiRuntime::new(&world, None);
+        let head_on = |id: usize| match id {
+            0 => Some(1),
+            1 => Some(0),
+            _ => None,
+        };
+
+        // Before grace period: neither yields.
+        scene.time = 1.0;
+        ai.note_npc_blocks(&world, &scene, head_on, true);
+        assert_eq!(
+            [0, 1].map(|id| ai.pushes.give_way.remove(&id)),
+            [false, false]
+        );
+
+        // After grace period: head-on deadlock picks one to yield (id 1), even in precriminal.
+        scene.time = 1.7;
+        ai.note_npc_blocks(&world, &scene, head_on, true);
+        assert_eq!(
+            [0, 1].map(|id| ai.pushes.give_way.remove(&id)),
+            [false, true]
+        );
+
+        // Within cooldown: id 1 is not asked again immediately.
+        scene.time = 2.5;
+        ai.note_npc_blocks(&world, &scene, head_on, true);
+        assert!(!ai.pushes.give_way.remove(&1));
     }
 }

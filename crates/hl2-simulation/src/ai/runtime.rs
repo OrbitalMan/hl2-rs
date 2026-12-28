@@ -849,7 +849,7 @@ impl AiRuntime {
         self.sounds.purge(now);
         let precriminal = scene.globals.is_on("gordon_precriminal");
         self.update_squads(world, scene, physics, controller, player);
-        self.note_pushes(world, scene, player, precriminal);
+        self.note_pushes(world, scene, controller, player, precriminal);
         self.tick_fixtures(world, scene, controller, physics, player);
         let ids: Vec<usize> = self.actors.keys().copied().collect();
         let sight = PhysicsSight { physics, world };
@@ -1187,9 +1187,7 @@ impl AiRuntime {
         let spared = self.spared(id, (world, scene), transients, &player, precriminal);
         let actor = self.actors.get_mut(&id).expect("actor");
         gather::start_gather(actor);
-        if pushed {
-            push::hear(&mut actor.npc, controller.slows_for_goal(id));
-        }
+        push::hear(&mut actor.npc, pushed, controller.slows_for_goal(id));
         // CheckAmmo: an empty clip (NPCs have unlimited reserve ammunition), and
         // CAI_BaseHumanoid::CheckAmmo's low clip (below a quarter of the clip plus one).
         if gun.is_some_and(|(_, clip, _, _)| clip == 0) {
@@ -2028,7 +2026,7 @@ impl AiRuntime {
         }
         let schedule = actor.npc.schedule.as_deref();
         if push::companion(&actor.class) && self.ally.schedule_started(id, schedule) {
-            let concept = push::concept(schedule, pushed).map(CopRequest::Concept);
+            let concept = push::concept(schedule, pushed.0).map(CopRequest::Concept);
             actor.class.requests_mut().extend(concept);
         }
         let (defs, schedules) = (&self.weapon_defs, &self.schedules);

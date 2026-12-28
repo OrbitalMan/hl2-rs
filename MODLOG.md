@@ -1,5 +1,26 @@
 # MODLOG
 
+## 2026-12-28 - Add NPC-to-NPC narrow-passage give-way via `COND_GIVE_WAY`
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `Controller::blocked_by(entity)` (`crates/hl2-simulation/src/npc/blended.rs`) to report the entity
+  blocking an NPC's movement goal; added `AiRuntime::note_npc_blocks`, `take_give_way`, and `push::hear_give_way`
+  (`crates/hl2-simulation/src/ai/runtime/push.rs`, `runtime.rs`) so non-hostile companions persistently blocked by
+  another companion (`>= 0.6 s`, with a `3.0 s` per-NPC yield cooldown) pick one to yield via `COND_GIVE_WAY` (the
+  standing blocker on one-way blocks, or one deterministic yielder on head-on deadlocks, working even during
+  `gordon_precriminal` without speaking `TLK_PLPUSH`); wired `COND_GIVE_WAY` interrupts for `GIVES_WAY`,
+  `SCHED_FORCED_GO*`, and `SCHED_ACTBUSY_*` schedules (`crates/hl2-simulation/src/ai/humanoid/push.rs`,
+  `humanoid.rs`); added unit test `blocked_companions_yield_after_grace_even_when_precriminal` and cleared the
+  resolved entry in `docs/prompt-backlog.md`.
+- Why: residents meeting in narrow doorways, hallways, and stairs deadlocked indefinitely because only player pushing
+  triggered `SCHED_MOVE_AWAY`.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-simulation push` (55 passed), `cargo test -p hl2-simulation humanoid`
+  (21 passed), and full workspace validation.
+- Result: all unit tests and full workspace validation pass.
+- Still broken or not tested: long-duration in-game evening soak on `d1_trainstation_02` and Windows/Linux are
+  **not tested**.
+- Next: discuss optional #11 (hiding the city scanner drone's rear tail) with the owner when back.
+
 ## 2026-12-28 - Add drone brush-overlap reporting, keep-clear/keep toggles, and voice finish/missing-wave handling
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

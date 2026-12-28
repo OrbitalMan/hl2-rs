@@ -1,6 +1,6 @@
 //! What a companion drops to step out of the player's way.
 use super::super::{
-    conditions::{Conditions, COND_HEAR_MOVE_AWAY, COND_PLAYER_PUSHING},
+    conditions::{Conditions, COND_GIVE_WAY, COND_HEAR_MOVE_AWAY, COND_PLAYER_PUSHING},
     schedule::AiNpc,
 };
 
@@ -26,6 +26,15 @@ const GIVES_WAY: [&str; 17] = [
     "SCHED_WAIT_FOR_SPEAK_FINISH",
 ];
 
+/// Movement and busy schedules interrupted when another friendly NPC is blocked head-on.
+const NPC_GIVE_WAY: [&str; 5] = [
+    "SCHED_FORCED_GO",
+    "SCHED_FORCED_GO_RUN",
+    "SCHED_ACTBUSY_START_BUSYING",
+    "SCHED_ACTBUSY_BUSY",
+    "SCHED_ACTBUSY_LEAVE",
+];
+
 pub(super) fn interrupts(npc: &AiNpc) -> Conditions {
     let mut conditions = Conditions::default();
     let schedule = npc.schedule.as_deref().unwrap_or_default();
@@ -34,6 +43,9 @@ pub(super) fn interrupts(npc: &AiNpc) -> Conditions {
     } else if GIVES_WAY.contains(&schedule) {
         conditions.set(COND_PLAYER_PUSHING);
         conditions.set(COND_HEAR_MOVE_AWAY);
+        conditions.set(COND_GIVE_WAY);
+    } else if NPC_GIVE_WAY.contains(&schedule) {
+        conditions.set(COND_GIVE_WAY);
     }
     conditions
 }
