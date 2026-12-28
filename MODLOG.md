@@ -1,5 +1,33 @@
 # MODLOG
 
+## 2026-12-28 - Seal inter-storey cutout reveals against sky leaks and stop projected shadows bleeding through floors
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed:
+  - `plugins/hl2-map-extensions/src/building.rs`: `open_cutouts` now adds solid backing brushes via `add_slabs` around
+    each inter-storey cutout (`under..cut.floor`), closing the gap between lower and upper room walls so baked sky rays
+    cannot leak through the reveal into stairwells. Added owned-install test
+    `cellar_stairs_see_no_sky_through_inter_storey_slab` in `plugins/hl2-map-extensions/src/bake/tests.rs`.
+  - `crates/hl2-simulation/src/shadows/receivers.rs`: `Receivers::decal` checks whether a ray from the clipped shadow
+    patch's centroid back along `-frame.d` toward `frame.origin` hits an intervening `Kind::World` triangle in the
+    queried grid cells, preventing upper-storey projected RTT shadows from bleeding through floor/ceiling slabs onto
+    walls below. Added unit test `upper_storey_shadow_does_not_bleed_through_floor_onto_lower_wall` in
+    `crates/hl2-simulation/src/shadows/tests.rs`.
+  - Removed both resolved entries from `docs/prompt-backlog.md`.
+- Why: on `d1_trainstation_02` with `hl2-map-extensions`, `station_cellar`'s stairwell reveal (`z = 32..64`) had visual
+  surfaces without solid brushes, letting 19–27/256 hemisphere rays escape to the sky shell (cold blue patches with the
+  stairwell circuit off); meanwhile `station_west_suitcase_5` (`z = 74`) projected an RTT shadow through the `z = 64`
+  floor onto `pool_hall/wall_max_y` (`z = -10..32`).
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-simulation shadows` (19 passed),
+  `cargo test -p hl2-map-extensions --lib cellar_stairs_see_no_sky_through_inter_storey_slab -- --ignored` (1 passed),
+  headless `d1_trainstation_02` captures with `map-extensions` of `pool_hall/wall_max_y` (RTT shadows on: slanted band
+  gone, bench shadow intact) and cellar stairs with `ent_fire stairwell.* TurnOff` (completely dark), and full
+  workspace validation.
+- Result: both lighting/shadow artifacts are eliminated cleanly with zero regression to valid shadows.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (#4 — ivy in front of a glossy pane) or add the `debug_light`
+  diagnostic tool.
+
 ## 2026-12-28 - Break city scanner blocked-leg deadlock and stalled inspection loops
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

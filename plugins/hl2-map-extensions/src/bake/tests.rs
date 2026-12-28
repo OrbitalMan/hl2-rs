@@ -825,3 +825,28 @@ fn reflections_and_comments_leave_the_light_as_it_was_kept() {
     assert_eq!(source(glossy), plain);
     assert_ne!(source(r#"{ "map": "m", "buildings": [1] }"#), plain);
 }
+
+#[test]
+#[ignore = "needs the owned installation"]
+fn cellar_stairs_see_no_sky_through_inter_storey_slab() {
+    let mut world = crate::station_tests::installed_station().clone();
+    crate::MapExtensions::builtin().unwrap().dark().extend(
+        "hl2",
+        crate::station_tests::STATION,
+        &mut world,
+        &crate::NO_MODELS,
+    );
+    let props = Props::new(&world, &crate::NO_MODELS);
+    let scene = Scene::new(&world, (&Shape::of(&world), &props), &[]);
+    let looks = looks();
+    for (p, n) in [
+        (Vec3::new(-3220., -751.5, 80.), Vec3::Y),
+        (Vec3::new(-3300., -751.5, 40.), Vec3::Y),
+    ] {
+        let sky_hits = looks
+            .iter()
+            .filter(|look| matches!(scene.look((p, out(n, **look)), Open::NO).0, Seen::Sky))
+            .count();
+        assert_eq!(sky_hits, 0, "sky leaked into cellar stairwell at {p:?}");
+    }
+}

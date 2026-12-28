@@ -479,3 +479,57 @@ fn displaced_world_surface_uses_geometric_triangle_normal() {
         close(offset, 0.1, "shadow decal lifted along triangle normal");
     }
 }
+
+#[test]
+fn upper_storey_shadow_does_not_bleed_through_floor_onto_lower_wall() {
+    let quad = |pts: [Vec3; 4], normal: Vec3| modkit_core::Surface {
+        flex_source: None,
+        background: false,
+        material: "tile/tilewall006a".into(),
+        vertices: pts
+            .into_iter()
+            .map(|position| modkit_core::Vertex {
+                position,
+                normal,
+                uv: Vec2::ZERO,
+                color: [255; 4],
+                skin: None,
+                light_uv: Vec2::ZERO,
+            })
+            .collect(),
+        indices: vec![0, 1, 2, 0, 2, 3],
+        lightmap: None,
+    };
+    let upper_floor = quad(
+        [
+            Vec3::new(-128., -128., 64.),
+            Vec3::new(128., -128., 64.),
+            Vec3::new(128., 128., 64.),
+            Vec3::new(-128., 128., 64.),
+        ],
+        Vec3::Z,
+    );
+    let lower_wall = quad(
+        [
+            Vec3::new(-128., 16., -32.),
+            Vec3::new(128., 16., -32.),
+            Vec3::new(128., 16., 32.),
+            Vec3::new(-128., 16., 32.),
+        ],
+        Vec3::NEG_Y,
+    );
+    let receivers = Receivers::new([&upper_floor, &lower_wall], |_| true);
+    let placement = Placement::new(Vec3::new(0., 0., 74.), glam::Quat::IDENTITY);
+    let d = Vec3::new(-0.1, 0.3, -0.95).normalize();
+    let frame =
+        Frame::render_to_texture((Vec3::splat(-10.), Vec3::splat(10.)), &placement, d, 100.);
+    let mut scratch = Scratch::default();
+    let mut decal = Decal::default();
+    receivers.decal(&frame, Cast::default(), &mut scratch, &mut decal);
+    assert!(!decal.is_empty(), "upper floor should still receive shadow");
+    assert!(
+        decal.positions.iter().all(|p| p.z >= 63.5),
+        "shadow must not bleed through z=64 floor onto lower wall: {:?}",
+        decal.positions
+    );
+}

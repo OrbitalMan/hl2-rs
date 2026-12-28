@@ -352,6 +352,31 @@ fn open_cutouts(
             });
             edits += sides.len();
             world.surfaces.extend(sides);
+            if cut.floor > under + 0.5 {
+                let t = reveal.thickness.max(8.);
+                let (lo, hi) = (hole.rect.min, hole.rect.max);
+                let frame = vec![
+                    Aabb {
+                        min: Vec3::new(lo.x - t, lo.y - t, under),
+                        max: Vec3::new(lo.x, hi.y + t, cut.floor),
+                    },
+                    Aabb {
+                        min: Vec3::new(hi.x, lo.y - t, under),
+                        max: Vec3::new(hi.x + t, hi.y + t, cut.floor),
+                    },
+                    Aabb {
+                        min: Vec3::new(lo.x, lo.y - t, under),
+                        max: Vec3::new(hi.x, lo.y, cut.floor),
+                    },
+                    Aabb {
+                        min: Vec3::new(lo.x, hi.y, under),
+                        max: Vec3::new(hi.x, hi.y + t, cut.floor),
+                    },
+                ];
+                let first = world.brushes.len();
+                add_slabs(frame, (&[], &shell.keep_out), reveal, world);
+                edits += world.brushes.len() - first;
+            }
         }
     }
     edits

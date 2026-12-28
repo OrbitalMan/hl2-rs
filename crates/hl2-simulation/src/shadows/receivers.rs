@@ -197,9 +197,67 @@ impl Receivers {
                 continue;
             }
             clip_triangle(frame, t.points, &mut scratch.polygon);
+            if scratch.polygon.points.len() >= 3
+                && occluded(
+                    frame,
+                    id,
+                    &scratch.polygon.points,
+                    &scratch.ids,
+                    &self.triangles,
+                )
+            {
+                continue;
+            }
             emit(frame, (cast, t.normal), &scratch.polygon.points, out);
         }
     }
+}
+
+/// Whether a closer world receiver triangle lies between the clipped shadow patch and the caster
+/// along `-frame.d` (prevents shadows on an upper storey from bleeding through floors/ceilings).
+fn occluded(
+    frame: &Frame,
+    receiver: u32,
+    polygon: &[Point],
+    ids: &[u32],
+    triangles: &[Triangle],
+) -> bool {
+    let centroid = polygon.iter().map(|v| v.p).sum::<Vec3>() / polygon.len() as f32;
+    let depth = (centroid - frame.origin).dot(frame.d);
+    if depth <= 1. {
+        return false;
+    }
+    let along = -frame.d;
+    for &id in ids {
+        if id == receiver {
+            continue;
+        }
+        let other = &triangles[id as usize];
+        if other.kind != Kind::World {
+            continue;
+        }
+        let denom = other.normal.dot(along);
+        if denom.abs() < 1e-4 {
+            continue;
+        }
+        let s = (other.dist - other.normal.dot(centroid)) / denom;
+        if s <= 0.5 || s >= depth {
+            continue;
+        }
+        if point_in_triangle(centroid + along * s, other.points) {
+            return true;
+        }
+    }
+    false
+}
+
+fn point_in_triangle(p: Vec3, [a, b, c]: [Vec3; 3]) -> bool {
+    let winding = (b - a).cross(c - a);
+    let eps = 1e-2 * winding.length();
+    let e0 = (b - a).cross(p - a).dot(winding);
+    let e1 = (c - b).cross(p - b).dot(winding);
+    let e2 = (a - c).cross(p - c).dot(winding);
+    e0 >= -eps && e1 >= -eps && e2 >= -eps
 }
 
 /// The world box a shadow can reach: its texture rectangle swept from the origin to where the

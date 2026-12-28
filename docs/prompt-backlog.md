@@ -99,30 +99,6 @@ this file as `backlog`, when the game runs from a checkout.
   a blue `env_fade`; none of these relights anything. Not tried: tinting each material in the style's "materials".
 - *Where to look*: `styles` in the map file; "THE MAP ITSELF" in `reference`; the code for lightmaps and tone mapping.
 
-### Patches of light stay stranded on the dark cellar stairs
 
-- *Seen*: `d1_trainstation_02` with its extension, the stairwell up from the station cellar, 2026-12-28, reported by the
-  player. With the stairwell lamp off (`stairwell.station_cellar_lamp.ceiling.dome.dim_0_unlit` shown), patches of cold
-  light stay on the upper right wall and the top steps, with no visible lamp for them. They should not be there.
-- *Try it*: `setpos -3457.3 -704.8 -96; setang -24.3 -1.9 0`, with the stairwell's lights switched off.
-- *Suspected*: a guess: light from a lamp or daylight elsewhere comes through walls or floor, or a light of the stairs
-  is not on the `stairwell` circuit.
-- *Tried*: nothing; the source of the light has not been traced.
-- *Where to look*: the lamps and `switch.wall` of `station_cellar` in the map file, the catalog `lamp.ceiling.dome`; the
-  lights around the stairs, among them the crosshair's wall `station_cellar/ground/stairwell/wall_max_x`.
-
-### A slanted shadow hangs under the ceiling on the pool hall's wall
-
-- *Seen*: `d1_trainstation_02` with its extension, the station cellar's pool hall, 2026-12-28, reported by the player.
-  A narrow, slightly slanted dark band runs down from the ceiling on the tiled wall (about x -3265, y -768, z -10 to 32),
-  with nothing in the room to cast it. The wall should be evenly lit. May share its cause with "Patches of light stay
-  stranded on the dark cellar stairs" (the player's suggestion).
-- *Try it*: `setpos -3405.3 -928.1 -98.3; setang -9.2 41.6 0`; straight on: `drone go <name> -3265 -940 -30 -9.9 90`.
-- *Suspected*: a guess: the shadow, or a gap in another lamp's shadow, of something beyond the wall or ceiling (a lamp's
-  light passing through them), for instance of the things on the floor above, such as `station_west_suitcase_5` at
-  -3253 -776 74.
-- *Tried*: nothing; seen from two places, neither the caster nor the lamp has been traced.
-- *Where to look*: the dome lamps of `station_cellar` and of the floor above it, the catalog `lamp.ceiling.dome`; the
-  wall `station_cellar/basement/pool_hall/wall_max_y`.
 
 
