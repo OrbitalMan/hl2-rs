@@ -1,5 +1,18 @@
 # MODLOG
 
+## 2026-12-28 - Support RGBA tint strength and `off` in `drone color`
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: updated `drone color <name> <r g b [a] | theme | off>` (`plugins/hl2-debug/src/drone.rs`,
+  `drone/tests.rs`, `prompt/commands.md`): `off`/`none` sets untinted `[1, 1, 1]`, and optional alpha `a`
+  (`0..255`, default `255`) blends smoothly from untinted `[1, 1, 1]` to linear RGB instead of over-multiplying
+  by `2.8`. Zero core changes.
+- Why: owner asked for RGBA tint strength / optional untinted mode on `drone color`.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --features bevy` and full workspace validation.
+- Result: unit tests and full workspace validation pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: ready for the owner's next request.
+
 ## 2026-12-28 - Fix `agy` `--print=<message>` flag and `LooseModel` material texture lookup for wood finish
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

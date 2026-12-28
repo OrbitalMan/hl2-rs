@@ -32,7 +32,7 @@ It can also use its ears and body:
   instead of a sound (`drone say <name> follow me`) list lines that say so. A temporary drone stays until its queued line finishes.
 - `drone anim <name> [sequence|off]`: alone, lists what its body can do; `flare` opens the face, `retract` closes it.
 - `drone flashlight <name> 1`: before a full picture of a dark place.
-- Style & flight options: `drone finish <name> <enamel|chrome|metal|matte|wood|scanner>`, `drone color <name> <r g b|theme>`,
+- Style & flight options: `drone finish <name> <enamel|chrome|metal|matte|wood|scanner>`, `drone color <name> <r g b [a]|theme|off>`,
   `drone eye <name> <r g b|theme|off>`, `drone tail <name> <0|1>`, `drone clear <name> <0|1>` (push clear of solid brushes),
   `drone keep <name> <0|1>` (stay after the request ends).
 

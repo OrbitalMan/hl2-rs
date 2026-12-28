@@ -453,10 +453,23 @@ fn portal_core_tail_eye_and_color_orders_parse() {
         Order::Eye(Eye::Color([0., 1., 1.]))
     );
     assert_eq!(order_of("color claude theme"), Order::Color(None));
+    assert_eq!(
+        order_of("color claude off"),
+        Order::Color(Some([1., 1., 1.]))
+    );
     let Order::Color(Some(tint)) = order_of("color claude 255 0 255") else {
         panic!("color");
     };
-    assert!((tint[0] - 2.8).abs() < 1e-4 && tint[1] < 1e-4 && (tint[2] - 2.8).abs() < 1e-4);
+    assert!((tint[0] - 1.).abs() < 1e-4 && tint[1] < 1e-4 && (tint[2] - 1.).abs() < 1e-4);
+    let Order::Color(Some(subtle)) = order_of("color claude 255 0 0 128") else {
+        panic!("rgba color");
+    };
+    assert!(
+        (subtle[0] - 1.).abs() < 1e-4
+            && (subtle[1] - 0.5).abs() < 0.01
+            && (subtle[2] - 0.5).abs() < 0.01,
+        "{subtle:?}"
+    );
     assert_eq!(Eye::Theme.color(Theme::Agy), Some(Theme::Agy.eye()));
     assert_eq!(Eye::Off.color(Theme::Agy), None);
     assert_eq!(Theme::Claude.default_finish(), Finish::Wood);

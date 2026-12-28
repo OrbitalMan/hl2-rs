@@ -279,7 +279,7 @@ const VERBS: &[&str] = &[
 pub const fn spec<C: Host>() -> Spec<C> {
     Spec {
         name: COMMAND,
-        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | tail <name> <0|1> | eye <name> <r g b|theme|off> | color <name> <r g b|theme> | finish <name> <enamel|chrome|metal|matte|wood|scanner> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
+        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | tail <name> <0|1> | eye <name> <r g b|theme|off> | color <name> <r g b [a]|theme|off> | finish <name> <enamel|chrome|metal|matte|wood|scanner> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
         args: &[
             Arg::Values(VERBS),
             Arg::Free,
@@ -360,7 +360,7 @@ fn usage(verb: &str) -> String {
         "keep" => "keep <name> <0|1>",
         "tail" => "tail <name> <0|1>",
         "eye" => "eye <name> <r g b | theme | off>",
-        "color" => "color <name> <r g b | theme>",
+        "color" => "color <name> <r g b [a] | theme | off>",
         "finish" => "finish <name> <enamel|chrome|metal|matte|wood|scanner>",
         "status" => "status <name> [text]",
         "listen" => {
@@ -432,7 +432,14 @@ fn order(verb: &str, rest: &[String]) -> Option<Order> {
         ("eye", [word]) if word.eq_ignore_ascii_case("off") || word == "0" => Order::Eye(Eye::Off),
         ("eye", [_, _, _]) => Order::Eye(Eye::Color(parse_rgb_srgb(rest)?)),
         ("color", [word]) if word.eq_ignore_ascii_case("theme") => Order::Color(None),
-        ("color", [_, _, _]) => Order::Color(Some(parse_rgb_tint(rest)?)),
+        ("color", [word])
+            if word.eq_ignore_ascii_case("off") || word.eq_ignore_ascii_case("none") =>
+        {
+            Order::Color(Some([1., 1., 1.]))
+        }
+        ("color", [_, _, _]) | ("color", [_, _, _, _]) => {
+            Order::Color(Some(parse_rgba_tint(rest)?))
+        }
         ("finish", [word]) => Order::Finish(Finish::parse(word)?),
         ("pos", []) => Order::Pos,
         ("watch", []) => Order::Watch,
@@ -824,10 +831,15 @@ fn parse_rgb_srgb(words: &[String]) -> Option<[f32; 3]> {
     ])
 }
 
-fn parse_rgb_tint(words: &[String]) -> Option<[f32; 3]> {
+fn parse_rgba_tint(words: &[String]) -> Option<[f32; 3]> {
     let [r, g, b] = parse_rgb_srgb(words)?;
-    // Match Theme::tint()'s linear scale (up to 2.8) so custom shell paints read clearly.
-    Some([r.powf(2.2) * 2.8, g.powf(2.2) * 2.8, b.powf(2.2) * 2.8])
+    let alpha = match words.get(3) {
+        Some(word) => f32::from(word.parse::<u8>().ok()?) / 255.,
+        None => 1.,
+    };
+    // Blend from untinted [1, 1, 1] at a = 0 to linear RGB at a = 255.
+    let blend = |c: f32| 1. + (c.powf(2.2) - 1.) * alpha;
+    Some([blend(r), blend(g), blend(b)])
 }
 
 /// If `origin` (expanded by `radius`) overlaps any solid world brush, returns the nearest point
