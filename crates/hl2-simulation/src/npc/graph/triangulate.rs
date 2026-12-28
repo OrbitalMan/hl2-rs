@@ -74,7 +74,9 @@ pub(in crate::npc) fn apex<W: NpcCollisionWorld>(
                 // that the way climbs onto (d1_trainstation_05: Kleiner steps off his lift).
                 let floor = npc_probe::floor_point(world, apexes[j], actor.ground, query);
                 let apex = floor.unwrap_or(apexes[j]);
-                if connector(world, actor, apex, end, query) {
+                // The first leg may end on a storey over or under that floor.
+                let level = npc_probe::level_with(first.end, apex, actor.ground);
+                if level && connector(world, actor, apex, end, query) {
                     return Some(apex);
                 }
             }

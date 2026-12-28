@@ -690,7 +690,7 @@ impl Controller {
                 ..query
             };
             embedded::stand(world, key, feet, actor, query, &mut self.drops)?;
-            if tolerance::stands_at_goal(&goal, feet) {
+            if tolerance::stands_at_goal(actor, &goal, feet) {
                 goal.state = GoalState::Arrived;
             } else {
                 goal.route =
@@ -838,7 +838,7 @@ fn advance<W: NpcCollisionWorld>(
     // SDK: the hull tolerance only decides whether to move; once moving, the navigator walks
     // until within SetArrivalDistance(event distance), measured horizontally.
     let arrival = goal.request.event_distance.max(0.1);
-    if (goal.feet - goal.request.target_feet).truncate().length() <= arrival {
+    if tolerance::reached(actor, goal, arrival) {
         goal.state = GoalState::Arrived;
         return Ok(());
     }
@@ -917,7 +917,7 @@ fn advance<W: NpcCollisionWorld>(
         }
         if !movement.completed {
             // Blocked right beside the goal still counts as reaching it within tolerance.
-            if tolerance::arrives_blocked(goal, goal.feet) {
+            if tolerance::reached(actor, goal, goal.tolerance) {
                 goal.state = GoalState::Arrived;
                 return Ok(());
             }
@@ -927,7 +927,7 @@ fn advance<W: NpcCollisionWorld>(
             });
         }
         remaining = (remaining - consumed).max(0.);
-        if (goal.feet - goal.request.target_feet).truncate().length() <= arrival {
+        if tolerance::reached(actor, goal, arrival) {
             goal.state = GoalState::Arrived;
             return Ok(());
         }

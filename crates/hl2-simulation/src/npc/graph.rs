@@ -133,8 +133,9 @@ fn connector<W: NpcCollisionWorld>(
 }
 /// CAI_Pathfinder::RouteFromNode (bits_BUILD_GET_CLOSE, bits_WP_TO_GOAL): the last stretch
 /// from a node to the goal also succeeds when the move is blocked within the goal tolerance
-/// (flDistObstructed: across the floor, whatever the height), and the route still ends at the
-/// goal. d1_trainstation_01's luggage_guy_lean overlaps its bench for a citizen's hull.
+/// (flDistObstructed: across the floor), and the route still ends at the goal.
+/// d1_trainstation_01's luggage_guy_lean overlaps its bench for a citizen's hull. A move that
+/// ends right above or below the goal is on another storey: nobody gets to the goal from there.
 fn goal_connector<W: NpcCollisionWorld>(
     world: &W,
     actor: &Actor,
@@ -144,6 +145,7 @@ fn goal_connector<W: NpcCollisionWorld>(
 ) -> bool {
     let moved = npc_probe::ground_move(world, node, end, actor.ground, query);
     (moved.end - end).truncate().length() <= tolerance
+        && npc_probe::level_with(moved.end, end, actor.ground)
 }
 /// CPathfindNearestNodeFilter::IsValid: a node with links, none of them usable by the actor
 /// (off, or not accepting its hull's move types), is passed over. d1_trainstation_01's

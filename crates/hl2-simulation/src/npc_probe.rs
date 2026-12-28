@@ -339,9 +339,14 @@ pub fn walks_to<W: NpcCollisionWorld>(
     query: Query<'_>,
 ) -> bool {
     let moved = ground_move(world, start, end, config, query);
+    moved.completed && level_with(moved.end, end, config)
+}
+
+/// Whether a move that ended at `at` is on the floor that `goal` is on, not on a ledge or a storey
+/// above or below it.
+pub fn level_with(at: Vec3, goal: Vec3, config: GroundConfig) -> bool {
     let half_height = (config.hull.maxs.z - config.hull.mins.z) * 0.5;
-    let ledge = half_height.max(config.step_height + 0.1);
-    moved.completed && (moved.end.z - end.z).abs() <= ledge
+    (at.z - goal.z).abs() <= half_height.max(config.step_height + 0.1)
 }
 
 /// `ground_move` for a caller that just proved `start` passes `fits` and `stand` this tick:

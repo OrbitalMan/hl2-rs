@@ -2,6 +2,7 @@
 //! DoFindPath, OnObstructionPreSteer, OnMoveBlocked; baseflex.cpp's MoveTo events). A walk
 //! that nothing stops always ends at its goal: the tolerance is for a blocked one.
 use super::{Actor, Goal, MoveRequest, MoveStyle};
+use crate::npc_probe;
 use glam::Vec3;
 use serde::Serialize;
 
@@ -64,12 +65,21 @@ pub(super) fn of(actor: &Actor, request: &MoveRequest) -> f32 {
     base.max(request.event_distance).max(REACHED)
 }
 /// Whether an actor at `feet` need not move at all.
-pub(super) fn stands_at_goal(goal: &Goal, feet: Vec3) -> bool {
+pub(super) fn stands_at_goal(actor: &Actor, goal: &Goal, feet: Vec3) -> bool {
     let to = goal.request.target_feet - feet;
+    let level = npc_probe::level_with(feet, goal.request.target_feet, actor.ground);
     match goal.request.tolerance {
         Tolerance::Event | Tolerance::Short => to.length() <= goal.tolerance,
-        Tolerance::Path(_) | Tolerance::Enemy(_) => to.truncate().length() <= REACHED,
+        Tolerance::Path(_) | Tolerance::Enemy(_) => level && to.truncate().length() <= REACHED,
     }
+}
+/// Whether a walk that stands within `distance` of its goal across the floor has arrived. A route
+/// may pass right over or under the goal, on another storey: only its last leg ends there.
+pub(super) fn reached(actor: &Actor, goal: &Goal, distance: f32) -> bool {
+    let to = goal.request.target_feet - goal.feet;
+    to.truncate().length() <= distance
+        && (goal.next + 1 >= goal.route.feet.len()
+            || npc_probe::level_with(goal.feet, goal.request.target_feet, actor.ground))
 }
 /// Whether a move blocked at `feet` has arrived (ComputePathDistance: across the floor).
 pub(super) fn arrives_blocked(goal: &Goal, feet: Vec3) -> bool {

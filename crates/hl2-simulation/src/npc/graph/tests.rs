@@ -1,5 +1,5 @@
 //! Routes, most of them over the installed game's maps.
-use super::super::tests::{key, make_controller, pose, request, world};
+use super::super::tests::{cube, graph, key, make_controller, pose, request, world};
 use super::super::*;
 use crate::entities::Scene;
 use crate::npc_probe::ActorHull;
@@ -195,6 +195,70 @@ fn owned_graph_older_than_its_map_leads_barney_to_the_railing() {
     let how = (MoveStyle::parse("ACT_RUN").unwrap(), Tolerance::Event);
     let way = map.go("barney", feet, "hint_railing", how);
     assert!(way.is_moving(), "{way:?}");
+}
+
+/// Two storeys, the upper one a slab with an open edge towards +x, and a node on each.
+fn storeys() -> (Physics, Graph) {
+    let slab = cube(Vec3::new(-400., -400., 120.), Vec3::new(400., 400., 128.));
+    let nodes = [Vec3::ZERO, Vec3::new(0., 0., 128.)];
+    (Physics::new(&world(vec![slab])), graph(&nodes, &[]))
+}
+
+#[test]
+fn a_goal_right_below_or_above_is_not_reached_from_another_storey() {
+    let (physics, graph) = storeys();
+    for (from, to) in [(128., 0.), (0., 128.)] {
+        // Beside the goal, right over or under it, and with a node on the way.
+        for x in [0., 60., 200.] {
+            let mut controller = make_controller(Some(graph.clone()));
+            let mut feet = Vec3::new(x, 0., from);
+            let goal = Vec3::new(0., 0., to);
+            controller.request(key(1), request(goal), pose(feet), &physics, &[]);
+            for _ in 0..400 {
+                for moved in controller.tick(&physics, &[pose(feet)], &[], 0.015, false) {
+                    feet = moved.feet;
+                }
+            }
+            let state = controller.status(key(1)).unwrap();
+            assert!(!state.is_arrived(), "{from} to {to} from {x}: {feet}");
+        }
+    }
+}
+
+#[test]
+fn a_route_that_passes_over_its_goal_goes_on_to_it() {
+    // Off the open edge of the slab by a ramp and back under it to the goal.
+    let slab = cube(Vec3::new(-400., -100., 120.), Vec3::new(200., 100., 128.));
+    let mut brushes = vec![slab];
+    // Steps of 16 from the slab's edge down to the floor.
+    for step in 0..8 {
+        let x = 200. + step as f32 * 24.;
+        let top = 112. - step as f32 * 16.;
+        if top > 0. {
+            brushes.push(cube(Vec3::new(x, -100., -8.), Vec3::new(x + 24., 0., top)));
+        }
+    }
+    let physics = Physics::new(&world(brushes));
+    let points = [
+        Vec3::new(-300., -50., 128.),
+        Vec3::new(180., -50., 128.),
+        Vec3::new(440., -50., 0.),
+        Vec3::new(440., 50., 0.),
+        Vec3::new(0., 50., 0.),
+    ];
+    let edges = [(0, 1), (1, 2), (2, 3), (3, 4)];
+    let mut controller = make_controller(Some(graph(&points, &edges)));
+    let mut feet = points[0];
+    let goal = Vec3::new(0., -50., 0.);
+    controller.request(key(1), request(goal), pose(feet), &physics, &[]);
+    for _ in 0..4000 {
+        for moved in controller.tick(&physics, &[pose(feet)], &[], 0.015, false) {
+            feet = moved.feet;
+        }
+    }
+    let state = controller.status(key(1)).unwrap();
+    assert!(state.is_arrived(), "{state:?} {feet}");
+    assert!(feet.distance(goal) < 2., "{feet}");
 }
 
 #[test]

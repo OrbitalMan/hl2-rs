@@ -30,13 +30,3 @@ this file as `backlog`, when the game runs from a checkout.
 - *Tried*: nothing in the code. Another place for the switches does not cure it: stairs and doors are as narrow.
 - *Where to look*: `crates/hl2-simulation/src/ai/humanoid/push.rs`; in the map file `stroll_to_sauna` and the
   bathroom's `switch.wall`.
-
-### A route to a place below or above ends on the wrong storey
-
-- *Seen*: `d1_trainstation_02` with its extension, 2026-12-28, once in an evening. `sitter_sauna` came from the upper room
-  `side2` and sat on its floor right above the sauna's bench, 128 units too high. `tv_walker`, sent from there to
-  `stroll_to_sauna`, walks to the place above it and is then at once in the sauna, through the floor.
-- *Try it*: `ent_fire stroll_to_sauna BeginSequence` while `tv_walker` is in `side2`, and watch her with `npc_dump`.
-- *Suspected*: the end of a route counts as reached across the floor, whatever the height.
-- *Tried*: nothing.
-- *Where to look*: `goal_connector` in `crates/hl2-simulation/src/npc/graph.rs`.
