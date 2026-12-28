@@ -29,8 +29,8 @@ const AIM_RANGE: f32 = 8192.;
 struct Sent {
     text: String,
     player: Player,
-    /// Taken for `prompt`: its folder goes to the agent and no line is printed.
-    prompt: bool,
+    /// Taken for the `prompt` of this number: its folder goes to the agent and no line is printed.
+    prompt: Option<u64>,
 }
 
 /// Messages sent and not yet looked at, oldest first.
@@ -45,19 +45,19 @@ struct Inbox {
 impl RuntimeExtension for Inbox {
     fn effect(&mut self, context: &mut Context<'_>, event: &serde_json::Value) -> bool {
         let (text, prompt) = match serde_json::from_value(event.clone()) {
-            Ok(Request::AgentMessage(text)) => (text, false),
+            Ok(Request::AgentMessage(text)) => (text, None),
             Ok(Request::Prompt(text)) => {
                 let Some(ui) = context.console.as_deref_mut() else {
                     return false;
                 };
-                if !self.prompt.begin(ui, &text) {
+                let Some(number) = self.prompt.send(ui, &text) else {
                     return true;
-                }
-                (text, true)
+                };
+                (text, Some(number))
             }
-            Ok(Request::PromptCancel) => {
+            Ok(Request::PromptCancel { all }) => {
                 if let Some(ui) = context.console.as_deref_mut() {
-                    self.prompt.cancel(context.simulation, ui);
+                    self.prompt.cancel(context.simulation, ui, all);
                 }
                 return true;
             }
@@ -91,13 +91,14 @@ impl Messages {
         !queue.unwrap_or_else(PoisonError::into_inner).is_empty()
     }
 
-    /// Has the coming frame pictured for `prompt`; its folder follows as the request's did.
-    pub(super) fn picture_for_prompt(&self, sim: &Simulation) {
+    /// Has the coming frame pictured for the `prompt` of this number; its folder follows as the
+    /// request's did.
+    pub(super) fn picture_for_prompt(&self, sim: &Simulation, number: u64) {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         queue.push_back(Sent {
             text: String::new(),
             player: player(sim),
-            prompt: true,
+            prompt: Some(number),
         });
     }
 }
@@ -275,7 +276,7 @@ fn print_finished(
     while let Some(finished) = messages.worker.finished() {
         match finished {
             worker::Finished::Line(line) => console.source.print(Level::ChatLocal, line),
-            worker::Finished::Folder(folder) => prompt.folder(folder),
+            worker::Finished::Folder(number, folder) => prompt.folder(number, folder),
         }
     }
 }

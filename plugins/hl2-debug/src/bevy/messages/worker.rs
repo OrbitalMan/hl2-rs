@@ -12,13 +12,14 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 pub(super) struct Job {
     pub snapshot: Snapshot,
     pub pictures: Pictures,
-    /// For `prompt`: the folder comes back instead of a console line.
-    pub prompt: bool,
+    /// For the `prompt` of this number: the folder comes back instead of a console line.
+    pub prompt: Option<u64>,
 }
 
 pub(super) enum Finished {
     Line(String),
-    Folder(Result<PathBuf, String>),
+    /// The folder for the `prompt` of that number.
+    Folder(u64, Result<PathBuf, String>),
 }
 
 #[derive(Default)]
@@ -126,7 +127,7 @@ fn save(
             }
         }
         // An agent's service takes pictures of a few megabytes at most.
-        let widest = if prompt { 1600 } else { u32::MAX };
+        let widest = if prompt.is_some() { 1600 } else { u32::MAX };
         for (name, png) in pictures.receive(widest) {
             write(name, &png)?;
         }
@@ -139,11 +140,12 @@ fn save(
         Ok(folder)
     });
     let error = saved.as_ref().err().map(io::Error::to_string);
-    if prompt {
-        return Finished::Folder(match saved {
+    if let Some(number) = prompt {
+        let folder = match saved {
             Ok(folder) => Ok(folder.path),
             Err(_) => Err(error.unwrap_or_default()),
-        });
+        };
+        return Finished::Folder(number, folder);
     }
     Finished::Line(crate::messages::line(
         &snapshot.text,

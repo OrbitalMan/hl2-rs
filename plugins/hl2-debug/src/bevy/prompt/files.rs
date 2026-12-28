@@ -4,6 +4,7 @@ use crate::messages::store;
 use crate::prompt;
 use hl2_bevy::ui_host::Console;
 use std::path::Path;
+use std::time::Duration;
 
 const INSTRUCTION: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -42,8 +43,19 @@ pub(super) fn instruction(console: &hl2_ui::console::Console) -> String {
     text
 }
 
-pub(super) fn message(request: &str, folder: &Path) -> String {
-    let mut text = format!("The player's request:\n{request}\n\nSnapshot taken as they sent it:\n");
+/// The request with its snapshot; `waited` is how long others ran before it.
+pub(super) fn message(request: &str, folder: &Path, waited: Option<Duration>) -> String {
+    let mut text = format!("The player's request:\n{request}\n\n");
+    if let Some(waited) = waited {
+        text.push_str(&format!(
+            "It waited {} s while earlier requests ran. The snapshot and console.log are from when it \
+             was sent, so \"this\" and \"here\" mean what they show; the player has moved on since, \
+             and those requests may have changed the game and its files. Check before you change \
+             something.\n\n",
+            waited.as_secs()
+        ));
+    }
+    text.push_str("Snapshot taken as they sent it:\n");
     for (name, limit) in [
         // Together with the request they stay well inside one argument on every platform.
         (store::SUMMARY, 6 * 1024),
@@ -143,7 +155,16 @@ pub(super) fn since(ui: &Console, mark: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOG_LINES, log_of};
+    use super::{LOG_LINES, log_of, message};
+    use std::{path::Path, time::Duration};
+
+    #[test]
+    fn a_request_that_waited_says_that_its_snapshot_is_old() {
+        let nowhere = Path::new("no such folder");
+        assert!(!message("a", nowhere, None).contains("waited"));
+        let late = message("a", nowhere, Some(Duration::from_secs(90)));
+        assert!(late.contains("waited 90 s"), "{late}");
+    }
 
     #[test]
     fn the_console_log_collapses_repeats_drops_secrets_and_keeps_the_newest() {

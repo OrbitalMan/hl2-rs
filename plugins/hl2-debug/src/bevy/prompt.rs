@@ -3,6 +3,7 @@
 //! remote console's do, and it gets each answer once the console has been quiet.
 use super::messages::Messages;
 use crate::prompt::launch::{self, Run};
+use crate::prompt::line::Line;
 use crate::prompt::{self, Agent, Limits, mcp};
 use bevy::prelude::{App, IntoScheduleConfigs, Res, ResMut, Resource, Update};
 use hl2_bevy::{gameplay::Gameplay, simulation::Simulation, ui_host::Console};
@@ -135,24 +136,33 @@ struct Running {
 }
 
 struct Job {
+    /// Its pictures come under this number, those of a `look` too.
+    number: u64,
     agent: Agent,
     limits: Limits,
     message: String,
     console_log: String,
     cheats: bool,
+    sent: Instant,
+    /// Whether another request ran before it, after it was sent.
+    waited: bool,
+    /// When its turn came.
     started: Instant,
+    /// Pictures written and not used yet.
+    folder: Option<Result<PathBuf, String>>,
     running: Option<Running>,
 }
 
 #[derive(Default)]
 struct State {
-    job: Option<Job>,
-    folder: Option<Result<PathBuf, String>>,
+    line: Line<Job>,
+    /// The number of the last request.
+    number: u64,
     /// The agent's commands run now, not the player's.
     serving: bool,
 }
 
-/// The one request that runs, shared by the console's side and the system.
+/// The requests, shared by the console's side and the system. One runs at a time.
 #[derive(Resource, Clone, Default)]
 pub(super) struct Control(Arc<Mutex<State>>);
 
@@ -161,31 +171,41 @@ impl Control {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Takes a request if none runs; its snapshot is asked for by the caller.
-    pub fn begin(&self, ui: &mut Console, text: &str) -> bool {
+    /// Takes a request, which runs once those before it are over. Its snapshot shows what the
+    /// player sees now; the caller asks for it under the number returned.
+    pub fn send(&self, ui: &mut Console, text: &str) -> Option<u64> {
         let mut state = self.state();
-        if state.job.is_some() {
-            say(ui, "#HL2RS_Prompt_Busy");
-            return false;
-        }
-        let agent = prompt::agent(&ui.source);
-        state.folder = None;
-        state.job = Some(Job {
-            agent,
+        let now = Instant::now();
+        let number = state.number + 1;
+        let job = Job {
+            number,
+            agent: prompt::agent(&ui.source),
             limits: prompt::limits(&ui.source),
             message: text.to_owned(),
             console_log: files::console_log(ui),
             cheats: ui.source.cheats,
-            started: Instant::now(),
+            sent: now,
+            waited: state.line.busy(),
+            started: now,
+            folder: None,
             running: None,
-        });
+        };
+        let Some(ahead) = state.line.join(job) else {
+            say(ui, "#HL2RS_Prompt_Busy");
+            return None;
+        };
+        state.number = number;
         say(ui, "#HL2RS_Prompt_Sent");
-        true
+        if ahead > 0 {
+            let line = format!("{} {ahead}", localized(ui, "#HL2RS_Prompt_Queued"));
+            ui.source.log(line);
+        }
+        Some(number)
     }
 
     /// Whether a request runs.
     pub fn active(&self) -> bool {
-        self.state().job.is_some()
+        self.state().line.running()
     }
 
     /// Whether the command being carried out comes from the request's agent.
@@ -193,33 +213,39 @@ impl Control {
         self.state().serving
     }
 
-    /// Where the snapshot of the waiting request is.
-    pub fn folder(&self, folder: Result<PathBuf, String>) {
-        self.state().folder = Some(folder);
+    /// Where the pictures of the request `number` are; one that was stopped needs none.
+    pub fn folder(&self, number: u64, folder: Result<PathBuf, String>) {
+        let mut state = self.state();
+        if let Some(job) = state.line.iter_mut().find(|job| job.number == number) {
+            job.folder = Some(folder);
+        }
     }
 
-    pub fn cancel(&self, sim: &mut Simulation, ui: &mut Console) {
-        let job = self.state().job.take();
-        match job {
-            Some(job) => {
-                drop(job);
-                ui.source.clear_snapshot();
-                announce(sim, ui, localized(ui, "#HL2RS_Prompt_Cancelled"));
-            }
-            None => say(ui, "#HL2RS_Prompt_Idle"),
+    /// Stops the running request, and with `all` those that wait.
+    pub fn cancel(&self, sim: &mut Simulation, ui: &mut Console, all: bool) {
+        let stopped = self.state().line.stop(all);
+        if stopped == 0 {
+            say(ui, "#HL2RS_Prompt_Idle");
+            return;
         }
+        ui.source.clear_snapshot();
+        let mut line = localized(ui, "#HL2RS_Prompt_Cancelled");
+        if stopped > 1 {
+            line = format!("{line} (x{stopped})");
+        }
+        announce(sim, ui, line);
     }
 
     /// The game closes.
     pub fn stop(&self) {
-        self.state().job = None;
+        self.state().line.stop(true);
     }
 }
 
 pub(super) fn install(app: &mut App, control: Control) {
-    let active = |control: Res<Control>| control.active();
+    let busy = |control: Res<Control>| control.state().line.busy();
     app.insert_resource(control)
-        .add_systems(Update, drive.run_if(active));
+        .add_systems(Update, drive.run_if(busy));
 }
 
 fn localized(ui: &Console, token: &str) -> String {
@@ -247,23 +273,26 @@ pub(super) fn drive(
     messages: Option<Res<Messages>>,
 ) {
     let mut state = control.state();
-    let folder = state.folder.take();
-    let Some(mut job) = state.job.take() else {
+    let Some(mut job) = state.line.turn(|next| next.begins(&mut ui)) else {
         return;
     };
     state.serving = true;
     drop(state);
-    let host = (messages.as_deref(), &*sim);
+    let folder = job.folder.take();
+    let host = (messages.as_deref(), &*sim, job.number);
     let folder = job
         .running
         .as_mut()
         .map_or(folder.clone(), |running| running.pictured(folder, host));
     let outcome = job.step(folder, &mut ui, &mut sim, game.as_deref_mut());
-    control.state().serving = false;
+    let mut state = control.state();
+    state.serving = false;
     let Some(outcome) = outcome else {
-        control.state().job = Some(job);
+        state.line.keep(job);
         return;
     };
+    // The next one begins a frame later, once the drones of this one are gone.
+    drop(state);
     ui.source.clear_snapshot();
     let speaker = job.agent.speaker();
     let mut line = match outcome {
@@ -281,6 +310,18 @@ fn one_line(text: &str) -> String {
 }
 
 impl Job {
+    /// Its turn has come: the time it waited does not count, and neither do the changes and
+    /// settings of the requests before it.
+    fn begins(&mut self, ui: &mut Console) {
+        if self.waited {
+            let title = localized(ui, "#HL2RS_Prompt_Next");
+            ui.source
+                .log(format!("{title}: {}", one_line(&self.message)));
+        }
+        self.started = Instant::now();
+        self.cheats = ui.source.cheats;
+    }
+
     /// Moves the request on; `Some` once it is over, with the answer or what to print.
     fn step(
         &mut self,
@@ -343,7 +384,8 @@ impl Job {
         std::fs::write(folder.join(files::CONSOLE_LOG), &self.console_log)
             .map_err(|e| e.to_string())?;
         let instruction = files::instruction(&ui.source);
-        let message = files::message(&self.message, folder);
+        let waited = self.waited.then(|| self.started.duration_since(self.sent));
+        let message = files::message(&self.message, folder, waited);
         let run = Run {
             url: &server.url,
             token: &token,
@@ -371,7 +413,7 @@ impl Running {
     fn pictured(
         &mut self,
         folder: Option<Result<PathBuf, String>>,
-        (messages, sim): (Option<&Messages>, &Simulation),
+        (messages, sim, number): (Option<&Messages>, &Simulation, u64),
     ) -> Option<Result<PathBuf, String>> {
         let Some(reply) = &self.looking else {
             return folder;
@@ -384,7 +426,9 @@ impl Running {
                 self.shot_asked = false;
             }
             None if !self.shot_asked => {
-                messages.into_iter().for_each(|m| m.picture_for_prompt(sim));
+                if let Some(messages) = messages {
+                    messages.picture_for_prompt(sim, number);
+                }
                 self.shot_asked = true;
             }
             None => {}

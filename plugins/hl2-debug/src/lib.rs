@@ -54,8 +54,13 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         ),
         (
             "HL2RS_Prompt_Busy",
-            "A prompt is already running; prompt_cancel stops it.",
+            "Too many prompts wait already; this one was not taken. prompt_cancel all drops them.",
         ),
+        (
+            "HL2RS_Prompt_Queued",
+            "It starts after the prompts before it:",
+        ),
+        ("HL2RS_Prompt_Next", "Next prompt"),
         (
             "HL2RS_Prompt_Sent",
             "Your words and a picture of this view go to the provider of the agent.",

@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-28 - Prompts sent while one runs wait their turn
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed: `prompt` takes up to five more requests while one runs and carries them out in order. Each keeps the snapshot
+  and console log of the moment it was sent; the agent is told how long it waited and that the game may have changed.
+  Its time limit starts with its turn. `prompt_cancel` stops the running one and the next starts; `prompt_cancel all`
+  drops those that wait too. Pictures carry the number of their request, so late ones of a stopped request no longer
+  reach the next.
+- Why: owner: queue them. They were dropped with a line that was easy to miss.
+- Tested how (M1 Pro, macOS): unit tests of the order, stopping, the limit, the command and the agent's message; the
+  full validation.
+- Still broken or not tested: a queue of live prompts in the game is **not tested**, as only the player's console may
+  start one. Windows **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: none.
+
 ## 2026-12-28 - The tenant's evening goes on, scanners no longer hang at walls, the in-game agent reaches catalogs and a backlog
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

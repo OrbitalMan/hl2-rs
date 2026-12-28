@@ -29,7 +29,10 @@ pub enum Request {
     AgentMessage(String),
     /// `prompt` (`crate::prompt`): what the agent is to do.
     Prompt(String),
-    PromptCancel,
+    /// `prompt_cancel`: the running one, or those that wait too.
+    PromptCancel {
+        all: bool,
+    },
     GetposFeet,
     /// `setpos_eyes`: x and y, and z unless it stays.
     SetposEyes([f32; 2], Option<f32>),

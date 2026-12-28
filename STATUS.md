@@ -186,6 +186,7 @@ One request to an agent (2026-12-23, map extension task 19). `prompt_agent claud
 `cargo test --locked -p hl2-debug --features bevy prompt`. `claude` answered a request
 typed in the game on macOS, and the owner confirmed it tested with Claude (task closed).
 `opencode` with a model and Windows are **not tested**. Since 2026-12-28 it also edits catalogs and the backlog.
+Prompts sent while one runs wait their turn; a live queue is **not tested**.
 
 Looks on models (2026-12-22, map extension task 13). Give a chair, lamp, door or
 window frame of a map file `"look": { "tint": [200, 80, 60] }`, or name a static

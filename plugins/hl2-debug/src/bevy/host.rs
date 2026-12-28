@@ -206,7 +206,7 @@ impl RuntimeExtension for State {
             // `super::messages` and `super::drones` take these.
             crate::commands::Request::AgentMessage(_)
             | crate::commands::Request::Prompt(_)
-            | crate::commands::Request::PromptCancel
+            | crate::commands::Request::PromptCancel { .. }
             | crate::commands::Request::Drone(_) => return false,
             crate::commands::Request::ViewmodelDebugMode(on) => {
                 self.viewmodel_debug_mode(context.simulation, ui, on)

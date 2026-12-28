@@ -9,6 +9,7 @@ use source_ui::console::command::Arg;
 
 pub(crate) mod backlog;
 pub mod launch;
+pub(crate) mod line;
 pub mod mcp;
 
 pub const COMMAND: &str = "prompt";
@@ -173,9 +174,18 @@ pub const SPECS: [Spec; 5] = [
     ),
     command(
         "prompt_cancel",
-        "prompt_cancel: stop the running prompt",
-        &[],
-        |_, _, _| Ok(Some(<Console as Host>::effect(Request::PromptCancel))),
+        "prompt_cancel [all]: stop the running prompt; the next one that waits starts, or with all none does",
+        &[Arg::Values(&["all"])],
+        |_, spec, args| {
+            let all = match args {
+                [] => false,
+                [all] if all.eq_ignore_ascii_case("all") => true,
+                _ => return Err(spec.usage()),
+            };
+            Ok(Some(<Console as Host>::effect(Request::PromptCancel {
+                all,
+            })))
+        },
     ),
     command(
         AGENT_SETTING,

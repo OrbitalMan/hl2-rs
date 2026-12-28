@@ -21,7 +21,8 @@ change the code, use `/hl2-session` instead.
      Scripts, config files, map logic and RCON are refused.
    - The text, the console's recent lines and a snapshot of the view, picture included, go to the agent's provider, and
      each request costs what the agent's plan charges.
-   - `prompt_cancel` stops it. `prompt_time_limit` (seconds, 120) and `prompt_max_commands`
+   - Prompts sent while one runs wait their turn, up to five. `prompt_cancel` stops the running one,
+     `prompt_cancel all` those that wait too. `prompt_time_limit` (seconds, 120) and `prompt_max_commands`
      (40) limit it.
    - The agent has console commands, the snapshot's pictures, and reads and edits the running
      map's extension files, the catalogs they share (`plugins/hl2-map-extensions/entities/`) and, in a checkout,

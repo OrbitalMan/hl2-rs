@@ -31,6 +31,25 @@ fn sent(console: &mut Console, how: impl FnOnce(&mut Console) -> Vec<Effect>) ->
 }
 
 #[test]
+fn cancel_stops_one_prompt_or_all() {
+    let mut console = console();
+    let mut asked = |line: &str| {
+        let effects = console.submit_local(line);
+        let found = effects.iter().find_map(|effect| match effect {
+            Effect::Extension(value) => serde_json::from_value(value.clone()).ok(),
+            _ => None,
+        });
+        found.map(|request| match request {
+            Request::PromptCancel { all } => all,
+            _ => panic!("another request"),
+        })
+    };
+    assert_eq!(asked("prompt_cancel"), Some(false));
+    assert_eq!(asked("prompt_cancel all"), Some(true));
+    assert_eq!(asked("prompt_cancel b"), None);
+}
+
+#[test]
 fn only_the_player_starts_a_prompt_and_only_with_an_agent() {
     let mut console = console();
     assert!(
