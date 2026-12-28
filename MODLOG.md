@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-28 - Fix `agy` `--print=<message>` flag and `LooseModel` material texture lookup for wood finish
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: pass `--print=<message>` to `agy` in `plugins/hl2-debug/src/prompt/launch.rs` (since `agy`'s `-p`/`--print`
+  takes the prompt as its flag value rather than a bare boolean switch) and updated `prompt/tests.rs`; resolve
+  `SurfaceFinish::material` through `ModelCache::definitions` + `MaterialData::base_key()` in
+  `crates/hl2-bevy/src/loose_models.rs` and reset `Finish::Wood`'s default tint to `[1.0, 1.0, 1.0]` in
+  `plugins/hl2-debug/src/drone.rs` so real wood grain renders instead of falling back to flat white.
+- Why: live `prompt_agent agy` failed because `-p` consumed `--output-format`, and `wood/woodwall009a` missed
+  `ModelCache::textures` (which is keyed by VTF path).
+- Tested how (M1 Pro, macOS): live `agy --output-format json --dangerously-skip-permissions --disable-slash-commands
+  "--print=Reply with just OK"` returned `{"status":"SUCCESS","response":"OK\n",...}`, and full workspace validation.
+- Result: `agy` CLI launch and full workspace validation pass.
+- Still broken or not tested: live in-game `prompt` MCP round-trip with `agy`, updated wood finish visual check, and
+  Windows/Linux are **not tested**.
+- Next: iterate on drone 3D eye & two-tone shell/chassis contrast based on the owner's live inspection.
+
 ## 2026-12-28 - Set per-agent default drone styles and document drone options in `prompt/commands.md`
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

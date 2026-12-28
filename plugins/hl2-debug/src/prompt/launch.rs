@@ -161,16 +161,15 @@ fn agy(run: &Run<'_>, folder: &Path) -> Launch {
     })
     .to_string();
     let mut args: Vec<OsString> = [
-        "-p",
         "--output-format",
         "json",
         "--dangerously-skip-permissions",
         "--disable-slash-commands",
-        "--",
     ]
     .map(OsString::from)
     .into();
-    args.push(run.message.into());
+    // Attach the prompt to `--print=` so messages starting with `-` are never parsed as flags.
+    args.push(format!("--print={}", run.message).into());
     Launch {
         args,
         env: Vec::new(),

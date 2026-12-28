@@ -164,7 +164,7 @@ impl Finish {
                     [r * 0.65, g * 0.65, b * 0.65]
                 }
             },
-            Self::Wood => [0.45, 0.28, 0.15],
+            Self::Wood => [1.0, 1.0, 1.0],
             Self::Scanner => theme.tint(),
         }
     }

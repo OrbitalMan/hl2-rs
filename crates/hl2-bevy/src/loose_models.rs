@@ -346,7 +346,13 @@ fn apply_finish(
         material.base = cache.white.clone();
         material.self_illum = bevy::prelude::Vec4::ZERO;
     } else if let Some(name) = &finish.material {
-        let texture = cache.textures.get(name).unwrap_or(&cache.white);
+        let texture = cache
+            .definitions
+            .get(name)
+            .and_then(|d| d.base_key())
+            .and_then(|(key, _)| cache.textures.get(&key))
+            .or_else(|| cache.textures.get(name))
+            .unwrap_or(&cache.white);
         material.base = texture.clone();
         material.self_illum = bevy::prelude::Vec4::ZERO;
     }

@@ -150,8 +150,12 @@ fn the_request_is_one_argument_and_the_token_is_not_in_the_command_line() {
     let folder = std::path::Path::new("folder");
     for agent in [Agent::Claude, Agent::Opencode, Agent::Gemini, Agent::Agy] {
         let launch = launch::launch(agent, &run, folder).unwrap();
-        assert_eq!(launch.args.last().unwrap(), r#"--tools "x"; $(y)"#);
-        assert_eq!(launch.args[launch.args.len() - 2], "--");
+        if agent == Agent::Agy {
+            assert_eq!(launch.args.last().unwrap(), r#"--print=--tools "x"; $(y)"#);
+        } else {
+            assert_eq!(launch.args.last().unwrap(), r#"--tools "x"; $(y)"#);
+            assert_eq!(launch.args[launch.args.len() - 2], "--");
+        }
         assert!(
             launch
                 .args
