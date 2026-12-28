@@ -113,7 +113,7 @@ fn apply_building(
     let reveal = catalog.panel(&kit.reveal);
     let mut edits = 0;
     let mut cuts = Vec::new();
-    let entities = world.entities.len();
+    let (entities, opened) = (world.entities.len(), world.opened.len());
     // A box is all that the plain cut takes, out of boxes.
     let shaped = building
         .facades
@@ -197,7 +197,17 @@ fn apply_building(
     if let (Some(pose), Some(start)) = (transform, start) {
         pose.finish(start, world, leaves);
     }
+    share_outlook(&mut world.opened, opened);
     edits
+}
+
+/// Where a building opens into one that is there already, it looks out where that one does.
+/// Its own regions are those from `first` on.
+fn share_outlook(opened: &mut [OpenedRegion], first: usize) {
+    let (before, own) = opened.split_at_mut(first);
+    for region in own {
+        region.anchor = OpenedRegion::leaf_point(before, region.anchor);
+    }
 }
 
 /// Has the rooms of a building seen from where its first opening is.
@@ -207,13 +217,27 @@ fn open_rooms(building: &Building, cuts: &[(Cut, &Facade)], world: &mut World) {
     let anchor = cuts
         .first()
         .and_then(|(c, _)| c.holes.first().map(|h| outside(c, h.rect)));
-    if let Some(b) = crate::building::bounds(building) {
-        world.opened.push(OpenedRegion {
-            min: b.min,
-            max: b.max,
-            anchor: anchor.unwrap_or((b.min + b.max) / 2.),
-        });
-    }
+    let Some(b) = crate::building::bounds(building) else {
+        return;
+    };
+    let anchor = anchor.unwrap_or((b.min + b.max) / 2.);
+    // One for each storey up to the next, so that the water in one is not taken for seen from
+    // all the others.
+    let storeys = building.storeys.iter().enumerate();
+    let storeys = storeys.map(|(n, storey)| {
+        let above = building.storeys.get(n + 1);
+        OpenedRegion {
+            min: b.min.with_z(storey.floor),
+            max: b.max.with_z(above.map_or(storey.ceiling, |s| s.floor)),
+            anchor,
+        }
+    });
+    let basins = crate::basins::of(building).map(|basin| OpenedRegion {
+        min: basin.inside.min,
+        max: basin.inside.max,
+        anchor,
+    });
+    world.opened.extend(storeys.chain(basins));
 }
 
 /// The original map can be solid between two newly hollowed rooms.
@@ -246,6 +270,9 @@ fn carve_building(
         for volume in crate::building::outline::volumes(room, outline) {
             edits += pose.carve(world, &volume).len();
         }
+    }
+    for basin in crate::basins::of(building) {
+        edits += pose.carve(world, &basin.inside.brush(SOLID)).len();
     }
     let doors = building.storeys.iter().flat_map(|s| &s.doors);
     let doors: Vec<Brush> = doors.filter_map(InteriorDoor::volume).collect();

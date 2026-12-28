@@ -45,7 +45,7 @@
       "keys": { "targetname": "barney_bay_ignores_metrocops", "OnMapSpawn": "barney_bay,SetRelationship,npc_metropolice D_NU 99,1,-1" } },
     // The TV evening in the hall: tv_walker walks to the plasma TV, presses it on, sits on the couch
     // for half a minute, gets up, walks back and presses it off. Then she strolls through the rooms of
-    // both storeys for 90 s (see "stroll" below), and the timer starts the evening over. Seats that are
+    // the storeys for 90 s (see "stroll" below), and the timer starts the evening over. Seats that are
     // taken are passed over for another of the group. Spawnflag 4 of a scripted_sequence lets it run
     // again: without it, it is gone after its first run.
     { "op": "add", "class": "npc_citizen", "model": "models/humans/group01/female_07.mdl", "origin": [-3200, -848, 64], "angles": [0, 180, 0],
@@ -92,27 +92,38 @@
                 "OnCase03": "stroll_to_sauna,BeginSequence,,0,-1",
                 "OnCase04": "stroll_to_front,BeginSequence,,0,-1",
                 "OnCase05": "stroll_to_side2,BeginSequence,,0,-1",
-                "OnCase06": "stroll_to_side2_window,BeginSequence,,0,-1" } },
+                "OnCase06": "stroll_to_side2_window,BeginSequence,,0,-1",
+                "OnCase07": "stroll_to_pool,BeginSequence,,0,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3128, -848, 64], "angles": [0, 0, 0],
       "keys": { "targetname": "stroll_to_hall", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3200, -976, 64], "angles": [0, 270, 0],
       "keys": { "targetname": "stroll_to_bathroom", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     // Just inside the door: further in, whoever sits on the bench is in her way.
-    { "op": "add", "class": "scripted_sequence", "origin": [-3352, -960, 64], "angles": [0, 180, 0],
+    { "op": "add", "class": "scripted_sequence", "origin": [-3384, -1190, -96], "angles": [0, 180, 0],
       "keys": { "targetname": "stroll_to_sauna", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    { "op": "add", "class": "scripted_sequence", "origin": [-3468, -936, -96], "angles": [0, 0, 0],
+      "keys": { "targetname": "stroll_to_pool", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3128, -848, 192], "angles": [0, 0, 0],
       "keys": { "targetname": "stroll_to_front", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3236, -1109, 192], "angles": [0, 270, 0],
       "keys": { "targetname": "stroll_to_side2", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3144, -992, 192], "angles": [0, 0, 0],
       "keys": { "targetname": "stroll_to_side2_window", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    // The fountain in the pool of the basement: drops thrown up from its column ("brushes"), and their sound.
+    // It runs while the lamps are on: its drops take no light, and would shine in the dark.
+    { "op": "add", "class": "env_smokestack", "origin": [-3212, -936, -92],
+      "keys": { "targetname": "pool_fountain", "_circuit": "pool", "InitialState": "1", "SmokeMaterial": "particle/water/watersplash_001a.vmt",
+                "BaseSpread": "3", "SpreadSpeed": "9", "Speed": "60", "StartSize": "3", "EndSize": "14", "Rate": "40",
+                "JetLength": "44", "Roll": "20", "Twist": "0", "rendercolor": "215 235 245", "renderamt": "130" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3212, -936, -80],
+      "keys": { "targetname": "pool_fountain_sound", "_circuit": "pool", "message": "ambient/water/water_flow_loop1.wav", "health": "4", "pitch": "110", "radius": "500", "spawnflags": "0" } },
     // Citizens who sit down by themselves wherever a seat of their group is free.
-    { "op": "add", "class": "npc_citizen", "origin": [-3400, -975, 64],
+    { "op": "add", "class": "npc_citizen", "origin": [-3420, -1175, -96],
       "keys": { "targetname": "sitter_sauna", "hintgroup": "sauna_seats" } },
     { "op": "add", "class": "npc_citizen", "origin": [-3150, -820, 320],
       "keys": { "targetname": "sitter_attic", "hintgroup": "attic_seats" } },
     { "op": "add", "class": "ai_goal_actbusy", "origin": [-3200, -848, 150],
-      "keys": { "targetname": "sitters", "actor": "sitter_*", "busysearchrange": "400", "StartActive": "1" } }
+      "keys": { "targetname": "sitters", "actor": "sitter_*", "busysearchrange": "800", "StartActive": "1" } }
   ],
   // Reflection strength of the map's own materials, per lowercase path. 0 turns reflections
   // off, 1 preserves authored strength, >1 boosts it. Positive values also enable nearby cubemap
@@ -194,12 +205,19 @@
   ],
   // Every room with lamps has a circuit of its own, and a wall switch for it beside its door, 48 over the floor.
   "circuits": {
-    "hall": { "on": true }, "bathroom": { "on": true }, "sauna": { "on": true },
+    "hall": { "on": true }, "bathroom": { "on": true }, "laundry": { "on": true },
+    "stairwell": { "on": true }, "pool": { "on": true }, "sauna": { "on": true },
     "corridor": { "on": true }, "side2": { "on": true }, "attic": { "on": true },
     "bay_room": { "on": true }, "entry_hall": { "on": true }, "cross_hall": { "on": true },
     "window_room": { "on": true }, "entry_landing": { "on": true },
-    "tv": { "on": false }
+    "tv": { "on": false },
+    // Not of lamps: the water of the pool is high while it is on.
+    "pool_level": { "on": true }
   },
+  "waters": [{
+    "water_id": "pool", "water": "water.pool", "min": [-3424, -1040, -176], "max": [-3176, -832, -104],
+    "low": -152, "speed": 8, "circuit": "pool_level"
+  }],
   // They open and close the windows and switch the lights now and then; Barney only the light of a room
   // he comes into or leaves. sitter_attic is not one of them: only a ladder leads down from there.
   "habits": { "residents": ["sitter_sauna", "citizen_random_individual"], "visitors": ["barney_bay"] },
@@ -350,7 +368,7 @@
                   "x": 72,
                   "hinge": "right",
                   "opens": "both",
-                  "to": "sauna",
+                  "to": "laundry",
                   "windows": [{ "x": 7, "y": 43, "width": 34, "height": 56, "glass": "glass.frosted" }]
                 }]
               },
@@ -358,19 +376,16 @@
               "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 89, "y": 48, "controls": ["bathroom"] }, { "fixture": "sink.pedestal", "x": 179, "y": 22.8 }] }
             },
             {
-              "room_id": "sauna",
+              // The sauna was here; it is in the basement now ("station_cellar").
+              "room_id": "laundry",
               "min": [-3488, -1064],
               "max": [-3332, -936],
-              "style": { "walls": "wall.indoor.wood", "ceiling": "floor.wood.planks" },
-              "floor": { "panel": "floor.wood.planks", "fixtures": [{ "fixture": "stove.sauna", "x": 15, "y": 104 }, { "fixture": "bucket", "x": 66, "y": 114 }] },
-              "wall_max_x": { "fixtures": [{ "fixture": "lamp.wall.cage.dim", "x": 68, "y": 86, "circuit": "sauna" }, { "fixture": "switch.wall", "x": 64, "y": 48, "controls": ["sauna"] }] },
-              "wall_min_x": { "fixtures": [{ "fixture": "doll.hula", "x": 12, "y": 48 }] },
-              "wall_max_y": { "fixtures": [
-                { "fixture": "clock.wall", "x": 79, "y": 93 },
-                { "fixture": "thermometer", "x": 102, "y": 93 }
-              ] },
-              // Whoever goes to sit on it stands clear of the door's swing.
-              "wall_min_y": { "fixtures": [{ "fixture": "bench.sauna", "x": 78, "y": 0, "seat_group": "sauna_seats" }] }
+              "style": { "walls": "wall.indoor.tile" },
+              "floor": { "panel": "floor.tile", "fixtures": [{ "fixture": "bucket", "x": 24, "y": 104 }] },
+              "ceiling": { "panel": "ceiling.plaster.worn", "fixtures": [{ "fixture": "lamp.ceiling.dome.dim", "circuit": "laundry" }] },
+              "wall_max_x": { "fixtures": [{ "fixture": "switch.wall", "x": 64, "y": 48, "controls": ["laundry"] }] },
+              "wall_min_x": { "fixtures": [{ "fixture": "shelf", "x": 60, "y": 0 }] },
+              "wall_min_y": { "fixtures": [{ "fixture": "washing.machine", "x": 40, "y": 0 }, { "fixture": "washing.machine", "x": 84, "y": 0 }] }
             }
           ]
         },
@@ -420,6 +435,88 @@
               // Straight ahead of the ladder, which is behind whoever presses it.
               "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 26, "y": 48, "controls": ["attic"] }] },
               "wall_min_y": { "fixtures": [{ "fixture": "lounge.set", "x": 200, "y": 0, "seat_group": "attic_seats" }] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      // Under the hall and behind its plank wall: the stairs down, the pool and the sauna. A building of its own, so
+      // that the numbers of station_west's doors and switches stay. Everything ends at x = -3112, clear of the street.
+      "building_id": "station_cellar",
+      "kit": "room.basic",
+      "style": { "walls": "wall.indoor.tile", "floor": "floor.tile.pale", "ceiling": "ceiling.plaster.worn" },
+      "facades": [
+        {
+          // The hall's plank wall, as seen from the hall.
+          "facade_id": "hall_wall",
+          "corner": [-3488, -768, 64], "facing": 270, "width": 376, "height": 120, "thickness": 16,
+          // Right of the stairs up, its handle towards them; it opens away from them.
+          "openings": [{ "opening": "door.hinged", "x": 322, "width": 48, "height": 108, "hinge": "right", "opens": "in", "to": "stairwell" }]
+        }
+      ],
+      "storeys": [
+        {
+          "storey_id": "basement",
+          "z": [-96, 32],
+          "rooms": [
+            {
+              "room_id": "foot",
+              "min": [-3512, -752], "max": [-3192, -688],
+              "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim", "x": 44, "y": 32, "circuit": "stairwell" }] },
+              // On the end wall: on the side ones, whoever comes down along them would catch on it.
+              "wall_min_x": { "fixtures": [{ "fixture": "switch.wall", "x": 32, "y": 48, "controls": ["stairwell"] }] },
+              // It opens against the end wall: on the other side its leaf would stand between the door and the switch.
+              "wall_min_y": { "openings": [{ "opening": "door.hinged", "x": 260, "hinge": "right", "opens": "out", "to": "pool_hall",
+                                             "windows": [{ "x": 7, "y": 43, "width": 34, "height": 56, "glass": "glass.frosted" }] }] },
+              // From the west end up to the door.
+              "links": [{ "link_id": "main", "link": "stairs.tile", "x": 80, "y": 32, "yaw": 0 }]
+            },
+            {
+              "room_id": "pool_hall",
+              "min": [-3512, -1120], "max": [-3112, -768],
+              "ceiling": { "fixtures": [
+                // In opposite corners, so that every side of the fountain has light.
+                { "fixture": "lamp.ceiling.dome", "x": 70, "y": 290, "circuit": "pool" },
+                { "fixture": "lamp.ceiling.dome", "x": 345, "y": 60, "circuit": "pool" },
+                { "fixture": "lamp.ceiling.dome.dim", "x": 212, "y": 184, "circuit": "pool" }
+              ] },
+              // The water in it is "pool" of "waters". Steps go down along the side of the door.
+              "basins": [{ "min": [88, 80], "max": [336, 288], "depth": 80, "panel": "pool.tile", "steps": { "side": "min_x" } }],
+              // First the lamps' switch, a step past the door, so that who presses it is in nobody's way; further on the
+              // one that fills and empties the pool.
+              "wall_max_y": { "fixtures": [
+                { "fixture": "switch.wall", "x": 116, "y": 48, "controls": ["pool"] },
+                { "fixture": "switch.wall", "x": 156, "y": 48, "controls": ["pool_level"], "switch": { "sound": 21, "habits": false } }
+              ] },
+              "wall_max_x": { "fixtures": [{ "fixture": "bench.station", "x": 170, "y": 0, "seat_name": "pool_bench", "seat_group": "pool_seats" }] },
+              "wall_min_y": { "openings": [{ "opening": "door.hinged", "x": 249, "opens": "in", "to": "sauna",
+                                             "windows": [{ "x": 7, "y": 43, "width": 34, "height": 56, "glass": "glass.frosted" }] }] }
+            },
+            {
+              "room_id": "sauna",
+              "min": [-3512, -1264], "max": [-3356, -1136],
+              "style": { "walls": "wall.indoor.wood", "ceiling": "floor.wood.planks" },
+              "floor": { "panel": "floor.wood.planks", "fixtures": [{ "fixture": "stove.sauna", "x": 15, "y": 104 }, { "fixture": "bucket", "x": 52, "y": 116 }] },
+              "wall_max_x": { "fixtures": [{ "fixture": "lamp.wall.cage.dim", "x": 68, "y": 86, "circuit": "sauna" }, { "fixture": "switch.wall", "x": 36, "y": 48, "controls": ["sauna"] }] },
+              "wall_min_x": { "fixtures": [{ "fixture": "doll.hula", "x": 12, "y": 48 }] },
+              "wall_max_y": { "fixtures": [
+                { "fixture": "clock.wall", "x": 66, "y": 93 },
+                { "fixture": "thermometer", "x": 88, "y": 93 }
+              ] },
+              "wall_min_y": { "fixtures": [{ "fixture": "bench.sauna", "x": 78, "y": 0, "seat_group": "sauna_seats" }] }
+            }
+          ]
+        },
+        {
+          "storey_id": "ground",
+          "z": [64, 184],
+          "rooms": [
+            {
+              "room_id": "stairwell",
+              "min": [-3436, -752], "max": [-3112, -688],
+              "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "x": 210, "y": 32, "circuit": "stairwell" }] },
+              "wall_min_y": { "fixtures": [{ "fixture": "switch.wall", "x": 68, "y": 48, "controls": ["stairwell"] }] }
             }
           ]
         }
@@ -577,6 +674,11 @@
     { "op": "cut", "brush": [[-3072, -1280, -16], [-2944, -768, 0]], "hole": [[-3072, -1024, -16], [-2944, -768, -15]], "material": "tools/toolsnodraw" },
     { "op": "paint", "brush": [[-3072, -1024, -15], [-2944, -768, 0]], "side": "+z",
       // A little darker, to match the slabs beside it.
-      "material": { "base": "maps/d1_trainstation_02/concrete/concretefloor019a_-2790_-988_73", "tint": [225, 225, 225] } }
+      "material": { "base": "maps/d1_trainstation_02/concrete/concretefloor019a_-2790_-988_73", "tint": [225, 225, 225] } },
+    // The ground under the doorway from the hall to the basement stairs: the floors end at either side of the wall.
+    { "op": "add", "min": [-3174, -768, 56], "max": [-3110, -752, 64], "material": "tools/toolsnodraw" },
+    // The fountain's column in the pool.
+    { "op": "add", "min": [-3222, -946, -176], "max": [-3202, -926, -98], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3228, -952, -98], "max": [-3196, -920, -92], "material": "tile/tilefloor012a", "texture": { "repeat": 128 } }
   ]
 }

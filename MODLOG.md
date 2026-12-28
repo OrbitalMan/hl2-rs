@@ -1,5 +1,32 @@
 # MODLOG
 
+## 2026-12-28 - The station has a basement with a pool and a sauna
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, `d1_trainstation_02_ext.jsonc`: a door in the plank wall of the hall, hinge on the right, its handle towards the
+  stairs up, opens on stairs down (building `station_cellar`). Below: a hall with a blue tiled pool, a fountain in it, a
+  bench, and the sauna, moved there with its bench, lamp, clock and people. Every room has a lamp and its switch; a second
+  switch in the pool hall lowers and raises the water. The old sauna room is a laundry. One of the residents' strolls goes
+  to the pool, one to the sauna; the sitters look for seats within 800, not 400, so that they find those below.
+- Changed, `hl2-map-extensions`: `basins` of a room, a hole in its floor with walls, a bottom and steps, under a smooth ramp
+  for players, as a swimmer is not lifted over a step (Source SDK `game/shared/gamemovement.cpp`, `WaterMove`); nobody is
+  sent to stand in one. A jet, smoke or sound added with `_circuit` runs while the circuit is on. The storeys of a building
+  are opened for visibility one by one, so that water in a basement is not drawn from the rooms above, and a building
+  behind a room of another takes that room's view of the map. New: `stairs.tile`, `floor.tile.pale`, `pool.tile`.
+- Why: owner's request.
+- Tested how (M1 Pro, macOS): all 360 unit tests of the plugin, those over installed maps too. Game tests
+  `routes`, `switches`, `light-switches`, `curved`, `water` and `furniture`. A scripted player opened the door, went down,
+  swam and got out by the steps looking level, up and with jump held; he went into the sauna and out; the level fell
+  when he pressed its switch, and rose by its circuit. Two watched
+  evenings of 12 minutes of game time on the final map: `tv_walker` went down nine and seven times, in all seven times
+  into the sauna, `sitter_sauna` came up and went back to the sauna, nobody was below the floor of the basement (-96).
+  Pictures of every new room, the pool hall also dark and under water, and of the floors above it from the street and
+  the rooms.
+- Frame time: docs/performance.md "The station's pool".
+- Still broken or not tested: two residents blocked each other for 100 s in the hall's new door, once in the two evenings
+  (docs/prompt-backlog.md). The deep of the water keeps a faint blue in the dark, as the colour of deep water takes no
+  light. NPCs pushed into the pool, Windows and Linux are **not tested**.
+
 ## 2026-12-28 - A walk ends on the storey of its goal
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

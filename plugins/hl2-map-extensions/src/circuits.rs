@@ -144,7 +144,9 @@ pub(crate) fn wire(
         let mut outputs = [true, false].map(|_| Vec::new());
         let mut origin = None;
         for entity in world.entities[from..].iter_mut().filter(own) {
-            if let Some(inputs) = crate::water::inputs(entity) {
+            if let Some(inputs) =
+                crate::water::inputs(entity).or_else(|| machine(entity, circuit.on))
+            {
                 let target = entity.get("targetname").unwrap_or_default();
                 for (input, outputs) in inputs.into_iter().zip(&mut outputs) {
                     outputs.push(format!("{target},{input},,0,-1"));
@@ -176,6 +178,25 @@ pub(crate) fn wire(
     }
     flicker(&mut world.entities[from..]);
     clashes
+}
+
+/// What starts and stops a jet or a sound that a file adds to a circuit, which starts as that does.
+fn machine(entity: &mut Entity, on: bool) -> Option<[&'static str; 2]> {
+    /// Of an `ambient_generic`: it is silent until it is told to play.
+    const SILENT: u32 = 16;
+    match entity.class() {
+        "env_steam" | "env_steamjet" | "env_smokestack" => {
+            crate::fixtures::set(entity, "InitialState", if on { "1" } else { "0" });
+            Some(["TurnOn", "TurnOff"])
+        }
+        "ambient_generic" => {
+            let flags = entity.get("spawnflags").and_then(|f| f.trim().parse().ok());
+            let flags = flags.unwrap_or(0) & !SILENT | if on { 0 } else { SILENT };
+            crate::fixtures::set(entity, "spawnflags", &flags.to_string());
+            Some(["PlaySound", "StopSound"])
+        }
+        _ => None,
+    }
 }
 
 /// The `light_dynamic` of a lamp with a pattern is scaled as its light is, for what has no

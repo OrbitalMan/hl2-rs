@@ -4,7 +4,7 @@
 load d1_trainstation_02_ext.jsonc
 wait 24
 do map_ext status
-look -3440,-945,128,330,20
+look -3500,-1145,-32,320,20
 shot sauna
 look -3400,-785,400,335,25
 shot attic

@@ -131,6 +131,11 @@ struct Shell<'a> {
     keep_out: Vec<Brush>,
 }
 
+/// A basin's hole in the floor.
+fn sunk(basin: &crate::basins::Placed) -> (Facing, Hole, f32) {
+    (Facing { axis: 2, sign: 1. }, basin.hole(), 0.)
+}
+
 /// The box around every room of the building.
 pub fn bounds(building: &Building) -> Option<Aabb> {
     shells(building)
@@ -159,7 +164,7 @@ fn shells(building: &Building) -> Vec<Shell<'_>> {
                 panels: &room.panels,
                 fixtures: &room.fixtures,
                 partitions: &room.partitions,
-                holes: Vec::new(),
+                holes: room.basins.iter().map(sunk).collect(),
                 bent: Vec::new(),
                 keep_out: Vec::new(),
             });
@@ -170,7 +175,9 @@ fn shells(building: &Building) -> Vec<Shell<'_>> {
 
 /// The inside of every room.
 pub(crate) fn rooms(building: &Building) -> Vec<Aabb> {
-    shells(building).iter().map(|s| s.inner).collect()
+    let basins = crate::basins::of(building).map(|b| b.inside);
+    let rooms = shells(building).into_iter().map(|s| s.inner);
+    rooms.chain(basins).collect()
 }
 
 pub(crate) fn volumes(building: &Building) -> impl Iterator<Item = (Aabb, &[Vec2])> {
@@ -241,6 +248,8 @@ pub(crate) fn build(
         }
         edits += doors::close(storey, (kit, reveal, &holes), &shells, (world, own));
     }
+    let basins = crate::basins::of(building);
+    edits += basins.map(|b| b.build(catalog, world)).sum::<usize>();
     let levels: Vec<Level> = shells
         .iter()
         .map(|r| Level {

@@ -231,6 +231,7 @@ LAMPS AND FURNITURE ("fixtures" of a floor, ceiling or wall; on a wall they face
 
 STAIRS AND LADDERS ("links" of a room; they climb to the storey above, which needs a room there)
   stairs.wood    48 wide, 8 up and 12 deep per step; "x", "y" are the middle of the foot
+  stairs.tile    the same in pale tiles, 64 wide
   ladder.metal   its hatch is 52 x 52; "x", "y" are its foot at the wall behind it
     "x", "y"    required; from the room's "min"
     "yaw"       0; where the stairs climb to, or the ladder faces: 0, 90, 180 or 270
@@ -265,7 +266,7 @@ PANELS ("walls", "floor", "ceiling" of a "style", or "panel" of one surface or "
     wall.plaster         wall.indoor.plaster   wall.indoor.tile      wall.indoor.wood
     wall.outdoor.brick   wall.outdoor.metal    wall.outdoor.siding   wall.outdoor.stone
     floor.wood           ceiling.plaster
-    floor.tile           ceiling.plaster.worn
+    floor.tile           ceiling.plaster.worn  floor.tile.pale       pool.tile (blue)
     wall.indoor.plaster.twotone (yellow over green, for a storey from z 64, 192, 320...)
     wall.indoor.plaster.wallpaper (with a skirting board, for the same storeys)
     wall.indoor.plaster.faded (yellow over pale green, with a skirting board, for the same storeys)
@@ -281,7 +282,7 @@ WATER ("waters" beside "buildings")
   water.coast    the sea's
   { "water_id": required, "water": required, "min": required, "max": required }: swum in, floated in and heard
   as the water of a map. "min" and "max" are the box it fills at its highest level; what holds it (a floor
-  and walls) is yours to build.
+  and walls) is a room's "basins", or yours to build.
     "low"                 none: the lowest level, a height in the map; the water then rises and falls
     "level"               the highest: where it starts, from "low" to the top of "max"
     "speed"               20, units a second
@@ -344,6 +345,14 @@ BUILDING
       "partitions"              none: [{ "from": [x, y], "to": [x, y], "panel" }], walls inside the room from
                                 one point of its footprint to another, at any angle, floor to ceiling
       "links"                   none
+      "basins"                  none: pools sunk in a flat floor, open above; the water is an entry of "waters"
+                                [{ "min": [x, y], "max": [x, y], "depth", "panel", "steps": none }]
+                                "min", "max" are on the floor from the room's "min", clear of its walls. Leave room
+                                below: 8 more than "depth". Characters keep out of it
+                                "steps": { "side": "min_x", "max_x", "min_y" or "max_y", "height": 16, "depth": 18 }
+                                lead down along the whole of that side; "height" is at most 18 and "depth" no
+                                less than it. Players swim and walk up a smooth ramp over them. Without steps
+                                people do not get out where the water is more than a step below the floor
 
 THE MAP ITSELF (keys beside "buildings"; all none by default)
   "name"                  none; a second file for the same map needs one, and is then maps/<map>_<name>
@@ -369,6 +378,8 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
                           An added model changes with a circuit by the keys "targetname", "_circuit": "hall"
                           and "_off_look": "glow=0" (tint=r,g,b, opacity, gloss, glow joined by "&"): it is
                           shown that way while the circuit is off, in place of a second entity
+                          With "targetname" and "_circuit" an added env_smokestack, env_steam or ambient_generic
+                          runs while the circuit is on, and starts as it does
   "look_static_props"     { "model": required, "origin": required, "look": required }: static props shown otherwise
   "models"                models standing by themselves: { "model": required, "origin": required, "angles": [0, 0, 0],
                           "skin": 0, "scale": 1, "look": none, "in": "map" }. In the map solid where it has a shape

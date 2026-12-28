@@ -85,12 +85,14 @@ pub fn building(
         storeys.push(lowered);
     }
     crate::slide::check(b, catalog)?;
-    Ok(plan::Building {
+    let building = plan::Building {
         id: b.id.clone(),
         kit: b.kit.clone(),
         facades,
         storeys,
-    })
+    };
+    crate::basins::check(&building)?;
+    Ok(building)
 }
 
 /// The building with every room that a facade opens into moved up to the back of that wall. One
@@ -486,7 +488,16 @@ fn lower_room(
         )
         .map_err(|e| format!("{path}/partitions/{i}: {e}"))?;
     }
+    let basins = room.basins.iter().enumerate().map(|(i, basin)| {
+        let placed = basin.place((room.min.into(), room.max.into()), z[0], catalog);
+        placed.map_err(|e| format!("{path}/basins/{i}: {e}"))
+    });
+    let basins = basins.collect::<Result<Vec<_>, _>>()?;
+    if !basins.is_empty() && !lining.is_flat() {
+        return Err(format!("{path}/basins: not in a floor that curves"));
+    }
     Ok(plan::Room {
+        basins,
         outline: crate::building::footprint::checked(room).map_err(|e| format!("{path}: {e}"))?,
         partitions: room.partitions.clone(),
         id: room.id.clone(),

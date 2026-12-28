@@ -1,4 +1,23 @@
 # Performance measurements - 2026-10-05
+## The station's pool (2026-12-28)
+
+Apple M1 Pro CPU and GPU, macOS Metal, release, `d1_trainstation_02` with its extension, hidden and muted, uncapped with
+`--profile`, 960x540, mean of 2 s, median of three, two alternating runs a side. Before: the extension without the basement.
+
+| View | Before | With the basement |
+|---|---:|---:|
+| Street | 4.41, 4.40 ms | 4.71, 4.77 ms |
+| Hall, at the new door | 3.62, 3.91 ms | 3.97, 3.90 ms |
+| Corridor | 4.17, 4.46 ms | 4.51, 4.42 ms |
+| Pool hall, at the water | - | 5.61, 5.44 ms |
+| Pool hall, away from it | - | 4.95, 4.88 ms |
+| Foot of the stairs, at the pool hall's door | - | 6.17, 5.89 ms |
+
+Away from the basement up to 0.4 ms: 0.3 to 0.4 on the street in both turns, in the hall and the corridor in one of the
+two. Single runs differ by up to 0.6. One run of the same file without its water
+gave 4.54, 3.86 and 4.37 ms in the first three views, so the water is not what costs there; in the pool hall it gave 4.88
+at the pool and 5.43 at the foot of the stairs: 0.5 to 0.7 ms for the water. A file without water makes no new pass.
+
 ## Placed water (2026-12-28)
 
 Apple M1 Pro CPU and GPU, macOS Metal, release, `d1_trainstation_02`, hidden and muted, uncapped with `--profile`, 960x540,

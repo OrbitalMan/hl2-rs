@@ -415,6 +415,29 @@ fn lamps_that_would_break_together_are_reported() {
 }
 
 #[test]
+fn a_circuit_starts_and_stops_the_jets_and_sounds_added_to_it() {
+    for on in [true, false] {
+        let mut file = file(json!([]), json!({ "pump": { "on": on } }));
+        let added = |class: &str, name: &str, flags: &str| {
+            json!({ "op": "add", "class": class, "origin": [0, 0, 0],
+                    "keys": { "targetname": name, "_circuit": "pump", "spawnflags": flags } })
+        };
+        file["entities"] = json!([
+            added("env_smokestack", "jet", "0"),
+            added("ambient_generic", "hum", if on { "17" } else { "1" }),
+        ]);
+        let world = built(&[file]);
+        let state = if on { ("1", "1") } else { ("0", "17") };
+        assert_eq!(named(&world, "jet").get("InitialState"), Some(state.0));
+        assert_eq!(named(&world, "hum").get("spawnflags"), Some(state.1));
+        let on = ["jet,TurnOn,,0,-1", "hum,PlaySound,,0,-1"];
+        assert_eq!(outputs(named(&world, "pump_on"))[..2], on);
+        let off = ["jet,TurnOff,,0,-1", "hum,StopSound,,0,-1"];
+        assert_eq!(outputs(named(&world, "pump_off"))[..2], off);
+    }
+}
+
+#[test]
 fn a_circuit_named_as_a_relay_of_the_map_is_reported() {
     let mut world = World::default();
     world.entities.push(Entity {

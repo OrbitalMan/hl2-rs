@@ -22,11 +22,12 @@ this file as `backlog`, when the game runs from a checkout.
   40 s, until her stroll ended; one of them should have stepped aside.
   On the stairs of the hall, 2026-12-28, two passers-by of the map (both `citizen_random_individual`), one on her way out
   and one to the couch upstairs, met head-on and stood there until the end of the evening, and `tv_walker` behind them.
-  In the doorway of the sauna `tv_walker` and `sitter_sauna` did for nearly three minutes, before the station got its
-  other switches.
+  In the doorway of the old sauna `tv_walker` and `sitter_sauna` did for nearly three minutes, before the station got its
+  other switches. In the hall's door to the basement they did for 100 s, once in the last two watched evenings.
 - *Try it*: let the stroll and the habits run and watch both with `npc_dump`; it came once in five rounds.
 - *Suspected*: whoever stands still makes room for the player only. Nothing sets `COND_GIVE_WAY`, here or in the
   Source SDK, so the installed game may do the same: the cure may be a wider passage or another place for the switch.
-- *Tried*: nothing in the code. Another place for the switches does not cure it: stairs and doors are as narrow.
-- *Where to look*: `crates/hl2-simulation/src/ai/humanoid/push.rs`; in the map file `stroll_to_sauna` and the
-  bathroom's `switch.wall`.
+- *Tried*: nothing in the code. Another place for the switches does not cure it: stairs and doors are as narrow. A door
+  whose open leaf does not stand between the doorway and the switch does help (the pool hall's).
+- *Where to look*: `crates/hl2-simulation/src/ai/humanoid/push.rs`; in the map file `stroll_to_sauna`, the
+  stairwell's and the bathroom's `switch.wall`.

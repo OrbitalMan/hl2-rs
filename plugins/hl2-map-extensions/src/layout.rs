@@ -184,6 +184,9 @@ pub struct Room {
     pub wall_max_y: Option<Wall>,
     #[serde(default)]
     pub links: Vec<Link>,
+    /// Pools sunk in the floor.
+    #[serde(default)]
+    pub basins: Vec<crate::basins::Basin>,
 }
 
 /// A floor or ceiling: its panel (the style's if unset) and fixtures.

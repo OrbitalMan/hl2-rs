@@ -48,18 +48,74 @@ look bathroom
 light > 130
 shot bathroom-on
 
-# sauna
+# laundry
 look -3375,-985,128,-20,20
 use
 wait 0.7
-look sauna
+look laundry
+light < 30
+shot laundry-off
+look -3375,-985,128,-20,20
+use
+wait 0.7
+look laundry
+light > 40
+shot laundry-on
+
+# stairwell
+look -3180,-705,128,270,20
+use
+wait 0.7
+look stairwell
 light < 20
-shot sauna-off
-look -3375,-985,128,-20,20
+shot stairwell-off
+look -3180,-705,128,270,20
+use
+wait 0.7
+look stairwell
+light > 60
+shot stairwell-on
+
+# stairs_foot
+look -3465,-720,-32,180,20
+use
+wait 0.7
+look foot
+light < 30
+shot stairs_foot-off
+look -3465,-720,-32,180,20
+use
+wait 0.7
+look foot
+light > 60
+shot stairs_foot-on
+
+# pool_hall
+look -3396,-810,-32,90,20
+use
+wait 0.7
+look pool_hall
+light < 30
+shot pool_hall-off
+look -3396,-810,-32,90,20
+use
+wait 0.7
+look pool_hall
+light > 60
+shot pool_hall-on
+
+# sauna
+look -3400,-1172,-32,0,20
 use
 wait 0.7
 look sauna
-light > 24
+light < 17
+shot sauna-off
+look -3400,-1172,-32,0,20
+use
+wait 0.7
+look sauna
+light > 19
 shot sauna-on
 
 # front_stairs

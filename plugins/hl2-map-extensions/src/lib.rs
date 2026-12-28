@@ -9,6 +9,7 @@ mod angled;
 mod arch;
 mod bake;
 mod bars;
+mod basins;
 mod beam;
 #[cfg(any(test, feature = "bevy", feature = "survey"))]
 mod behind;

@@ -57,6 +57,7 @@ pub struct Room {
     pub max: [f32; 2],
     pub panels: Panels,
     pub fixtures: Vec<RoomFixture>,
+    pub basins: Vec<crate::basins::Placed>,
 }
 
 /// A room's panel ids: floor, ceiling, and each wall with its slab thickness, by

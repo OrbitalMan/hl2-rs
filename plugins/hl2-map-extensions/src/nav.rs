@@ -66,6 +66,10 @@ fn floors(storey: &Storey, points: &mut Vec<Vec3>) {
         for x in spread(room.min[0], room.max[0]) {
             let column = spread(room.min[1], room.max[1]);
             let floor = |y| room.lining.floor_at(Vec2::new(x, y), storey.floor);
+            let column = column.filter(|y| {
+                let mut basins = room.basins.iter();
+                !basins.any(|basin| basin.takes(Vec2::new(x, *y)))
+            });
             points.extend(column.map(|y| Vec3::new(x, y, floor(y))));
         }
         let middle = (Vec2::from(room.min) + Vec2::from(room.max)) / 2.;

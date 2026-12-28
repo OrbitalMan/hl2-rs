@@ -1,5 +1,13 @@
 # STATUS
 
+The station of `d1_trainstation_02` has a basement (2026-12-28): the door right of the hall's stairs leads down to a pool with
+a fountain and to the sauna; the second switch in the pool hall moves the water. Go in from `setpos -3161 -890 64; setang 10
+81 0`, look at the pool from `setpos -3484 -1092 -96; setang 6 33 0`. Pools are `basins` of a room in docs/map_ext.md. Run
+`cargo test --locked -p hl2-map-extensions --lib basins`, and in the packaged game `python3
+.agents/skills/hl2-map-ext/scripts/map_test.py` with `game-tests/light-switches/steps.txt` and `game-tests/routes/steps.txt`
+of the plugin. NPCs in the water and Windows are **not tested**. See MODLOG "The station has a basement with a pool and a
+sauna".
+
 A map file can place water that rises and falls (2026-12-28): `waters` in docs/map_ext.md, with kinds, colour, fog, clarity,
 waves and a level that a switch or `ent_fire <id> Open|Close|SetPosition` moves. The map's own water that moves
 (`d1_canals_03`) looks like water now. Run `cargo test --locked -p hl2-map-extensions --lib water`, and in the packaged game
