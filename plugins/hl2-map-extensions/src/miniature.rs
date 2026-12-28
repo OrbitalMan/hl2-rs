@@ -327,16 +327,21 @@ fn lamp(camera: Miniature, mut entity: Entity) -> Entity {
 
 /// A model as one that only stands there.
 fn prop(camera: Miniature, mut entity: Entity) -> Entity {
-    let origin = camera.placed(entity.origin());
-    let size = entity
-        .get("modelscale")
-        .and_then(|v| v.trim().parse::<f32>().ok());
     entity.properties.retain(|(key, _)| {
         !["targetname", "parentname"]
             .iter()
             .any(|k| key.eq_ignore_ascii_case(k))
     });
     set(&mut entity, "classname", "prop_dynamic".into());
+    small(camera, entity)
+}
+
+/// A model given as seen from the map, in its place in the skybox. Nothing there is solid.
+pub(crate) fn small(camera: Miniature, mut entity: Entity) -> Entity {
+    let origin = camera.placed(entity.origin());
+    let size = entity
+        .get("modelscale")
+        .and_then(|v| v.trim().parse::<f32>().ok());
     set(&mut entity, "origin", text(origin));
     set(&mut entity, "solid", "0".into());
     set(

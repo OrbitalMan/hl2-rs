@@ -46,6 +46,7 @@
 !/cfg/
 !/cfg/manhack_trilogy.json
 !/cfg/3crowds_spawn.json
+!/cfg/demo_campaign.json
 !/cfg/hl2_walkthrough.json
 !/cfg/playtest_14_12_26.json
 !/docs/*.md
@@ -63,6 +64,7 @@
 !/plugins/*/maps/*.jsonc
 !/plugins/*/entities/*.jsonc
 !/plugins/*/game-tests/*/*_ext.jsonc
+!/plugins/*/demo/maps/*_ext.jsonc
 !/plugins/*/game-tests/*/steps.txt
 !/crates/**/Cargo.toml
 !/crates/**/src/**/*.rs

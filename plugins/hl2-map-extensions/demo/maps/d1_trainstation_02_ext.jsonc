@@ -1,0 +1,371 @@
+// "Here, Lamarr": the map of the demo mini-campaign, cfg/demo_campaign.json. It takes the place of the
+// station's own file while the demo runs (`map_ext borrow`), and is not among the plugin's maps.
+//
+// From the square up the steps into "front" (the hall), down "stairs" to "baths" (the pool), through the gate
+// under its deck into "shaft", up with the water to "loft", and out on the balcony.
+{
+  "game": "hl2",
+  "map": "d1_trainstation_02",
+
+  // Fog hides the skyline until the end; the style "clear" lifts it.
+  "skybox": "sky_day01_04_hdr",
+  "sun": { "disc": false },
+  "fog": { "color": [150, 156, 158], "start": 60, "end": 1500, "density": 0.96,
+           "sky": { "color": [150, 156, 158], "start": 0, "end": 1200, "density": 1 } },
+  "styles": [{
+    "style": "clear",
+    "skybox": null, "sun": null,
+    "fog": { "color": [223, 216, 173], "start": 512, "end": 20000, "density": 1,
+             "sky": { "color": [223, 216, 173], "start": 0, "end": 26000, "density": 1 } }
+  }],
+
+  "circuits": {
+    "hall": { "on": true }, "stairs": { "on": true },
+    // One switch turns both over: what is painted for the dark shows when the lamps are out.
+    "pool": { "on": true }, "dark": { "on": false },
+    "shaft": { "on": true },
+    // The water of the shaft: on, it rises to the loft.
+    "lift": { "on": false },
+    "loft": { "on": true }, "alarm": { "on": false },
+    "beacon": { "on": false }
+  },
+  "waters": [
+    { "water_id": "baths_water", "water": "water.pool", "min": [-3424, -1136, -200], "max": [-3176, -832, -104] },
+    { "water_id": "shaft_water", "water": "water.pool", "min": [-3404, -1344, -200], "max": [-3196, -1136, 314],
+      "low": -104, "speed": 24, "circuit": "lift" }
+  ],
+
+  "descriptors": [
+    // Dr. Kleiner's own switch, on a wall and on a stand.
+    { "id": "demo.lever", "kind": "fixture", "entities": ["demo.lever.model"], "switch": { "sound": 21, "habits": false } },
+    { "id": "demo.lever.model", "use": "model", "model": "models/props_lab/tpswitch.mdl" },
+    { "id": "demo.stand", "kind": "fixture", "entities": ["demo.stand.model"], "switch": { "sound": 21, "habits": false }, "parts": [
+      { "min": [-10, -18, 0], "max": [10, 18, 20], "material": "metal/metalwall048a", "texture": { "repeat": 64 } }
+    ] },
+    { "id": "demo.stand.model", "use": "model", "model": "models/props_lab/tpswitch.mdl", "yaw": 90, "offset": [0, 0, 36.5] },
+    // It opens by itself alone: the player cannot use it.
+    { "id": "demo.gate", "kind": "opening", "width": 72, "height": 88, "leaf": "demo.gate.leaf" },
+    { "id": "demo.gate.leaf", "kind": "leaf", "classname": "func_door", "thickness": 4, "edge": "trim.metal",
+      "picture": { "material": "metal/metaldoor033a", "texture_px": [256, 512], "face_px": [15.5, 80, 208.5, 512] },
+      "motion": { "slide": "up" }, "handle": false,
+      "keyvalues": { "speed": "40", "wait": "-1", "lip": "2", "spawnflags": "0" } },
+    // Locked until the suit is on, or the fight is over.
+    { "id": "demo.locked", "kind": "opening", "width": 48, "height": 108, "leaf": "demo.locked.leaf" },
+    { "id": "demo.locked.leaf", "use": "hinged",
+      "handle": { "fixture": "handle.pull", "at": 45.1, "inset": 2.95 },
+      "picture": { "material": "wood/wooddoor015a", "texture_px": [256, 512], "face_px": [18, 84, 206, 512], "painted_handle": "right" },
+      "keyvalues": { "speed": "100", "wait": "-1", "spawnflags": "2352" } },
+    // A lambda in blocks of 6 beside the mouth of the passage, and a frame around that. Its x and y are those of
+    // the pool hall's plan, z is up.
+    { "id": "demo.sign", "kind": "fixture", "parts": [
+      { "min": [304, 80, 72], "max": [322, 81.5, 78], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [298, 80, 66], "max": [316, 81.5, 72], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [292, 80, 60], "max": [310, 81.5, 66], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [292, 80, 54], "max": [304, 81.5, 60], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [286, 80, 48], "max": [310, 81.5, 54], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [298, 80, 42], "max": [316, 81.5, 48], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [280, 80, 42], "max": [292, 81.5, 48], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [304, 80, 36], "max": [316, 81.5, 42], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [274, 80, 36], "max": [292, 81.5, 42], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [304, 80, 30], "max": [322, 81.5, 36], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [268, 80, 30], "max": [286, 81.5, 36], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [310, 80, 24], "max": [322, 81.5, 30], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [268, 80, 24], "max": [280, 81.5, 30], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [171, 80, 0], "max": [175, 81.5, 90], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [249, 80, 0], "max": [253, 81.5, 90], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } },
+      { "min": [175, 80, 86], "max": [249, 81.5, 90], "material": { "base": "plaster/plasterwall034a", "tint": [255, 130, 20], "glow": 1 } }
+    ], "light": { "color": [255, 130, 30], "brightness": 90, "fifty_percent": 80, "zero_percent": 260, "offset": [212, 110, 40] } }
+  ],
+
+  "remove_static_props": [
+    { "model": "models/props_foliage/tree_deciduous_03b.mdl", "origin": [-3008, -832, 0] },
+    { "model": "models/props_foliage/tree_deciduous_03b.mdl", "origin": [-3008, -1040, 0] }
+  ],
+
+  "entities": [
+    // Behind the roofs, asleep, a hill among the others.
+    { "op": "add", "in": "sky", "class": "prop_dynamic", "model": "models/lamarr.mdl", "origin": [1500, -1650, 1000], "angles": [0, 172, 0],
+      "keys": { "targetname": "demo_lamarr", "modelscale": "130", "DefaultAnim": "SleepLoop" } },
+
+    // The hall.
+    { "op": "add", "class": "npc_barney", "origin": [-3280, -850, 66], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_barney", "additionalequipment": "weapon_smg1" } },
+    // He stays there: he and all that the Combine have on the square leave each other alone.
+    { "op": "add", "class": "logic_auto", "origin": [-3280, -850, 66],
+      "keys": { "OnMapSpawn": "demo_barney,SetRelationship,npc_cscanner D_NU 99,0,-1" } },
+    { "op": "add", "class": "logic_auto", "origin": [-3280, -850, 66],
+      "keys": { "OnMapSpawn": "demo_barney,SetRelationship,npc_combine_camera D_NU 99,0,-1" } },
+    { "op": "add", "class": "logic_timer", "origin": [-3280, -850, 66],
+      "keys": { "RefireTime": "1", "OnTimer": "npc_cscanner,SetRelationship,demo_barney D_NU 99,0,-1" } },
+    { "op": "add", "class": "logic_auto", "origin": [-3280, -850, 66],
+      "keys": { "OnMapSpawn": "demo_barney,SetRelationship,npc_metropolice D_NU 99,0,-1" } },
+    { "op": "add", "class": "logic_auto", "origin": [-3280, -850, 66],
+      "keys": { "OnMapSpawn": "npc_metropolice,SetRelationship,demo_barney D_NU 99,0,-1" } },
+    { "op": "add", "class": "item_suit", "origin": [-3420, -850, 64], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_suit", "OnPlayerTouch": "demo_suit_on,Trigger,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3420, -850, 90], "keys": { "targetname": "demo_suit_on", "OnTrigger": "stairs_door_0,Unlock,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3420, -850, 90], "keys": { "targetname": "demo_suit_on", "OnTrigger": "stairs_door_0,Open,,1.5,-1" } },
+
+    // The pool hall: the dark opens the gate for good.
+    { "op": "add", "class": "logic_relay", "origin": [-3300, -1100, -90],
+      "keys": { "targetname": "demo_dark_gate", "_circuit": "dark", "OnTrigger": "gate_0,Open,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3300, -1100, -90],
+      "keys": { "targetname": "demo_dark_mark", "_circuit": "dark", "OnTrigger": "demo_mark_dark,Kill,,0,-1" } },
+    { "op": "add", "class": "info_target", "origin": [-3300, -1100, -90], "keys": { "targetname": "demo_mark_dark" } },
+
+    // The shaft: a crowbar frees the lever, which shuts the gate and lets the water in.
+    { "op": "add", "class": "weapon_crowbar", "origin": [-3372, -1222, -92], "angles": [0, 60, 90],
+      "keys": { "targetname": "demo_crowbar", "OnPlayerPickup": "shaft_demo.lever_0_button,Unlock,,0,-1" } },
+    { "op": "add", "class": "weapon_pistol", "origin": [-3370, -1236, -92], "angles": [0, 20, 90], "keys": { "targetname": "demo_pistol" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3300, -1240, -90],
+      "keys": { "targetname": "demo_lift_gate", "_circuit": "lift", "OnTrigger": "gate_0,Close,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3300, -1240, -90],
+      "keys": { "targetname": "demo_lift_lock", "_circuit": "lift", "OnTrigger": "shaft_demo.lever_0_button,Lock,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3300, -1240, -90],
+      "keys": { "targetname": "demo_lift_mark", "_circuit": "lift", "OnTrigger": "demo_mark_lift,Kill,,0,-1" } },
+    // Nobody stays shut in: what still blocks the way after a while gives way by itself.
+    { "op": "add", "class": "logic_relay", "origin": [-3300, -1240, -90],
+      "keys": { "targetname": "demo_lift_help", "_circuit": "lift", "OnTrigger": "demo_boards,Break,,40,-1" } },
+    { "op": "add", "class": "info_target", "origin": [-3300, -1240, -90], "keys": { "targetname": "demo_mark_lift" } },
+    // Two floors of pallets in the way of the water.
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3366, -1316, 40], "angles": [-4, 0, 4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3366, -1240, 45], "angles": [-4, 0, 4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3366, -1164, 40], "angles": [-4, 0, 4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3300, -1316, 45], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3300, -1240, 40], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3300, -1164, 45], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3234, -1316, 40], "angles": [4, 0, -4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3234, -1240, 45], "angles": [4, 0, -4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3234, -1164, 40], "angles": [4, 0, -4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3366, -1316, 170], "angles": [2, 0, -2],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3366, -1240, 175], "angles": [2, 0, -2],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3366, -1164, 170], "angles": [2, 0, -2],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3300, -1316, 175], "angles": [-4, 0, 4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3300, -1240, 170], "angles": [-4, 0, 4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3300, -1164, 175], "angles": [-4, 0, 4],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3234, -1316, 170], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3234, -1240, 175], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_pallet001a.mdl", "origin": [-3234, -1164, 170], "angles": [0, 0, 0],
+      "keys": { "targetname": "demo_boards", "spawnflags": "8" } },
+
+    // She wakes to the beacon.
+    { "op": "add", "class": "logic_relay", "origin": [-3040, -1060, 400],
+      "keys": { "targetname": "demo_beacon_mark", "_circuit": "beacon", "OnTrigger": "demo_mark_beacon,Kill,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3040, -1060, 400],
+      "keys": { "targetname": "demo_beacon_lock", "_circuit": "beacon", "OnTrigger": "loft_demo.stand_*,Lock,,0,-1" } },
+    { "op": "add", "class": "info_target", "origin": [-3040, -1060, 400], "keys": { "targetname": "demo_mark_beacon" } },
+    { "op": "add", "class": "env_fade", "origin": [-3040, -1060, 400],
+      "keys": { "targetname": "demo_flash", "duration": "2.5", "holdtime": "0.6", "rendercolor": "255 255 255", "renderamt": "255", "spawnflags": "1" } },
+    { "op": "add", "class": "env_shake", "origin": [-3040, -1060, 400],
+      "keys": { "targetname": "demo_shake", "amplitude": "6", "frequency": "20", "duration": "4", "radius": "2000", "spawnflags": "1" } },
+
+    // The metrocops blow the door of the loft in.
+    { "op": "add", "class": "env_explosion", "origin": [-3340, -906, 376],
+      "keys": { "targetname": "demo_breach", "iMagnitude": "60", "spawnflags": "1" } },
+    // Voices, music and noises, all silent until the plan plays them.
+    { "op": "add", "class": "ambient_generic", "origin": [-3280, -850, 130], "keys": { "targetname": "demo_vo_there", "message": "k_lab.ba_thereyouare", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3280, -850, 130], "keys": { "targetname": "demo_vo_pest", "message": "k_lab.ba_thatpest", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3280, -850, 130], "keys": { "targetname": "demo_vo_suitup", "message": "k_lab.ba_suitup", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3280, -850, 130], "keys": { "targetname": "demo_vo_thisway", "message": "k_lab.ba_thisway", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3280, -850, 130], "keys": { "targetname": "demo_vo_comeout", "message": "k_lab.kl_comeout", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3280, -850, 130], "keys": { "targetname": "demo_vo_fits", "message": "k_lab.kl_suitfits01", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3300, -940, -60], "keys": { "targetname": "demo_vo_pet", "message": "k_lab.kl_heremypet01", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3300, -940, -60], "keys": { "targetname": "demo_vo_dearme", "message": "k_lab.kl_dearme", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_soon", "message": "k_lab.ba_nottoosoon01", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_here", "message": "npc_barney.ba_heretheycome01", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_hive", "message": "k_lab.ba_hearthosesirens", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_throw", "message": "k_lab.kl_gordonthrow", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_hell", "message": "k_lab.ba_whatthehell", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_humper", "message": "k_lab.ba_headhumper01", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_lamarr", "message": "k_lab.kl_lamarr", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_vo_goodjob", "message": "k_lab.ba_sarcastic01", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_music_fight", "message": "music/hl2_song16.mp3", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_music_end", "message": "music/hl2_song23_suitsong3.mp3", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_snd_power", "message": "ambient/machines/spindown.wav", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_snd_beacon", "message": "ambient/levels/labs/teleport_preblast_suckin1.wav", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3260, -960, 384], "keys": { "targetname": "demo_snd_blast", "message": "ambient/levels/labs/teleport_postblast_thunder1.wav", "spawnflags": "49", "health": "10", "radius": "1250" } },
+    { "op": "add", "class": "ambient_generic", "origin": [-3300, -940, -60], "keys": { "targetname": "demo_snd_flood", "message": "ambient/water/water_flow_loop1.wav", "spawnflags": "49", "health": "10", "radius": "1250" } }
+  ],
+
+  "buildings": [
+    {
+      "building_id": "front",
+      "kit": "room.basic",
+      "facades": [{
+        "facade_id": "main", "corner": [-3072, -912, 0], "facing": 0, "width": 128, "height": 448, "thickness": 16,
+        "openings": [{
+          "opening": "door.hinged", "x": 44, "y": 64, "width": 40, "height": 111, "depth": 2.25, "opens": "both", "to": "hall",
+          "windows": [
+            { "x": 5.6, "y": 45.3, "width": 28.5, "height": 30.6, "glass": "glass.frosted" },
+            { "x": 5.6, "y": 78.4, "width": 28.5, "height": 24.4, "glass": "glass.frosted" }
+          ],
+          "stairs": { "from": "left", "width": 80, "height": 8, "depth": 12, "landing": 100,
+                      "side": "building_template/building_trainstation_template002j",
+                      "riser": "stone/stonestair001a", "tread": "stone/stonestair001a" }
+        }]
+      }],
+      "storeys": [{
+        "storey_id": "ground", "z": [64, 184],
+        "style": { "walls": "wall.indoor.wood", "ceiling": "floor.wood.planks" },
+        "rooms": [{
+          "room_id": "hall", "min": [-3488, -928], "max": [-3088, -768],
+          "wall_min_y": { "fixtures": [{ "fixture": "lamp.wall.cage", "x": 182, "y": 80, "circuit": "hall" }, { "fixture": "couch", "x": 300, "y": 0 }] },
+          "wall_max_x": { "fixtures": [{ "fixture": "switch.wall", "x": 45, "y": 48, "controls": ["hall"] }] },
+          "wall_min_x": { "fixtures": [{ "fixture": "heater", "x": 30, "y": 0 }] },
+          "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim", "x": 68, "y": 78, "circuit": "hall" }] }
+        }]
+      }]
+    },
+    {
+      "building_id": "stairs",
+      "kit": "room.basic",
+      "style": { "walls": "wall.indoor.tile", "floor": "floor.tile.pale", "ceiling": "ceiling.plaster.worn" },
+      "facades": [{
+        // The hall's wall, as seen from the hall.
+        "facade_id": "stairs_door", "corner": [-3488, -768, 64], "facing": 270, "width": 376, "height": 120, "thickness": 16,
+        "openings": [{ "opening": "demo.locked", "x": 322, "hinge": "right", "opens": "in", "to": "stairwell" }]
+      }],
+      "storeys": [
+        { "storey_id": "basement", "z": [-96, 32], "rooms": [{
+          "room_id": "foot", "min": [-3512, -752], "max": [-3192, -688],
+          "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim", "x": 44, "y": 32, "circuit": "stairs" }] },
+          "links": [{ "link_id": "main", "link": "stairs.tile", "x": 80, "y": 32, "yaw": 0 }]
+        }] },
+        { "storey_id": "ground", "z": [64, 184], "rooms": [{
+          "room_id": "stairwell", "min": [-3436, -752], "max": [-3112, -688],
+          "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "x": 210, "y": 32, "circuit": "stairs" }] },
+          "wall_min_y": { "fixtures": [{ "fixture": "switch.wall", "x": 68, "y": 48, "controls": ["stairs"] }] }
+        }] }
+      ]
+    },
+    {
+      // Deeper than its floor is: the deck stands in it ("brushes"), so that the pool goes on under it to the gate.
+      "building_id": "baths",
+      "kit": "room.basic",
+      "style": { "walls": "wall.indoor.tile", "floor": "pool.tile", "ceiling": "ceiling.plaster.worn" },
+      "facades": [{
+        // The wall of "foot", as seen from there.
+        "facade_id": "pool_door", "corner": [-3192, -752, -96], "facing": 90, "width": 320, "height": 128, "thickness": 16,
+        "openings": [{ "opening": "door.hinged", "x": 260, "hinge": "right", "opens": "both", "to": "pool_hall",
+                       "windows": [{ "x": 7, "y": 43, "width": 34, "height": 56, "glass": "glass.frosted" }] }]
+      }],
+      "storeys": [{ "storey_id": "pool", "z": [-200, 32], "rooms": [{
+        "room_id": "pool_hall", "min": [-3512, -1120], "max": [-3112, -768],
+        "floor": { "fixtures": [{ "fixture": "demo.sign", "x": 0, "y": 0, "circuit": "dark" }] },
+        "ceiling": { "fixtures": [
+          { "fixture": "lamp.ceiling.dome", "x": 70, "y": 290, "circuit": "pool" },
+          { "fixture": "lamp.ceiling.dome", "x": 345, "y": 60, "circuit": "pool" },
+          { "fixture": "lamp.ceiling.dome.dim", "x": 212, "y": 184, "circuit": "pool" }
+        ] },
+        "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 116, "y": 152, "controls": ["pool", "dark"], "switch": { "sound": 21 } }] },
+        "wall_max_x": { "fixtures": [{ "fixture": "bench.station", "x": 170, "y": 104 }] }
+      }] }]
+    },
+    {
+      // The round shaft behind the pool hall, from its bottom up to the loft.
+      "building_id": "shaft",
+      "kit": "room.basic",
+      "style": { "walls": "wall.outdoor.brick", "floor": "floor.tile.pale", "ceiling": "ceiling.plaster.worn" },
+      "facades": [{
+        "facade_id": "gate", "corner": [-3112, -1120, -200], "facing": 90, "width": 400, "height": 232, "thickness": 16,
+        "openings": [{ "opening": "demo.gate", "x": 152, "y": 0, "to": "shaft" }]
+      }],
+      "storeys": [{ "storey_id": "shaft", "z": [-200, 464], "rooms": [{
+        "room_id": "shaft", "min": [-3404, -1344], "max": [-3196, -1136],
+        "outline": [
+          [-3204, -1280], [-3196, -1260], [-3196, -1220], [-3204, -1200], [-3226, -1166], [-3260, -1144], [-3280, -1136], [-3320, -1136],
+          [-3340, -1144], [-3374, -1166], [-3396, -1200], [-3404, -1220], [-3404, -1260], [-3396, -1280], [-3374, -1314], [-3340, -1336],
+          [-3320, -1344], [-3280, -1344], [-3260, -1336], [-3226, -1314]
+        ],
+        "wall_min_x": { "fixtures": [{ "fixture": "demo.lever", "x": 104, "y": 152, "controls": ["lift"], "switch": { "locked": true } }] },
+        "wall_max_y": { "fixtures": [{ "fixture": "lamp.wall.cage", "x": 40, "y": 184, "circuit": "shaft" }] },
+        "wall_max_x": { "fixtures": [
+          { "fixture": "lamp.wall.cage", "x": 104, "y": 154, "circuit": "shaft" },
+          { "fixture": "lamp.wall.cage", "x": 104, "y": 324, "circuit": "shaft" },
+          { "fixture": "lamp.wall.cage", "x": 104, "y": 464, "circuit": "shaft" }
+        ] }
+      }] }]
+    },
+    {
+      "building_id": "loft",
+      "kit": "room.basic",
+      "style": { "walls": "wall.indoor.plaster.faded", "floor": "floor.metal", "ceiling": "ceiling.wood" },
+      "facades": [
+        {
+          // Out of the shaft, as seen from the water.
+          "facade_id": "shaft_top", "corner": [-3352, -1136, 320], "facing": 270, "profile_of": "shaft/shaft",
+          "width": 104, "height": 128, "thickness": 16,
+          "openings": [{ "opening": "passage", "x": 16, "width": 72, "height": 112, "to": "loft" }]
+        },
+        {
+          "facade_id": "balcony", "corner": [-3088, -1120, 320], "facing": 0, "width": 192, "height": 140, "thickness": 16,
+          "openings": [{ "opening": "demo.locked", "x": 104, "opens": "both", "to": "loft",
+                         "windows": [{ "x": 7, "y": 43, "width": 34, "height": 56, "glass": "glass.frosted" }] }]
+        }
+      ],
+      "storeys": [{ "storey_id": "loft", "z": [320, 464], "rooms": [
+        {
+          "room_id": "loft", "min": [-3424, -1120], "max": [-3104, -928],
+          "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "x": 90, "y": 96, "circuit": "loft" }, { "fixture": "lamp.ceiling.dome", "x": 240, "y": 96, "circuit": "loft" }] },
+          "wall_max_y": { "openings": [{ "opening": "demo.locked", "x": 60, "opens": "out", "to": "landing" }] },
+          "wall_min_x": { "fixtures": [{ "fixture": "lamp.wall.cage.dim", "x": 150, "y": 100, "circuit": "alarm", "effects": { "pattern": "mmaammaaaammamaa" } }, { "fixture": "shelf", "x": 60, "y": 0 }] },
+          "floor": { "fixtures": [
+            { "fixture": "table.plain", "x": 200, "y": 70 },
+            // Out on the balcony, past the wall.
+            { "fixture": "demo.stand", "x": 410, "y": 76, "controls": ["beacon"], "switch": { "locked": true } }
+          ] }
+        },
+        {
+          "room_id": "landing", "min": [-3424, -912], "max": [-3104, -784],
+          "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim", "x": 160, "y": 64, "circuit": "loft" }] }
+        }
+      ] }]
+    }
+  ],
+
+  "brushes": [
+    // The pavement goes on to the wall at the hall door.
+    { "op": "cut", "brush": [[-3072, -1280, -16], [-2944, -768, 0]], "hole": [[-3072, -1024, -16], [-2944, -768, -15]], "material": "tools/toolsnodraw" },
+    { "op": "paint", "brush": [[-3072, -1024, -15], [-2944, -768, 0]], "side": "+z",
+      "material": { "base": "maps/d1_trainstation_02/concrete/concretefloor019a_-2790_-988_73", "tint": [225, 225, 225] } },
+    // Under the doorways, where the floors end at either side of the wall.
+    { "op": "add", "min": [-3174, -768, 56], "max": [-3110, -752, 64], "material": "tools/toolsnodraw" },
+    { "op": "add", "min": [-3510, -768, -104], "max": [-3440, -752, -96], "material": "tile/tilefloor012a" },
+    // The deck around the pool.
+    { "op": "add", "min": [-3512, -832, -200], "max": [-3112, -768, -96], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "sides": { "+z": "tile/tilefloor012a" }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3512, -1120, -200], "max": [-3424, -832, -96], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "sides": { "+z": "tile/tilefloor012a" }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3176, -1120, -200], "max": [-3112, -832, -96], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "sides": { "+z": "tile/tilefloor012a" }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3424, -1120, -200], "max": [-3336, -1040, -96], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "sides": { "+z": "tile/tilefloor012a" }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3264, -1120, -200], "max": [-3176, -1040, -96], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "sides": { "+z": "tile/tilefloor012a" }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3336, -1120, -112], "max": [-3264, -1040, -96], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "sides": { "+z": "tile/tilefloor012a" }, "texture": { "repeat": 96 } },
+    // Steps out of it, along the side of the door.
+    { "op": "add", "min": [-3424, -1040, -200], "max": [-3406, -832, -112], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3406, -1040, -200], "max": [-3388, -832, -128], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3388, -1040, -200], "max": [-3370, -832, -144], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3370, -1040, -200], "max": [-3352, -832, -160], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "texture": { "repeat": 96 } },
+    { "op": "add", "min": [-3352, -1040, -200], "max": [-3334, -832, -176], "material": { "base": "tile/tilefloor012a", "tint": [70, 165, 235] }, "texture": { "repeat": 96 } },
+    // The ledge in the shaft.
+    { "op": "add", "min": [-3404, -1300, -200], "max": [-3350, -1180, -98], "material": "concrete/concretefloor028c", "texture": { "repeat": 128 } },
+    // The balcony.
+    { "op": "add", "min": [-3088, -1112, 308], "max": [-2992, -920, 320], "material": "metal/metalfloor001a", "texture": { "repeat": 128 } },
+    { "op": "add", "min": [-2996, -1112, 356], "max": [-2992, -920, 360], "material": "metal/metalpipe009a" },
+    { "op": "add", "min": [-2996, -1112, 338], "max": [-2992, -920, 341], "material": "metal/metalpipe009a" }
+  ]
+}

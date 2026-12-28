@@ -6,6 +6,12 @@ Tasks 15 to 19 are from the owner's second request of the same day: map styles, 
 
 Short paths: `ext/` is `plugins/hl2-map-extensions/src/`, `kit/` is `plugins/hl2-map-extensions/entities/`, `edit/` is `plugins/hl2-map-edit/src/`, `host/` is `crates/hl2-bevy/src/`, `sim/` is `crates/hl2-simulation/src/`. "The map file" is `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc`.
 
+## Demo
+
+`objectives load cfg/demo_campaign.json` plays a short story made with a map file of its own (done 2026-12-28):
+docs/non-retail-features.md, "Demo". It must keep working when the format changes; its unit tests are
+`demo_tests.rs`, its play is `test-inputs/routes/demo_campaign.json`.
+
 ## Who owns what
 
 One owner each, so that no two tasks solve the same thing:

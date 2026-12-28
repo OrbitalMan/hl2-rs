@@ -379,7 +379,9 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
                           and "_off_look": "glow=0" (tint=r,g,b, opacity, gloss, glow joined by "&"): it is
                           shown that way while the circuit is off, in place of a second entity
                           With "targetname" and "_circuit" an added env_smokestack, env_steam or ambient_generic
-                          runs while the circuit is on, and starts as it does
+                          runs while the circuit is on, and starts as it does; a logic_relay triggers as it goes on
+                          "in": "sky" on an added prop_dynamic with a "model": it stands in the 3D skybox, placed
+                          and sized ("modelscale") as seen from the map, and inputs still show and animate it
   "look_static_props"     { "model": required, "origin": required, "look": required }: static props shown otherwise
   "models"                models standing by themselves: { "model": required, "origin": required, "angles": [0, 0, 0],
                           "skin": 0, "scale": 1, "look": none, "in": "map" }. In the map solid where it has a shape

@@ -87,6 +87,8 @@ Override only what differs. Objects merge by key, so brightness keeps the inheri
 | water, its level and its look | `waters` beside `buildings`; try `--do "ent_fire <water_id> Close"` (`Open`, `SetPosition 0.5`). Example `game-tests/water/` |
 | a door from one building of the file into another | a facade of the second in the first one's wall, `corner` on that wall's face, `facing` into the first; `opens: "in"`. Add a `brushes` box under the doorway: the floors end at either side of the wall, and no route crosses the gap. Example `hall_wall` of `station_cellar` |
 | a pool in a floor | `basins` of the room, and `waters` with the same box in map coordinates, its top a few units under the floor; example `pool_hall` of `d1_trainstation_02_ext.jsonc` |
+| anything that happens as a circuit turns on | an added `logic_relay` with `"targetname"` and `"_circuit"`: its `OnTrigger` fires |
+| something far off that moves | an added `prop_dynamic` with `"in": "sky"`, then `ent_fire <name> SetAnimation <sequence>` |
 | a jet, smoke or sound that runs with a circuit | `"targetname"` and `"_circuit"` in the keys of the added `env_smokestack`, `env_steam` or `ambient_generic` |
 | a lamp that breaks | `"health": 5` on it; `map_ext reload` mends it |
 | a lamp's shaft, glow, halo, sparks, flicker or cone | `"effects": { "beam": true, "glow": {}, "halo": true, "sparks": true, "pattern": true, "cone": { "outer": 30 } }` on it; `sparks` needs `health` |

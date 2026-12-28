@@ -239,6 +239,10 @@ pub struct Task {
     pub optional: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_start: Vec<String>,
+    /// Console lines run before `on_start` when the player respawns while this is active: what a
+    /// checkpoint gives back. Not run when it first unlocks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_respawn: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_complete: Vec<String>,
     /// Console lines run when the task fails (`on_fail` says what happens next).
@@ -296,6 +300,10 @@ pub struct Group {
     pub min_completed: Option<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_start: Vec<String>,
+    /// Console lines run before `on_start` when the player respawns while this is active: what a
+    /// checkpoint gives back. Not run when it first unlocks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_respawn: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_complete: Vec<String>,
     /// Console lines run when the group closes with a required task not completed, or when its
@@ -366,6 +374,16 @@ pub struct Plan {
     pub start_mode: StartMode,
     #[serde(default)]
     pub on_finish: OnFinish,
+    /// Console lines run as the plan is loaded, before its map is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_load: Vec<String>,
+    /// Console lines run once however the plan ends: finished, stopped, cleared, replaced by
+    /// another plan or left for another map. What `on_load` set up is put back here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_end: Vec<String>,
+    /// Console variables that get the value they had before `on_load` back after `on_end`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keep: Vec<String>,
     #[serde(flatten)]
     pub root: Node,
 }

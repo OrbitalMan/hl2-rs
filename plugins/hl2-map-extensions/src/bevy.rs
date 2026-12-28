@@ -204,7 +204,15 @@ impl Live {
         }
         match op {
             Op::Enabled(value) => self.set_enabled(context, value),
-            Op::Load(path, style) => self.load(context, (path.as_deref(), style.as_deref())),
+            Op::Load(path, style) => {
+                let loaded = self.extensions.load(path.as_deref(), style.as_deref())?;
+                Ok(taken(context, loaded))
+            }
+            Op::Borrow(path, style) => {
+                let loaded = self.extensions.borrow_set(&path, style.as_deref())?;
+                Ok(taken(context, loaded))
+            }
+            Op::Return => Ok(self.give_back(context)),
             Op::Clear => self.extensions.clear().map(Done::Edited),
             Op::Push(json) => self.extensions.push(&json).map(Done::Edited),
             Op::Reload(style) => {
@@ -291,26 +299,27 @@ impl Live {
         Ok(Done::Edited(line))
     }
 
-    /// Uses a map file or folder; a file for another map than the one being played waits for it.
-    fn load(
-        &self,
-        context: &Context<'_>,
-        (path, style): (Option<&str>, Option<&str>),
-    ) -> Result<Done, String> {
-        let loaded = self.extensions.load(path, style)?;
-        let game = context.gameplay.as_deref();
-        let playing = game.filter(|_| !context.simulation.background_level);
-        let other = loaded.map.filter(|map| {
-            playing.is_none_or(|g| !g.world.name.eq_ignore_ascii_case(map))
-                && !context.simulation.loading
-        });
-        Ok(match other {
-            Some(map) => Done::Report(vec![
-                loaded.line,
-                format!("map_ext: it is for {map}; run map {map}"),
-            ]),
-            None => Done::Edited(loaded.line),
-        })
+    /// Puts back what was in use before `borrow`. A map that shows borrowed files starts again:
+    /// the player may stand in a room that is only in them.
+    fn give_back(&self, context: &mut Context<'_>) -> Done {
+        let map = context.gameplay.as_deref().map(|game| &*game.world.name);
+        let map = map.filter(|_| !context.simulation.background_level);
+        let borrowed = map
+            .filter(|map| self.extensions.changes(map))
+            .map(str::to_owned);
+        if !self.extensions.give_back() {
+            return Done::Report(vec!["map_ext: nothing is borrowed".to_owned()]);
+        }
+        let line = "map_ext: back to the files used before".to_owned();
+        if context.simulation.loading {
+            return Done::Edited(line);
+        }
+        if let Some((map, ui)) = borrowed.zip(context.console.as_deref_mut()) {
+            for effect in ui.source.execute(&format!("map {map}")) {
+                ui.source.defer(effect);
+            }
+        }
+        Done::Report(vec![line])
     }
 
     /// Prints what a request came to; the running map follows a changed set.
@@ -326,6 +335,24 @@ impl Live {
             }
             Err(error) => ui.source.log(error),
         }
+    }
+}
+
+/// What came of using a map file or folder; a file for another map than the one being played
+/// waits for it.
+fn taken(context: &Context<'_>, loaded: crate::live::Loaded) -> Done {
+    let game = context.gameplay.as_deref();
+    let playing = game.filter(|_| !context.simulation.background_level);
+    let other = loaded.map.filter(|map| {
+        playing.is_none_or(|g| !g.world.name.eq_ignore_ascii_case(map))
+            && !context.simulation.loading
+    });
+    match other {
+        Some(map) => Done::Report(vec![
+            loaded.line,
+            format!("map_ext: it is for {map}; run map {map}"),
+        ]),
+        None => Done::Edited(loaded.line),
     }
 }
 

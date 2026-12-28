@@ -12,6 +12,10 @@ pub enum Op {
     /// Use one map file, or a folder's `entities/` and `maps/` (read off the
     /// frame), and show a style of theirs.
     Load(Option<String>, Option<String>),
+    /// Use one map file, and a style of it, until `Return`.
+    Borrow(String, Option<String>),
+    /// Use what was in use before `Borrow` again.
+    Return,
     /// No map files: maps as they are installed.
     Clear,
     /// One descriptor or map file as inline JSON; the console tokenizer strips `"`, so it is
@@ -57,6 +61,14 @@ const OPS: &[(&str, &str)] = &[
         "load [file|folder] [style]: use one map file (<folder>/maps/<map>_ext.jsonc or .json), or all of a folder's entities/ and maps/ (default: the last one or the plugin's own), and change the running map to match; in one of the styles the map files list, or in none",
     ),
     (
+        "borrow",
+        "borrow <file> [style]: as load, until map_ext return",
+    ),
+    (
+        "return",
+        "use the files that were in use before map_ext borrow; a map that showed the borrowed ones starts again",
+    ),
+    (
         "clear",
         "unload every map file: the running map is as installed again",
     ),
@@ -98,7 +110,7 @@ const OPS: &[(&str, &str)] = &[
 pub fn spec() -> Spec<hl2_ui::console::Console> {
     Spec {
         name: "map_ext",
-        help: "map_ext <enabled|load|clear|push|reload|builtin|status|nav|props|wall|template|style> [0|1|file|folder|json|style|radius|facade]: load map extensions and edit them live",
+        help: "map_ext <enabled|load|borrow|return|clear|push|reload|builtin|status|nav|props|wall|template|style> [0|1|file|folder|json|style|radius|facade]: load map extensions and edit them live",
         args: &[Arg::Choices(OPS), Arg::Free],
         run,
         value: None,
@@ -133,6 +145,9 @@ pub fn parse(args: &[String]) -> Option<Op> {
         ("load", []) => Op::Load(None, None),
         ("load", [path]) => Op::Load(Some(path.clone()), None),
         ("load", [path, style]) => Op::Load(Some(path.clone()), Some(style.clone())),
+        ("borrow", [path]) => Op::Borrow(path.clone(), None),
+        ("borrow", [path, style]) => Op::Borrow(path.clone(), Some(style.clone())),
+        ("return", []) => Op::Return,
         ("clear", []) => Op::Clear,
         ("push", words) if !words.is_empty() => Op::Push(words.join(" ").replace('\'', "\"")),
         ("reload", []) => Op::Reload(None),

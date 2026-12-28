@@ -402,3 +402,26 @@ fn virtual_stamp_accumulates_scene_time_and_handles_map_resets() {
         std::time::Duration::from_millis(3500)
     );
 }
+
+#[test]
+fn a_plan_puts_back_what_it_set_up_once_however_it_ends() {
+    let plan = PLAN.replace("'on_finish': 'auto_exit'", "'on_load': ['echo set_up', 'sv_cheats 1'], 'on_end': ['echo put_back'], 'keep': ['sv_cheats']");
+    let times = |ui: &Console, word: &str| output(ui).matches(word).count();
+    for end in ["objectives stop", "objectives clear", ""] {
+        let (mut state, mut sim, mut ui) = (State::default(), simulation(), console());
+        let push = format!("objectives push \"{plan}\"");
+        submit(&mut state, &mut sim, &mut ui, &push);
+        // The line that pushed it, which the console shows, has each word once.
+        assert_eq!(times(&ui, "set_up"), 2);
+        assert_eq!(times(&ui, "put_back"), 1);
+        assert_eq!(ui.source.cvar_value("sv_cheats").as_deref(), Some("1"));
+        // Another plan ends it as well, and has nothing of its own to put back.
+        let other = format!("objectives push \"{PLAN}\"");
+        let line = if end.is_empty() { &other } else { end };
+        submit(&mut state, &mut sim, &mut ui, line);
+        assert_eq!(times(&ui, "put_back"), 2, "{end}");
+        assert_eq!(ui.source.cvar_value("sv_cheats").as_deref(), Some("0"));
+        submit(&mut state, &mut sim, &mut ui, "objectives clear");
+        assert_eq!(times(&ui, "put_back"), 2, "{end}");
+    }
+}

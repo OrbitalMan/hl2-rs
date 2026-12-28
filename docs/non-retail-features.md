@@ -489,6 +489,8 @@ On death, release the controls and press Jump to respawn. A same-map death reloa
 keeps the objective clock, active tasks and accumulated counters. It reruns active
 `on_start` commands for that map, so use repeatable setup. The map rebuilds its
 world and inventory. Earlier physics state and player position are not saved.
+A task or group may list `on_respawn` lines, which run before its `on_start` lines then, and only then: a
+checkpoint's place, items and doors.
 Ordinary map changes outside the plan still clear it.
 
 `hl2-debug` runs timed playtest plans for guided profiling captures. A plan is a JSON file
@@ -599,6 +601,14 @@ loading, after the loading screen; a failed load drops it with a console line. N
 the pending line, `""` clears it, and a new line replaces the pending one. Retail console scripts
 have no such wait (maps use `logic_auto` OnMapSpawn).
 
+**Demo: "Here, Lamarr".** With `hl2-debug` and `hl2-map-extensions` and the repository as the working
+directory, enter `objectives load cfg/demo_campaign.json` anywhere, the main menu included. It takes three to
+six minutes. The plan borrows a map file of its own,
+`plugins/hl2-map-extensions/demo/maps/d1_trainstation_02_ext.jsonc`, loads Station 02 as a fresh game and tells a
+story in ten steps with what that file builds: lamps, paint for the dark, water and other looks of the map.
+Dying starts the step again with what it needs. `objectives stop`, another plan, another map or the end puts back
+the map files that were in use and `sv_cheats`. `--route test-inputs/routes/demo_campaign.json` plays it by itself.
+
 **Station manhack challenge.** With `hl2-debug` and the repository as the working directory,
 enter `objectives load cfg/manhack_trilogy.json` anywhere: from the main menu, on any map or
 again after a run. Its top-level `"map": "d1_trainstation_02"` with `"map_force_reload": true` reloads the map as
@@ -653,6 +663,12 @@ and thirty manhacks at the playground. Ground troops spawn above standing height
 drop into place. Reload the plan to add another batch to the current map. Its three
 parallel tasks track the surviving members of their respective crowds, including any
 survivors from previous batches.
+
+A plan that changes more than its map lists `on_load` lines, run before its map is loaded, `on_end` lines, run once
+however it ends (finished, stopped, cleared, replaced, left for another map or not loaded), and `keep`, the console
+variables that get back the value they had. `map_ext borrow <file> [style]` and `map_ext return` are made for these:
+the second puts back the map files and style that were in use before the first. Delay a line's effect with
+`ent_fire`'s last argument; the console's `wait` counts frames.
 
 Two clocks run. The capture budget (`session_deadline_s`) is wall time and never pauses.
 Task deadlines and `hold` count only live play, so menus, the console, loading and

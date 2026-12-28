@@ -20,6 +20,7 @@ use std::sync::Arc;
 const HISTORY: usize = 64;
 
 /// One change to an `edits` file: its text before and after (`None`: no file).
+#[derive(Clone)]
 pub(crate) struct Step {
     path: PathBuf,
     old: Option<String>,

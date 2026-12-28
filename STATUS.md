@@ -1,5 +1,11 @@
 # STATUS
 
+There is a demo to play (2026-12-28): `objectives load cfg/demo_campaign.json`, about three to six minutes on
+`d1_trainstation_02`, made with a map file of its own; the normal station comes back as it ends or is left. Play it by script
+with `bin/hl2-bevy --map d1_trainstation_02 --background --mute --no-setup --route test-inputs/routes/demo_campaign.json
++objectives load cfg/demo_campaign.json`, and run `cargo test --locked -p hl2-map-extensions --lib demo_`. How hard the raid
+is for a person, its sound and Windows are **not tested**. See MODLOG 'A demo that is played: "Here, Lamarr"'.
+
 The station of `d1_trainstation_02` has a basement (2026-12-28): the door right of the hall's stairs leads down to a pool with
 a fountain and to the sauna; the second switch in the pool hall moves the water. Go in from `setpos -3161 -890 64; setang 10
 81 0`, look at the pool from `setpos -3484 -1092 -96; setang 6 33 0`. Pools are `basins` of a room in docs/map_ext.md. Run

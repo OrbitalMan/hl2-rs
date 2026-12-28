@@ -2,6 +2,7 @@
 //! a HUD) samples the world and advances the runner; `present()` caches the profiler status
 //! (only reachable there) and draws the card. While no plan is loaded every hook returns at once.
 mod card;
+mod ending;
 pub(crate) mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -47,6 +48,7 @@ pub struct Objectives {
     /// Recently completed, failed and timed-out tasks.
     recent: Vec<(usize, Outcome, Instant)>,
     words: Option<Words>,
+    ending: ending::Ending,
     card: card::Card,
     /// When the session finished: the card hides as a completed task row does
     /// (`completion_visible`).
@@ -216,9 +218,13 @@ impl Objectives {
     /// Requests any required map load before arming the plan.
     fn adopt(&mut self, plan: Plan, ui: &mut Console, current_map: Option<&str>) -> String {
         self.transition_map = None;
+        self.ending.run(ui);
+        self.ending = ending::Ending::begin(&plan, ui);
         if let Some(map) = plan.map_to_load(current_map).map(str::to_owned) {
             let line = format!("objectives: loading map {map} for \"{}\"", plan.title());
             self.awaiting_map = Some((map.clone(), plan));
+            // The plan before it goes with its map, and not with this one's `on_end`.
+            self.runner.clear();
             for effect in ui.source.execute(&format!("map {map}")) {
                 ui.source.defer(effect);
             }
@@ -268,6 +274,7 @@ impl Objectives {
         let line = if success {
             self.arm(plan, ui)
         } else {
+            self.ending.run(ui);
             format!(
                 "objectives: {map} did not load; dropped \"{}\"",
                 plan.title()
@@ -303,6 +310,7 @@ impl Objectives {
         }
         self.transition_map = None;
         self.runner.clear();
+        self.ending.run(ui);
         self.recent.clear();
         self.finished_at = None;
         ui.source
@@ -359,7 +367,11 @@ impl Objectives {
             game.sound_requests
                 .push(hl2_simulation::sounds::SoundRequest::ui(COMPLETE_SOUND));
         }
-        match outputs.finish.take() {
+        let finish = outputs.finish.take();
+        if finish.is_some() {
+            self.ending.run(ui);
+        }
+        match finish {
             Some(OnFinish::FinishTrace) => sim.finish_trace = true,
             Some(OnFinish::AutoExit) => {
                 sim.finish_trace = true;
@@ -386,7 +398,15 @@ impl Objectives {
             }
             Command::Push(json) => Plan::parse(&json)
                 .map(|plan| Some(self.adopt(plan, ui, installed_map(sim, game.as_deref())))),
-            Command::Start => self.runner.start().map(|()| None),
+            Command::Start => match self.finished_plan() {
+                // What it set up is gone with its end.
+                Some(plan) => Ok(Some(self.adopt(
+                    plan,
+                    ui,
+                    installed_map(sim, game.as_deref()),
+                ))),
+                None => self.runner.start().map(|()| None),
+            },
             Command::Pause => self.runner.set_paused(true).map(|()| None),
             Command::Resume => self.runner.set_paused(false).map(|()| None),
             Command::Previous => self.runner.previous(stamp).map(|()| {
@@ -403,6 +423,7 @@ impl Objectives {
             }
             Command::Clear => {
                 self.runner.clear();
+                self.ending.run(ui);
                 self.pending = None;
                 self.awaiting_map = None;
                 self.transition_map = None;
@@ -420,6 +441,12 @@ impl Objectives {
             Ok(None) => {}
         }
         self.drain(ui, sim, game);
+    }
+    /// The finished plan, if it set something up as it was loaded.
+    fn finished_plan(&self) -> Option<Plan> {
+        let session = self.runner.session()?;
+        let again = session.finish_reason().is_some() && !session.plan().on_load.is_empty();
+        again.then(|| session.plan().clone())
     }
     /// `objectives status`: the session's lines, or what is loading.
     fn status(&self, now: Duration) -> Vec<String> {

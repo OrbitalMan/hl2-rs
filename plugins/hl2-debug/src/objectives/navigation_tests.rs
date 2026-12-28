@@ -65,3 +65,18 @@ fn previous_loads_the_inherited_map_before_replaying_setup() {
     rig.frame(1.);
     assert_eq!(rig.active_ids(), ["a"]);
 }
+
+#[test]
+fn a_checkpoint_gives_back_before_the_step_starts_again() {
+    let plan = MANUAL.replace(
+        r#""on_start":["echo first"]"#,
+        r#""on_start":["echo first"],"on_respawn":["echo back"]"#,
+    );
+    let mut rig = Rig::new(&plan);
+    rig.frame(0.);
+    let lines = |rig: &mut Rig| std::mem::take(&mut rig.runner.outputs().unwrap().commands);
+    assert!(!lines(&mut rig).contains(&"echo back".to_owned()));
+    assert!(rig.runner.respawn("d1_trainstation_02", rig.stamp()));
+    rig.frame(1.);
+    assert_eq!(lines(&mut rig), ["echo back", "echo first"]);
+}

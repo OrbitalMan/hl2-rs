@@ -180,7 +180,9 @@ pub(crate) fn wire(
     clashes
 }
 
-/// What starts and stops a jet or a sound that a file adds to a circuit, which starts as that does.
+/// What starts and stops a jet or a sound that a file adds to a circuit, which starts as that
+/// does. A `logic_relay` triggers as the circuit goes on; what it has yet to send is called off
+/// as that goes off.
 fn machine(entity: &mut Entity, on: bool) -> Option<[&'static str; 2]> {
     /// Of an `ambient_generic`: it is silent until it is told to play.
     const SILENT: u32 = 16;
@@ -195,6 +197,7 @@ fn machine(entity: &mut Entity, on: bool) -> Option<[&'static str; 2]> {
             crate::fixtures::set(entity, "spawnflags", &flags.to_string());
             Some(["PlaySound", "StopSound"])
         }
+        "logic_relay" => Some(["Trigger", "CancelPending"]),
         _ => None,
     }
 }

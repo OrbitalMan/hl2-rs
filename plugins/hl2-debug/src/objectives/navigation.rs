@@ -41,16 +41,15 @@ impl Runner {
             if matches!(group.slot, Slot::Active { .. })
                 && group.entered_map.eq_ignore_ascii_case(map)
             {
-                s.outputs
-                    .commands
-                    .extend(group.spec.on_start.iter().cloned());
+                let spec = &group.spec;
+                let lines = spec.on_respawn.iter().chain(&spec.on_start);
+                s.outputs.commands.extend(lines.cloned());
             }
         }
         for task in &s.tasks {
             if matches!(task.slot, Slot::Active { .. }) {
-                s.outputs
-                    .commands
-                    .extend(task.spec.on_start.iter().cloned());
+                let lines = task.spec.on_respawn.iter().chain(&task.spec.on_start);
+                s.outputs.commands.extend(lines.cloned());
             }
         }
         true

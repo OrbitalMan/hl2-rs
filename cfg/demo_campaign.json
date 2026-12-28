@@ -1,0 +1,365 @@
+{
+  "id": "demo_campaign",
+  "title": "Here, Lamarr",
+  "map": "d1_trainstation_02",
+  "map_force_reload": true,
+  "keep": [
+    "sv_cheats"
+  ],
+  "on_load": [
+    "map_ext borrow plugins/hl2-map-extensions/demo/maps/d1_trainstation_02_ext.jsonc"
+  ],
+  "on_end": [
+    "map_ext return"
+  ],
+  "on_start": [
+    "sv_cheats 1",
+    "setpos -2700 -868 1",
+    "setang 0 180 0"
+  ],
+  "sequence": [
+    {
+      "id": "baths",
+      "title": "Meet Barney in the old baths, up the steps",
+      "on_start": [
+        "ent_fire demo_vo_comeout PlaySound \"\" 6"
+      ],
+      "condition": {
+        "reach": {
+          "mins": [
+            -3480,
+            -925,
+            60
+          ],
+          "maxs": [
+            -3100,
+            -770,
+            180
+          ]
+        }
+      },
+      "on_complete": [
+        "ent_fire demo_vo_there PlaySound",
+        "ent_fire demo_vo_pest PlaySound \"\" 2.5"
+      ]
+    },
+    {
+      "id": "suit",
+      "title": "Put on the HEV suit",
+      "complete_if_met_on_unlock": true,
+      "on_start": [
+        "ent_fire demo_vo_suitup PlaySound \"\" 6"
+      ],
+      "on_respawn": [
+        "setpos -3160 -850 64",
+        "setang 0 180 0"
+      ],
+      "condition": {
+        "entities_alive": {
+          "targetname": "demo_suit",
+          "max": 0
+        }
+      },
+      "on_complete": [
+        "ent_fire demo_vo_fits PlaySound \"\" 4",
+        "caption <clr:255,190,90>The door to the pool is open."
+      ]
+    },
+    {
+      "id": "dark",
+      "title": "Down at the pool: find the mark that shows only in the dark",
+      "complete_if_met_on_unlock": true,
+      "on_respawn": [
+        "setpos -3160 -850 64",
+        "setang 0 180 0",
+        "give item_suit",
+        "ent_fire demo_suit Kill",
+        "ent_fire stairs_door_0 Unlock"
+      ],
+      "condition": {
+        "entities_alive": {
+          "targetname": "demo_mark_dark",
+          "max": 0
+        }
+      },
+      "on_complete": [
+        "ent_fire demo_vo_pet PlaySound \"\" 2"
+      ]
+    },
+    {
+      "id": "dive",
+      "title": "Dive through the gate beside the mark",
+      "complete_if_met_on_unlock": true,
+      "on_respawn": [
+        "setpos -3460 -800 -95",
+        "setang 0 -45 0",
+        "give item_suit",
+        "ent_fire demo_suit Kill",
+        "ent_fire stairs_door_0 Unlock",
+        "ent_fire pool_off Trigger",
+        "ent_fire dark_on Trigger"
+      ],
+      "condition": {
+        "reach": {
+          "mins": [
+            -3404,
+            -1344,
+            -200
+          ],
+          "maxs": [
+            -3196,
+            -1138,
+            320
+          ]
+        }
+      }
+    },
+    {
+      "id": "lever",
+      "title": "Take the crowbar on the ledge and throw the switch",
+      "complete_if_met_on_unlock": true,
+      "on_respawn": [
+        "setpos -3372 -1240 -97",
+        "setang 0 0 0",
+        "give item_suit",
+        "ent_fire demo_suit Kill",
+        "ent_fire stairs_door_0 Unlock",
+        "ent_fire pool_off Trigger",
+        "ent_fire dark_on Trigger"
+      ],
+      "condition": {
+        "entities_alive": {
+          "targetname": "demo_mark_lift",
+          "max": 0
+        }
+      },
+      "on_complete": [
+        "ent_fire demo_snd_flood PlaySound",
+        "ent_fire demo_vo_dearme PlaySound \"\" 1.5",
+        "ent_fire demo_barney Kill",
+        "ent_fire npc_metropolice Kill"
+      ]
+    },
+    {
+      "id": "rise",
+      "title": "Ride the water to the top. Break what is in the way: %+attack%",
+      "complete_if_met_on_unlock": true,
+      "on_respawn": [
+        "setpos -3372 -1240 -97",
+        "setang 0 0 0",
+        "give item_suit",
+        "ent_fire demo_suit Kill",
+        "ent_fire stairs_door_0 Unlock",
+        "ent_fire pool_off Trigger",
+        "ent_fire dark_on Trigger",
+        "give weapon_crowbar",
+        "give weapon_pistol",
+        "give item_ammo_pistol",
+        "ent_fire demo_crowbar Kill",
+        "ent_fire demo_pistol Kill",
+        "ent_fire shaft_demo.lever_0_button Unlock \"\" 0.5"
+      ],
+      "on_start": [
+        "spawn_at npc_barney targetname demo_barney_loft additionalequipment weapon_smg1 pos -3170 -1070 322"
+      ],
+      "condition": {
+        "reach": {
+          "mins": [
+            -3424,
+            -1122,
+            320
+          ],
+          "maxs": [
+            -3104,
+            -928,
+            464
+          ]
+        }
+      }
+    },
+    {
+      "id": "raid",
+      "title": "The power is out: hold the loft. Flashlight: %impulse 100%",
+      "on_respawn": [
+        "setpos -3300 -1060 321",
+        "setang 0 60 0",
+        "give item_suit",
+        "ent_fire demo_suit Kill",
+        "ent_fire stairs_door_0 Unlock",
+        "give weapon_crowbar",
+        "give weapon_pistol",
+        "give item_ammo_pistol",
+        "ent_fire npc_metropolice Kill",
+        "spawn_at npc_barney targetname demo_barney_loft additionalequipment weapon_smg1 pos -3170 -1070 322"
+      ],
+      "on_start": [
+        "global_set gordon_precriminal 0",
+        "global_set gordon_invulnerable 0",
+        "give weapon_pistol",
+        "give item_ammo_pistol",
+        "give item_healthkit",
+        "ent_fire demo_snd_flood StopSound",
+        "spawn_at npc_metropolice targetname demo_raid additionalequipment weapon_pistol pos -3340 -840 322 pos -3230 -840 322",
+        "ent_fire demo_vo_soon PlaySound",
+        "ent_fire demo_snd_power PlaySound \"\" 3",
+        "ent_fire loft_off Trigger \"\" 3",
+        "ent_fire alarm_on Trigger \"\" 3.5",
+        "ent_fire demo_music_fight PlaySound \"\" 3.5",
+        "ent_fire demo_vo_here PlaySound \"\" 4.5",
+        "ent_fire demo_breach Explode \"\" 7",
+        "ent_fire loft_door_0_0 Kill \"\" 7",
+        "ent_fire demo_raid UpdateEnemyMemory !player 7.5",
+        "ent_fire demo_raid UpdateEnemyMemory !player 12",
+        "ent_fire demo_raid UpdateEnemyMemory !player 20",
+        "ent_fire demo_raid UpdateEnemyMemory !player 30",
+        "ent_fire demo_raid UpdateEnemyMemory !player 45"
+      ],
+      "condition": {
+        "any": [
+          {
+            "all": [
+              {
+                "hold": {
+                  "seconds": 8
+                }
+              },
+              {
+                "entities_alive": {
+                  "targetname": "demo_raid",
+                  "max": 0
+                }
+              }
+            ]
+          },
+          {
+            "hold": {
+              "seconds": 60
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "raid_more",
+      "title": "More of them on the stairs. Hold on",
+      "on_respawn": [
+        "setpos -3300 -1060 321",
+        "setang 0 60 0",
+        "give item_suit",
+        "ent_fire demo_suit Kill",
+        "ent_fire stairs_door_0 Unlock",
+        "give weapon_crowbar",
+        "give weapon_pistol",
+        "give item_ammo_pistol",
+        "ent_fire npc_metropolice Kill",
+        "spawn_at npc_barney targetname demo_barney_loft additionalequipment weapon_smg1 pos -3170 -1070 322",
+        "ent_fire loft_door_0_0 Kill",
+        "ent_fire loft_off Trigger",
+        "ent_fire alarm_on Trigger"
+      ],
+      "on_start": [
+        "global_set gordon_precriminal 0",
+        "global_set gordon_invulnerable 0",
+        "give weapon_pistol",
+        "give item_ammo_pistol",
+        "give item_healthkit",
+        "ent_fire demo_snd_flood StopSound",
+        "spawn_at npc_metropolice targetname demo_raid_more additionalequipment weapon_pistol pos -3230 -840 322 pos -3180 -840 322 pos -3130 -840 322",
+        "ent_fire demo_raid_more UpdateEnemyMemory !player 1",
+        "ent_fire demo_raid_more UpdateEnemyMemory !player 3",
+        "ent_fire demo_raid_more UpdateEnemyMemory !player 6",
+        "ent_fire demo_raid_more UpdateEnemyMemory !player 12",
+        "ent_fire demo_raid_more UpdateEnemyMemory !player 20",
+        "ent_fire demo_raid_more UpdateEnemyMemory !player 30",
+        "ent_fire demo_raid_more UpdateEnemyMemory !player 45"
+      ],
+      "condition": {
+        "any": [
+          {
+            "all": [
+              {
+                "hold": {
+                  "seconds": 4
+                }
+              },
+              {
+                "entities_alive": {
+                  "targetname": "demo_raid_more",
+                  "max": 0
+                }
+              }
+            ]
+          },
+          {
+            "hold": {
+              "seconds": 60
+            }
+          }
+        ]
+      },
+      "on_complete": [
+        "ent_fire demo_raid* SetHealth 0",
+        "ent_fire alarm_off Trigger",
+        "ent_fire loft_on Trigger",
+        "ent_fire demo_music_fight StopSound",
+        "ent_fire demo_vo_hive PlaySound \"\" 1.5",
+        "ent_fire demo_vo_throw PlaySound \"\" 5.5"
+      ]
+    },
+    {
+      "id": "beacon",
+      "title": "Throw Dr. Kleiner's switch on the balcony",
+      "complete_if_met_on_unlock": true,
+      "on_respawn": [
+        "setpos -3300 -1060 321",
+        "setang 0 20 0",
+        "give item_suit",
+        "ent_fire demo_suit Kill",
+        "ent_fire stairs_door_0 Unlock",
+        "give weapon_crowbar",
+        "give weapon_pistol",
+        "give item_ammo_pistol",
+        "ent_fire npc_metropolice Kill",
+        "spawn_at npc_barney targetname demo_barney_loft additionalequipment weapon_smg1 pos -3170 -1070 322"
+      ],
+      "on_start": [
+        "ent_fire balcony_0 Unlock",
+        "ent_fire balcony_0 Open \"\" 1",
+        "ent_fire loft_demo.stand_* Unlock"
+      ],
+      "condition": {
+        "entities_alive": {
+          "targetname": "demo_mark_beacon",
+          "max": 0
+        }
+      },
+      "on_complete": [
+        "ent_fire demo_snd_beacon PlaySound",
+        "ent_fire demo_shake StartShake"
+      ]
+    },
+    {
+      "id": "lamarr",
+      "title": "Look over the roofs",
+      "on_start": [
+        "map_ext borrow plugins/hl2-map-extensions/demo/maps/d1_trainstation_02_ext.jsonc clear",
+        "ent_fire demo_snd_blast PlaySound \"\" 3",
+        "ent_fire demo_flash Fade \"\" 3",
+        "ent_fire demo_music_end PlaySound \"\" 4",
+        "ent_fire demo_lamarr SetDefaultAnimation Idle01 6",
+        "ent_fire demo_lamarr SetAnimation lamarr_crow 6.5",
+        "ent_fire demo_lamarr SetAnimation threat 9",
+        "ent_fire demo_lamarr SetAnimation Idle01 11.5",
+        "ent_fire demo_vo_hell PlaySound \"\" 12",
+        "ent_fire demo_vo_humper PlaySound \"\" 15",
+        "ent_fire demo_vo_lamarr PlaySound \"\" 19",
+        "ent_fire demo_vo_goodjob PlaySound \"\" 25"
+      ],
+      "condition": {
+        "hold": {
+          "seconds": 32
+        }
+      }
+    }
+  ]
+}

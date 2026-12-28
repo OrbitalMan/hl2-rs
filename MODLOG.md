@@ -1,5 +1,31 @@
 # MODLOG
 
+## 2026-12-28 - A demo that is played: "Here, Lamarr"
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Added: `objectives load cfg/demo_campaign.json`, a story of ten steps on `d1_trainstation_02` with a map file of its own,
+  `plugins/hl2-map-extensions/demo/maps/d1_trainstation_02_ext.jsonc`: an old bath behind the plaza, a mark that shows only
+  with the lamps out, a shaft whose water is the lift, a raid in the dark and a balcony. Its scripted play is
+  `test-inputs/routes/demo_campaign.json`. The station's own file is unchanged.
+- Added, `hl2-debug`: `on_respawn` of a task or group; `on_load`, `on_end` and `keep` of a plan, put back once however it ends.
+- Added, `hl2-map-extensions`: `map_ext borrow <file> [style]` and `map_ext return`; `"in": "sky"` on an added `prop_dynamic`;
+  a `logic_relay` in a circuit triggers as that goes on; a map file by itself may do without an `entities/` folder.
+- Why: the owner asked for a short entertaining campaign that shows what map files can do together with objectives.
+- Tested how (M1 Pro, macOS): the scripted player walked, used, swam and fought from start to end without cheats of its own
+  or skipped steps, at normal speed (162.9 s of game time) and at four times it (158.5 s). Apart from that, with each step
+  from the third to the ninth reached by console, the player was killed and the map loaded again as on a respawn: each
+  started again at its place. An unarmed swimmer who did nothing for a minute got up too. `objectives stop` in the last
+  step and leaving for `d1_trainstation_03` each gave the normal station back. Unit tests of each addition; game tests
+  `routes`, `switches`, `light-switches`, `curved` and `water`.
+- Result: 4.87 ms a frame on the balcony in the last step and 5.13 ms there in the normal station; by the pool 6.69 and
+  6.65 ms (960x540, uncapped). The raid itself was not measured.
+- Rejected: `npc_maker`s added by the file made no metrocops; the plan spawns them. `wait` in console lines counts frames, so
+  delays are `ent_fire`'s.
+- Still broken or not tested: the metrocops of the raid fire but never hurt the scripted player, so the raid is easy; its
+  difficulty for a person is **not tested**. They stop in the doorway of the loft. How the voices and music sound together
+  (all runs were muted), starting from the main menu, Windows and Linux are **not tested**.
+- Next: the owner plays it.
+
 ## 2026-12-28 - Sides that are not to be seen are not drawn
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

@@ -3,6 +3,7 @@
 //! outputs, so what calls them still finds them.
 
 use crate::format::MapExtension;
+use crate::miniature::{Miniature, NO_SKY, Space, small};
 use modkit_core::{Entity, World};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -25,6 +26,10 @@ pub struct EntityEdit {
     /// Any other keys of the entity, by name.
     #[serde(default)]
     pub keys: BTreeMap<String, String>,
+    /// Whether an added model stands in the map's 3D skybox, given as seen from the map. It keeps
+    /// its name there, so inputs show, hide and animate it.
+    #[serde(default, rename = "in")]
+    pub(crate) space: Space,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -57,6 +62,10 @@ impl EntityEdit {
         };
         if let Some(key) = self.keys.keys().find(kept) {
             return Err(format!("`keys` may not set {key}"));
+        }
+        let model = |class: &String| class.starts_with("prop_dynamic") && self.model.is_some();
+        if self.space == Space::Sky && !(adds && self.class.as_ref().is_some_and(model)) {
+            return Err("only an added prop_dynamic with a `model` goes `in` the sky".into());
         }
         if adds {
             return match (&self.hammerid, &self.class, &self.origin) {
@@ -102,6 +111,10 @@ fn make(edit: &EntityEdit, world: &mut World) -> Result<(), String> {
             properties: vec![("classname".into(), class.clone())],
         };
         set(edit, &mut entity);
+        if edit.space == Space::Sky {
+            entity = small(Miniature::of(world).ok_or(NO_SKY)?, entity);
+            world.background_entities.push(world.entities.len());
+        }
         world.entities.push(entity);
         return Ok(());
     }

@@ -57,7 +57,7 @@ pub struct State {
     /// Read the folder again when a map is next built.
     pub(crate) reread: bool,
     /// The style to show from then on; `None` for the one in use.
-    style: Option<String>,
+    pub(crate) style: Option<String>,
     /// Tells a material that styles cannot show from one they can, once content is mounted: of
     /// the game last built.
     pub(crate) materials: Option<Arc<Check>>,
@@ -78,6 +78,8 @@ pub struct State {
     pub(crate) pending: Option<(PathBuf, Option<String>)>,
     /// The map files pushed as JSON, by name: the set has them, not the folder.
     pub(crate) pushed: BTreeSet<String>,
+    /// What `borrow` put aside.
+    pub(crate) before: Option<crate::borrowed::Before>,
     /// Changes made to `edits` files, newest last, for `undo`.
     pub(crate) history: Vec<crate::edits::Step>,
 }
@@ -99,6 +101,7 @@ impl State {
             faint: 0,
             pending: None,
             pushed: BTreeSet::new(),
+            before: None,
             history: Vec::new(),
         }
     }
@@ -233,6 +236,18 @@ impl MapExtensions {
         Some(Arc::new(shown))
     }
 
+    /// Whether the set in use has a file for the map on screen.
+    #[cfg(feature = "bevy")]
+    pub(crate) fn changes(&self, map: &str) -> bool {
+        let state = self.state();
+        let shown = state.shown.as_ref();
+        shown.is_some_and(|shown| {
+            let (game, name) = (&shown.name.0, &shown.name.1);
+            name.eq_ignore_ascii_case(map)
+                && shown.library.maps.iter().any(|m| m.is_for(game, name))
+        })
+    }
+
     /// Has styles checked for materials that are not there or cannot be shown by name.
     #[cfg(feature = "bevy")]
     pub(crate) fn check_materials_with(&self, check: Arc<Check>) {
@@ -279,8 +294,14 @@ impl MapExtensions {
     /// Uses a map file alone, or every file of a folder (the last one, or [`DEFAULT_FOLDER`],
     /// when given none), for the maps built from now on. A path that is not there and a map file
     /// that does not parse are errors at once; the set is read and checked on the worker. The maps
-    /// show `style`, or the one named `default`.
+    /// show `style`, or the one named `default`. What `borrow` put aside is forgotten.
     pub fn load(&self, path: Option<&str>, style: Option<&str>) -> Result<Loaded, String> {
+        let loaded = self.take(path, style)?;
+        self.state().before = None;
+        Ok(loaded)
+    }
+
+    pub(crate) fn take(&self, path: Option<&str>, style: Option<&str>) -> Result<Loaded, String> {
         let file = path
             .map(Path::new)
             .filter(|p| crate::json::stem(p).is_some());
@@ -317,7 +338,7 @@ impl MapExtensions {
         let library = Library::parse(DESCRIPTORS, &[])?;
         let mut state = self.state();
         (state.folder, state.only, state.reread) = (None, None, false);
-        state.style = None;
+        (state.style, state.before) = (None, None);
         state.pushed.clear();
         state.history.clear();
         state.library = Arc::new(library);
@@ -332,7 +353,8 @@ impl MapExtensions {
     ) -> Result<String, String> {
         let mut state = self.state();
         let folder = folder.unwrap_or_else(|| PathBuf::from(DEFAULT_FOLDER));
-        if !folder.join("maps").is_dir() || !folder.join("entities").is_dir() {
+        let whole = only.is_none() && !folder.join("entities").is_dir();
+        if whole || !folder.join("maps").is_dir() {
             return Err(format!(
                 "map_ext: {} has no entities/ and maps/ folders; run the game from a checkout or use map_ext load <folder>",
                 folder.display()
@@ -374,7 +396,7 @@ impl MapExtensions {
         let library = Library::parse(DESCRIPTORS, MAPS)?;
         let mut state = self.state();
         (state.folder, state.only, state.reread) = (None, None, false);
-        state.style = None;
+        (state.style, state.before) = (None, None);
         state.pushed.clear();
         state.library = Arc::new(library);
         Ok("map_ext: built-in set".to_owned())
@@ -485,7 +507,19 @@ pub(crate) fn parse_folder(
     only: Option<&BTreeSet<String>>,
     edited: Option<(&Path, &str)>,
 ) -> Result<Library, String> {
-    let mut descriptors = read_json(&folder.join("entities"), None)?;
+    let own = folder.join("entities");
+    let shared = Path::new(DEFAULT_FOLDER).join("entities");
+    // A map file by itself may do with the plugin's descriptors.
+    let mut descriptors = match () {
+        () if only.is_none() || own.is_dir() => read_json(&own, None)?,
+        () if shared.is_dir() => read_json(&shared, None)?,
+        () => {
+            let built_in = DESCRIPTORS
+                .iter()
+                .map(|text| (PathBuf::new(), (*text).to_owned()));
+            built_in.collect()
+        }
+    };
     if let Some((path, text)) = edited {
         descriptors.retain(|(other, _)| other != path);
         descriptors.push((path.to_owned(), text.to_owned()));

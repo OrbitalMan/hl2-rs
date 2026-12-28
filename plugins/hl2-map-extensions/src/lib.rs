@@ -15,6 +15,7 @@ mod beam;
 mod behind;
 #[cfg(feature = "bevy")]
 pub mod bevy;
+mod borrowed;
 mod breaks;
 pub mod brush_commands;
 mod building;
@@ -41,6 +42,8 @@ mod leaf;
 pub use hl2_map_edit::geometry;
 #[cfg(test)]
 mod curve_tests;
+#[cfg(test)]
+mod demo_tests;
 #[cfg(any(test, feature = "bevy"))]
 mod door_light;
 #[cfg(test)]
