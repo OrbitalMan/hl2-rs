@@ -55,7 +55,7 @@ impl Line {
             Ok(waves) if waves.is_empty() => Step::Start,
             Ok(_) if loading => Step::Wait,
             Ok(_) if !self.fetched => Step::Fetch,
-            Ok(waves) => Step::Fail(format!("{} could not be read", waves.join(", "))),
+            Ok(waves) => Step::Fail(format!("{} not found in installed game", waves.join(", "))),
         }
     }
 }
@@ -99,6 +99,11 @@ impl Voices {
         self.cut.extend(line.map(|line| line.emitter));
     }
 
+    /// Whether `name` has an active or queued voice line.
+    pub fn active(&self, name: &str) -> bool {
+        self.lines.contains_key(name)
+    }
+
     /// Whether `name` has something to say that has not started yet.
     pub fn waiting(&self, name: &str) -> bool {
         self.lines.get(name).is_some_and(|l| !l.sounds.is_empty())
@@ -140,7 +145,10 @@ impl Voices {
                     continue;
                 }
                 Step::Start => start(line, stage),
-                Step::Fail(error) => Told::Failed(error),
+                Step::Fail(error) => match start(line, stage) {
+                    started @ Told::Started { .. } => started,
+                    Told::Failed(_) => Told::Failed(error),
+                },
             };
             if matches!(how, Told::Started { .. }) {
                 speaking.insert(line.emitter);

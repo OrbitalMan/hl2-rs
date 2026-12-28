@@ -1,5 +1,25 @@
 # MODLOG
 
+## 2026-12-28 - Add drone brush-overlap reporting, keep-clear/keep toggles, and voice finish/missing-wave handling
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `drone::clear_of_brushes` (`BODY_RADIUS = 12.0`), `Order::Clear(bool)` (`drone clear <name> <0|1>`),
+  and `Order::Keep(bool)` (`drone keep <name> <0|1>`) in `plugins/hl2-debug/src/drone.rs`; updated
+  `plugins/hl2-debug/src/bevy/drones.rs` so `drone spawn`, `drone go`, and `drone pos` report `"inside_brush": true`
+  and `"clear_origin"` when overlapping a solid world brush, `keep_clear` pushes `drone go` targets clear of brushes
+  (`"adjusted": true`), and `fly` never removes a temporary drone while it is still speaking; updated
+  `plugins/hl2-debug/src/bevy/drones/abilities.rs` and `voices.rs` to track active voices (`speaking`) and try any
+  loaded alternative wave before reporting `"not found in installed game"`; added unit test
+  `clear_and_keep_orders_parse_and_push_out_of_solid_brushes` in `drone/tests.rs` and cleared the resolved entry in
+  `docs/prompt-backlog.md`. Zero core changes.
+- Why: drones sent into ceilings/floors gave no warning, temporary drones vanished at request end even mid-sentence,
+  and missing sound-script waves gave an unclear read error.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --features bevy` (240 passed) and full workspace validation.
+- Result: all 240 `hl2-debug` tests and full workspace validation pass.
+- Still broken or not tested: in-game interactive `drone say` / `drone keep` walkthrough and Windows/Linux are
+  **not tested**.
+- Next: tackle #1 (NPC narrow-passage give-way) from `docs/prompt-backlog.md`.
+
 ## 2026-12-28 - Add `light` style key to tint/dim baked daylight while keeping interior lamps bright
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

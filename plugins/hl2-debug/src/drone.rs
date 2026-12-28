@@ -106,6 +106,10 @@ pub enum Order {
     /// Stays at the player's side, looking where they look.
     Follow,
     Stay,
+    /// Keeps the drone clear of solid world brushes when moved.
+    Clear(bool),
+    /// Keeps the drone alive after the current prompt request ends.
+    Keep(bool),
     Pos,
     Map(f32),
     Npc(f32),
@@ -147,6 +151,8 @@ const VERBS: &[&str] = &[
     "turn",
     "follow",
     "stay",
+    "clear",
+    "keep",
     "pos",
     "map",
     "npc",
@@ -163,7 +169,7 @@ const VERBS: &[&str] = &[
 pub const fn spec<C: Host>() -> Spec<C> {
     Spec {
         name: COMMAND,
-        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
+        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
         args: &[
             Arg::Values(VERBS),
             Arg::Free,
@@ -240,6 +246,8 @@ fn usage(verb: &str) -> String {
         "geometry" => "geometry <name> [radius] [brushes|props|colliders|decals ...]",
         "picture" => "picture <name|player> [low|full] [force]",
         "watch" => "watch <name|off>",
+        "clear" => "clear <name> <0|1>",
+        "keep" => "keep <name> <0|1>",
         "status" => "status <name> [text]",
         "listen" => {
             "listen [name|player] [radius] [seconds], or listen [name|player] recent [radius]"
@@ -303,6 +311,8 @@ fn order(verb: &str, rest: &[String]) -> Option<Order> {
         ("turn", _) => Order::Turn(numbers(rest)?),
         ("follow", []) => Order::Follow,
         ("stay", []) => Order::Stay,
+        ("clear", [flag]) => Order::Clear(parse_toggle(flag)?),
+        ("keep", [flag]) => Order::Keep(parse_toggle(flag)?),
         ("pos", []) => Order::Pos,
         ("watch", []) => Order::Watch,
         ("status", words) => Order::Status(short_status(&words.join(" "))),
@@ -463,6 +473,8 @@ pub struct Drone {
     pub flashlight: bool,
     /// The sequence its model is in and for how long, in seconds.
     pub sequence: Option<(String, f32)>,
+    /// Whether the drone pushes its target clear of solid world brushes.
+    pub keep_clear: bool,
     /// Made for one request: it goes when that ends.
     pub temporary: bool,
 }
@@ -548,6 +560,7 @@ impl Roster {
                 status: String::new(),
                 flashlight: false,
                 sequence: None,
+                keep_clear: false,
                 temporary,
             }),
         }
@@ -654,6 +667,61 @@ pub fn picture_file(printed: &str) -> Result<std::path::PathBuf, String> {
     path.ok_or_else(|| printed.trim().to_owned())
 }
 
+/// Half-size of the drone's scanner body for solid-brush clearance checks.
+pub const BODY_RADIUS: f32 = 12.;
+
+fn parse_toggle(word: &str) -> Option<bool> {
+    match word.to_ascii_lowercase().as_str() {
+        "1" | "on" | "true" => Some(true),
+        "0" | "off" | "false" => Some(false),
+        _ => None,
+    }
+}
+
+/// If `origin` (expanded by `radius`) overlaps any solid world brush, returns the nearest point
+/// pushed clear of it (iterating up to 4 planes for corners, ceilings, and floors).
+pub fn clear_of_brushes(world: &modkit_core::World, origin: Vec3, radius: f32) -> Option<Vec3> {
+    const CONTENTS_SOLID: u32 = 1;
+    let mut point = origin;
+    let mut overlapped = false;
+    for _ in 0..4 {
+        let mut best_push = Vec3::ZERO;
+        let mut best_depth = 0.0_f32;
+        for brush in &world.brushes {
+            if (brush.contents & CONTENTS_SOLID) == 0 || brush.planes.is_empty() {
+                continue;
+            }
+            let mut shallowest = f32::NEG_INFINITY;
+            let mut push_normal = Vec3::ZERO;
+            let mut outside = false;
+            for plane in &brush.planes {
+                let d = plane.normal.dot(point) - plane.distance;
+                if d >= radius {
+                    outside = true;
+                    break;
+                }
+                if d > shallowest {
+                    shallowest = d;
+                    push_normal = plane.normal;
+                }
+            }
+            if !outside {
+                let depth = radius - shallowest;
+                if depth > best_depth {
+                    best_depth = depth;
+                    best_push = push_normal * (depth + 0.5);
+                }
+            }
+        }
+        if best_depth <= 0.0 {
+            break;
+        }
+        overlapped = true;
+        point += best_push;
+    }
+    overlapped.then_some(point)
+}
+
 /// The part of a drone's answers that says where it is.
 pub fn place(drone: &Drone) -> serde_json::Value {
     let Pose { origin, pitch, yaw } = drone.pose;
@@ -661,7 +729,8 @@ pub fn place(drone: &Drone) -> serde_json::Value {
     serde_json::json!({
         "name": drone.name, "agent": drone.theme, "origin": origin.to_array().map(tenth),
         "pitch": tenth(pitch), "yaw": tenth(yaw), "following": drone.follow,
-        "temporary": drone.temporary, "flashlight": drone.flashlight,
+        "keep_clear": drone.keep_clear, "temporary": drone.temporary,
+        "flashlight": drone.flashlight,
     })
 }
 

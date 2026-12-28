@@ -86,6 +86,11 @@ impl Abilities {
         !self.ears.is_empty()
     }
 
+    /// Whether `name` currently has an active or queued voice line.
+    pub fn speaking(&self, name: &str) -> bool {
+        self.voices.active(name)
+    }
+
     pub fn read(&mut self, captions: &Option<Arc<Captions>>) {
         self.captions.clone_from(captions);
     }

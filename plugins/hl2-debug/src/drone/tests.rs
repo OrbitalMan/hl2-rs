@@ -388,3 +388,56 @@ fn a_status_stands_under_the_drone_it_speaks_for() {
     );
     assert_eq!(order_of("status claude"), Order::Status(String::new()));
 }
+
+#[test]
+fn clear_and_keep_orders_parse_and_push_out_of_solid_brushes() {
+    use modkit_core::{Brush, Plane, World};
+    assert_eq!(order_of("clear claude 1"), Order::Clear(true));
+    assert_eq!(order_of("clear claude 0"), Order::Clear(false));
+    assert_eq!(order_of("keep claude 1"), Order::Keep(true));
+    assert_eq!(order_of("keep claude off"), Order::Keep(false));
+
+    // A ceiling slab from z = 120..140 spanning x,y in [-200, 200].
+    let ceiling = Brush {
+        contents: 1,
+        planes: vec![
+            Plane {
+                normal: Vec3::Z,
+                distance: 140.,
+            },
+            Plane {
+                normal: -Vec3::Z,
+                distance: -120.,
+            },
+            Plane {
+                normal: Vec3::X,
+                distance: 200.,
+            },
+            Plane {
+                normal: -Vec3::X,
+                distance: 200.,
+            },
+            Plane {
+                normal: Vec3::Y,
+                distance: 200.,
+            },
+            Plane {
+                normal: -Vec3::Y,
+                distance: 200.,
+            },
+        ],
+    };
+    let world = World {
+        brushes: vec![ceiling],
+        ..Default::default()
+    };
+    // Clear below the ceiling: None.
+    assert_eq!(
+        clear_of_brushes(&world, Vec3::new(0., 0., 80.), BODY_RADIUS),
+        None
+    );
+    // Inside the ceiling: pushed down below z = 120 - BODY_RADIUS.
+    let pushed = clear_of_brushes(&world, Vec3::new(0., 0., 125.), BODY_RADIUS).unwrap();
+    assert!(pushed.z <= 120. - BODY_RADIUS, "{pushed:?}");
+    assert_eq!(clear_of_brushes(&world, pushed, BODY_RADIUS), None);
+}

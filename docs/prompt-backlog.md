@@ -15,20 +15,6 @@ this file as `backlog`, when the game runs from a checkout.
 
 ## Open
 
-### Drone wishes: clipping, staying with the player, speaking
-
-- *Seen*: `d1_trainstation_02` with its extension, 2026-12-28, reported by the player, who then asked to backlog the
-  drone ideas. The drone was sent into a ceiling and later into the floor, and the agent did not notice. The player
-  also wanted it to talk to them while they prompt. It should keep clear of brushes, or say that it is inside one.
-- *Try it*: `drone go <name> x y z` to a point inside a ceiling: it goes there without a word. `drone say <name>
-  novaprospekt.al_cozy` fails with `vo/novaprospekt/al_cozy.wav could not be read`.
-- *Suspected*: wishes, drawn from this session's console, not faults in the drone's flying through walls: `drone go`
-  and `drone pos` report when the body overlaps a brush, with an optional keep-clear mode; the drone can stay after a
-  request ends, to speak while the next one is typed. The unread wave is a guess: a sound script naming a file that
-  the installed game lacks.
-- *Tried*: nothing in the code; `drone geometry` shows an overlap only when asked.
-- *Where to look*: the `drone` command (`go`, `pos`, `say`) and the drone's lifetime at the end of a request.
-
 ### The drone's city scanner body should lose its rear tail
 
 - *Seen*: `d1_trainstation_02`, 2026-12-28, asked by the player: keep the city scanner as the drone's body (best look

@@ -130,7 +130,14 @@ fn fly(
     let mut state = hangar.state();
     let state = &mut *state;
     if !prompt.active() {
-        state.remove(|d| d.temporary);
+        let speaking: BTreeSet<String> = state
+            .roster
+            .drones
+            .iter()
+            .filter(|d| state.abilities.speaking(&d.name))
+            .map(|d| d.name.clone())
+            .collect();
+        state.remove(|d| d.temporary && !speaking.contains(&d.name));
     }
     state.clock += time.delta_secs_f64();
     state.veil = match messages.is_some_and(|m| m.waiting()) {
@@ -228,7 +235,7 @@ impl State {
             Command::Spawn { name, theme, at } => {
                 let at = at.map(Vec3::from_array);
                 (self.roster).spawn((&name, theme), at, &|i| beside(sim, i), temporary)?;
-                self.told("spawn", &name)
+                self.told_in("spawn", &name, &game.world, false)
             }
             Command::Remove(name) => {
                 self.roster.get(&name)?;
@@ -265,10 +272,19 @@ impl State {
         }
         let drone = self.roster.get_mut(&name)?;
         let pose = drone.pose;
+        let mut adjusted = false;
         match order {
             Order::Go { to, angles } => {
+                let mut target: Vec3 = to.into();
+                if drone.keep_clear
+                    && let Some(clear) =
+                        drone::clear_of_brushes(&game.world, target, drone::BODY_RADIUS)
+                {
+                    target = clear;
+                    adjusted = true;
+                }
                 let angles = angles.unwrap_or([pose.pitch, pose.yaw]);
-                (drone.pose, drone.follow) = (Pose::new(to.into(), angles), false);
+                (drone.pose, drone.follow) = (Pose::new(target, angles), false);
             }
             Order::Look(point) => {
                 (drone.pose, drone.follow) = (pose.facing(point.into()), false);
@@ -278,6 +294,8 @@ impl State {
             }
             Order::Follow => drone.follow = true,
             Order::Stay => drone.follow = false,
+            Order::Clear(on) => drone.keep_clear = on,
+            Order::Keep(keep) => drone.temporary = !keep,
             Order::Pos => {}
             Order::Watch => {
                 self.roster.watch(Some(&name));
@@ -302,7 +320,7 @@ impl State {
             }
             Order::Status(status) => drone.status = status,
         }
-        Ok(self.told("pos", &name))
+        Ok(self.told_in("pos", &name, &game.world, adjusted))
     }
 
     fn picture(
@@ -316,9 +334,27 @@ impl State {
         self.pictures.ask((name, quality), pose, print, force)
     }
 
-    fn told(&self, what: &str, name: &str) -> String {
-        let place = self.roster.get(name).map(drone::place);
-        drone::told(what, place.unwrap_or_default())
+    fn told_in(
+        &self,
+        what: &str,
+        name: &str,
+        world: &modkit_core::World,
+        adjusted: bool,
+    ) -> String {
+        let mut place = self.roster.get(name).map(drone::place).unwrap_or_default();
+        if let (Ok(drone), Some(fields)) = (self.roster.get(name), place.as_object_mut()) {
+            if adjusted {
+                fields.insert("adjusted".into(), json!(true));
+            }
+            if let Some(clear) =
+                drone::clear_of_brushes(world, drone.pose.origin, drone::BODY_RADIUS)
+            {
+                let tenth = crate::geometry::tenth;
+                fields.insert("inside_brush".into(), json!(true));
+                fields.insert("clear_origin".into(), json!(clear.to_array().map(tenth)));
+            }
+        }
+        drone::told(what, place)
     }
 
     /// The line of an answer, or that it is still the last one. Asked again it is told in full,
