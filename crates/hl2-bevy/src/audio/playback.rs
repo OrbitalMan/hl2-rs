@@ -344,9 +344,21 @@ impl Audio {
         commands: &mut Commands,
         request: &SoundRequest,
         looped: bool,
+        place: (f32, f32, Option<(glam::Vec3, f32)>),
+        owner: (bool, Option<usize>, Option<u64>),
+    ) -> Option<String> {
+        self.emit_entity(commands, request, looped, place, owner)
+            .map(|(path, _)| path)
+    }
+
+    pub(super) fn emit_entity(
+        &mut self,
+        commands: &mut Commands,
+        request: &SoundRequest,
+        looped: bool,
         (volume, pitch, spatial): (f32, f32, Option<(glam::Vec3, f32)>),
         (paused, ambient, soundscape): (bool, Option<usize>, Option<u64>),
-    ) -> Option<String> {
+    ) -> Option<(String, Entity)> {
         let spatial = spatial.map(|(at, level)| (at, request.soundlevel.unwrap_or(level)));
         let (path, dry_mix, pcm, trace_key) = self.resolve_wave_pcm(request, spatial)?;
         // A looping channel replays only a wave that marks its loop (scrape patches can draw
@@ -357,7 +369,7 @@ impl Audio {
                 .decoded
                 .get(&path)
                 .is_none_or(|wave| wave.loops);
-        self.start_wave(
+        let entity = self.start_wave(
             commands,
             request,
             Wave {
@@ -375,14 +387,14 @@ impl Audio {
                 follows: None,
             },
         )?;
-        Some(path)
+        Some((path, entity))
     }
     fn start_wave(
         &mut self,
         commands: &mut Commands,
         request: &SoundRequest,
         wave: Wave,
-    ) -> Option<()> {
+    ) -> Option<Entity> {
         let Wave {
             pcm,
             trace_key,
@@ -407,13 +419,7 @@ impl Audio {
         };
         let statics = ambient.is_some() || soundscape.is_some() || channel == channels::CHAN_STATIC;
         let claim = self.claim(commands, request, statics, channel)?;
-        let mix_class = if request.actor.is_some() {
-            "NPC"
-        } else if request.origin.is_none() && ambient.is_none() && !request.ui {
-            "Player"
-        } else {
-            ""
-        };
+        let mix_class = request_mix_class(request, ambient);
         let (gains, room_send, fold_mono) = self.start_gains(
             volume,
             &MixParams {
@@ -466,13 +472,14 @@ impl Audio {
                     music,
                     ui: request.ui,
                     emitter: request.emitter.map(|e| (e, request.name.clone())),
+                    is_patch: request.patch.is_some(),
                 },
                 voice,
             ))
             .id();
         self.record(claim, player);
         self.requested += 1;
-        Some(())
+        Some(player)
     }
 
     /// A VOX sentence request ("!NAME" or "#GROUP"), rendered from preloaded words. The
@@ -517,13 +524,7 @@ impl Audio {
         let claim = self.claim(commands, request, false, channels::CHAN_VOICE)?;
         let pcm = mixer::Pcm::parse(wav.into())?;
         let soundlevel = spatial.map_or(0., |s| s.1);
-        let mix_class = if request.actor.is_some() {
-            "NPC"
-        } else if request.origin.is_none() && !request.ui {
-            "Player"
-        } else {
-            ""
-        };
+        let mix_class = request_mix_class(request, None);
         let (gains, room_send, fold_mono) = self.start_gains(
             volume,
             &MixParams {
@@ -563,6 +564,7 @@ impl Audio {
                     music: false,
                     ui: request.ui,
                     emitter: None,
+                    is_patch: false,
                 },
                 self.mixer.play(pcm, start),
             ))
@@ -673,6 +675,16 @@ impl Audio {
     }
 }
 
+fn request_mix_class(request: &SoundRequest, ambient: Option<usize>) -> &'static str {
+    if request.actor.is_some() {
+        "NPC"
+    } else if request.origin.is_none() && ambient.is_none() && !request.ui {
+        "Player"
+    } else {
+        ""
+    }
+}
+
 pub(super) fn update_player(
     entity: Entity,
     player: &SoundPlayer,
@@ -713,6 +725,9 @@ pub(super) fn update_player(
             sink.set_speed(super::wav::playback_speed(pitch));
         }
         patched = true;
+    } else if player.is_patch {
+        ctx.commands.entity(entity).try_despawn();
+        return;
     }
     if !patched && let Some(sink) = sink {
         let ambient_override = player
@@ -770,5 +785,139 @@ mod tests {
         assert_eq!(follow_position(began, None, &scene.states), began);
         scene.states[0].killed = true;
         assert_eq!(follow_position(began, follows, &scene.states), began);
+    }
+
+    fn patch_test_app() -> bevy::prelude::App {
+        use super::super::late::{PreparedLateAudio, tests::test_audio};
+        use super::super::wav_bytes;
+        let world = modkit_core::World::default();
+        let mut audio = test_audio();
+        let mut game = crate::gameplay::Gameplay::synthetic(world);
+        let pcm = wav_bytes(&[0.25; 64], 1).unwrap().into();
+        audio.add(
+            PreparedLateAudio {
+                waves: vec![("scrape.wav".into(), pcm)],
+                ..Default::default()
+            },
+            &mut game,
+        );
+        let mut app = bevy::prelude::App::new();
+        app.insert_resource(audio);
+        app
+    }
+
+    #[test]
+    fn same_frame_patch_play_and_destroy_leaves_no_orphan_player() {
+        use super::super::{Audio, SoundPlayer, handle_emitter_request};
+        use bevy::ecs::system::RunSystemOnce;
+        use bevy::prelude::{Commands, ResMut};
+        use hl2_simulation::sounds::{PatchOp, SoundRequest, entity_emitter};
+
+        let mut app = patch_test_app();
+        let play_and_destroy = |mut commands: Commands, mut audio: ResMut<Audio>| {
+            let mut emitted = Vec::new();
+            let mut captions = Vec::new();
+            let play = SoundRequest::patch(
+                "scrape.wav",
+                entity_emitter(42),
+                PatchOp::Play {
+                    volume: 0.6,
+                    pitch: 100.,
+                },
+            );
+            let destroy = SoundRequest::patch("scrape.wav", entity_emitter(42), PatchOp::Destroy);
+            assert!(handle_emitter_request(
+                &mut commands,
+                &mut audio,
+                &play,
+                &mut emitted,
+                &mut captions,
+                (1.0, false, glam::Vec3::ZERO),
+            ));
+            assert_eq!(emitted.len(), 1);
+            assert!(handle_emitter_request(
+                &mut commands,
+                &mut audio,
+                &destroy,
+                &mut emitted,
+                &mut captions,
+                (1.0, false, glam::Vec3::ZERO),
+            ));
+            assert!(emitted.is_empty());
+        };
+        app.world_mut().run_system_once(play_and_destroy).unwrap();
+        assert_eq!(
+            app.world_mut()
+                .query::<&SoundPlayer>()
+                .iter(app.world())
+                .count(),
+            0,
+            "same-frame Play + Destroy must not leave an orphaned SoundPlayer"
+        );
+        assert!(app.world().resource::<Audio>().patches.is_empty());
+    }
+
+    #[test]
+    fn orphaned_patch_player_is_despawned_by_update_player() {
+        use super::super::{Audio, SoundPlayer, handle_emitter_request};
+        use super::{PlayerUpdateCtx, update_player};
+        use bevy::ecs::system::RunSystemOnce;
+        use bevy::prelude::{Commands, Entity, Query, ResMut};
+        use hl2_simulation::sounds::{PatchOp, SoundRequest, entity_emitter};
+
+        let mut app = patch_test_app();
+        let spawn_orphan = |mut commands: Commands, mut audio: ResMut<Audio>| {
+            let mut emitted = Vec::new();
+            let mut captions = Vec::new();
+            let play = SoundRequest::patch(
+                "scrape.wav",
+                entity_emitter(99),
+                PatchOp::Play {
+                    volume: 0.6,
+                    pitch: 100.,
+                },
+            );
+            handle_emitter_request(
+                &mut commands,
+                &mut audio,
+                &play,
+                &mut emitted,
+                &mut captions,
+                (2.0, false, glam::Vec3::ZERO),
+            );
+            audio.patches.clear();
+        };
+        app.world_mut().run_system_once(spawn_orphan).unwrap();
+        assert_eq!(
+            app.world_mut()
+                .query::<&SoundPlayer>()
+                .iter(app.world())
+                .count(),
+            1
+        );
+        let sweep = |mut commands: Commands,
+                     mut audio: ResMut<Audio>,
+                     players: Query<(Entity, &SoundPlayer)>| {
+            let states = Vec::new();
+            let mut ctx = PlayerUpdateCtx {
+                scene_time: 2.1,
+                states: &states,
+                listener: glam::Vec3::ZERO,
+                paused: false,
+                commands: &mut commands,
+            };
+            for (entity, player) in &players {
+                update_player(entity, player, None, &mut audio, &mut ctx);
+            }
+        };
+        app.world_mut().run_system_once(sweep).unwrap();
+        assert_eq!(
+            app.world_mut()
+                .query::<&SoundPlayer>()
+                .iter(app.world())
+                .count(),
+            0,
+            "update_player must despawn a patch SoundPlayer whose envelope is gone"
+        );
     }
 }

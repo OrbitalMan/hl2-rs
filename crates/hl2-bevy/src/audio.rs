@@ -266,6 +266,8 @@ pub struct SoundPlayer {
     ui: bool,
     /// The emitting entity/handle and cue, for StopSound and sound patches.
     emitter: Option<(u64, String)>,
+    /// Owned by an entry in `Audio::patches`; despawned if its patch is gone.
+    is_patch: bool,
 }
 /// `mute` (`--mute`) silences the map-start sounds spawned here; the mixer keeps it after.
 pub fn install(
@@ -423,6 +425,79 @@ fn trace_requests(
                 "actor_model":request.actor.as_ref().map(|a| a.model.as_str()),"entity":request.actor.as_ref().and_then(|a| a.entity)}));
     }
 }
+/// Processes `StopSound` and `CSoundEnvelopeController` patch requests for an emitter.
+/// Returns `true` when the request was consumed.
+fn handle_emitter_request(
+    commands: &mut Commands,
+    audio: &mut Audio,
+    request: &hl2_simulation::sounds::SoundRequest,
+    emitted: &mut Vec<(Entity, (u64, String))>,
+    captions: &mut Vec<hl2_ui::closecaption::Request>,
+    (time, paused, player): (f64, bool, glam::Vec3),
+) -> bool {
+    let Some(emitter) = request.emitter else {
+        return false;
+    };
+    let key = (emitter, request.name.clone());
+    let despawn = |commands: &mut Commands, emitted: &mut Vec<(Entity, (u64, String))>| {
+        emitted.retain(|(entity, owner)| {
+            if owner == &key {
+                commands.entity(*entity).try_despawn();
+                false
+            } else {
+                true
+            }
+        });
+    };
+    if request.stop {
+        despawn(commands, emitted);
+        audio.patches.remove(&key);
+        return true;
+    }
+    let Some(op) = request.patch else {
+        return false;
+    };
+    match op {
+        hl2_simulation::sounds::PatchOp::Play { volume, pitch } => {
+            despawn(commands, emitted);
+            audio.patches.insert(
+                key.clone(),
+                hl2_simulation::sounds::PatchEnvelope::new(volume, pitch, time),
+            );
+            let soundlevel = audio.library.draw_params(&request.name).2;
+            let spatial = request.origin.map(|o| (o, soundlevel));
+            // The patch loops (SoundCreate on a looping wave; cue points
+            // are not read, so the wave is assumed to loop).
+            if let Some((path, entity)) = audio.emit_entity(
+                commands,
+                request,
+                true,
+                (volume, pitch.max(1.), spatial),
+                (paused, None, None),
+            ) {
+                emitted.push((entity, key));
+                // CSoundPatch::StartSound captions the script name.
+                captions.extend(audio.caption(
+                    request,
+                    &path,
+                    Some(SOUND_PATCH_CAPTION_LENGTH),
+                    (request.origin, player),
+                ));
+            }
+        }
+        hl2_simulation::sounds::PatchOp::Destroy => {
+            despawn(commands, emitted);
+            audio.patches.remove(&key);
+        }
+        op => {
+            if let Some(envelope) = audio.patches.get_mut(&key) {
+                envelope.apply(op, time);
+            }
+        }
+    }
+    true
+}
+
 pub fn queue(
     mut commands: Commands,
     mut audio: ResMut<Audio>,
@@ -492,61 +567,15 @@ pub fn queue(
     }
     for request in std::mem::take(&mut game.sound_requests) {
         // CBaseEntity::StopSound(name) on the emitter, and CSoundEnvelopeController ops.
-        if let Some(emitter) = request.emitter {
-            let key = (emitter, request.name.clone());
-            let despawn = |commands: &mut Commands| {
-                for (entity, owner) in &emitted {
-                    if owner == &key {
-                        commands.entity(*entity).try_despawn();
-                    }
-                }
-            };
-            if request.stop {
-                despawn(&mut commands);
-                audio.patches.remove(&key);
-                continue;
-            }
-            if let Some(op) = request.patch {
-                let time = game.scene.time;
-                match op {
-                    hl2_simulation::sounds::PatchOp::Play { volume, pitch } => {
-                        despawn(&mut commands);
-                        audio.patches.insert(
-                            key,
-                            hl2_simulation::sounds::PatchEnvelope::new(volume, pitch, time),
-                        );
-                        let soundlevel = audio.library.draw_params(&request.name).2;
-                        let spatial = request.origin.map(|o| (o, soundlevel));
-                        // The patch loops (SoundCreate on a looping wave; cue points
-                        // are not read, so the wave is assumed to loop).
-                        if let Some(path) = audio.emit(
-                            &mut commands,
-                            &request,
-                            true,
-                            (volume, pitch.max(1.), spatial),
-                            (paused, None, None),
-                        ) {
-                            // CSoundPatch::StartSound captions the script name.
-                            captions.extend(audio.caption(
-                                &request,
-                                &path,
-                                Some(SOUND_PATCH_CAPTION_LENGTH),
-                                (request.origin, player),
-                            ));
-                        }
-                    }
-                    hl2_simulation::sounds::PatchOp::Destroy => {
-                        despawn(&mut commands);
-                        audio.patches.remove(&key);
-                    }
-                    op => {
-                        if let Some(envelope) = audio.patches.get_mut(&key) {
-                            envelope.apply(op, time);
-                        }
-                    }
-                }
-                continue;
-            }
+        if handle_emitter_request(
+            &mut commands,
+            &mut audio,
+            &request,
+            &mut emitted,
+            &mut captions,
+            (game.scene.time, paused, player),
+        ) {
+            continue;
         }
         // ambient_generic inputs replace, update, or stop that entity's own sound (SDK SendSound).
         if let Some(control) = request.ambient {

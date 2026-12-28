@@ -75,6 +75,9 @@ impl ScrapeTracker {
             }
         }
         for event in strongest.into_values() {
+            if !alive(event.entity) {
+                continue;
+            }
             let volume = friction_volume(event.energy);
             if volume <= MIN_VOLUME {
                 continue;
@@ -229,6 +232,22 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].emitter, Some(entity_emitter(2)));
         assert!(matches!(out[0].patch, Some(PatchOp::Destroy)));
+    }
+
+    #[test]
+    fn killed_entity_never_starts_a_scrape_patch() {
+        let mut tracker = ScrapeTracker::default();
+        let mut out = Vec::new();
+        tracker.update(
+            &[ev(7, "SolidMetal.ScrapeRough", 15500.)],
+            |id| id != 7,
+            3.0,
+            &mut out,
+        );
+        assert!(
+            out.is_empty(),
+            "killed entity must emit neither Play nor Destroy, got {out:?}"
+        );
     }
 
     fn sliding_crate_world() -> modkit_core::World {

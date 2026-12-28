@@ -1,5 +1,27 @@
 # MODLOG
 
+## 2026-12-28 - Stop orphaned physics scrape loops on killed/same-frame patches
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: `crates/hl2-simulation/src/physics_scrapes.rs` skips `!alive(event.entity)` before calling `apply_event`;
+  `crates/hl2-bevy/src/audio.rs` extracts `handle_emitter_request` (tightening `queue` from 171 to 125 lines in
+  `scripts/checks/architecture-baseline.json`) and tracks same-frame spawned patch entities in `emitted` so a
+  same-frame `PatchOp::Destroy` or `stop` despawns them; `crates/hl2-bevy/src/audio/playback.rs` marks patch players
+  (`SoundPlayer::is_patch`) and despawns any whose `Audio::patches` entry is gone. Added unit tests in both crates and
+  removed the resolved entry from `docs/prompt-backlog.md`.
+- Why: when a killed entity or gib (such as a destroyed `npc_cscanner`'s metallic debris) slid on the ground,
+  `ScrapeTracker::update` emitted `PatchOp::Play` and immediately `PatchOp::Destroy` in the same tick; `audio::queue`
+  snapshotted `emitted` before the loop so `Destroy` missed the just-spawned looping entity, and `update_player` kept
+  playing it forever without a patch envelope.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-simulation physics_scrapes` (4 passed),
+  `cargo test -p hl2-bevy audio::` (33 passed, including new same-frame `Play`+`Destroy` and orphaned-patch tests),
+  headless `d1_trainstation_02` `--audio-trace` run spawning and destroying an `npc_cscanner` on the square (no stuck
+  scrapes), and full workspace validation.
+- Result: killed/non-alive bodies never start scrape patches, same-frame `Play`+`Destroy` leaves zero `SoundPlayer`
+  entities, and any orphaned patch player is despawned on the next update.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (#3 — passer-by retrying an unreachable seat behind the gate).
+
 ## 2026-12-28 - Hide HUD flashlight indicator with `sv_infinite_aux_power 1`
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

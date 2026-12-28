@@ -111,17 +111,6 @@ this file as `backlog`, when the game runs from a checkout.
 - *Where to look*: the lamps and `switch.wall` of `station_cellar` in the map file, the catalog `lamp.ceiling.dome`; the
   lights around the stairs, among them the crosshair's wall `station_cellar/ground/stairwell/wall_max_x`.
 
-### Metal scraping loops play on the empty square
-
-- *Seen*: `d1_trainstation_02` with its extension, the square by the player start, 2026-12-28, the player asked "what's
-  that noise?". Four `SolidMetal.ScrapeRough` loops played on at ground level with no entity, for 20 s and more, and
-  nothing was to be seen at the nearest one. A scrape should stop when nothing scrapes.
-- *Try it*: `drone listen player recent 500`; the places were (-2903, -1108, 1), (-2587, -977, 4), (-2572, -1151, 1)
-  and (-2648, -1348, -1).
-- *Suspected*: a guess: friction loops of physics objects that were removed or went to sleep without stopping them.
-- *Tried*: nothing; what started them has not been traced. `drone geometry` showed no physics prop near the nearest.
-- *Where to look*: the start and stop of physics scrape sounds.
-
 ### A slanted shadow hangs under the ceiling on the pool hall's wall
 
 - *Seen*: `d1_trainstation_02` with its extension, the station cellar's pool hall, 2026-12-28, reported by the player.
