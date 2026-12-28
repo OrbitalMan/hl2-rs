@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2026-12-28 - Release and cool down unreachable actbusy hints on path failure
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: `crates/hl2-simulation/src/ai/actbusy.rs` tracks consecutive `TASK_ACTBUSY_GET_PATH_TO_ACTBUSY` failures
+  (`path_failures`) and recently unreachable hints (`failed_hints`, 30 s cooldown); on path failure `fail_path`
+  releases the hint, clears `forced_hint` if it matched, backs off for 2 s before retrying (and clears `forced` after
+  3 consecutive failures so it falls back to `SEARCH_TIME`), and `crates/hl2-simulation/src/ai/runtime/actbusy_host.rs`
+  skips hints in `hint_unreachable` during `HintSearch::offer`. Added unit test
+  `unreachable_hint_is_released_cooled_down_and_replaced` and removed the resolved entry from `docs/prompt-backlog.md`.
+- Why: when a forced actbusy hint had no valid path (e.g. a `citizen_random_individual` behind the Combine gate on
+  `d1_trainstation_02` picking a cellar chair), `self.hint` was never released and `self.forced` bypassed `next_search`,
+  causing an infinite `SCHED_ACTBUSY_START_BUSYING` -> `SCHED_FAIL` loop every tick (7500+ schedule changes).
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-simulation actbusy` (25 passed), 600-frame headless `d1_trainstation_02`
+  run checking `bevy-report.json` (max `schedule_changes` 19 across all NPCs, no spin), and full workspace validation.
+- Result: unreachable hints are unlocked, skipped for 30 s so another reachable seat can be picked, and forced searches
+  back off cleanly instead of spinning.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (#2 — plaza scanner hovering on one spot behind the Combine gate).
+
 ## 2026-12-28 - Stop orphaned physics scrape loops on killed/same-frame patches
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

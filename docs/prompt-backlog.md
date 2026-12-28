@@ -138,14 +138,3 @@ this file as `backlog`, when the game runs from a checkout.
 - *Where to look*: the city scanner's schedules and flying to its `path_corner`s (the first is
   `pathscanner_1_path_1`).
 
-### A passer-by retries an unreachable seat for ever behind the gate
-
-- *Seen*: `d1_trainstation_02` with its extension, 2026-12-28. A `citizen_random_individual` stood at (-1844, -320, -4)
-  with over 7500 schedule changes, `SCHED_FAIL` after `TASK_ACTBUSY_GET_PATH_TO_ACTBUSY`, forced to
-  `ACT_BUSY_SIT_CHAIR` at (-3164, -960, -96). She should give that seat up and take another or leave.
-- *Try it*: `npc_dump 1200`, then `npc_dump id <her id>` twice; `schedule_changes` climbs.
-- *Suspected*: a guess: the forced hint is kept after the path fails; the seat, likely one of the extension's in the
-  station cellar, has no route from there.
-- *Tried*: nothing.
-- *Where to look*: the actbusy behaviour's handling of a failed path; the map's actbusy goal (id 386, search range
-  9999) and the seats it may pick.

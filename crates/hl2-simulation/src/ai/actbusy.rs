@@ -28,6 +28,10 @@ pub const HINT_WORLD_WORK_POSITION: i32 = 12;
 pub const HINT_NPC_EXIT_POINT: i32 = 903;
 /// SelectScheduleForLeaving: an NPC this near its exit point is done.
 const EXIT_REACHED_DISTANCE: f32 = 64.;
+/// Seconds to skip a hint after `TASK_ACTBUSY_GET_PATH_TO_ACTBUSY` fails to route to it.
+const FAILED_HINT_COOLDOWN: f64 = 30.;
+/// Consecutive path failures before giving up a forced search and falling back to `SEARCH_TIME`.
+const MAX_PATH_FAILURES: u8 = 3;
 
 const SCHEDULES: &[(&str, &str)] = &[
     (
@@ -240,6 +244,12 @@ pub struct ActBusy {
     /// The NPC reached its exit: the host removes it.
     #[serde(skip)]
     pub remove: bool,
+    /// Consecutive `TASK_ACTBUSY_GET_PATH_TO_ACTBUSY` failures (`m_iNumConsecutivePathFailures`).
+    #[serde(skip)]
+    pub(crate) path_failures: u8,
+    /// Hints that recently failed pathing (`(hint_entity, retry_after)`), skipped until expiry.
+    #[serde(skip)]
+    pub(crate) failed_hints: Vec<(usize, f64)>,
 }
 impl ActBusy {
     /// Enable(goal, range, visible only).
@@ -257,6 +267,8 @@ impl ActBusy {
         self.next_search = now + SEARCH_TIME;
         self.end_busy_at = 0.;
         self.search_range = range;
+        self.path_failures = 0;
+        self.failed_hints.clear();
     }
     /// ForceActBusy (no see entity; the caller sets the named hint, the teleport and the forced
     /// activity).
@@ -321,15 +333,55 @@ impl ActBusy {
         self.use_nearest = false;
         self.moving_to_busy = false;
         self.leaving = false;
+        self.path_failures = 0;
     }
     fn release_hint(&mut self) {
         if let Some(hint) = self.hint.take() {
             self.released.push(hint.entity);
         }
     }
+    /// Whether `entity` recently failed pathing and should be skipped in hint selection.
+    pub fn hint_unreachable(&self, entity: usize, now: f64) -> bool {
+        self.failed_hints
+            .iter()
+            .any(|&(e, until)| e == entity && until > now)
+    }
+    fn search_ready(&self, now: f64) -> bool {
+        (self.forced && self.path_failures == 0) || self.next_search < now
+    }
+    /// Releases an unreachable hint, cools it down so another can be picked, and backs off.
+    fn fail_path(&mut self, origin: Vec3, now: f64) {
+        self.failed_hints.retain(|&(_, until)| until > now);
+        if self.leaving
+            && self.hint.as_ref().is_some_and(|h| {
+                h.exit && (h.origin - origin).abs().element_sum() < EXIT_REACHED_DISTANCE
+            })
+        {
+            return;
+        }
+        if let Some(hint) = self.hint.take() {
+            self.released.push(hint.entity);
+            if std::mem::take(&mut self.moving_to_busy) {
+                self.hint_outputs.push((hint.entity, "OnNPCStoppedUsing"));
+                self.outputs.push("OnNPCAbortedMoveTo");
+            }
+            self.failed_hints
+                .push((hint.entity, now + FAILED_HINT_COOLDOWN));
+            if self.forced_hint == Some(hint.entity) {
+                self.forced_hint = None;
+            }
+        }
+        self.path_failures = self.path_failures.saturating_add(1);
+        if self.path_failures >= MAX_PATH_FAILURES {
+            self.forced = false;
+            self.next_search = now + SEARCH_TIME;
+        } else {
+            self.next_search = now + 2.;
+        }
+    }
     /// Whether the host should look for a hint this think.
     pub fn wants_hint(&self, now: f64) -> bool {
-        self.enabled && !self.busy && self.hint.is_none() && (self.forced || self.next_search < now)
+        self.enabled && !self.busy && self.hint.is_none() && self.search_ready(now)
     }
     /// IsCurScheduleOverridable (non-combat): idle stand or no schedule.
     fn overridable(npc: &AiNpc) -> bool {
@@ -337,8 +389,11 @@ impl ActBusy {
     }
     /// CanSelectSchedule.
     pub fn can_select(&self, npc: &AiNpc, now: f64) -> bool {
-        if self.busy || self.forced {
+        if self.busy {
             return true;
+        }
+        if self.forced {
+            return self.path_failures == 0 || self.next_search < now;
         }
         self.enabled && Self::overridable(npc) && self.next_search < now
     }
@@ -393,7 +448,7 @@ impl ActBusy {
             return Some("SCHED_ACTBUSY_BUSY");
         }
         // SelectScheduleWhileNotBusy.
-        if self.forced || self.next_search < ctx.now {
+        if self.search_ready(ctx.now) {
             self.next_search = if self.forced {
                 ctx.now + 2.
             } else {
@@ -517,10 +572,14 @@ impl Behavior for ActBusy {
         Some(match task {
             "TASK_ACTBUSY_GET_PATH_TO_ACTBUSY" => match &self.hint {
                 Some(hint) if motor.path_with(hint.origin, self.move_style()) => {
+                    self.path_failures = 0;
                     motor.arrive_facing(hint.yaw);
                     TaskStatus::Complete
                 }
-                _ => TaskStatus::Failed,
+                _ => {
+                    self.fail_path(ctx.origin, ctx.now);
+                    TaskStatus::Failed
+                }
             },
             "TASK_ACTBUSY_WALK_PATH_TO_BUSY" => {
                 self.start_walk_task(npc, motor);
@@ -1119,5 +1178,111 @@ mod tests {
         assert_eq!(a.released, vec![10]);
         assert_eq!(motor.tried, vec!["enter_bench", "exit_bench"]);
         assert_eq!(motor.auto_moves, vec![false, true, true]);
+    }
+
+    #[test]
+    fn unreachable_hint_is_released_cooled_down_and_replaced() {
+        struct RejectingMotor {
+            blocked: Vec3,
+        }
+        impl Motor for RejectingMotor {
+            fn set_activity(&mut self, _: &str) {}
+            fn activity_finished(&self) -> bool {
+                true
+            }
+            fn stop_moving(&mut self) -> bool {
+                true
+            }
+            fn face(&mut self, _: Goal) -> bool {
+                true
+            }
+            fn path_to(&mut self, goal: Vec3, _: bool) -> bool {
+                goal != self.blocked
+            }
+            fn movement(&self) -> super::super::schedule::MoveStatus {
+                super::super::schedule::MoveStatus::Arrived
+            }
+        }
+        let anim = BusyAnim {
+            name: "ACT_BUSY_SIT_CHAIR".into(),
+            activity: "ACT_BUSY_SIT_CHAIR".into(),
+            ..Default::default()
+        };
+        let bad = BusyHint {
+            entity: 501,
+            origin: Vec3::new(-3164., -960., -96.),
+            yaw: 0.,
+            anim: anim.clone(),
+            exit: false,
+            teleport: false,
+        };
+        let good = BusyHint {
+            entity: 502,
+            origin: Vec3::new(-1800., -300., -4.),
+            yaw: 90.,
+            anim,
+            exit: false,
+            teleport: false,
+        };
+        let mut npc = AiNpc::default();
+        let mut a = ActBusy::default();
+        a.force(Some(386), 9999., None, false, &mut npc, 10.);
+        a.forced_hint = Some(bad.entity);
+        a.candidate = Some(bad.clone());
+        let ctx_at = |now: f64| Context {
+            now,
+            ..Default::default()
+        };
+        assert_eq!(
+            a.turn(&mut npc, &ctx_at(10.), Some("SCHED_IDLE_STAND"))
+                .as_deref(),
+            Some("SCHED_ACTBUSY_START_BUSYING")
+        );
+        let mut motor = RejectingMotor {
+            blocked: bad.origin,
+        };
+        assert_eq!(
+            a.start_task(
+                &mut npc,
+                "TASK_ACTBUSY_GET_PATH_TO_ACTBUSY",
+                &TaskArg::Number(0.),
+                &ctx_at(10.1),
+                &mut motor,
+            ),
+            Some(TaskStatus::Failed)
+        );
+        // Unreachable hint is released, cleared from forced_hint, and cooled down.
+        assert!(a.hint.is_none());
+        assert_eq!(a.forced_hint, None);
+        assert_eq!(a.released, vec![bad.entity]);
+        assert!(a.hint_unreachable(bad.entity, 10.2));
+        // Does not spin SCHED_FAIL on the next tick.
+        assert!(!a.can_select(&npc, 10.2));
+        assert!(!a.wants_hint(10.2));
+        // After the 2 s backoff, accepts a reachable replacement hint and resets failure count.
+        assert!(a.wants_hint(12.2));
+        a.candidate = Some(good.clone());
+        assert_eq!(
+            a.turn(&mut npc, &ctx_at(12.2), Some("SCHED_IDLE_STAND"))
+                .as_deref(),
+            Some("SCHED_ACTBUSY_START_BUSYING")
+        );
+        assert_eq!(
+            a.start_task(
+                &mut npc,
+                "TASK_ACTBUSY_GET_PATH_TO_ACTBUSY",
+                &TaskArg::Number(0.),
+                &ctx_at(12.3),
+                &mut motor,
+            ),
+            Some(TaskStatus::Complete)
+        );
+        assert_eq!(a.path_failures, 0);
+        // After MAX_PATH_FAILURES consecutive failures, forced mode gives up cleanly.
+        for i in 0..MAX_PATH_FAILURES {
+            a.hint = Some(bad.clone());
+            a.fail_path(Vec3::ZERO, 20. + f64::from(i));
+        }
+        assert!(!a.forced);
     }
 }
