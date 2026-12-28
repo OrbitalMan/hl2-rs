@@ -1,0 +1,5 @@
+# Every room of the station is walked to: python3 .agents/skills/hl2-map-ext/scripts/map_test.py <this file>
+load d1_trainstation_02_ext.jsonc
+wait 6
+do map_ext status
+console walk nodes and \d+ links added(?![\s\S]*no route reaches)

@@ -4,8 +4,9 @@ Openings in curved walls splay evenly (2026-12-28): the sides of a window, door 
 to both sides where both faces of the wall curve, and are square to a straight face. Look at the round bay of
 `d1_trainstation_02` from `setpos -1036.322388 -1344.665283 64.031250; setang 44.616192 -117.131805 0`. Run
 `cargo test --locked -p hl2-map-extensions --lib -- splay curve door`, and in the packaged game
-`python3 .agents/skills/hl2-map-ext/scripts/map_test.py plugins/hl2-map-extensions/game-tests/curved/steps.txt`. The hinge
-edge of an open door leaf is black. Windows is **not tested**. See MODLOG "Openings in curved walls splay evenly".
+`python3 .agents/skills/hl2-map-ext/scripts/map_test.py plugins/hl2-map-extensions/game-tests/curved/steps.txt`; with
+`game-tests/routes/steps.txt` it checks that every room of the station is walked to. The hinge edge of an open door leaf is
+black. Windows is **not tested**. See MODLOG "Openings in curved walls splay evenly".
 
 Map extensions start from a building template (2026-12-28): `map_ext template`, or the example `map_template` from a shell,
 tells a map's facades with doors, windows, storeys and free rooms, and prints a building to paste. On the station it agrees

@@ -390,3 +390,37 @@ fn the_openings_of_the_stations_round_bay_splay_evenly() {
     }
     assert_eq!(seen, ["bay_arch", "bay_arch_south"]);
 }
+
+/// Walk points stand straight before a window, whose sides may splay, and follow the way through
+/// what is walked through.
+#[test]
+fn walk_points_go_aslant_only_through_what_is_walked_through() {
+    let library = crate::Library::parse(crate::DESCRIPTORS, crate::MAPS).unwrap();
+    let file = &library.maps[0];
+    let catalog = file.local.as_deref().unwrap_or(&library.catalog);
+    let buildings = (0..file.buildings.len())
+        .map(|n| lower::building(&file.buildings, n, catalog).unwrap())
+        .collect::<Vec<_>>();
+    let bay = |b: &&crate::plan::Building| b.facades.iter().any(|f| f.id == "bay_arch");
+    let bay = buildings.iter().find(bay).unwrap();
+    for facade in &bay.facades {
+        for slot in facade.placed.iter().filter(|slot| slot.splay.is_some()) {
+            let facing = slot.wall.facing;
+            let along = |down: f32, aslant: f32| {
+                let mut hole = slot.hole();
+                hole.rect.min.y -= down;
+                for way in &mut hole.splay.as_mut().unwrap().ways {
+                    way.x += aslant;
+                }
+                let depth = slot.wall.reach(hole.rect);
+                let mut nav = modkit_core::world_extension::NavSpace::default();
+                crate::nav::through((facing, depth, hole), bay, &mut nav);
+                let places = nav.points.iter().chain(&nav.fill);
+                let off = places.map(|p| (p[facing.tangents().0] - slot.at[0]).abs());
+                off.fold(0., f32::max)
+            };
+            assert!(along(0., 0.3) < 0.01, "{}: a window", facade.id);
+            assert!(along(32., 0.3) > 10., "{}: walked through", facade.id);
+        }
+    }
+}

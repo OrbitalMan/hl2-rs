@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2026-12-28 - Characters walk into the station's round bay again
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Fixed, `hl2-map-extensions`: since "Openings in curved walls splay evenly" (below) no route led into or out of the round
+  bay of `d1_trainstation_02`, and Barney there could not follow the player. The walk points under its two windows had moved
+  with the splay, to 15 units aside, and the links through the passage were no longer made, probably because each point
+  tries only its nearest few. The points of a window stand straight before it again; those of a passage or a door follow
+  the way through it.
+- Fixed, `map_test.py`: `console` also reads the answer of the last `do`, which the console log does not have.
+- Tested how (M1 Pro, macOS): the packaged game, hidden and muted, before the splay, with it and with this fix: Barney, told
+  to follow, leaves the bay for the corridor and comes back towards it as he did before the splay, and the walk points and
+  links around the bay are the same again. In the round test room the door and the passage that go aslant are linked on
+  both sides. A unit test of the points; `game-tests/routes/steps.txt`, new, fails when a room of the station has no route; the
+  full validation.
+- Still broken or not tested: a room full of walk points can still lose its door this way, since the choice of links does not
+  look for one through each opening; `map_ext status` names such a room. Windows and Linux are **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: nothing for openings.
+
 ## 2026-12-28 - Openings in curved walls splay evenly
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
@@ -18,11 +37,11 @@
   test room of `game-tests/curved`, with its door closed and open; the full validation.
 - Result: both windows of the station's bay lean the same angle to each side. The doorway from the bay to the corridor
   already was square to the corridor's flat wall and is unchanged, as is every other opening of the station and of the test
-  file; of the walk points only those at the two windows moved, which nobody uses.
+  file.
 - Limits: a wall that curves with its height keeps upright sides. A door that opens both ways or is a model may brush its
   side by about a unit where the wall runs aslant to the facade. Leaves stay flat to the facade's axis.
-- Still broken or not tested: the hinge edge of an open leaf is black, because its light is baked with the door closed; not
-  from this change. Frame time, Windows and Linux are **not tested**.
+- Still broken or not tested: the hinge edge of an open leaf is black, in flat walls too, probably because its light is baked
+  with the door closed; not from this change. Frame time, Windows and Linux are **not tested**.
 - Plugin rules read: yes; exceptions: none.
 - Next: nothing for openings.
 

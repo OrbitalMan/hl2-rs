@@ -19,6 +19,9 @@ pub(crate) const APPROACH: f32 = 40.;
 /// Where a route leaves a facade for the map's own ground.
 const OUTDOORS: [f32; 2] = [40., 120.];
 
+/// An opening this far over the floor inside is a window: higher than anyone steps.
+const SILL: f32 = 18.;
+
 /// A facade opening: the facing of its wall, the planes of its two sides and its hole.
 pub(crate) type Opening = (Facing, (f32, f32), Hole);
 
@@ -91,26 +94,34 @@ fn doors(storey: &Storey, nav: &mut NavSpace) {
 
 /// Points either side of a facade opening, and out on the ground before it. Inside, a window's
 /// point is on the floor under it.
-fn through((facing, depth, hole): Opening, building: &Building, nav: &mut NavSpace) {
-    let (a, b) = facing.tangents();
-    let mut middle = Vec3::ZERO;
-    middle[b] = hole.rect.min.y;
+pub(crate) fn through((facing, depth, hole): Opening, building: &Building, nav: &mut NavSpace) {
     let (inner, face) = match facing.sign > 0. {
         true => depth,
         false => (depth.1, depth.0),
     };
-    let at = |plane: f32| {
-        let mut point = middle;
+    let at = |hole: Hole, plane: f32| {
+        let mut point = Vec3::ZERO;
+        let (a, b) = facing.tangents();
+        (point[a], point[b]) = (hole.centre(plane), hole.rect.min.y);
         point[facing.axis] = plane;
-        point[a] = hole.centre(plane);
         point
     };
-    let inside = at(inner - facing.sign * APPROACH);
-    nav.points
-        .push(inside.with_z(floor_under(building, inside)));
-    nav.fill.push(at((inner + face) / 2.));
-    nav.points
-        .extend(OUTDOORS.map(|out| at(face + facing.sign * out)));
+    let inside = |hole: Hole| {
+        let point = at(hole, inner - facing.sign * APPROACH);
+        point.with_z(floor_under(building, point))
+    };
+    // Nobody walks through a window, aslant or not: its points are straight before it.
+    let hole = match hole.rect.min.y - inside(hole).z > SILL {
+        true => Hole {
+            splay: None,
+            ..hole
+        },
+        false => hole,
+    };
+    nav.points.push(inside(hole));
+    nav.fill.push(at(hole, (inner + face) / 2.));
+    let out = OUTDOORS.map(|out| at(hole, face + facing.sign * out));
+    nav.points.extend(out);
 }
 
 /// The floor under `point` of the room it is in, or its own height outside them.

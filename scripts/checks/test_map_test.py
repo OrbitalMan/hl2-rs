@@ -40,6 +40,24 @@ class MapTestTests(unittest.TestCase):
         self.assertEqual(out.getvalue().splitlines(), [
             "FAILED   3 light > 40: 3.0", "ok       4 console yes: yes", "2 passed, 1 failed"])
 
+    def test_the_console_check_reads_the_reply_of_the_last_command(self):
+        class Game:
+            log = "before\n"
+
+            def console(self):
+                return self.log
+
+            def send(self, _line):
+                self.log += "logged\n"
+                return "answered"
+
+        test = map_test.Test(Game(), map_test.Path())
+        test.run("do", "status")
+        for said, expected in (("answered", True), ("logged", True), ("before", False)):
+            self.assertEqual(test.run("console", said)[0], expected, said)
+        test.run("use", "0.01")
+        self.assertFalse(test.run("console", "answered")[0])
+
     def test_nothing_runs_after_a_file_that_did_not_load(self):
         ran = []
         with contextlib.redirect_stdout(io.StringIO()):

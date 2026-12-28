@@ -80,6 +80,7 @@ class Test:
         self.game, self.folder = game, folder
         self.data: dict = {}
         self.style, self.since = "", 0
+        self.reply = ""  # Of the last command: the console log does not have it.
 
     def run(self, name: str, argument: str) -> tuple[bool | None, str]:
         """Whether a check passed (`None`: the step checks nothing), and what was found."""
@@ -94,7 +95,7 @@ class Test:
         self.game.ready(self.data["map"])
         if file.parent.name != "maps":
             file = placed(file, self.game.folder / "test")
-        self.since = len(self.game.console())
+        self.since, self.reply = len(self.game.console()), ""
         lines, bad = self.game.load(file, self.style)
         return not bad, "; ".join(lines)
 
@@ -105,7 +106,7 @@ class Test:
         return None, ""
 
     def step_use(self, argument: str) -> tuple[None, str]:
-        self.since = len(self.game.console())
+        self.since, self.reply = len(self.game.console()), ""
         self.game.send("+use")
         try:
             time.sleep(float(argument or 0.1))
@@ -114,8 +115,9 @@ class Test:
         return None, ""
 
     def step_do(self, argument: str) -> tuple[None, str]:
-        self.since = len(self.game.console())
-        return None, self.game.send(argument).strip()
+        self.since, self.reply = len(self.game.console()), ""
+        self.reply = self.game.send(argument).strip()
+        return None, self.reply
 
     def step_wait(self, argument: str) -> tuple[None, str]:
         time.sleep(float(argument))
@@ -129,7 +131,7 @@ class Test:
         return (found < limit if argument[0] == "<" else found > limit), f"{found:.1f}"
 
     def step_console(self, argument: str) -> tuple[bool, str]:
-        text = self.game.console()[self.since:]
+        text = f"{self.reply}\n{self.game.console()[self.since:]}"
         found = re.search(argument, text)
         return bool(found), found[0] if found else "not said"
 
