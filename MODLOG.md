@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-28 - Set per-agent default drone styles and document drone options in `prompt/commands.md`
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `Theme::default_finish()` and `Theme::eye()` (`plugins/hl2-debug/src/drone.rs`) giving each agent
+  its signature default look (all tailless): `claude` (wood + white eye), `agy` (enamel white + blue eye), `codex`
+  (matte grayish white + obsidian black eye), `opencode` (chrome black + crisp white eye); updated
+  `OverlayPainter::draw_core_eye` (`plugins/hl2-debug/src/overlay.rs`) to render dark eye colors as a glossy
+  obsidian lens with a crisp specular glint; documented `drone finish`, `color`, `eye`, `tail`, `clear`, and `keep`
+  in `plugins/hl2-debug/src/prompt/commands.md` and added assertions in `drone/tests.rs`. Zero core changes.
+- Why: owner requested distinct, pristine default Portal-core styles per agent and clear agent prompt docs.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --features bevy` (241 passed), in-game `d1_trainstation_02`
+  4-drone default lineup capture (`claude`, `agy`, `codex`, `opencode`), and full workspace validation.
+- Result: all 4 agents spawn with their signature default finish and eye cleanly, and full validation passes.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: ready for the owner's next request.
+
 ## 2026-12-28 - Add pristine drone surface finishes (`enamel`, `chrome`, `metal`, `matte`, `wood`, `scanner`)
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

@@ -29,9 +29,12 @@ It can also use its ears and body:
   distance and caption; the answer comes when the seconds (25 at most) are over. `drone listen <name> recent [radius]`
   answers at once.
 - `drone say <name> <sound> [sound ...]`: the player hears installed sounds from it, voice lines too; NPCs do not. Words
-  instead of a sound (`drone say <name> follow me`) list lines that say so. Wait for a line to end before your last message: the drone goes with it.
+  instead of a sound (`drone say <name> follow me`) list lines that say so. A temporary drone stays until its queued line finishes.
 - `drone anim <name> [sequence|off]`: alone, lists what its body can do; `flare` opens the face, `retract` closes it.
 - `drone flashlight <name> 1`: before a full picture of a dark place.
+- Style & flight options: `drone finish <name> <enamel|chrome|metal|matte|wood|scanner>`, `drone color <name> <r g b|theme>`,
+  `drone eye <name> <r g b|theme|off>`, `drone tail <name> <0|1>`, `drone clear <name> <0|1>` (push clear of solid brushes),
+  `drone keep <name> <0|1>` (stay after the request ends).
 
 The same question with nothing changed answers `unchanged`; a picture's old file is still right.
 `drone picture <name> low force` draws anyway, as after a change of light alone.

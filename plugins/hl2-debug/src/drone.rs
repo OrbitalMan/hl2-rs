@@ -75,6 +75,26 @@ impl Theme {
             Self::Opencode => [0.62, 0.62, 0.62],
         }
     }
+
+    /// Its signature glowing core eye colour (sRGB).
+    pub const fn eye(self) -> [f32; 3] {
+        match self {
+            Self::Claude => [0.96, 0.96, 0.98],
+            Self::Agy => [0.28, 0.64, 1.0],
+            Self::Codex => [0.05, 0.06, 0.08],
+            Self::Opencode => [0.96, 0.97, 1.0],
+        }
+    }
+
+    /// Its signature default surface finish.
+    pub const fn default_finish(self) -> Finish {
+        match self {
+            Self::Claude => Finish::Wood,
+            Self::Agy => Finish::Enamel,
+            Self::Codex => Finish::Matte,
+            Self::Opencode => Finish::Chrome,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -129,15 +149,21 @@ impl Finish {
     pub fn default_tint(self, theme: Theme) -> [f32; 3] {
         match self {
             Self::Enamel => [0.58, 0.60, 0.64],
-            Self::Chrome => [0.20, 0.22, 0.26],
+            Self::Chrome => match theme {
+                Theme::Opencode => [0.05, 0.05, 0.07],
+                _ => [0.20, 0.22, 0.26],
+            },
             Self::Metal => {
                 let [r, g, b] = theme.label();
                 [r * 0.55 + 0.08, g * 0.55 + 0.08, b * 0.55 + 0.08]
             }
-            Self::Matte => {
-                let [r, g, b] = theme.label();
-                [r * 0.65, g * 0.65, b * 0.65]
-            }
+            Self::Matte => match theme {
+                Theme::Codex => [0.50, 0.52, 0.55],
+                _ => {
+                    let [r, g, b] = theme.label();
+                    [r * 0.65, g * 0.65, b * 0.65]
+                }
+            },
             Self::Wood => [0.45, 0.28, 0.15],
             Self::Scanner => theme.tint(),
         }
@@ -158,7 +184,7 @@ impl Eye {
     /// The sRGB glow colour for `theme`, or `None` when off.
     pub fn color(self, theme: Theme) -> Option<[f32; 3]> {
         match self {
-            Self::Theme => Some(theme.label()),
+            Self::Theme => Some(theme.eye()),
             Self::Color(rgb) => Some(rgb),
             Self::Off => None,
         }
@@ -667,7 +693,7 @@ impl Roster {
                 tail: false,
                 eye: Eye::Theme,
                 color: None,
-                finish: Finish::default(),
+                finish: theme.default_finish(),
                 temporary,
             }),
         }
