@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-28 - Crash under water with Advanced motion blur
+
+- Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
+- Changed: core gained `bloom::WaterOverlaySet` for the underwater warp; `hl2-advanced-options` orders its weapon blur
+  before it.
+- Why: the owner's game quit with a wgpu validation error (`main_texture_b` sampled and drawn to in one pass). Both passes
+  swap the main textures of the view model camera and nothing ordered them, so the scheduler could run them side by side.
+  It needs an eye under water, a weapon moving and Advanced motion blur.
+- Tested how (M1 Pro, macOS): the new test `reconstruction_is_ordered_against_every_core_pass_that_swaps_the_view` fails
+  without the new order and passes with it (`cargo test -p hl2-advanced-options --features bevy`); a hidden game with a
+  copy of the player's settings, standing in the station's pool and switching weapons, drew the warp and ran on.
+- Result: no validation error in that run. The crash itself was not reproduced on the old build: it is a race.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: nothing for this crash.
+
 ## 2026-12-28 - A demo that is played: "Here, Lamarr"
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

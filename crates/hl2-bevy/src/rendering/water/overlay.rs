@@ -89,6 +89,7 @@ impl bevy::app::Plugin for Plugin {
                 .add_systems(
                     Core3d,
                     draw.in_set(Core3dSystems::PostProcess)
+                        .in_set(bloom::WaterOverlaySet)
                         .after(bloom::MotionBlurSet)
                         .before(bloom::BloomSet)
                         .before(tonemapping),

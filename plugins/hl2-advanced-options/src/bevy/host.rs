@@ -1,4 +1,5 @@
 use crate::bevy::{BlurFrame, Hl2AdvancedOptionsPlugin, PrepareBlurSet, ReconstructionSet};
+use bevy::ecs::schedule::Schedule;
 use bevy::prelude::{
     App, Commands, Entity, IntoScheduleConfigs, PostStartup, PostUpdate, Query, Res, ResMut,
     Visibility, With, Without,
@@ -27,14 +28,19 @@ pub fn install(_app: &mut App) {
         );
     install_diagnostics(_app);
     if let Some(render) = _app.get_sub_app_mut(bevy::render::RenderApp) {
-        render.configure_sets(
-            bevy::core_pipeline::schedule::Core3d,
-            // Each pass that swaps the view's main textures is ordered against the others.
-            ReconstructionSet
-                .after(hl2_bevy::bloom::MotionBlurSet)
-                .before(hl2_bevy::bloom::BloomSet),
-        );
+        render.edit_schedule(bevy::core_pipeline::schedule::Core3d, order_reconstruction);
     }
+}
+
+/// Each pass that swaps the view's main textures is ordered against the others. The scheduler
+/// cannot tell: they only read the `ViewTarget`.
+fn order_reconstruction(schedule: &mut Schedule) {
+    schedule.configure_sets(
+        ReconstructionSet
+            .after(hl2_bevy::bloom::MotionBlurSet)
+            .before(hl2_bevy::bloom::WaterOverlaySet)
+            .before(hl2_bevy::bloom::BloomSet),
+    );
 }
 
 fn frame_flags(
@@ -230,5 +236,40 @@ mod tests {
             ),
             (false, false, true)
         );
+    }
+
+    #[test]
+    fn reconstruction_is_ordered_against_every_core_pass_that_swaps_the_view() {
+        use super::order_reconstruction;
+        use crate::bevy::ReconstructionSet;
+        use bevy::ecs::{
+            schedule::{LogLevel, Schedule, ScheduleBuildSettings, SystemSet},
+            world::World,
+        };
+        use bevy::prelude::{IntoScheduleConfigs, ResMut, Resource};
+        use hl2_bevy::bloom::{BloomSet, MotionBlurSet, WaterOverlaySet};
+
+        #[derive(Resource)]
+        struct MainTextures;
+        fn swaps(_: ResMut<MainTextures>) {}
+
+        for core in [
+            MotionBlurSet.intern(),
+            WaterOverlaySet.intern(),
+            BloomSet.intern(),
+        ] {
+            let mut schedule = Schedule::default();
+            order_reconstruction(&mut schedule);
+            schedule.set_build_settings(ScheduleBuildSettings {
+                ambiguity_detection: LogLevel::Error,
+                ..Default::default()
+            });
+            schedule.add_systems((swaps.in_set(ReconstructionSet), swaps.in_set(core)));
+            let mut world = World::new();
+            world.insert_resource(MainTextures);
+            if let Err(error) = schedule.initialize(&mut world) {
+                panic!("the order against {core:?} is left to chance: {error:?}");
+            }
+        }
     }
 }

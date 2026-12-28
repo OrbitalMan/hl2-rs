@@ -45,6 +45,11 @@ pub struct BloomSet;
 /// the other's swap just made its target (a wgpu validation error that quits the game).
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MotionBlurSet;
+/// The underwater warp of a view, after [`MotionBlurSet`] and before [`BloomSet`], as the engine
+/// draws its underwater overlay once the view models are in the picture (`viewrender.cpp`:
+/// `DrawViewModels` before `DrawUnderwaterOverlay`).
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct WaterOverlaySet;
 pub struct SourceBloomPlugin;
 impl Plugin for SourceBloomPlugin {
     fn build(&self, app: &mut App) {
