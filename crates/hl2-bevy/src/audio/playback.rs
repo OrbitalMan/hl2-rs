@@ -401,13 +401,9 @@ impl Audio {
         let soundlevel =
             spatial.map_or_else(|| self.library.params(&request.name).soundlevel, |s| s.1);
         let music = hl2_simulation::sounds::is_music(dry_mix, soundlevel);
-        let channel = request
-            .channel
-            .unwrap_or_else(|| self.library.params(&request.name).channel);
-        let channel = if preset.is_some() {
-            channels::CHAN_STATIC
-        } else {
-            channel
+        let channel = match preset {
+            Some(_) => channels::CHAN_STATIC,
+            None => (request.channel).unwrap_or_else(|| self.library.params(&request.name).channel),
         };
         let statics = ambient.is_some() || soundscape.is_some() || channel == channels::CHAN_STATIC;
         let claim = self.claim(commands, request, statics, channel)?;
@@ -456,6 +452,7 @@ impl Audio {
                 SoundPlayer {
                     // The premix key for distance variants (traces show the mix chosen).
                     path: trace_key,
+                    cue: super::direct::Cue::of(request, ambient),
                     queued_frame: self.frame,
                     observed: false,
                     volume,
@@ -547,12 +544,12 @@ impl Audio {
             speed: 1.,
             paused,
         };
-        let voice = self.mixer.play(pcm, start);
         let player = commands
             .spawn((
                 crate::campaign::MapOwned,
                 SoundPlayer {
                     path: path.clone(),
+                    cue: super::direct::Cue::of(request, None),
                     queued_frame: self.frame,
                     observed: false,
                     volume,
@@ -567,19 +564,19 @@ impl Audio {
                     ui: request.ui,
                     emitter: None,
                 },
-                voice,
+                self.mixer.play(pcm, start),
             ))
             .id();
         self.record(claim, player);
         self.requested += 1;
-        if let Some((token, duration)) = caption {
-            captions.push(hl2_ui::closecaption::Request {
+        captions.extend(
+            caption.map(|(token, duration)| hl2_ui::closecaption::Request {
                 token,
                 duration,
                 from_player: false,
                 gender: None,
-            });
-        }
+            }),
+        );
         Some(path)
     }
 

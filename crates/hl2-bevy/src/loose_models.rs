@@ -1,24 +1,30 @@
 //! Installed models shown without an entity: nothing in the simulation, the physics, the saves
 //! or the map's entity list knows of them. A model is read on a worker thread the first time
-//! it is asked for, stands in its first sequence's first pose, is lit where it is as any studio
-//! model, and only the player's own camera draws it ([`LAYER`]), so monitors, reflections and
+//! it is asked for, stands in its first sequence's first pose unless its owner plays another
+//! ([`Playing`], `moving`), is lit where it is as any studio model, and only the player's own camera draws it ([`LAYER`]), so monitors, reflections and
 //! point views never do.
 use crate::{
     assets::MaterialData,
     effects::{self, ModelPart},
     gameplay::Gameplay,
+    gpu_skinning::Skeleton,
     rendering::{self, ModelCache, SourceMaterial},
     runtime_props::RuntimeProps,
     ui_host::Console,
 };
 use bevy::camera::visibility::RenderLayers;
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::{
-    App, Assets, Commands, Component, DetectChangesMut, Entity, Handle, Image, IntoScheduleConfigs,
-    Mesh, Mesh3d, MeshMaterial3d, Plugin, PostUpdate, Query, Res, ResMut, Resource, Transform,
-    TransformSystems, Vec3, Visibility, With, resource_exists,
+    App, Assets, Commands, Component, DetectChangesMut, Image, IntoScheduleConfigs, Mesh, Mesh3d,
+    MeshMaterial3d, Plugin, PostUpdate, Res, ResMut, Resource, Transform, TransformSystems, Vec3,
+    Visibility, resource_exists,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
+
+mod moving;
+pub use moving::Sequence;
+use moving::{Bones, Draws, Joints, Moving, Roots};
 
 /// The render layer of these models; only the player's world camera shows it.
 pub(crate) const LAYER: usize = 8;
@@ -32,6 +38,16 @@ pub struct LooseModel {
     /// Linear; above 1 brightens.
     pub tint: [f32; 3],
     pub visible: bool,
+    /// The sequence it is in; `None` for how it stands otherwise.
+    pub playing: Option<Playing>,
+}
+
+/// A moment of one of a model's sequences, by its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Playing {
+    pub sequence: String,
+    /// Since it began. One that does not loop stays at its end.
+    pub seconds: f32,
 }
 
 /// The models to show, by a name their owner chooses.
@@ -58,7 +74,16 @@ impl LooseModels {
     /// The model of `name` in its own space, once it is read; the same `Arc` while it stays.
     pub fn triangles(&self, name: &str) -> Option<&Triangles> {
         match self.parts.get(&self.wanted.get(name)?.model)? {
-            Parts::Ready(_, triangles) => Some(triangles),
+            Parts::Ready { triangles, .. } => Some(triangles),
+            _ => None,
+        }
+    }
+    /// The sequences the model of `name` can play by itself, in its own order, once it is read.
+    pub fn sequences(&self, name: &str) -> Option<&[Sequence]> {
+        match self.parts.get(&self.wanted.get(name)?.model)? {
+            Parts::Ready { moving, .. } => {
+                Some(moving.as_ref().map_or(&[], |moving| &moving.sequences))
+            }
             _ => None,
         }
     }
@@ -72,7 +97,9 @@ pub type Triangles = Arc<[[glam::Vec3; 3]]>;
 
 struct Shown {
     model: String,
-    draws: Vec<(Entity, Handle<SourceMaterial>)>,
+    draws: Draws,
+    /// Of a model in a sequence.
+    bones: Option<Bones>,
     /// Where it was lit last.
     lit: Option<glam::Vec3>,
     tint: [f32; 3],
@@ -82,7 +109,11 @@ type Slot = Arc<Mutex<Option<Result<Loaded, String>>>>;
 
 enum Parts {
     Loading(Slot),
-    Ready(Vec<ModelPart>, Triangles),
+    Ready {
+        still: Vec<ModelPart>,
+        triangles: Triangles,
+        moving: Option<Box<Moving>>,
+    },
     Failed,
 }
 
@@ -91,6 +122,7 @@ struct Loaded {
     definitions: BTreeMap<String, MaterialData>,
     meshes: Vec<(String, Mesh)>,
     triangles: Triangles,
+    moving: Option<Box<Moving>>,
 }
 
 pub(crate) struct LooseModelsPlugin;
@@ -119,14 +151,46 @@ type RenderAssets<'w> = (
     ResMut<'w, Assets<Mesh>>,
     ResMut<'w, Assets<SourceMaterial>>,
     ResMut<'w, Assets<Image>>,
+    ResMut<'w, Assets<SkinnedMeshInverseBindposes>>,
 );
+/// What a mesh and its material on the graphics card are made of.
+type MapMaterials<'a> = (
+    &'a ModelCache,
+    &'a mut Assets<Mesh>,
+    &'a mut Assets<SourceMaterial>,
+);
+
+impl Shown {
+    /// Whether these draws can show `wanted`: the same model, and with bones for a sequence.
+    fn fits(&self, wanted: &LooseModel, parts: &BTreeMap<String, Parts>) -> bool {
+        self.model == wanted.model && self.bones.is_some() == wanted.moves(parts.get(&self.model))
+    }
+    fn despawn(&self, commands: &mut Commands) {
+        for (entity, _) in &self.draws {
+            commands.entity(*entity).try_despawn();
+        }
+        if let Some(bones) = &self.bones {
+            bones.despawn(commands);
+        }
+    }
+}
+
+impl LooseModel {
+    /// Whether it is in a sequence that its model has.
+    fn moves(&self, parts: Option<&Parts>) -> bool {
+        let (Some(playing), Some(Parts::Ready { moving, .. })) = (&self.playing, parts) else {
+            return false;
+        };
+        (moving.as_ref()).is_some_and(|moving| moving.knows(&playing.sequence))
+    }
+}
 
 fn present(
     mut commands: Commands,
     mut models: ResMut<LooseModels>,
     (game, console, caps, mut props, mut cache): MapContent,
-    (mut meshes, mut materials, mut images): RenderAssets,
-    mut draws: Query<(&mut Transform, &mut Visibility), With<LooseDraw>>,
+    (mut meshes, mut materials, mut images, mut binds): RenderAssets,
+    (mut draws, mut joints): (Roots, Joints),
 ) {
     let LooseModels {
         wanted,
@@ -134,11 +198,9 @@ fn present(
         parts,
     } = &mut *models;
     shown.retain(|name, shown| {
-        let keep = wanted.get(name).is_some_and(|w| w.model == shown.model);
+        let keep = (wanted.get(name)).is_some_and(|w| shown.fits(w, parts));
         if !keep {
-            for (entity, _) in &shown.draws {
-                commands.entity(*entity).try_despawn();
-            }
+            shown.despawn(&mut commands);
         }
         keep
     });
@@ -156,21 +218,37 @@ fn present(
                 &mut cache,
                 (&mut meshes, &mut materials, &mut images),
             );
-            let Parts::Ready(ready, _) = part else {
+            let moves = wanted.moves(Some(part));
+            let Parts::Ready { still, moving, .. } = part else {
                 continue;
             };
-            let draws = spawn(&mut commands, ready, &mut materials, transform);
+            let moving = moving.as_deref_mut().filter(|_| moves);
+            let bones = (moving.as_deref()).map(|m| m.bones(&mut commands, &mut binds, transform));
+            let ready = match moving {
+                Some(moving) => moving.parts((&cache, &mut meshes, &mut materials)),
+                None => still,
+            };
+            let skeleton = bones.as_ref().map(|bones| &bones.skeleton);
+            let draws = spawn(&mut commands, (ready, skeleton), &mut materials, transform);
             shown.insert(
                 name.clone(),
                 Shown {
                     model: wanted.model.clone(),
                     draws,
+                    bones,
                     lit: None,
                     tint: wanted.tint,
                 },
             );
         }
         let shown = shown.get_mut(name).expect("inserted above");
+        if let (Some(bones), Some(playing)) = (&mut shown.bones, &wanted.playing)
+            && let Some(Parts::Ready { moving, .. }) = parts.get(&wanted.model)
+            && let Some(moving) = moving
+        {
+            let queries = (&mut draws, &mut joints);
+            moving.update(bones, (playing, transform), queries);
+        }
         let seen = match wanted.visible {
             true => Visibility::Visible,
             false => Visibility::Hidden,
@@ -204,10 +282,10 @@ struct LooseDraw;
 
 fn spawn(
     commands: &mut Commands,
-    parts: &[ModelPart],
+    (parts, skeleton): (&[ModelPart], Option<&Skeleton>),
     materials: &mut Assets<SourceMaterial>,
     transform: Transform,
-) -> Vec<(Entity, Handle<SourceMaterial>)> {
+) -> Draws {
     let mut draws = Vec::with_capacity(parts.len());
     for (mesh, material) in parts {
         // Its own copy, for its light and colour.
@@ -215,13 +293,16 @@ fn spawn(
             continue;
         };
         let own = materials.add(own);
-        let entity = commands.spawn((
+        let mut entity = commands.spawn((
             LooseDraw,
             Mesh3d(mesh.clone()),
             MeshMaterial3d(own.clone()),
             transform,
             RenderLayers::layer(LAYER),
         ));
+        if let Some(skeleton) = skeleton {
+            entity.insert(skeleton.component());
+        }
         draws.push((entity.id(), own));
     }
     draws
@@ -278,6 +359,12 @@ fn read(
         corners.iter().map(move |ends| ends.each_ref().map(corner))
     });
     let triangles = triangles.collect();
+    let known_defs = [&definitions, &known.defs];
+    let moving = Moving::read(vfs, model, video.root_lod(), known_defs);
+    let moving = moving.unwrap_or_else(|error| {
+        bevy::log::warn!("{model}: no sequences: {error:#}");
+        None
+    });
     let models = BTreeMap::from([(model.to_owned(), surfaces)]);
     let mut built = effects::prebuild_models(models, &definitions, &known.defs);
     Ok(Loaded {
@@ -285,6 +372,7 @@ fn read(
         definitions,
         meshes: built.remove(model).unwrap_or_default(),
         triangles,
+        moving: moving.map(Box::new),
     })
 }
 
@@ -310,7 +398,11 @@ fn install(
                 let material = effects::part_material(&name, cache, materials);
                 (meshes.add(mesh), material)
             });
-            Parts::Ready(ready.collect(), loaded.triangles)
+            Parts::Ready {
+                still: ready.collect(),
+                triangles: loaded.triangles,
+                moving: loaded.moving,
+            }
         }
         Err(error) => {
             bevy::log::warn!("{model}: {error}");
@@ -333,6 +425,7 @@ mod tests {
             rotation: glam::Quat::IDENTITY,
             tint: [1.; 3],
             visible: true,
+            playing: None,
         };
         models.show("one", at(1.));
         models.show("two", at(2.));
@@ -342,9 +435,22 @@ mod tests {
         // Not read yet.
         assert!(models.triangles("one").is_none());
         let read: Triangles = Arc::new([[glam::Vec3::ZERO; 3]]);
-        let ready = Parts::Ready(Vec::new(), read);
+        assert!(models.sequences("one").is_none());
+        let ready = Parts::Ready {
+            still: Vec::new(),
+            triangles: read,
+            moving: None,
+        };
         models.parts.insert("models/a.mdl".into(), ready);
         assert_eq!(models.triangles("two").unwrap().len(), 1);
+        // Without bones there is nothing to play, and no asking makes it move.
+        assert!(models.sequences("one").unwrap().is_empty());
+        let mut asked = at(3.);
+        asked.playing = Some(Playing {
+            sequence: "open".into(),
+            seconds: 0.,
+        });
+        assert!(!asked.moves(models.parts.get("models/a.mdl")));
         models.remove("one");
         assert!(models.triangles("one").is_none() && !models.idle());
     }

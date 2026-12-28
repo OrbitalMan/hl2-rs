@@ -11,20 +11,28 @@ use bevy::prelude::{App, IntoScheduleConfigs, Real, Res, ResMut, Resource, Time,
 use glam::{Vec2, Vec3};
 use hl2_bevy::canvas_renderer::Hud;
 use hl2_bevy::extensions::{Context, Input, RuntimeExtension};
-use hl2_bevy::loose_models::{LooseModel, LooseModels};
+use hl2_bevy::loose_models::{LooseModel, LooseModels, Playing};
 use hl2_bevy::point_view::PointViews;
 use hl2_bevy::{gameplay::Gameplay, simulation::Simulation, ui_host::Console};
 use hl2_simulation::view_control::View;
 use serde_json::{Value, json};
+use source_assets::captions::Captions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+mod abilities;
+mod beams;
 mod fingerprint;
 mod pictures;
+mod sound_log;
+mod voices;
 
 const MODEL: &str = "models/combine_scanner.mdl";
 /// Farther than this the body is a speck, and its outline shows also where nothing hides it.
 const PLAIN_SIGHT: f32 = 1500.;
+/// A body nearer than this to the eye on the screen is not drawn: the player walks through it
+/// and would see nothing else.
+const IN_THE_FACE: f32 = 48.;
 /// How far above the body its name stands, in units.
 const TAG_HEIGHT: f32 = 20.;
 
@@ -33,6 +41,7 @@ struct State {
     roster: Roster,
     survey: Survey,
     pictures: pictures::Pictures,
+    abilities: abilities::Abilities,
     /// The last answer of each drone to a question, and whether it was said to be unchanged.
     answers: BTreeMap<(String, String), (u64, bool)>,
     /// The body's contour, once its model is read.
@@ -51,6 +60,10 @@ struct State {
 pub(super) struct Hangar(Arc<Mutex<State>>);
 
 impl Hangar {
+    /// Whether the console waits for something a drone still has to tell.
+    pub fn busy(&self) -> bool {
+        self.state().abilities.busy()
+    }
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -59,6 +72,7 @@ impl Hangar {
 struct Drones {
     hangar: Hangar,
     prompt: prompt::Control,
+    captions: Option<Arc<Captions>>,
     /// The view last put before the player.
     view: Option<View>,
 }
@@ -71,12 +85,17 @@ pub(super) fn install(app: &mut App, prompt: prompt::Control) {
     simulation.extensions.push(Box::new(Drones {
         hangar: hangar.clone(),
         prompt,
+        captions: None,
         view: None,
     }));
     let busy = |hangar: Res<Hangar>| {
         let state = hangar.state();
-        !state.roster.drones.is_empty() || !state.shown.is_empty() || state.pictures.busy()
+        !state.roster.drones.is_empty()
+            || !state.shown.is_empty()
+            || state.pictures.busy()
+            || state.abilities.listening()
     };
+    sound_log::install(app);
     app.insert_resource(hangar)
         .add_systems(Update, fly.run_if(busy).after(prompt::drive));
 }
@@ -106,7 +125,7 @@ fn fly(
     sim: Res<Simulation>,
     mut models: ResMut<LooseModels>,
     mut views: ResMut<PointViews>,
-    mut console: ResMut<Console>,
+    (mut console, mut senses): (ResMut<Console>, abilities::Senses),
 ) {
     let mut state = hangar.state();
     let state = &mut *state;
@@ -132,8 +151,13 @@ fn fly(
         }
         there
     });
+    let eye = Vec3::from_array(sim.view_origin().to_array());
     for drone in &state.roster.drones {
         let body = &drone.body;
+        let playing = drone.sequence.as_ref().map(|(sequence, seconds)| Playing {
+            sequence: sequence.clone(),
+            seconds: *seconds,
+        });
         let model = LooseModel {
             model: MODEL.to_owned(),
             origin: body.pose.origin + body.bob(),
@@ -142,7 +166,9 @@ fn fly(
             // From inside it would cover the view.
             visible: state.veil == 0
                 && watched.as_ref() != Some(&drone.name)
+                && body.pose.origin.distance(eye) >= IN_THE_FACE
                 && !sim.background_level,
+            playing,
         };
         models.show(&model_name(&drone.name), model);
         if state.silhouette.is_none() {
@@ -151,7 +177,8 @@ fn fly(
         }
         state.shown.insert(drone.name.clone());
     }
-    for line in state.pictures.step(&mut views) {
+    let told = state.use_abilities(&mut senses, (&sim, &console), &models);
+    for line in state.pictures.step(&mut views).into_iter().chain(told) {
         console.source.log(line);
     }
 }
@@ -177,45 +204,58 @@ impl State {
         let gone = self.roster.remove(which);
         for name in &gone {
             self.pictures.forget(name);
+            self.abilities.forget(name);
             self.contours.remove(name);
             self.answers.retain(|(drone, _), _| drone != name);
         }
         gone
     }
 
-    /// Carries a command out and returns the line that answers it.
+    /// Carries a command out and returns the lines that answer it, none if they come later.
     fn command(
         &mut self,
         command: Command,
         (sim, game): (&Simulation, &Gameplay),
         temporary: bool,
-    ) -> Result<String, String> {
-        let (name, order) = match command {
+    ) -> Result<Vec<String>, String> {
+        let line = match command {
             Command::List => {
                 let drones: Vec<Value> = self.roster.drones.iter().map(drone::place).collect();
                 let watched = self.roster.watched().map(|d| &d.name);
                 let told = json!({"drones": drones, "watched": watched});
-                return Ok(drone::told("list", told));
+                drone::told("list", told)
             }
             Command::Spawn { name, theme, at } => {
                 let at = at.map(Vec3::from_array);
                 (self.roster).spawn((&name, theme), at, &|i| beside(sim, i), temporary)?;
-                return Ok(self.told("spawn", &name));
+                self.told("spawn", &name)
             }
             Command::Remove(name) => {
                 self.roster.get(&name)?;
-                return Ok(removed(&self.remove(|d| d.name == name)));
+                removed(&self.remove(|d| d.name == name))
             }
-            Command::RemoveAll => return Ok(removed(&self.remove(|_| true))),
+            Command::RemoveAll => removed(&self.remove(|_| true)),
             Command::WatchOff => {
                 self.roster.watch(None);
-                return Ok(format!("{PREFIX} watch off"));
+                format!("{PREFIX} watch off")
             }
             Command::Order(name, Order::Picture { quality, force }) if name == drone::PLAYER => {
-                return self.picture((&name, quality), (sim, game), player(sim), force);
+                self.picture((&name, quality), (sim, game), player(sim), force)?
             }
-            Command::Order(name, order) => (name, order),
+            Command::Order(name, order) => self.order(name, order, (sim, game))?,
+            Command::Ability(name, ability) => {
+                return self.ability((name, ability), (sim, game), temporary);
+            }
         };
+        Ok(vec![line])
+    }
+
+    fn order(
+        &mut self,
+        name: String,
+        order: Order,
+        (sim, game): (&Simulation, &Gameplay),
+    ) -> Result<String, String> {
         let drone = self.roster.get_mut(&name)?;
         if drone.follow {
             // The last frame's place would be behind the player.
@@ -272,7 +312,7 @@ impl State {
         pose: Pose,
         force: bool,
     ) -> Result<String, String> {
-        let print = fingerprint::picture(now, pose, quality);
+        let print = fingerprint::picture(now, pose, quality, &abilities::lights(&self.roster));
         self.pictures.ask((name, quality), pose, print, force)
     }
 
@@ -365,13 +405,23 @@ impl RuntimeExtension for Drones {
         let answer = match game.filter(|_| !sim.background_level && !sim.loading) {
             Some(game) => {
                 let temporary = self.prompt.serving();
-                (self.hangar.state()).command(command, (sim, game), temporary)
+                let mut state = self.hangar.state();
+                state.abilities.read(&self.captions);
+                state.command(command, (sim, game), temporary)
             }
             None => Err("a drone needs a loaded map".to_owned()),
         };
-        ui.source
-            .log(answer.unwrap_or_else(|error| format!("{PREFIX}: {error}")));
+        for line in answer.unwrap_or_else(|error| vec![format!("{PREFIX}: {error}")]) {
+            ui.source.log(line);
+        }
         true
+    }
+
+    fn gameplay_captions(&mut self, hud: &hl2_ui::closecaption::CaptionHud) {
+        let known = |known: &Arc<Captions>| Arc::ptr_eq(known, &hud.captions);
+        if !self.captions.as_ref().is_some_and(known) {
+            self.captions = Some(hud.captions.clone());
+        }
     }
 
     /// Each frame, so that the view also changes and moves while the game is paused.
@@ -433,6 +483,9 @@ impl RuntimeExtension for Drones {
             let origin = body.pose.origin + body.bob();
             let way = origin - camera.origin;
             let (along, away) = (way.normalize_or_zero(), way.length());
+            if away < IN_THE_FACE {
+                continue;
+            }
             let wall = || (context.simulation.physics).impact_ray(camera.origin, along, away);
             let lost = away > PLAIN_SIGHT || wall().is_some();
             if let (true, Some(silhouette)) = (lost, &mut state.silhouette) {
@@ -456,6 +509,7 @@ impl RuntimeExtension for Drones {
         state.roster.leave();
         state.answers.clear();
         state.pictures.forget_all();
+        state.abilities.map_changed();
         state.survey = Survey::default();
     }
 

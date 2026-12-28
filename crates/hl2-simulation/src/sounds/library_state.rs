@@ -19,3 +19,10 @@ pub struct Library {
     pub errors: BTreeMap<String, String>,
     pub played: usize,
 }
+
+impl Library {
+    /// The sound scripts' names, in lower case and in order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.keys().map(String::as_str)
+    }
+}

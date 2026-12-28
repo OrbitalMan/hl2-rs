@@ -17,6 +17,8 @@ mod exec_script;
 pub mod extensions;
 mod eyes;
 mod flashlight;
+pub use audio::{Audio, LateAudio, SoundPlayer, observe as observe_sounds};
+pub use flashlight::{ExtraBeam, beam, hull_fraction};
 mod fog;
 mod frame_pacing;
 pub mod gameplay;

@@ -129,6 +129,8 @@ struct Running {
     calls: Mutex<Receiver<Call>>,
     _server: mcp::Server,
     waiting: Option<Waiting>,
+    /// Something a command asked of a drone is still being told.
+    telling: bool,
     /// A `look` that waits for its pictures.
     looking: Option<SyncSender<Result<String, String>>>,
     shot_asked: bool,
@@ -270,7 +272,7 @@ pub(super) fn drive(
     mut ui: ResMut<Console>,
     mut sim: ResMut<Simulation>,
     mut game: Option<ResMut<Gameplay>>,
-    messages: Option<Res<Messages>>,
+    (messages, drones): (Option<Res<Messages>>, Option<Res<super::drones::Hangar>>),
 ) {
     let mut state = control.state();
     let Some(mut job) = state.line.turn(|next| next.begins(&mut ui)) else {
@@ -284,6 +286,9 @@ pub(super) fn drive(
         .running
         .as_mut()
         .map_or(folder.clone(), |running| running.pictured(folder, host));
+    if let Some(running) = &mut job.running {
+        running.telling = drones.is_some_and(|drones| drones.busy());
+    }
     let outcome = job.step(folder, &mut ui, &mut sim, game.as_deref_mut());
     let mut state = control.state();
     state.serving = false;
@@ -400,6 +405,7 @@ impl Job {
             calls: Mutex::new(received),
             _server: server,
             waiting: None,
+            telling: false,
             looking: None,
             shot_asked: false,
             commands: 0,
@@ -453,7 +459,8 @@ impl Running {
                 waiting.later = later.len();
                 waiting.changed = Instant::now();
             }
-            let changing = sim.loading || game.is_some_and(|game| game.swapping_world());
+            let swapping = game.is_some_and(|game| game.swapping_world());
+            let changing = self.telling || sim.loading || swapping;
             let quiet = !changing && waiting.changed.elapsed() >= QUIET;
             if quiet || waiting.since.elapsed() >= LONGEST {
                 let mut answer = waiting.printed;

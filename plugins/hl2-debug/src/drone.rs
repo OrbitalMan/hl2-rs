@@ -9,6 +9,7 @@ use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use source_ui::console::command::{Arg, Outcome, Spec};
 
+pub mod ability;
 pub mod silhouette;
 pub mod survey;
 
@@ -131,20 +132,38 @@ pub enum Command {
     RemoveAll,
     WatchOff,
     Order(String, Order),
+    /// An empty name is the only drone's.
+    Ability(String, ability::Ability),
 }
 
 /// In place of a drone's name: the player's own view, for a picture without the drones.
 pub const PLAYER: &str = "player";
 
 const VERBS: &[&str] = &[
-    "spawn", "remove", "go", "look", "turn", "follow", "stay", "pos", "map", "npc", "geometry",
-    "picture", "watch", "status",
+    "spawn",
+    "remove",
+    "go",
+    "look",
+    "turn",
+    "follow",
+    "stay",
+    "pos",
+    "map",
+    "npc",
+    "geometry",
+    "picture",
+    "watch",
+    "status",
+    "listen",
+    "say",
+    "anim",
+    "flashlight",
 ];
 
 pub const fn spec<C: Host>() -> Spec<C> {
     Spec {
         name: COMMAND,
-        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text]]: an agent's flying point of view; alone, list them",
+        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
         args: &[
             Arg::Values(VERBS),
             Arg::Free,
@@ -188,6 +207,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         return Ok(Command::List);
     };
     let verb = verb.to_ascii_lowercase();
+    if let Some(command) = ability::parse(&verb, rest) {
+        return command;
+    }
     let Some((name, rest)) = rest.split_first() else {
         if verb == "list" {
             return Ok(Command::List);
@@ -219,6 +241,12 @@ fn usage(verb: &str) -> String {
         "picture" => "picture <name|player> [low|full] [force]",
         "watch" => "watch <name|off>",
         "status" => "status <name> [text]",
+        "listen" => {
+            "listen [name|player] [radius] [seconds], or listen [name|player] recent [radius]"
+        }
+        "say" => "say <name> <sound> [sound ...]",
+        "anim" => "anim <name> [sequence|off]",
+        "flashlight" => "flashlight [name] <0|1>",
         _ if VERBS.contains(&verb) => return format!("usage: drone {verb} <name>"),
         _ => return format!("unknown word {verb}; one of {}", VERBS.join(", ")),
     };
@@ -365,6 +393,8 @@ impl Pose {
             Vec3::new(100., side * out, 6.),
             Vec3::new(100., -side * (out + 12.), 22.),
             Vec3::new(-70., side * out, 24.),
+            // A passage no wider than the player.
+            Vec3::new(-84. - 30. * (index / 2) as f32, side * 8., 26.),
         ];
         let mut best = (0., Vec3::ZERO);
         for way in places {
@@ -430,6 +460,9 @@ pub struct Drone {
     pub follow: bool,
     /// Set by its agent; empty for none.
     pub status: String,
+    pub flashlight: bool,
+    /// The sequence its model is in and for how long, in seconds.
+    pub sequence: Option<(String, f32)>,
     /// Made for one request: it goes when that ends.
     pub temporary: bool,
 }
@@ -457,6 +490,18 @@ impl Roster {
         let absent = self.absent(name);
         let found = self.drones.iter_mut().find(|d| d.name == name);
         found.ok_or(absent)
+    }
+
+    /// The drone an order without a name is for.
+    pub fn only(&self) -> Result<&Drone, String> {
+        match &self.drones[..] {
+            [only] => Ok(only),
+            [] => Err("no drone; drone spawn <name>".to_owned()),
+            several => {
+                let names: Vec<&str> = several.iter().map(|d| d.name.as_str()).collect();
+                Err(format!("whose? there are {}", names.join(", ")))
+            }
+        }
     }
 
     fn absent(&self, name: &str) -> String {
@@ -501,6 +546,8 @@ impl Roster {
                 }),
                 follow: at.is_none(),
                 status: String::new(),
+                flashlight: false,
+                sequence: None,
                 temporary,
             }),
         }
@@ -523,6 +570,9 @@ impl Roster {
                 drone.pose = place(index);
             }
             drone.body.fly(drone.pose, seconds);
+            if let Some((_, played)) = &mut drone.sequence {
+                *played += seconds;
+            }
         }
     }
 
@@ -611,7 +661,7 @@ pub fn place(drone: &Drone) -> serde_json::Value {
     serde_json::json!({
         "name": drone.name, "agent": drone.theme, "origin": origin.to_array().map(tenth),
         "pitch": tenth(pitch), "yaw": tenth(yaw), "following": drone.follow,
-        "temporary": drone.temporary,
+        "temporary": drone.temporary, "flashlight": drone.flashlight,
     })
 }
 

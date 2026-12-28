@@ -6031,6 +6031,20 @@ full picture. Lists are hashed without the clock; pictures by what they show (po
 entities, lights, impacts). The outline is the set of outer edges as the eye sees them, kept
 until the eye has moved by 3 % of its distance, and projected each frame.
 
+Ears, voice, sequences and light (2026-12-28) are the plugin's too, in `drone/ability.rs` (words)
+and `bevy/drones/` (`abilities`, `sound_log`, `voices`, `beams`). Core has only hooks that name no
+drone: what a `SoundPlayer` is and where, `Audio::play_at` and the reading of waves for it,
+`ExtraBeam` (a light with the flashlight's shape; the shader adds all of them up, where it took
+the first), and `LooseModel::playing` (a sequence of a loose model, on bones of its own).
+
+- What a drone says is played, not requested from the simulation: `play_at` starts the voice in the
+  mixer. The NPCs' hearing list is separate from it, and it goes round the map's microphones, whose
+  outputs could start something.
+- The log reads voices as they start, so it holds what the player could hear, whoever asked for it.
+  It runs while there is a drone or a `listen`.
+- Nothing collides with a drone. What stood in the way in narrow places was the body before the
+  player's eyes, so it is hidden there and has a place behind the player.
+
 Rejected: an entity as the body (saves, triggers, NPC senses and the entity budget would all need
 exceptions); a drone that circles the player (no cheaper than following, crosses the crosshair
 and makes every answer new); a renderer of its own for the low picture (measured: not needed).

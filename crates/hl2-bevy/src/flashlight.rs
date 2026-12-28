@@ -73,6 +73,55 @@ fn view(camera: &Transform) -> (glam::Vec3, glam::Vec3, glam::Vec3, glam::Vec3) 
     )
 }
 
+/// Marks a light like the flashlight's that is not the player's ([`beam`]).
+#[derive(bevy::prelude::Component)]
+pub struct ExtraBeam;
+
+/// What an entity needs to shine like the flashlight from any place; the owner of the entity
+/// moves it. It lights the world and models, point views included, but not the weapon in the
+/// player's hands, and it is light only: the simulation knows nothing of it.
+pub fn beam(light: Light, ui: Option<&Console>) -> (ExtraBeam, Transform, SpotLight) {
+    let shadows = depth::enabled(Some(light), high_shadows(ui));
+    (
+        ExtraBeam,
+        spot_transform(light),
+        depth::spot(light, shadows),
+    )
+}
+
+/// How far a ±4 unit hull gets from one point to another (1: all the way).
+pub fn hull_fraction(
+    physics: &hl2_simulation::physics::Physics,
+    from: glam::Vec3,
+    to: glam::Vec3,
+) -> f32 {
+    let delta = to - from;
+    let length = delta.length();
+    if length < 1e-3 {
+        return 1.;
+    }
+    physics
+        .impact_hull(from, delta / length, length, glam::Vec3::splat(4.))
+        .map_or(1., |hit| {
+            ((hit.position - from).length() / length).clamp(0., 1.)
+        })
+}
+
+/// Whether the settings ask for beams that cast shadows.
+fn high_shadows(ui: Option<&Console>) -> bool {
+    ui.is_some_and(|ui| {
+        ui.source.config.video.advanced.shadow_detail == hl2_ui::config::ShadowDetail::High
+    })
+}
+
+fn spot_transform(light: Light) -> Transform {
+    let bevy = |v: glam::Vec3| crate::source_to_bevy(Vec3::from_array(v.to_array()));
+    Transform::from_translation(bevy(light.origin))
+        .looking_to(bevy(light.direction), bevy(light.up))
+}
+
+type Lights = (&'static mut Transform, &'static mut SpotLight);
+
 type Scene<'w> = (
     Option<Res<'w, Console>>,
     Option<ResMut<'w, Gameplay>>,
@@ -97,8 +146,11 @@ pub(crate) fn update(
     (ui, game, mut sim): Scene,
     mut host: ResMut<HostFlashlight>,
     mut camera: FlyCameraQuery,
-    mut lights: Query<(&mut Transform, &mut SpotLight), Without<FlyCamera>>,
-    warmup: Option<Res<crate::rendering::variant_warmup::VariantWarmup>>,
+    mut lights: Query<Lights, Without<FlyCamera>>,
+    (warmup, beams): (
+        Option<Res<crate::rendering::variant_warmup::VariantWarmup>>,
+        Query<(), bevy::prelude::With<ExtraBeam>>,
+    ),
 ) {
     let Some(mut game) = game else {
         return;
@@ -132,19 +184,7 @@ pub(crate) fn update(
         sound_requests.push(sound.into());
     }
     let placed = camera.single().ok().filter(|_| on).map(|(_, camera, _)| {
-        let physics = &sim.physics;
-        let trace = |from: glam::Vec3, to: glam::Vec3| {
-            let delta = to - from;
-            let length = delta.length();
-            if length < 1e-3 {
-                return 1.;
-            }
-            physics
-                .impact_hull(from, delta / length, length, glam::Vec3::splat(4.))
-                .map_or(1., |hit| {
-                    ((hit.position - from).length() / length).clamp(0., 1.)
-                })
-        };
+        let trace = |from: glam::Vec3, to: glam::Vec3| hull_fraction(&sim.physics, from, to);
         host.placer
             .place(view(camera), &trace, (power, context.now as f32))
     });
@@ -157,12 +197,10 @@ pub(crate) fn update(
         Some(warming_light(view(camera)))
     });
     host.light = placed;
-    let detail = ui
-        .as_ref()
-        .map(|ui| ui.source.config.video.advanced.shadow_detail);
-    host.depth_shadows = depth::enabled(placed, detail == Some(hl2_ui::config::ShadowDetail::High));
+    host.depth_shadows = depth::enabled(placed, high_shadows(ui.as_deref()));
     show(&mut commands, host, &mut lights);
-    sync_camera_clusters(&mut commands, &mut camera, host.light.is_some());
+    let lit = host.light.is_some() || !beams.is_empty();
+    sync_camera_clusters(&mut commands, &mut camera, lit);
 }
 
 /// The warm-up's light: the flashlight's beam (45 degrees, 4-750 units, linear attenuation on so
@@ -186,7 +224,7 @@ fn warming_light(
 fn show(
     commands: &mut Commands,
     host: &mut HostFlashlight,
-    lights: &mut Query<(&mut Transform, &mut SpotLight), Without<FlyCamera>>,
+    lights: &mut Query<Lights, Without<FlyCamera>>,
 ) {
     let Some(light) = host.light else {
         if let Some(entity) = host.entity.take() {
@@ -194,9 +232,7 @@ fn show(
         }
         return;
     };
-    let bevy = |v: glam::Vec3| crate::source_to_bevy(Vec3::from_array(v.to_array()));
-    let transform = Transform::from_translation(bevy(light.origin))
-        .looking_to(bevy(light.direction), bevy(light.up));
+    let transform = spot_transform(light);
     let spot = depth::spot(light, host.depth_shadows);
     match host.entity.and_then(|e| lights.get_mut(e).ok()) {
         Some((mut current, mut current_spot)) => {
@@ -256,6 +292,7 @@ impl bevy::app::Plugin for FlashlightPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::prelude::{App, Update};
 
     #[test]
     #[ignore = "requires an owned installed Half-Life 2 copy"]
@@ -397,5 +434,42 @@ mod tests {
         ));
         let mut spots = app.world_mut().query::<&SpotLight>();
         assert_eq!(spots.iter(app.world()).count(), 0);
+    }
+
+    #[test]
+    fn a_contributors_beam_shines_without_the_flashlight_and_ends_with_its_entity() {
+        let world = modkit_core::World::default();
+        let sim = Simulation::new(&world, Vec3::ZERO, 0., 0., false, vec![]);
+        let mut app = App::new();
+        app.insert_resource(sim)
+            .insert_resource(Gameplay::synthetic(world))
+            .init_resource::<Time<Virtual>>()
+            .init_resource::<HostFlashlight>()
+            .add_systems(Update, update);
+        let camera = app
+            .world_mut()
+            .spawn((FlyCamera, Transform::default()))
+            .id();
+        let clustered = |app: &mut App| {
+            app.update();
+            let clusters = app.world().get::<ClusterConfig>(camera);
+            matches!(clusters, Some(ClusterConfig::FixedZ { .. }))
+        };
+        assert!(!clustered(&mut app));
+        let axes = (
+            glam::Vec3::X * 9.,
+            glam::Vec3::X,
+            glam::Vec3::NEG_Y,
+            glam::Vec3::Z,
+        );
+        let light = warming_light(axes);
+        let own = app.world_mut().spawn(beam(light, None)).id();
+        assert!(clustered(&mut app));
+        // The flashlight, which is off, leaves it as and where it was put.
+        let at = app.world().get::<Transform>(own).unwrap().translation;
+        assert_eq!(at, crate::source_to_bevy(Vec3::X * 9.));
+        assert!(app.world().get::<SpotLight>(own).unwrap().intensity > 0.);
+        app.world_mut().despawn(own);
+        assert!(!clustered(&mut app));
     }
 }

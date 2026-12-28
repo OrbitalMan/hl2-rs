@@ -20,7 +20,12 @@ pub fn text(value: &serde_json::Value) -> u64 {
     hash.finish()
 }
 
-pub fn picture((sim, game): (&Simulation, &Gameplay), pose: Pose, quality: Quality) -> u64 {
+pub fn picture(
+    (sim, game): (&Simulation, &Gameplay),
+    pose: Pose,
+    quality: Quality,
+    lights: &[Pose],
+) -> u64 {
     let mut hash = DefaultHasher::new();
     let point = |hash: &mut DefaultHasher, v: Vec3| {
         v.to_array().map(|c| (c / STEP).round() as i64).hash(hash);
@@ -76,6 +81,10 @@ pub fn picture((sim, game): (&Simulation, &Gameplay), pose: Pose, quality: Quali
     if quality == Quality::Full {
         // Light, textures and animation move with the clock.
         game.scene.time.to_bits().hash(&mut hash);
+        for light in lights {
+            point(&mut hash, light.origin);
+            point(&mut hash, light.forward() * 64.);
+        }
     }
     hash.finish()
 }

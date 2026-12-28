@@ -806,7 +806,7 @@ fn pick_file<'a>(files: &'a [FontFile], font: &FontDefinition) -> Option<&'a Fon
 
 /// The caption panel of the HUD: dictionaries, layout, fonts and the caption queue.
 pub struct CaptionHud {
-    pub captions: source_assets::captions::Captions,
+    pub captions: std::sync::Arc<source_assets::captions::Captions>,
     pub layout: Layout,
     /// `Panel.BgColor` of the scheme; its alpha is replaced by `BgAlpha`.
     background: [f32; 4],
@@ -870,7 +870,7 @@ impl CaptionHud {
             .and_then(scheme_color)
             .unwrap_or([0., 0., 0., 76. / 255.]);
         Self {
-            captions,
+            captions: captions.into(),
             layout: layout
                 .get("HudCloseCaption")
                 .map(Layout::read)

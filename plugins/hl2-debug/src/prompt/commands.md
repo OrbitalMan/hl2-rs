@@ -22,5 +22,15 @@ Ask the cheapest question that settles the matter, and go up only when it does n
    plain exposure and rough edges are meant.
 4. Light, textures, animation, looks: quality full.
 
+It can also use its ears and body:
+
+- `drone listen <name> [radius] [seconds]`: the recent sounds around it, then the new ones, with time, source, place,
+  distance and caption; the answer comes when the seconds (25 at most) are over. `drone listen <name> recent [radius]`
+  answers at once.
+- `drone say <name> <sound> [sound ...]`: the player hears installed sounds from it, voice lines too; NPCs do not. Words
+  instead of a sound (`drone say <name> follow me`) list lines that say so. Wait for a line to end before your last message: the drone goes with it.
+- `drone anim <name> [sequence|off]`: alone, lists what its body can do; `flare` opens the face, `retract` closes it.
+- `drone flashlight <name> 1`: before a full picture of a dark place.
+
 The same question with nothing changed answers `unchanged`; a picture's old file is still right.
 `drone picture <name> low force` draws anyway, as after a change of light alone.

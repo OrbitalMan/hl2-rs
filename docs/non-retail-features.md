@@ -345,6 +345,11 @@ too small for that, as a ring. So it is found from the other end of a map.
 | `drone picture <name> [low\|full] [force]` | A PNG, 480x270 or 1280x720; the line with `done` gives its path |
 | `drone picture player [low\|full] [force]` | The same from your eyes, without the drones, your weapon and the HUD |
 | `drone status <name> [text]` | A word on what its agent is doing, under its name; without text, none |
+| `drone listen [name\|player] [radius] [seconds]` | What sounds around the drone, one JSON line per sound: first the last 15 it could hear, then the new ones until `done`. Without numbers 1024 units and 10 seconds |
+| `drone listen [name\|player] recent [radius]` | The recent sounds alone, at once |
+| `drone say <name> <sound> [sound ...]` | Plays installed sounds from the drone, up to 12 in a row: sound script names or waves. Words that are no sound list the closest ones, by name and by what is said in them |
+| `drone anim <name> [sequence\|off]` | Plays a sequence of its model (`flare` opens the face, `retract` closes it); alone, lists them |
+| `drone flashlight [name] <0\|1>` | Its own light, like yours |
 | `drone watch <name>`, `drone watch off` | You see through it while your player stands still |
 | `drone remove <name\|all>` | |
 
@@ -362,6 +367,27 @@ A drone without a status of its own shows its agent's `agent_status` line (`Thin
 `prompt` sets by itself. When an agent gets a picture of your view (a `say_context` message, the
 snapshot of a `prompt`, its `look`), bodies, names and outlines are gone for those one or two
 frames. Your own `screenshot` keeps them.
+
+`listen` and `flashlight` need no name while there is one drone. The radius of `listen` is measured
+from the drone's point of view (`player`: your eyes) to where the sound started. A line has the
+scene time, the sound script, the wave, the entity, the origin, the distance, the wave's length,
+the installed caption, and `playing` while it still sounds. Where the game does not say whose a
+sound is, the NPC at its place is named with `likely`; what a drone said has `drone`. A sound without a place (your own
+footsteps, music) has `origin: null` and counts as at your ears; one that carries everywhere is
+told at any distance and says `everywhere`. Menu sounds are left out. The feed is text about the
+game's sounds; nothing is recorded. The last 256 sounds are kept while there is a drone, and
+those that were playing when it came. An agent of a `prompt` gets its answer when the listening
+is over, so its `seconds` stop at 25 and its new sounds at 30 lines; `dropped` counts the rest.
+Without a drone
+the recent sounds of `player` come a frame later. Over the remote console only what is there at once is in the reply; the later lines, and those of
+`say`, are in the console log.
+
+You hear a drone's voice from where its body is, with captions, and a new line cuts the old one.
+NPCs do not hear it, and they do not notice its light. The light is also in full pictures and
+costs nothing while it is off. A one-shot sequence stays at its end until `off` or another one.
+
+You can walk through a drone. Within 48 units of your eyes its body, name and outline are not
+drawn, and in a passage as narrow as you it follows behind you.
 
 At most 8 drones. They come along to the next map. One spawned by a `prompt` request goes when
 the request ends, is cancelled or its map changes; one spawned from the console or by a session

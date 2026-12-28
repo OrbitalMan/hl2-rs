@@ -58,6 +58,9 @@ Treat invocation as a request to start the live session now. The owner may send 
    - RCON answers a picture with `"drawing":true` and its `path`; the file is there within a second (first picture in a new area: a few). `unchanged` means your last answer still holds.
    - The player's view: `drone picture player full` pictures it without any drone in it (nor weapon and HUD). `screenshot` is the frame as the player sees it, drones and their labels included.
    - Your `agent_status` text also stands under the drone with your name, so keep it current. A helper sets its own: `drone status codex-2 "checking the lift"`, and `drone status codex-2` clears it.
+   - Ears: `drone listen <name> [radius] [seconds]` prints one JSON line per sound (time, sound, entity, origin, distance, caption). The RCON reply has the recent ones; the live ones and the closing `"done":true` are in the console log. `drone listen <name> recent [radius]` is all in the reply.
+   - Voice and body: `drone say <name> <sound> [sound ...]` plays installed sounds from it, voice lines too; words that are no sound list the closest ones in the console log. `drone anim <name>` lists its sequences. NPCs notice neither.
+   - Dark place: `drone flashlight <name> 1`, then a full picture.
    - `drone watch <name>` shows the player what you see and holds them still; only when they ask, and `drone watch off` afterwards.
 
 10. For a screenshot of what a `say_context` message is about, use its `view.png`. For other gameplay screenshots, inspect `ui_dump`, return to gameplay with `gameui_hide` if the console or pause menu is open, verify gameplay is unpaused, and capture after the UI disappears. Restore the original menu/console state afterward. For screenshots of console or UI behavior, capture the requested UI in place.

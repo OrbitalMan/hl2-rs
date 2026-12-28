@@ -73,7 +73,9 @@ pub struct PreparedAudio {
 pub(crate) mod deferred;
 #[cfg(test)]
 mod deferred_tests;
+mod direct;
 pub(crate) mod late;
+pub use late::PreparedLateAudio as LateAudio;
 pub(crate) mod preparation;
 pub(crate) mod reuse;
 #[derive(Resource)]
@@ -147,7 +149,7 @@ pub struct MixerOutput;
 /// `soundpatch_captionlength`: looping sound patches caption for this long.
 const SOUND_PATCH_CAPTION_LENGTH: f32 = 2.;
 impl Audio {
-    pub(crate) fn is_ready(&self) -> bool {
+    pub fn is_ready(&self) -> bool {
         self.ready
     }
     /// The CloseCaption message of an emitted sound (CSoundEmitterSystem::EmitCloseCaption):
@@ -241,6 +243,7 @@ impl AudioTrace {
 #[derive(Component)]
 pub struct SoundPlayer {
     path: String,
+    cue: direct::Cue,
     queued_frame: u64,
     observed: bool,
     /// Volume before distance gain, mixer gain, and the global volume.

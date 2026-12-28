@@ -2,7 +2,7 @@
 //! They go to a folder of this game that only its user can open and that ends with the game.
 use crate::bevy::host::session;
 use crate::bevy::messages::picture::rgb;
-use crate::drone::{PREFIX, Pose, Quality, VERTICAL_FOV};
+use crate::drone::{Drone, PREFIX, Pose, Quality, VERTICAL_FOV};
 use crate::messages::store::ensure_private_directory;
 use hl2_bevy::point_view::{Picture, PointView, PointViews, Quality as Drawn};
 use serde_json::json;
@@ -65,6 +65,17 @@ impl Default for Pictures {
 impl Pictures {
     pub fn busy(&self) -> bool {
         !self.asked.is_empty() || !self.drawing.is_empty() || self.writing > 0
+    }
+
+    /// Where the light of a drone comes from: its body, or while a picture of its view is due
+    /// the place it looks from, where its body may not have arrived.
+    pub fn lights(&self, drone: &Drone) -> Pose {
+        let asked = self.asked.iter().map(|(_, order)| order);
+        let mut due = asked.chain(self.drawing.iter().map(|(_, order)| order));
+        match due.any(|order| order.key.0 == drone.name) {
+            true => drone.pose,
+            false => drone.body.pose,
+        }
     }
 
     /// Asks for a picture, unless the last one still shows what is there. The answer says where

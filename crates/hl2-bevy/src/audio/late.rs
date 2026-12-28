@@ -42,7 +42,7 @@ pub(crate) fn class_sound_cues(class: &str) -> Vec<&'static str> {
 
 /// Decoded audio waves, metadata, sentences and errors produced off-thread for late NPCs.
 #[derive(Default)]
-pub(crate) struct PreparedLateAudio {
+pub struct PreparedLateAudio {
     pub(crate) waves: Vec<(String, Arc<[u8]>)>,
     pub(crate) decoded: Vec<(String, AudioSummary)>,
     pub(crate) sentences: Vec<(String, Sentence, f32)>,
@@ -50,9 +50,10 @@ pub(crate) struct PreparedLateAudio {
     pub(crate) cues: usize,
 }
 
-fn already_loaded(loaded_waves: &BTreeSet<String>, path: &str, distance: bool) -> bool {
-    loaded_waves.contains(path)
-        || (distance && loaded_waves.contains(&super::distance_variant_key(path, 0.)))
+/// Whether a wave is in memory by what `loaded` says of a key: as itself or, one that is mixed
+/// by `distance`, as its mixes.
+pub(super) fn already_loaded(loaded: &dyn Fn(&str) -> bool, path: &str, distance: bool) -> bool {
+    loaded(path) || (distance && loaded(&super::distance_variant_key(path, 0.)))
 }
 
 /// Resolves `cues` against `vfs` and decodes any wave paths absent from `loaded_waves`.
@@ -76,7 +77,7 @@ pub(crate) fn prepare_npc_audio(
             Ok(variants) => {
                 for path in variants {
                     let distance = library.distance_variant(&path);
-                    if !already_loaded(loaded_waves, &path, distance) {
+                    if !already_loaded(&|key| loaded_waves.contains(key), &path, distance) {
                         paths.insert(path);
                     }
                 }
@@ -176,13 +177,13 @@ impl super::Audio {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{App, Assets, Commands, ResMut};
     use source_assets::sentence::Phoneme;
 
-    fn test_audio() -> super::super::Audio {
+    pub fn test_audio() -> super::super::Audio {
         let mut app = App::new();
         app.init_resource::<Assets<super::super::mixer::MixerStream>>();
         app.world_mut()
@@ -203,7 +204,7 @@ mod tests {
             .unwrap()
     }
 
-    fn test_summary(frames: u32) -> AudioSummary {
+    pub fn test_summary(frames: u32) -> AudioSummary {
         AudioSummary {
             codec: "wav".into(),
             channels: 1,

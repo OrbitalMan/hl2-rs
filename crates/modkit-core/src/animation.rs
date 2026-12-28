@@ -637,7 +637,7 @@ impl Rig {
         }
         self.sequences.sort_by_key(|s| s.order);
     }
-    fn clip(&self, name: &str) -> Option<(&String, &Clip)> {
+    pub fn clip(&self, name: &str) -> Option<(&String, &Clip)> {
         if let Some(entry) = self.clips.get_key_value(name) {
             return Some(entry);
         }

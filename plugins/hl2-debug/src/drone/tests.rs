@@ -312,10 +312,32 @@ fn a_new_drone_follows_and_keeps_out_of_the_players_face() {
     // Nose to a wall: behind the shoulder.
     let front = |along: Vec3, length: f32| if along.x > 0. { 25. } else { length };
     assert!(!ahead(player.beside(0, &front)));
+    // In a passage as wide as the player: behind them, not right before their eyes.
+    let passage = |along: Vec3, length: f32| length.min(24. / along.y.abs().max(1e-3));
+    for index in 0..4 {
+        let there = player.beside(index, &passage);
+        assert!(
+            !ahead(there) && there.origin.length() >= ELBOW_ROOM,
+            "{there:?}"
+        );
+    }
     // In a cupboard it takes the most room there is.
     let cupboard = |along: Vec3, _: f32| if along.x > 0. { 12. } else { 33. };
     let there = player.beside(0, &cupboard);
     assert!((there.origin.length() - 33.).abs() < 0.01 && !ahead(there));
+}
+
+#[test]
+fn an_order_without_a_name_is_for_the_only_drone() {
+    let mut roster = Roster::default();
+    assert!(roster.only().is_err());
+    let place = |i: usize| open(Pose::default(), i);
+    let mut add = |name, theme| roster.spawn((name, theme), None, &place, false).map(drop);
+    add("claude", Theme::Claude).unwrap();
+    add("codex", Theme::Codex).unwrap();
+    assert!(roster.only().unwrap_err().contains("claude, codex"));
+    roster.remove(|d| d.name == "codex");
+    assert_eq!(roster.only().unwrap().name, "claude");
 }
 
 #[test]

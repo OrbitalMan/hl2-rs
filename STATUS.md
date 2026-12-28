@@ -1,5 +1,11 @@
 # STATUS
 
+Drones have ears, a voice, moving petals and a flashlight (2026-12-28): `drone listen`, `say`, `anim` and `flashlight`,
+and the player walks through one with a clear view. NPCs notice neither voice nor light. Run
+`cargo test --locked -p hl2-debug --all-features` and `cargo test --locked -p hl2-bevy --lib -- direct loose_models
+flashlight`. The sound to the ear, a live `prompt` that listens and Windows are **not tested**. See MODLOG "Drones listen,
+speak, move their petals and carry a light" and docs/non-retail-features.md.
+
 Scanners no longer hang at walls (2026-12-28): the next waypoint of a route is taken early only when the flight to it is
 clear. Map extensions: whoever sits on added furniture is left alone by `habits`; `logic_case`, `logic_branch`,
 `logic_compare` and filters start on a running map; orders by name pass over removed NPCs. The in-game agent (`prompt`)

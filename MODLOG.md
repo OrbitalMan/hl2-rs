@@ -1,5 +1,41 @@
 # MODLOG
 
+## 2026-12-28 - Drones listen, speak, move their petals and carry a light
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, `hl2-debug`: `drone listen [radius] [seconds]` and `drone listen recent` tell the game's sounds as JSON lines;
+  `drone say <name> <sound> ...` plays installed sounds and voice lines from the drone, and finds lines by their words;
+  `drone anim <name> [sequence]` plays or lists the model's sequences; `drone flashlight 0|1`. A drone within 48 units of
+  the player's eyes is not drawn, and in a narrow passage it follows straight behind. An agent's `drone listen` holds
+  its answer until the listening is over.
+- Changed, core, hooks that name no drone: what a `SoundPlayer` is and where, `Audio::play_at` with the reading of its
+  waves, `ExtraBeam` (the shader adds up every light with the flashlight's shape, where it stopped at the first), and
+  sequences of loose models.
+- Why: owner's request; as much as possible in the plugin, also the owner's.
+- Tested how (M1 Pro, macOS): unit tests in the crates that own each part; the packaged game, hidden and muted, on
+  `d1_trainstation_02` beside `pathscanner_1_scanner`; the full validation.
+- Result, sounds: the feed told the scanner's idle sounds and photo click, citizens' steps with their entity, the gate
+  camera and the force field. The sequences are ragdoll, idle, inspect1, inspect2, alert, flare and retract; an unknown
+  one is refused with the list. `say claude follow me` offered 15 lines.
+- Result, NPCs: with the player 560 to 860 units from the scanner, 12 s of the drone's light on it and 13 sounds beside it
+  (scuffle, cry for help, scanner alert, pistol, explosion) left the scanner idle, and nobody heard or saw anything. A
+  real danger noise (`ai_sound`) then alerted it, and scanner and police changed schedules 54 and 162 times in 6 s. With
+  the player far away NPCs do not listen at all, so earlier quiet runs there prove nothing.
+- Result, passage: nothing ever collided with a drone. A 40-unit corridor is walked at the same pace with none, with one
+  parked in it and with one that follows, and the view stays clear.
+- Result, light: the player's flashlight alone looks as before, two beams add up (shadow detail High),
+  and full pictures use the drone's. Light, voice and feed go on after a level change.
+- Frame time at the map's start (default window size, uncapped, two runs each): build before 3.45 and 3.65 ms, now 3.47 and 3.55,
+  with a drone 3.53 and 3.53, with its light on 4.94 and 4.99.
+- Still broken or not tested: how a voice sounds to the ear is **not tested**, as the runs were muted; its start, place
+  and length were read from the game, and a unit test covers its volume by distance. A live `prompt` that listens is **not tested**, as only the player's console may
+  start one. The feed names the NPC by its place (`likely`) where
+  the game does not say whose a sound is. Windows and Linux **not tested**.
+- Plugin rules read: yes; exceptions: none. In core stay only general hooks (docs/plugins.md "Contracts"): sequences of
+  loose models, which need the renderer's private parts, the sounds, the extra beam with the shader's sum, and a few
+  items made public.
+- Next: none.
+
 ## 2026-12-28 - Prompts sent while one runs wait their turn
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

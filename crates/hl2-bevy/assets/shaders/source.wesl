@@ -698,14 +698,17 @@ fn flashlight_shadow(id: u32, delta: vec3<f32>, direction: vec3<f32>, pixel: vec
 // uses the cookie's square projection (the round cookie fits the cone), its radius is the
 // linear attenuation, its range the far plane, its near-plane field the near plane. The projected
 // cookie times saturate(linear / d), the Lambert term and the far fade (from 60 % of far).
-fn flashlight(world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec2<f32>, eye_dir: vec3<f32>, exponent: f32) -> vec4<f32> {
+// Beams from other places (`flashlight::ExtraBeam`) add up with it.
+struct Beam { diffuse: vec3<f32>, specular: vec3<f32> }
+fn flashlight(world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec2<f32>, eye_dir: vec3<f32>, exponent: f32) -> Beam {
+    var sum = Beam(vec3(0.0), vec3(0.0));
     let view_z = (view.view_from_world * vec4(world_position.xyz, 1.0)).z;
     let cluster = clustered_forward::view_fragment_cluster_index(frag_coord, view_z, false);
     let ranges = clustered_forward::unpack_clusterable_object_index_ranges(cluster);
     for (var i = ranges.first_spot_light_index_offset; i < ranges.first_reflection_probe_index_offset; i++) {
         let light_id = clustered_forward::get_clusterable_object_id(i);
         let light = &clustered_lights.data[light_id];
-        if (*light).position_radius.w <= 0.0 { return vec4(0.0); }
+        if (*light).position_radius.w <= 0.0 { continue; }
         var d = vec3((*light).light_custom_data.x, 0.0, (*light).light_custom_data.y);
         d.y = sqrt(max(0.0, 1.0 - d.x * d.x - d.z * d.z));
         if ((*light).flags & 2u) != 0u { d.y = -d.y; }
@@ -718,22 +721,22 @@ fn flashlight(world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec2<f32>, ey
         let projected = vec3(dot(to, right) / tan_half, dot(to, up) / tan_half, dot(to, d));
         let beam = flashlight_base(to, n, projected, (*light).shadow_map_near_z, (*light).range, (*light).position_radius.w);
         // Avoid all shadow taps for fragments receiving no flashlight contribution.
-        if all(beam.rgb <= vec3(0.0)) { return vec4(0.0); }
+        if all(beam.rgb <= vec3(0.0)) { continue; }
         var shadow = 1.0;
         if ((*light).flags & 1u) != 0u {
             let visibility = flashlight_shadow(light_id, to, d, frag_coord);
             // SDK DoFlashlight: the 0.35 fill light is reduced with distance attenuation.
             shadow = mix(mix(visibility, 1.0, 0.35), visibility, beam.a);
         }
-        // w: pow(saturate(R·L), exponent) for the $phong flashlight specular (SDK
+        let diffuse = beam.rgb * shadow;
+        sum.diffuse += diffuse;
+        // pow(saturate(R·L), exponent) for the $phong flashlight specular (SDK
         // DoSpecularFlashlight multiplies it into the diffuse term).
-        var spec = 0.0;
         @if(SOURCE_PHONG) {
-            spec = flashlight_specular(to, n, eye_dir, exponent);
+            sum.specular += diffuse * flashlight_specular(to, n, eye_dir, exponent);
         }
-        return vec4(beam.rgb * shadow, spec);
     }
-    return vec4(0.0);
+    return sum;
 }
 fn has_spot_lights() -> bool {
     if lights.cluster_dimensions.w != 1u { return true; }
@@ -981,17 +984,17 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         }
         let eye_dir = normalize(view.world_position.xyz - mesh.world_position.xyz);
         let beam = flashlight(mesh.world_position, face, mesh.position.xy, eye_dir, terms.exponent);
-        if any(beam.rgb > vec3(0.0)) {
+        if any(beam.diffuse > vec3(0.0)) {
             // The flashlight adds light to albedo. Baked vertex light only affects the base pass.
             var flash_albedo = material_albedo;
             @if(SOURCE_DETAIL) { flash_albedo = detail_linear; }
-            rgb += flash_albedo * linear_tint * beam.rgb;
-            // SDK DoSpecularFlashlight: the same beam times pow(R·L) (in beam.a), not
+            rgb += flash_albedo * linear_tint * beam.diffuse;
+            // SDK DoSpecularFlashlight: the same beam times pow(R·L), not
             // multiplied by the albedo. Lit models only: brush draws have no skin
             // flashlight specular, and their exponent texture is never bound.
             @if(SOURCE_PHONG) {
                 if lit {
-                    specular += beam.rgb * beam.a * terms.scale * terms.tint;
+                    specular += beam.specular * terms.scale * terms.tint;
                 }
             }
         }
