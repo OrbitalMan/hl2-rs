@@ -10,7 +10,8 @@
   It needs an eye under water, a weapon moving and Advanced motion blur.
 - Tested how (M1 Pro, macOS): the new test `reconstruction_is_ordered_against_every_core_pass_that_swaps_the_view` fails
   without the new order and passes with it (`cargo test -p hl2-advanced-options --features bevy`); a hidden game with a
-  copy of the player's settings, standing in the station's pool and switching weapons, drew the warp and ran on.
+  copy of the player's settings, under water in the station's pool, drew the warp with a drawn pistol changing pose between
+  pictures, and ran on. The console's `+attack` showed no swing of the crowbar, so a full swing is **not tested**.
 - Result: no validation error in that run. The crash itself was not reproduced on the old build: it is a race.
 - Still broken or not tested: Windows and Linux are **not tested**.
 - Next: nothing for this crash.
