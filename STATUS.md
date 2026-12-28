@@ -1,5 +1,12 @@
 # STATUS
 
+Doors and windows of map extensions have the game's own handles (2026-12-28), cut out of the installed door models, also
+over the painted grips of the station's doors. On `d1_trainstation_02` look at the street door from
+`setpos -3035 -848 54; setang 0 180 0` and use it. Run `cargo test --locked -p hl2-map-extensions --lib handle`, with
+`-- --include-ignored` for the installed models, and in the packaged game
+`python3 .agents/skills/hl2-map-ext/scripts/map_test.py plugins/hl2-map-extensions/game-tests/handles/steps.txt`. Levers do
+not turn on use. Windows is **not tested**. See MODLOG "Doors and windows of map extensions have the game's own handles".
+
 Openings in curved walls splay evenly (2026-12-28): the sides of a window, door or passage of a map extension lean the same
 to both sides where both faces of the wall curve, and are square to a straight face. Look at the round bay of
 `d1_trainstation_02` from `setpos -1036.322388 -1344.665283 64.031250; setang 44.616192 -117.131805 0`. Run

@@ -1,0 +1,36 @@
+// Every kind of handle on every kind of leaf, high over the station, for steps.txt beside it.
+{
+  "game": "hl2", "map": "d1_trainstation_02",
+  "descriptors": [
+    // Leaves without a painted handle.
+    { "id": "leaf.bare", "use": "hinged" },
+    { "id": "leaf.twin", "use": "hinged", "paired": true }
+  ],
+  "buildings": [{
+    "building_id": "h", "kit": "room.basic",
+    "storeys": [{ "storey_id": "g", "z": [1200, 1328], "rooms": [
+      { "room_id": "south", "min": [-3800, -1000], "max": [-3288, -840],
+        "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "x": 100, "y": 80 }, { "fixture": "lamp.ceiling.dome", "x": 256, "y": 80 }, { "fixture": "lamp.ceiling.dome", "x": 420, "y": 80 }] },
+        "wall_max_y": { "openings": [
+          // A door of the game to compare with, then its likes with the hinges left and right.
+          { "opening": "door.plain", "x": 16, "to": "north" },
+          { "opening": "leaf.bare", "x": 84, "width": 48, "height": 108, "to": "north", "hinge": "left" },
+          { "opening": "leaf.bare", "x": 152, "width": 48, "height": 108, "to": "north", "hinge": "right", "opens": "out" },
+          { "opening": "door.sliding", "x": 256, "to": "north", "slide": "left" },
+          { "opening": "leaf.twin", "x": 340, "width": 64, "height": 108, "to": "north", "opens": "both" },
+          { "opening": "leaf.bare", "x": 440, "width": 48, "height": 108, "to": "north", "hinge": "left", "handle": "handle.push_bar" }
+        ] },
+        "wall_min_y": { "openings": [
+          { "opening": "window.tilting", "x": 24, "y": 32, "to": "porch" },
+          { "opening": "window.tilting", "x": 104, "y": 32, "to": "porch", "hinge": "left", "turn": 60 },
+          { "opening": "window.tilting", "x": 184, "y": 32, "to": "porch", "hinge": "right", "turn": 60 },
+          { "opening": "door.sliding", "x": 330, "to": "porch", "slide": "right" },
+          { "opening": "leaf.bare", "x": 440, "width": 48, "height": 108, "to": "porch", "hinge": "left", "handle": "handle.knob" }
+        ] } },
+      { "room_id": "north", "min": [-3800, -832], "max": [-3288, -672],
+        "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "x": 100, "y": 80 }, { "fixture": "lamp.ceiling.dome", "x": 256, "y": 80 }, { "fixture": "lamp.ceiling.dome", "x": 420, "y": 80 }] } },
+      { "room_id": "porch", "min": [-3800, -1168], "max": [-3288, -1008],
+        "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "x": 256, "y": 80 }] } }
+    ] }]
+  }]
+}

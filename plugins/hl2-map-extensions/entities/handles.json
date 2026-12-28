@@ -1,29 +1,33 @@
 {
   "descriptors": [
-    { "id": "handle.lever", "kind": "fixture", "parts": [
-      { "min": [-1.2, -2.4, 0], "max": [1.2, 2.4, 0.22], "material": "metal/metalpipe009a" },
-      { "min": [-0.55, -0.55, 0.22], "max": [0.55, 0.55, 2], "material": "metal/metalpipe009a" },
-      { "min": [-0.65, -0.55, 2], "max": [5.8, 0.55, 2.85], "material": { "base": "metal/metalpipe009a", "gloss": 0.45 } }
-    ] },
-    { "id": "handle.window", "kind": "fixture", "parts": [
-      { "min": [-0.8, -1.35, 0], "max": [0.8, 1.35, 0.18], "material": "metal/metalpipe009a" },
-      { "min": [-0.45, -0.45, 0.18], "max": [0.45, 0.45, 1.45], "material": "metal/metalpipe009a" },
-      { "min": [-0.5, -0.5, 1.45], "max": [4.5, 0.5, 2.2], "material": { "base": "metal/metalpipe009a", "gloss": 0.45 } }
-    ] },
-    { "id": "handle.pull", "kind": "fixture", "parts": [
-      { "min": [-1.55, -5, 0], "max": [1.55, 5, 0.12], "material": "metal/metalpipe009a" },
-      { "min": [-0.98, -4.2, 0.12], "max": [0.98, 4.2, 0.15], "material": { "base": "metal/metalpipe009a", "tint": [48, 46, 44] } },
-      { "min": [0.45, -4.2, 0.15], "max": [0.98, 4.2, 0.28], "material": "metal/metalpipe009a" }
-    ] },
-    { "id": "handle.knob", "kind": "fixture", "parts": [
-      { "min": [-1.45, -1.45, 0], "max": [1.45, 1.45, 0.24], "material": "metal/metalpipe009a" },
-      { "min": [-0.55, -0.55, 0.24], "max": [0.55, 0.55, 1.6], "material": "metal/metalpipe009a" },
-      { "min": [-1.25, -1.25, 1.6], "max": [1.25, 1.25, 3.4], "material": { "base": "metal/metalpipe009a", "gloss": 0.6 } }
-    ] },
-    { "id": "handle.push_bar", "kind": "fixture", "parts": [
-      { "min": [-1.25, -2.4, 0], "max": [1.25, 2.4, 2], "material": "metal/metalpipe009a" },
-      { "min": [22.75, -2.4, 0], "max": [25.25, 2.4, 2], "material": "metal/metalpipe009a" },
-      { "min": [-1.25, -1.5, 2], "max": [25.25, 1.5, 3.5], "material": { "base": "metal/metalpipe009a", "tint": [210, 185, 145], "gloss": 0.45 } }
-    ] }
+    // The game's doors have their hardware as body groups of their model: 1 is a lever on both
+    // faces, 2 a push bar on one and a grip on the other. Each is cut out of the first door that
+    // has it. The part's origin stands a little off the face, where the handle takes its light.
+    { "id": "handle.lever", "kind": "fixture", "entities": ["handle.lever.model"] },
+    { "id": "handle.lever.model", "kind": "entity", "classname": "prop_dynamic",
+      "keyvalues": { "model": "models/props_c17/door01_left.mdl", "body": "1", "solid": "0", "disableshadows": "1" },
+      "part": { "min": [37, -0.1, -12.5], "max": [46, 5.5, -8], "origin": [43.8, 1.5, -10] },
+      "yaw": -90, "offset": [0, 0, 1.5] },
+    { "id": "handle.window", "kind": "fixture", "entities": ["handle.window.model"] },
+    { "id": "handle.window.model", "kind": "entity", "classname": "prop_dynamic",
+      "keyvalues": { "model": "models/props_c17/door01_left.mdl", "body": "1", "modelscale": "0.6", "solid": "0", "disableshadows": "1" },
+      "part": { "min": [37, -0.1, -12.5], "max": [46, 5.5, -8], "origin": [43.8, 1.5, -10.4] },
+      "yaw": -90, "offset": [0, 0, 0.9] },
+    { "id": "handle.pull", "kind": "fixture", "entities": ["handle.pull.model"] },
+    { "id": "handle.pull.model", "kind": "entity", "classname": "prop_dynamic",
+      "keyvalues": { "model": "models/props_c17/door01_left.mdl", "body": "2", "solid": "0", "disableshadows": "1" },
+      "part": { "min": [42.5, -0.1, -16.5], "max": [44.7, 3, -3.5], "origin": [43.63, 1.5, -10] },
+      "yaw": -90, "offset": [0, 0, 1.5] },
+    { "id": "handle.push_bar", "kind": "fixture", "entities": ["handle.push_bar.model"] },
+    { "id": "handle.push_bar.model", "kind": "entity", "classname": "prop_dynamic",
+      "keyvalues": { "model": "models/props_c17/door01_left.mdl", "body": "2", "solid": "0", "disableshadows": "1" },
+      "part": { "min": [1.5, -5.5, -17.5], "max": [46.5, -1.95, -2.5], "origin": [43.8, -3.5, -10], "mirror": true },
+      "yaw": -90, "offset": [0, 0, 1.5] },
+    // No door has a knob; this is a drawer's, at the size of a door's.
+    { "id": "handle.knob", "kind": "fixture", "entities": ["handle.knob.model"] },
+    { "id": "handle.knob.model", "kind": "entity", "classname": "prop_dynamic",
+      "keyvalues": { "model": "models/props_c17/furnituredrawer002a.mdl", "modelscale": "2", "solid": "0", "disableshadows": "1" },
+      "part": { "min": [6.8, -0.75, 11.35], "max": [8, 0.75, 12.65], "origin": [7.6, 0, 12] },
+      "offset": [0, 0, 1.5] }
   ]
 }

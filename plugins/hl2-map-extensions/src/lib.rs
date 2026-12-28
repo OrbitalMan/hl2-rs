@@ -30,6 +30,8 @@ pub mod format;
 mod habits;
 #[cfg(test)]
 mod habits_tests;
+#[cfg(test)]
+mod handle_tests;
 mod handles;
 mod json;
 mod ladder_climb;
@@ -60,6 +62,7 @@ mod lower_tests;
 #[cfg(any(test, feature = "bevy"))]
 mod measure;
 mod miniature;
+mod model_part;
 mod nav;
 #[cfg(feature = "bevy")]
 mod nav_status;
@@ -226,7 +229,11 @@ impl Catalog {
                 glass.try_for_each(|id| known(self.glass(id).is_some(), "glass", id))
             }
             Descriptor::Window(w) => w.check(self),
-            Descriptor::Entity(e) => e.check_closed_bounds().and_then(|()| e.check_look()),
+            Descriptor::Entity(e) => {
+                e.check_closed_bounds()?;
+                e.check_part()?;
+                e.check_look()
+            }
             Descriptor::Panel(_) | Descriptor::Glass(_) => Ok(()),
         }
     }
@@ -465,6 +472,7 @@ impl WorldExtension for MapExtensions {
         edits
     }
     fn rigged(&self, world: &mut World, models: &dyn ModelClips) {
+        model_part::grant(world);
         ladder_climb::grant(world, models);
         press::grant(world, models);
     }

@@ -1,0 +1,58 @@
+# Handles on every kind of leaf: python3 .agents/skills/hl2-map-ext/scripts/map_test.py <this file>
+load handles_ext.jsonc
+wait 2
+
+# From the south room: a door of the game beside its likes, hinges left and right.
+look -3690,-925,1262,90,8
+wait 1
+shot doors-south
+look -3470,-925,1262,90,8
+wait 1
+shot more-south
+look -3690,-745,1262,270,8
+wait 1
+shot doors-north
+look -3470,-745,1262,270,8
+wait 1
+shot more-north
+look -3400,-910,1262,270,5
+wait 1
+shot windows
+look -3600,-910,1262,270,5
+wait 1
+shot slide-knob
+look -3330,-925,1262,90,8
+wait 1
+shot bar
+look -3750,-930,1262,270,8
+wait 1
+shot knob
+
+# Open: each handle goes with its own leaf. The doors open into the south room but the third.
+do ent_fire h_door_* Open
+do ent_fire h_win* Open
+wait 3
+look -3690,-925,1262,90,8
+wait 1
+shot doors-south-open
+look -3470,-925,1262,90,8
+wait 1
+shot more-south-open
+look -3690,-745,1262,270,8
+wait 1
+shot doors-north-open
+look -3470,-745,1262,270,8
+wait 1
+shot more-north-open
+look -3400,-910,1262,270,5
+wait 1
+shot windows-open
+look -3600,-910,1262,270,5
+wait 1
+shot slide-knob-open
+look -3330,-925,1262,90,8
+wait 1
+shot bar-open
+look -3750,-930,1262,270,8
+wait 1
+shot knob-open

@@ -294,9 +294,23 @@ pub struct EntityKit {
     /// What its model's materials show changed.
     #[serde(default)]
     pub look: crate::looks::ModelLook,
+    /// The part of its model that is drawn, instead of all of it.
+    #[serde(default)]
+    pub part: Option<crate::model_part::ModelPart>,
 }
 
 impl EntityKit {
+    pub(crate) fn check_part(&self) -> Result<(), String> {
+        let Some(part) = &self.part else {
+            return Ok(());
+        };
+        part.check()?;
+        match self.classname == "prop_dynamic" && self.has_model() {
+            true => Ok(()),
+            false => Err("part needs a prop_dynamic with a model".into()),
+        }
+    }
+
     pub(crate) fn has_model(&self) -> bool {
         crate::looks::has_model(self.keyvalues.iter())
     }

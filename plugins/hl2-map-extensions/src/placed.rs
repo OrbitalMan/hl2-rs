@@ -243,6 +243,9 @@ pub(crate) fn entity(kit: &EntityKit, name: &str, origin: Vec3, yaw: f32) -> Ent
         ("angles".to_owned(), format!("0 {} 0", yaw.rem_euclid(360.))),
     ];
     properties.extend(kit.keyvalues.iter().map(|(k, v)| (k.clone(), v.clone())));
+    if let Some(part) = &kit.part {
+        properties.push((crate::model_part::KEY.to_owned(), part.text(false)));
+    }
     let mut entity = Entity { properties };
     crate::looks::give(&mut entity, kit.look);
     entity

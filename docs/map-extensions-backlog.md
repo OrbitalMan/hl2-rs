@@ -108,7 +108,9 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
 - Grid overrides count from 1 at the bottom left as seen from the side that lists the opening. Entity numbers still count from 0 along increasing building x or y, bottom row first. On the station, `ent_fire bay_arch_0_glass_5 Break` breaks only the middle-left pane. Use `map_ext reload` to restore it.
 - The map file's reference shows a 2 by 4 arch with one red pane. To tint a tilting window set its `glass` to the same descriptor.
 
-### 7. Handles on doors and windows (done 2026-12-22)
+### 7. Handles on doors and windows (done 2026-12-22, as models 2026-12-28)
+
+- Since 2026-12-28 the handles are parts of the game's own door models, not boxes, and the painted doors have a grip over the painted one. Where the points below differ, `docs/map_ext.md` is right.
 
 - Every leaf that turns or slides gets a handle by default, unless its picture already shows one (decision D2): a lever on hinged doors, a small handle on windows (room side only), a flush pull on sliding doors. A knob and a push bar can be chosen. It sits in the middle of the edge away from the hinge and points away from that edge. On a sliding leaf that is the edge opposite to the way it slides, which stays in reach when it is open.
 
@@ -389,7 +391,7 @@ The ultimate goal of styles is time travel: one map at any time of day, in any w
 | ID | Decision |
 |---|---|
 | D1 | Core's table of reflection strengths becomes a table of material looks. Done without a table: the look is in the material's name (task 5). |
-| D2 | A leaf with a painted handle gets no other one by default. Everywhere else the handle sits in the middle of the edge. |
+| D2 | A leaf with a painted handle gets no other one by default, unless its descriptor puts one over it (2026-12-28). Everywhere else the handle sits where the game's doors have it, 44 up, or in the middle of a lower edge. |
 | D3 | Lamps that can go out (in a circuit, breakable or flickering) give no bounced light, as the map compiler does it. Their rooms are darker than now. |
 | D4 | `prompt` may run every console command, other cheats included, without a setting. |
 | D5 | The finished light of every style is kept on disk, several side by side. One is baked again when its style changes and deleted when that is removed or long unused. |

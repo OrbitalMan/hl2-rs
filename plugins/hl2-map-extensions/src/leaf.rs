@@ -136,13 +136,7 @@ fn single(
         (surfaces, brushes, shape),
         &keys,
     );
-    crate::handles::draw(
-        slot,
-        frame,
-        -pivot,
-        catalog,
-        &mut world.brush_models[door.model].surfaces,
-    );
+    crate::handles::mount(slot, (frame, name), (&door, -pivot), catalog, world);
     let mut added = vec![door];
     for (title, pane) in named(name, &opening.leaf_panes) {
         let Some(glass) = catalog.glass(&pane.glass) else {

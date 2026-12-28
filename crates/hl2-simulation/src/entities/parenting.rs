@@ -389,7 +389,15 @@ impl Scene {
         // One that replaced a removed entity of its name comes after it.
         let alive = |id: &usize| self.states.get(*id).is_some_and(|s| !s.killed);
         let mut all = 0..world.entities.len();
-        let parent = all.clone().find(|id| alive(id) && named(id));
+        // Of several with the name an entity may ask for the nearest one, such as its own leaf of
+        // a double door; Source takes the first.
+        let parent = if e.get("parentnearest").is_some_and(|v| v.trim() == "1") {
+            let far = |id: &usize| world.entities[*id].origin().distance_squared(e.origin());
+            let live = all.clone().filter(|id| alive(id) && named(id));
+            live.min_by(|a, b| far(a).total_cmp(&far(b)))
+        } else {
+            all.clone().find(|id| alive(id) && named(id))
+        };
         let Some(parent) = parent.or_else(|| all.find(named)) else {
             return;
         };

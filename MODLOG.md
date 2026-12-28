@@ -1,5 +1,35 @@
 # MODLOG
 
+## 2026-12-28 - Doors and windows of map extensions have the game's own handles
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, `hl2-map-extensions`: levers, window handles, grips and push bars are cut out of the installed door model, whose
+  hardware is a body group beside its panel (Source SDK `game/server/props.cpp`, key `hardware`); the knob is a drawer's at
+  twice its size, since no installed door has one. They were boxes. Each is a `prop_dynamic` without collision on its leaf,
+  one a face, upright and pointing to the hinges on both. The new descriptor key `part` names the box of a model to keep
+  (`model_part.rs`). Fixtures of boxes in map files still work.
+- Changed, places: 44 up and 4.2 in from the free edge, as on the game's doors; it was halfway up and 2.6 in. A push bar
+  longer than its leaf is wide is made smaller.
+- Changed, painted doors: `door.hinged` has a grip over the painted one, on both faces, which follows the size of the door;
+  the station's square entrance has the same grip in place of its own boxes.
+- Changed, core: an entity with `parentnearest 1` hangs on the nearest of the entities with its parent's name; Source, and
+  every entity without the key, takes the first. The two leaves of a double door have one name.
+- Light: a handle takes the baked light of its place on the closed leaf, as the leaf does.
+- Why: owner's request, handles as on the game's doors.
+- Tested how (M1 Pro, macOS): unit tests of the cut, the place and direction on four walls with hinges left and right,
+  sliding leaves, windows, double doors, painted doors and light; the parts counted on the installed models; the packaged
+  game, hidden and muted: every kind closed and open in the new `game-tests/handles`, beside a door of the game, and every
+  door and tilting window of the station; the game tests routes, curved, doorlight and switches; the full validation.
+- Frame time (uncapped, 2,500 frames, three alternating runs, 19 handles in one place against none): mean 3.67, 3.76 and
+  3.65 ms with, 3.55, 3.53 and 3.65 ms without.
+- Limits: the lever does not turn when the door is used, as it does on the game's own doors. A push bar is on both faces,
+  where the game has a grip on the other; use `sides`. In the installed model all of the grip and of the bar
+  has one normal, towards the free edge, so each is lit from that side alone and can look flat or dark near a corner. A handle keeps the light of the closed leaf when it is open.
+- Still broken or not tested: Windows, Linux and the native game side by side are **not tested**; the comparison was with
+  the game's door model in our build.
+- Plugin rules read: yes; exceptions: none.
+- Next: nothing for handles.
+
 ## 2026-12-28 - Characters walk into the station's round bay again
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

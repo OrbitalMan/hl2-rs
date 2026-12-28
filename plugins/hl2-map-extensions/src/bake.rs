@@ -330,10 +330,11 @@ fn solve(world: &World, models: &dyn ModelShapes, slots: &[Slot], before: &Befor
         .iter()
         .enumerate()
         .filter_map(|(i, e)| {
+            // Of what moves with another only a handle: it keeps the light of its closed leaf.
             if !matches!(
                 e.class(),
                 "prop_dynamic" | "prop_dynamic_override" | crate::format::MODEL_DOOR
-            ) || e.get("parentname").is_some()
+            ) || (e.get("parentname").is_some() && e.get(crate::model_part::KEY).is_none())
                 || e.get("lightingorigin").is_some()
             {
                 return None;

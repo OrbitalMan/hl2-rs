@@ -11,6 +11,8 @@
   },
   "descriptors": [
     { "id": "door.hinged.leaf", "use": "hinged",
+      // Over the grip painted there, on a door of 48 x 108.
+      "handle": { "fixture": "handle.pull", "at": 45.1, "inset": 2.95 },
       "picture": {
         "material": "wood/wooddoor015a",
         "texture_px": [256, 512],

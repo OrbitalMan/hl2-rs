@@ -153,6 +153,32 @@ fn what_hangs_on_a_door_that_starts_open_opens_with_it() {
     assert_eq!(shut.states[1].origin.x, 120.);
 }
 
+/// The two leaves of a double door have one name: what hangs on the second asks for the nearest.
+#[test]
+fn a_part_may_hang_on_the_nearest_of_the_parents_with_its_name() {
+    let parent = |nearest| {
+        let world = World {
+            entities: vec![
+                entity("func_door", "leaf", &[("origin", "0 0 0")]),
+                entity("func_door", "leaf", &[("origin", "64 0 0")]),
+                entity(
+                    "prop_dynamic",
+                    "handle",
+                    &[
+                        ("origin", "36 0 0"),
+                        ("parentname", "leaf"),
+                        ("parentnearest", nearest),
+                    ],
+                ),
+            ],
+            ..Default::default()
+        };
+        let scene = Scene::new(&world);
+        scene.states[2].parent.as_ref().map(|p| p.entity)
+    };
+    assert_eq!((parent("0"), parent("1")), (Some(0), Some(1)));
+}
+
 /// CDynamicProp shows itself on Enable as on TurnOn: the lightning of ep1_background02, which a
 /// timer switches on and, 2 s later, off.
 #[test]

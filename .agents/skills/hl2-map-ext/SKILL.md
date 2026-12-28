@@ -104,9 +104,9 @@ Names: doors `door.plain`, `door.frosted`, `door.sliding`, `door.hinged`; window
 
 ## Door and window handles
 
-Set `handle` on a moving leaf or window descriptor or on the opening. A placement overrides only the fields it gives. A turning door gets `handle.lever`, a sliding door gets `handle.pull` and a moving window gets `handle.window` on the room side. A picture with `painted_handle` set to `left` or `right` turns that default off. Use `true` to add hardware anyway, or `false` to remove it.
+Set `handle` on a moving leaf or window descriptor or on the opening. A placement overrides only the fields it gives. A turning door gets `handle.lever`, a sliding door gets `handle.pull` and a moving window gets `handle.window` on the room side. A picture with `painted_handle` set to `left` or `right` turns that default off, but `door.hinged` has a model grip over its painted one. Use `true` to add hardware anyway, or `false` to remove it.
 
-For example, `"handle": {"fixture":"handle.knob","at":44,"inset":2.6,"sides":"both"}`. Measure `at` from the bottom or left of the edge opposite the hinge or slide direction, halfway by default. Measure `inset` inward and `angle` clockwise from inward. Choose `room`, `other` or `both`. For a push bar use `handle.push_bar`. Check both open and closed. The fixtures in `entities/handles.json` use boxes with +x inward and +z out of the face.
+For example, `"handle": {"fixture":"handle.knob","at":44,"inset":4.2,"sides":"both"}`. Measure `at` from the bottom or left of the edge opposite the hinge or slide direction; the default is 44 on doors and halfway on windows. Measure `inset` inward and `angle` clockwise from inward. Choose `room`, `other` or `both`. For a push bar use `handle.push_bar`. Check both open and closed. The fixtures in `entities/handles.json` are parts of installed door models (`part`, see `docs/map_ext.md`); one of your own may use boxes with +x inward and +z out of the face. Pictures of every kind: `game-tests/handles/steps.txt`.
 
 Model doors (`door.plain`, `door.frosted`) take `"handle": "none"`, `"lever"` or `"push_bar"` at their built-in position. Omit the key on fixed glass and passages.
 

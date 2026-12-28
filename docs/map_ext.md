@@ -77,18 +77,22 @@ DOORS AND WINDOWS ("openings" of a facade, or of a room's wall)
     "to"      required; the "room_id" behind it
   Handles on moving leaves. Set "handle" on the descriptor or the opening.
   The opening overrides the fields it gives. Use false for none, true for the default or
-    "handle": { "fixture": "handle.lever", "at": 44, "inset": 2.6, "angle": 0, "sides": "both" }
-  Fixtures in entities/handles.json (or use your own boxes, +x toward the hinge, +z out):
-    handle.lever       turning door, inset 2.6
+    "handle": { "fixture": "handle.lever", "at": 44, "inset": 4.2, "angle": 0, "sides": "both" }
+  Fixtures in entities/handles.json, cut out of the game's own models:
+    handle.lever       turning door, inset 4.2, as on the game's doors
     handle.pull        sliding door, inset 2 on the edge that stays in reach
     handle.window      moving window, halfway across the frame, room side only
     handle.knob        optional
-    handle.push_bar    optional, needs 26 units toward the hinge
+    handle.push_bar    optional, 42 units toward the hinge; made smaller on a narrower leaf
+  One of your own is a fixture of boxes (+x toward the hinge, +z out), or of entities: a prop_dynamic with
+  "solid": "0", whose +x points out of the leaf. Its "part": { "min", "max", "origin", "mirror": false } keeps only the
+  triangles of the model that lie whole in that box, about the origin, all in the model's own units.
   "at" starts at the bottom or left of the free edge of each leaf, as seen from the side
-  that lists it. Default halfway. "inset" runs toward the hinge or in the slide direction.
+  that lists it. Default 44 on a door, or halfway where that is lower, and halfway on a window. "inset" runs toward the hinge or in the slide direction.
   "angle" turns clockwise from that direction in degrees. "sides" is "room", "other" or "both".
-  Both sides on doors. A picture's "painted_handle" ("left" or "right") suppresses the
-  default fixture, as on door.hinged and door.square. Fixed glass and passages take no handle.
+  Both sides on doors. A picture's "painted_handle" ("left" or "right") suppresses the default fixture; a "handle"
+  on the same descriptor goes over the painted one and moves with the picture's size, as the grip of door.hinged does
+  (hinges at the left or right). Fixed glass and passages take no handle.
   On door.plain and door.frosted use "handle": "none", "lever" or "push_bar" without placement.
   Keys of what turns (door.hinged, window.tilting and their parts):
     "hinge"   the edge it turns about: "left", "right", "bottom" or "top", as seen from the side that lists it
