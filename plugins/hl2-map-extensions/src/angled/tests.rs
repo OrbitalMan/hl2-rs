@@ -71,6 +71,7 @@ fn eight_arch_wedges_stay_local_and_leave_the_window_open() {
             max: glam::Vec2::new(32., 136.),
         },
         rise: Some(12.),
+        splay: None,
     };
     let front = Facing { axis: 0, sign: 1. };
     let wall = crate::wall::sides::Wall::flat(front, 16., 0.);

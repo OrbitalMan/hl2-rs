@@ -59,6 +59,10 @@ fn nothing_leads_out_of_the_curved_rooms() {
         [200., 340., 64.],
         [-60., 120., 220.],
         [700., 100., 200.],
+        // The round room and the rings on both sides of it.
+        [200., 700., 64.],
+        [400., 700., 64.],
+        [0., 700., 64.],
     ];
     let mut open = Vec::new();
     for place in places {

@@ -170,6 +170,7 @@ mod tests {
         let hole = Hole {
             rect: area(Vec2::new(20., 30.), SIZE),
             rise: Some(RISE),
+            splay: None,
         };
         let brush = Wall::flat(facing, 30., 12.).volume(hole, 30.).unwrap();
         for (u, z) in [(0., 40.), (30., 20.), (-30., 20.)] {

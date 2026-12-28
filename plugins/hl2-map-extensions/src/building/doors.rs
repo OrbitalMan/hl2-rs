@@ -50,12 +50,14 @@ pub(super) fn build(
     let mut edits = sides.len();
     world.surfaces.extend(sides);
     let first = world.brushes.len();
-    let Rect { min, max } = hole.rect;
+    // Under all of it, where its sides splay.
+    let Rect { min, max } = wall.bounds(hole).0;
     let under = Hole::plain(Vec2::new(min.x, min.y - kit.slab), Vec2::new(max.x, min.y));
     for threshold in less(wall.solids(&under.outline()), holes) {
         push(world, threshold, sill);
     }
     edits += world.brushes.len() - first;
+    let Rect { min, max } = hole.rect;
     let room = shells[a].inner;
     let listed = front(room, wall.facing);
     let near = hl2_map_edit::brush::side_at(room, out);
@@ -81,7 +83,10 @@ fn open(shells: &mut [Shell], (at, facing): (usize, Facing), to: usize, door: &I
             // Its own slabs may be thicker than the wall.
             let past = shells[at].panels.walls.iter().map(|w| w.1);
             let past = past.fold(0., f32::max) * 6. + 1.;
-            let volume = wall.through(hole, wall.reach(hole.rect), past);
+            // What of them is in the other room goes with it, and sides that splay would cut
+            // more than the hole out there.
+            let past = if hole.splay.is_some() { 1. } else { past };
+            let volume = wall.through(hole, wall.bounds(hole).1, past);
             shells[at].bent.extend(volume.map(|v| (facing, v)));
             return;
         }
@@ -114,6 +119,13 @@ pub(super) fn close(
             let middle = (min + max) / 2.;
             let caps = crate::arch::caps(max - min, rise);
             around.extend(caps.map(|cap| cap.map(|p| p + middle).to_vec()));
+        }
+        if hole.splay.is_some() {
+            // Its sides end elsewhere at each face: all around, less the hole.
+            let taken = door.placed.wall.bounds(hole).0;
+            let (from, to) = (taken.min.x - by, taken.max.x + by);
+            let top = taken.max.y + by;
+            around = vec![Hole::plain(Vec2::new(from, min.y), Vec2::new(to, top)).outline()];
         }
         let new = world.brushes.len();
         for solid in around.iter().flat_map(|o| door.placed.wall.solids(o)) {

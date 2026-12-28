@@ -2,6 +2,7 @@
 //! corner, `x` to the right and `y` up.
 
 pub(crate) mod sides;
+pub(crate) mod splay;
 use crate::geometry::{Facing, Rect};
 use glam::{Vec2, Vec3};
 use sides::Line;

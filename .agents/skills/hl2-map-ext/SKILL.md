@@ -66,6 +66,7 @@ Override only what differs. Objects merge by key, so brightness keeps the inheri
 - A door's or window's `x`, `y` are its bottom left corner; a lamp's are its middle.
 - `facing`: 0 is +x, 90 +y, 180 -x, 270 -y. Seen from the street, right is +y for 0, -x for 90, -y for 180, +x for 270.
 - `x` on a wall from a map coordinate: how far it is from the left corner. The facade `main` (corner y -912, facing 0) has map y -868 at `x` 44.
+- In a wall whose two faces bend, an opening's sides splay evenly; `x` and `width` count where the window or door stands. With one straight face they are square to that. There is no key for it.
 - `depth` goes from the face it is listed on to the middle of the door or window.
 
 ## Where things go

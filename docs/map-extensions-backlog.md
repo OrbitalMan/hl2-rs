@@ -82,6 +82,7 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
 - **Also changed:** an arch between two rooms has its corners closed and its trim as deep as its frame, as in a facade.
 - **Limits:** a door leaf is flat, so a wall that runs aslant or is thin where it bends has no room for one; the error says by how much. A passage has no such limit.
 - **What later tasks build on:** `Wall::solids` fills any outline from one side of a wall to the other. A stair hole in a room with an outline is still cut to the box around it, for 14.
+- **Changed (2026-12-28):** The sides no longer follow the facade's axis, which made both lean the same way beside the middle of a curve, `)//)`. Where both faces curve they splay evenly, `)<)`; where one is straight they are square to it, `)=|` (`wall/splay.rs`, carried by `Hole`, so that solids, faces, frames and routes agree). All lines through an opening meet in one point, so the faces under an arch are flat.
 - **Stay separate:** panes in a flat door leaf and the `cut` brush edit. They are holes in one flat box, not in a wall.
 
 ### 5. One look for every material a file places

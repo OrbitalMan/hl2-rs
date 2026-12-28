@@ -11,6 +11,7 @@ use crate::geometry::{Aabb, Facing, Rect, polygon_brush};
 use crate::leaf::{self, Leaf};
 use crate::plan::{Facade, PlacedOpening};
 use crate::wall::sides::Line;
+use crate::wall::splay::Within;
 use glam::{Vec2, Vec3};
 use hl2_map_edit::brush::Texture;
 use modkit_core::{Brush, BrushModel, Entity, Surface, Vertex, World};
@@ -84,9 +85,11 @@ pub(crate) fn behind(slot: &PlacedOpening, far: f32) -> (Vec3, Vec3) {
     let frame = Frame::in_facade(slot);
     let out = frame.room().normal();
     let mut at = frame.point(slot, [slot.opening.width / 2., 0., 0.]);
-    let hole = slot.hole().rect;
+    let hole = slot.hole();
     let axis = frame.facing.axis;
-    at[axis] = slot.wall.back.at((hole.min + hole.max) / 2.) + out[axis] * far;
+    let middle = (hole.rect.min + hole.rect.max) / 2.;
+    at[axis] = slot.wall.back.at(middle) + out[axis] * far;
+    at[frame.facing.tangents().0] = hole.centre(at[axis]);
     (at, out)
 }
 
@@ -171,15 +174,19 @@ fn fixed(
                 span(face, side, whole, picture.shown());
             }
         };
+        let half = bars.depth / 2.;
+        let within = Within::of(&slot.wall, slot.hole(), Vec3::ZERO);
         let bars = Bars {
             facing: frame.facing,
             middle: &slot.middle,
             at: (whole.min + whole.max) / 2.,
-            depth: (-bars.depth / 2., bars.depth / 2.),
+            depth: (-half, half),
             panel,
             paint: Some(&paint),
+            within: within.as_ref(),
         };
-        let outline = crate::window::outline(opening.size(), opening.rise);
+        let more = within.as_ref().map_or(0., |w| w.more(half, frame.facing));
+        let outline = crate::window::outline(opening.size() + 2. * more, opening.rise);
         let (surfaces, brushes) = bars.build(&outline, &Glazed::outlines(&opening.panes), false);
         world.surfaces.extend(surfaces);
         let materials = &mut world.brush_side_materials;

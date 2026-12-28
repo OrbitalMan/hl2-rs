@@ -33,6 +33,10 @@ DOORS AND WINDOWS ("openings" of a facade, or of a room's wall)
   (a round room seen from inside) or both ways, or be straight and slanted. Holes, their
   sides and fixed windows follow it. Doors and what turns stay flat, and must fit in the
   wall from end to end: an error says which depths do.
+  Where both faces of the wall bend along the opening, its two sides splay evenly, )<), about
+  its middle; "x" and "width" then count where the window or door stands, halfway through for a
+  passage. Where one face is straight there, both sides are square to it, )=|. A door that turns
+  one way has its sides widen to that way, one with "opens": "both" has them square to the wall.
   "profile_of" takes the front from a room instead: "room_id" or "building_id/room_id", of a
   building listed before this one. The facade is then that room's wall, seen from in there, as
   where a corridor opens into a round room.

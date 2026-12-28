@@ -6,6 +6,7 @@ use crate::contents::Contents;
 use crate::format::{Hinge, Slide};
 use crate::geometry::{Facing, Rect};
 use crate::wall::sides::{Hole, Line, Wall};
+use crate::wall::splay::Splay;
 use glam::Vec2;
 
 pub struct Building {
@@ -92,7 +93,7 @@ impl InteriorDoor {
             let gap = self.gap();
             return (!gap.is_empty()).then(|| gap.brush(1));
         }
-        let (face, _) = wall.reach(hole.rect);
+        let (_, (face, _)) = wall.bounds(hole);
         wall.volume(hole, face)
     }
 
@@ -116,6 +117,8 @@ pub struct PlacedOpening {
     pub wall: Wall,
     /// Where the middle of what stands in it is across the wall.
     pub middle: Line,
+    /// The ways of its sides, where the wall bends.
+    pub splay: Option<Splay>,
 }
 
 impl PlacedOpening {
@@ -129,6 +132,7 @@ impl PlacedOpening {
                 max: min + Vec2::new(width, height),
             },
             rise: self.opening.rise,
+            splay: self.splay,
         }
     }
 }

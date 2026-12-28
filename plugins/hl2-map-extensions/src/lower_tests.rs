@@ -362,3 +362,31 @@ fn unknown_and_outdated_keys_are_refused() {
     let old = map("{}", "[]", &format!("[{ROOM}]")).replace(r#""z""#, r#""doors": [], "z""#);
     assert!(error(&old).contains("unknown field `doors`"));
 }
+
+/// The openings of the station's round bay: its windows splay evenly about themselves, and the
+/// passage to the corridor, whose wall is flat, is square to that.
+#[test]
+fn the_openings_of_the_stations_round_bay_splay_evenly() {
+    let library = crate::Library::parse(crate::DESCRIPTORS, crate::MAPS).unwrap();
+    let file = &library.maps[0];
+    let catalog = file.local.as_deref().unwrap_or(&library.catalog);
+    let mut seen = Vec::new();
+    for n in 0..file.buildings.len() {
+        let building = lower::building(&file.buildings, n, catalog).unwrap();
+        for facade in &building.facades {
+            for slot in &facade.placed {
+                let Some(splay) = slot.splay else {
+                    continue;
+                };
+                let chord = (splay.ends[1] - splay.ends[0]).normalize();
+                let [low, high] = splay
+                    .ways
+                    .map(|w| w.normalize().dot(chord).asin().to_degrees());
+                assert!((low + high).abs() < 0.1, "{}: {low} {high}", facade.id);
+                assert!((8. ..25.).contains(&high.abs()), "{}: {high}", facade.id);
+                seen.push(facade.id.clone());
+            }
+        }
+    }
+    assert_eq!(seen, ["bay_arch", "bay_arch_south"]);
+}

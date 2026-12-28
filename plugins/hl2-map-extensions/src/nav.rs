@@ -4,8 +4,9 @@
 //! character fits at and links them into the map's node graph.
 
 use crate::Catalog;
-use crate::geometry::{Facing, Rect};
+use crate::geometry::Facing;
 use crate::plan::{Building, PlacedLink, Room, Storey};
+use crate::wall::sides::Hole;
 use glam::{Vec2, Vec3};
 use modkit_core::world_extension::NavSpace;
 
@@ -18,8 +19,8 @@ pub(crate) const APPROACH: f32 = 40.;
 /// Where a route leaves a facade for the map's own ground.
 const OUTDOORS: [f32; 2] = [40., 120.];
 
-/// A facade opening: the facing of its wall, the planes of its two sides and its rectangle.
-pub(crate) type Opening = (Facing, (f32, f32), Rect);
+/// A facade opening: the facing of its wall, the planes of its two sides and its hole.
+pub(crate) type Opening = (Facing, (f32, f32), Hole);
 
 pub(crate) fn points(
     building: &Building,
@@ -77,17 +78,23 @@ fn doors(storey: &Storey, nav: &mut NavSpace) {
         let mut across = Vec3::ZERO;
         let axis = door.outward.axis;
         across[axis] = (gap.max[axis] - gap.min[axis]) / 2. + APPROACH;
-        nav.points.extend([middle - across, middle + across]);
-        nav.fill.push(middle);
+        // Along the way through it, which may go aslant.
+        let along = |mut p: Vec3| {
+            p[1 - axis] = door.placed.hole().centre(p[axis]);
+            p
+        };
+        nav.points
+            .extend([middle - across, middle + across].map(along));
+        nav.fill.push(along(middle));
     }
 }
 
 /// Points either side of a facade opening, and out on the ground before it. Inside, a window's
 /// point is on the floor under it.
-fn through((facing, depth, rect): Opening, building: &Building, nav: &mut NavSpace) {
+fn through((facing, depth, hole): Opening, building: &Building, nav: &mut NavSpace) {
     let (a, b) = facing.tangents();
     let mut middle = Vec3::ZERO;
-    (middle[a], middle[b]) = ((rect.min.x + rect.max.x) / 2., rect.min.y);
+    middle[b] = hole.rect.min.y;
     let (inner, face) = match facing.sign > 0. {
         true => depth,
         false => (depth.1, depth.0),
@@ -95,6 +102,7 @@ fn through((facing, depth, rect): Opening, building: &Building, nav: &mut NavSpa
     let at = |plane: f32| {
         let mut point = middle;
         point[facing.axis] = plane;
+        point[a] = hole.centre(plane);
         point
     };
     let inside = at(inner - facing.sign * APPROACH);

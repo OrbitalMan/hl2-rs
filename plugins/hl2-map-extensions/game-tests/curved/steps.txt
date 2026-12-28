@@ -18,4 +18,25 @@ look -3050,-940,1264,45,-35
 wait 1
 shot hatch
 
+# The round room between its rings: a door beside the middle of the curve, an arched window near
+# its end and a passage, from in front and from the top of each. Their sides splay evenly.
+look -3460,-300,1264,15,25
+wait 1
+shot rings-door
+look -3405,-272,1304,0,88
+wait 1
+shot rings-door-above
+look -3460,-310,1264,-20,25
+wait 1
+shot rings-window
+look -3405,-338,1300,0,88
+wait 1
+shot rings-window-above
+look -3340,-250,1264,200,25
+wait 1
+shot rings-outside
+look -3604,-300,1300,180,88
+wait 1
+shot rings-passage-above
+
 # Floors are stood on in the plugin's curve tests.

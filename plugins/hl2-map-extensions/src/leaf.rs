@@ -12,6 +12,7 @@ use crate::geometry::{Aabb, Facing, Rect};
 use crate::placed::{Frame, Sheet, add_pane, named, span, spawn_model};
 use crate::plan::{Choices, PlacedOpening};
 use crate::wall::sides::Line;
+use crate::wall::splay::{Swing, Within};
 use crate::window::outline;
 use glam::{Vec2, Vec3};
 use modkit_core::{Brush, Surface, World};
@@ -121,6 +122,7 @@ fn single(
         depth: (-kit.thickness / 2., kit.thickness / 2.),
         panel: edge,
         paint: Some(&paint),
+        within: None,
     };
     let panes = Glazed::outlines(&opening.leaf_panes);
     let (surfaces, brushes) = bars.build(&outline(size, None), &panes, true);
@@ -159,17 +161,17 @@ fn single(
     }
     let casing = kit.casing.as_ref();
     if let Some((casing, panel)) = casing.and_then(|c| Some((c, catalog.panel(&c.panel)?))) {
-        let origin = centre;
+        let within = Within::of(&slot.wall, slot.hole(), centre);
         let (surfaces, brushes, bounds) = cased(
-            casing,
-            panel,
+            (casing, panel),
             (kit, opening),
             opens(kit, &slot.choices),
             frame,
+            within.as_ref(),
         );
         added.push(spawn_model(
             world,
-            ("func_brush", &format!("{name}_frame"), origin),
+            ("func_brush", &format!("{name}_frame"), centre),
             (surfaces, brushes, bounds),
             &BTreeMap::from([(CASTS.to_owned(), "1".to_owned())]),
         ));
@@ -180,18 +182,18 @@ fn single(
 /// A casing around a leaf, about the opening's middle: a frame as large as the opening, and
 /// behind the closed leaf, on the side it does not open to, the stop it rests against.
 fn cased(
-    casing: &Casing,
-    panel: &Panel,
+    (casing, panel): (&Casing, &Panel),
     (kit, opening): (&LeafKit, &Contents),
     opening_way: Opens,
     frame: &Frame,
+    within: Option<&Within>,
 ) -> (Vec<Surface>, Vec<Brush>, Aabb) {
     let axis = frame.facing.axis;
     let (a, b) = frame.facing.tangents();
     let size = Vec2::new(opening.width, opening.height);
     let mut half = Vec3::splat(casing.depth / 2.);
     (half[a], half[b]) = (size.x / 2., size.y / 2.);
-    let ring = |around: Vec2, by: f32, depth: (f32, f32)| {
+    let ring = |around: Vec2, by: f32, depth: (f32, f32), within: Option<&Within>| {
         let bars = Bars {
             facing: frame.facing,
             middle: &Line::flat(0.),
@@ -199,12 +201,14 @@ fn cased(
             depth,
             panel,
             paint: None,
+            within,
         };
         let hole = outline(around - 2. * by, None);
-        bars.build(&outline(around, None), &[&hole], false)
+        let more = within.map_or(0., |w| w.more(casing.depth / 2., frame.facing));
+        bars.build(&outline(around + 2. * more, None), &[&hole], false)
     };
     let deep = half[axis];
-    let (mut surfaces, mut brushes) = ring(size, casing.width, (-deep, deep));
+    let (mut surfaces, mut brushes) = ring(size, casing.width, (-deep, deep), within);
     let stop_side = match opening_way {
         Opens::In => -frame.inward,
         Opens::Out => frame.inward,
@@ -216,14 +220,21 @@ fn cased(
             true => (leaf, deep),
             false => (-deep, -leaf),
         };
-        let (faces, solids) = ring(size - 2. * casing.width, casing.stop, depth);
+        let (faces, solids) = ring(size - 2. * casing.width, casing.stop, depth, None);
         surfaces.extend(faces);
         brushes.extend(solids);
     }
-    let bounds = Aabb {
-        min: -half,
-        max: half,
-    };
+    let corners = surfaces.iter().flat_map(|s| &s.vertices);
+    let bounds = corners.fold(
+        Aabb {
+            min: -half,
+            max: half,
+        },
+        |b, v| Aabb {
+            min: b.min.min(v.position),
+            max: b.max.max(v.position),
+        },
+    );
     (surfaces, brushes, bounds)
 }
 
@@ -301,6 +312,30 @@ fn pictured(
     }
     face.material.clone_from(&picture.material);
     span(face, side, whole, [from, to]);
+}
+
+/// Which way across its wall the door of an opening turns, if it does about an upright edge. The
+/// room that lists it is to the side `inward`. Models of doors open away from who uses them.
+pub(crate) fn swing(
+    opening: &Contents,
+    choices: &Choices,
+    (facing, inward): (Facing, f32),
+) -> Option<Swing> {
+    let Some(kit) = &opening.leaf else {
+        return (!opening.entities.is_empty()).then_some(Swing::Both);
+    };
+    let Motion::Turn(_) = kit.motion else {
+        return None;
+    };
+    let edge = kit.motion.edge(choices.hinge, choices.slide);
+    if edge.facing(facing).axis == 2 {
+        return None;
+    }
+    Some(match (opens(kit, choices), inward > 0.) {
+        (Opens::Both, _) => Swing::Both,
+        (Opens::In, true) | (Opens::Out, false) => Swing::Higher,
+        _ => Swing::Lower,
+    })
 }
 
 /// Which way a turning leaf opens: the map file's choice, else the descriptor's.

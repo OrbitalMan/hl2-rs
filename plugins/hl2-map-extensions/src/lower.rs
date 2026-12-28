@@ -14,6 +14,7 @@ use crate::plan::{self, Choices, InteriorDoor, Panels, PlacedLink, PlacedOpening
 use crate::steps::Flight;
 use crate::wall::Front;
 use crate::wall::sides::{Filling, Line, Wall};
+use crate::wall::splay::Splay;
 use glam::Vec2;
 
 /// Rooms facing each other across at most this gap can be joined by an opening.
@@ -194,7 +195,7 @@ fn facade(
             back: all,
             ..wall.clone()
         };
-        let slot = slot((kit, rect), opening, (wall, face)).map_err(error)?;
+        let slot = slot((kit, rect), opening, (wall, face, -seen.facing.sign)).map_err(error)?;
         slides_inside(&slot, &whole).map_err(error)?;
         placed.push(PlacedOpening {
             to: Some(to.to_owned()),
@@ -362,26 +363,42 @@ fn fitted(
     Ok(seen.rect([o.x, o.y], Vec2::new(kit.width, kit.height)))
 }
 
-/// An opening of a wall over `rect` of it, whose depth counts from the plane at `face`.
+/// An opening of a wall over `rect` of it, whose depth counts from the plane at `face`; the
+/// room that lists it, or is behind a facade, is to the side `inward` across the wall.
 fn slot(
     (opening, rect): (Contents, Rect),
     listed: &WallOpening,
-    (wall, face): (Wall, f32),
+    (wall, face, inward): (Wall, f32, f32),
 ) -> Result<PlacedOpening, String> {
     let middle = middle((listed.depth, &opening, rect), (&wall, face))?;
-    Ok(PlacedOpening {
+    let choices = Choices {
+        slide: listed.slide,
+        turn: listed.turn,
+        hinge: listed.hinge,
+        opens: listed.opens,
+    };
+    let passage = opening.panes.is_empty() && opening.leaf.is_none() && opening.entities.is_empty();
+    let swing = crate::leaf::swing(&opening, &choices, (wall.facing, inward));
+    let stands = (!passage).then_some(&middle);
+    // A casing is cut to the sides instead.
+    let bare = opening.leaf.as_ref().filter(|leaf| leaf.casing.is_none());
+    let half = bare.map_or(0., |leaf| leaf.thickness / 2.);
+    let splay = Splay::of(&wall, rect, stands, (swing, half));
+    let slot = PlacedOpening {
         at: [(rect.min.x + rect.max.x) / 2., rect.min.y],
         opening,
-        choices: Choices {
-            slide: listed.slide,
-            turn: listed.turn,
-            hinge: listed.hinge,
-            opens: listed.opens,
-        },
+        choices,
         to: None,
         wall,
         middle,
-    })
+        splay,
+    };
+    match slot.splay.and_then(|splay| splay.past(&slot.wall, rect)) {
+        Some(past) => Err(format!(
+            "its sides follow the bend of the wall and end {past} units past the end of it"
+        )),
+        None => Ok(slot),
+    }
 }
 
 /// A leaf that slides along a wall that bends stays inside it, all of it (`whole`).
@@ -690,7 +707,8 @@ fn lower_opening(
         _ => (rect.min.x, rect.max.x),
     };
     let near = wall.front.furthest(over, wall.facing.sign);
-    let placed = slot((kit, rect), opening, (wall, near))?;
+    let inward = wall.facing.sign;
+    let placed = slot((kit, rect), opening, (wall, near, inward))?;
     slides_inside(&placed, &whole)?;
     out.doors.push(InteriorDoor {
         path: path.to_owned(),

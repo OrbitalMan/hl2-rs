@@ -80,7 +80,11 @@ fn the_sides_of_a_hole_run_from_line_to_line() {
     let panel = panel();
     for wall in walls() {
         for rise in [None, Some(12.)] {
-            let hole = Hole { rect: area(), rise };
+            let hole = Hole {
+                rect: area(),
+                rise,
+                splay: None,
+            };
             let outline = hole.outline();
             let sides = wall.sides(hole, |_| &panel);
             assert_eq!(sides.len(), outline.len());
@@ -118,7 +122,11 @@ fn the_sides_of_a_hole_run_from_line_to_line() {
 fn the_volume_of_a_hole_is_convex_and_goes_past_both_sides() {
     for wall in walls() {
         for rise in [None, Some(12.)] {
-            let hole = Hole { rect: area(), rise };
+            let hole = Hole {
+                rect: area(),
+                rise,
+                splay: None,
+            };
             let brush = wall.volume(hole, FACE).unwrap();
             assert!(!vertices(&brush).is_empty());
             let middle = MIN + SIZE / 2.;
@@ -189,6 +197,7 @@ fn a_window_follows_its_wall_in_convex_pieces_inside_it() {
             depth: (-1., 1.),
             panel: &panel,
             paint: None,
+            within: None,
         };
         let (surfaces, mut brushes) = bars.build(&arch::outline(SIZE, RISE), &views, false);
         assert_eq!(panes.len(), 9);

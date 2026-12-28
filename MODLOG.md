@@ -1,5 +1,31 @@
 # MODLOG
 
+## 2026-12-28 - Openings in curved walls splay evenly
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, `hl2-map-extensions`: the sides of a door, window or passage in a curved wall no longer both follow the facade's
+  axis, `)//)`. Where both faces of the wall curve, they splay evenly about the middle of the opening, `)<)`; where one face
+  is straight, both are square to it, `)=|` (`wall/splay.rs`). Frames, casings, sills, solids, light, visibility and walk
+  points use the same sides. There is no key for it.
+- Changed, turning doors where both faces curve: the sides widen towards the way the door opens, so that the leaf clears
+  them; a door that opens both ways, and a model of a door, has both sides square to the wall.
+- Changed, errors: an opening whose sides would end past the end of its wall is refused, with the distance.
+- Why: owner's request, with two pictures of `d1_trainstation_02`.
+- Tested how (M1 Pro, macOS): unit tests of the rule for windows, passages and doors, in the middle and near the ends of
+  walls that bend inward and outward, turning doors swept through their whole turn, rooms with such openings sealed; the
+  station's two bay windows; what is built for the station and for the curved test file, compared before and after; the
+  packaged game, hidden and muted, looked at from the owner's two places, from above, from outside and, in the new round
+  test room of `game-tests/curved`, with its door closed and open; the full validation.
+- Result: both windows of the station's bay lean the same angle to each side. The doorway from the bay to the corridor
+  already was square to the corridor's flat wall and is unchanged, as is every other opening of the station and of the test
+  file; of the walk points only those at the two windows moved, which nobody uses.
+- Limits: a wall that curves with its height keeps upright sides. A door that opens both ways or is a model may brush its
+  side by about a unit where the wall runs aslant to the facade. Leaves stay flat to the facade's axis.
+- Still broken or not tested: the hinge edge of an open leaf is black, because its light is baked with the door closed; not
+  from this change. Frame time, Windows and Linux are **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: nothing for openings.
+
 ## 2026-12-28 - Building templates: a map measures its own facades
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

@@ -93,7 +93,7 @@ fn build(
 fn walk_points(building: &Building, cuts: &[(Cut, &Facade)], catalog: &Catalog, world: &mut World) {
     let openings: Vec<_> = cuts
         .iter()
-        .flat_map(|(c, _)| c.holes.iter().map(|h| (c.facing, c.depth, h.rect)))
+        .flat_map(|(c, _)| c.holes.iter().map(|h| (c.facing, c.depth, *h)))
         .collect();
     crate::nav::points(building, &openings, catalog, &mut world.nav);
 }
@@ -146,8 +146,8 @@ fn apply_building(
         edits += facade.stairs.iter().map(|s| s.build(world)).sum::<usize>();
         // The map's visibility data calls the opened space solid: each hole reads it from just
         // outside the facade.
-        for hole in &cut.holes {
-            let b = hole_box(&cut, hole.rect);
+        for (hole, slot) in std::iter::zip(&cut.holes, &facade.placed) {
+            let b = hole_box(&cut, slot.wall.bounds(*hole).0);
             world.opened.push(OpenedRegion {
                 min: b.min,
                 max: b.max,

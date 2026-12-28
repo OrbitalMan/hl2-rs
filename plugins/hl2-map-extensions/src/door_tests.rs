@@ -91,7 +91,50 @@ fn pairs() -> Vec<Pair> {
             (-32., 32.),
         ),
         raised,
+        // Rings about one middle: before it, and far along the curve.
+        pair(")))", round([0., 0.], 80., true), ring(), (-24., 24.)),
+        pair("))) aside", round([0., 0.], 80., true), ring(), (4., 46.)),
     ]
+}
+
+/// A room that bends in around another, 16 off a round one of 80.
+fn ring() -> Vec<Vec2> {
+    let corner = |n: i16| {
+        let p = Vec2::from_angle((f32::from(n) * 11.25).to_radians()) * 96.;
+        (p * 8.).round() / 8.
+    };
+    let mut points = vec![Vec2::new(200., -92.), Vec2::new(200., 92.)];
+    points.extend((-6..=6).rev().map(corner));
+    points
+}
+
+/// The upright sides of a door as they are built: the lower and the higher along y, each a
+/// place (x, y) and how far it goes along y for each unit along x.
+#[derive(Clone, Copy, Debug)]
+struct Jambs([(Vec2, f32); 2]);
+
+impl Jambs {
+    fn of(world: &World) -> Self {
+        let sides = world.surfaces.iter();
+        let sides = sides.filter(|s| s.material == "stone/side");
+        let upright = sides.filter(|s| s.vertices[0].normal.z.abs() < 0.01);
+        let mut found: Vec<(Vec2, f32)> = upright
+            .map(|s| {
+                let ends = s.vertices.iter().map(|v| v.position.truncate());
+                let from = ends.clone().min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+                let to = ends.max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+                (from, (to.y - from.y) / (to.x - from.x))
+            })
+            .collect();
+        found.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+        Self(found.try_into().unwrap())
+    }
+
+    /// The sides at `x`, along y.
+    fn at(&self, x: f32) -> (f32, f32) {
+        let [lo, hi] = self.0.map(|(p, rate)| p.y + (x - p.x) * rate);
+        (lo, hi)
+    }
 }
 
 /// Where a line along x at `y` goes in and out of a convex room.
@@ -207,7 +250,7 @@ enum Place {
 impl Pair {
     /// What has to be at a place: the rooms and the hole are open, and the wall around the hole
     /// and under it is solid.
-    fn expected(&self, p: Vec3) -> Place {
+    fn expected(&self, jambs: &Jambs, p: Vec3) -> Place {
         let [a, b] = [0, 1].map(|n| inside(&self.rooms[n], p.y));
         let within = |span: Option<(f32, f32)>| span.is_some_and(|s| s.0 < p.x && p.x < s.1);
         let high = 0. < p.z && p.z < HIGH;
@@ -220,7 +263,7 @@ impl Pair {
         if !(a.1 < p.x && p.x < b.0) {
             return Place::Free;
         }
-        let (lo, hi) = self.across;
+        let (lo, hi) = jambs.at(p.x);
         let over = lo < p.y && p.y < hi;
         let (sill, top) = self.up;
         if over && sill < p.z && p.z < top {
@@ -235,7 +278,7 @@ impl Pair {
         }
     }
 
-    fn check(&self, world: &World, yaw: Option<f32>, what: &str) {
+    fn check(&self, world: &World, jambs: &Jambs, yaw: Option<f32>, what: &str) {
         let turn = Vec2::from_angle(yaw.unwrap_or(0.).to_radians());
         let move_by = if yaw.is_some() {
             Vec2::new(30., -20.)
@@ -248,11 +291,12 @@ impl Pair {
             for i in -60i16..60 {
                 for j in -34i16..34 {
                     let p = Vec3::new(f32::from(i) * 4.13 + 0.37, f32::from(j) * 2.93 + 0.21, z);
-                    let expected = self.expected(p);
+                    let expected = self.expected(jambs, p);
                     // Off the edges of everything.
                     let near = [Vec3::X, Vec3::Y, Vec3::Z].into_iter();
                     let mut near = near.flat_map(|a| [p + a * 0.06, p - a * 0.06]);
-                    if expected == Place::Free || near.any(|q| self.expected(q) != expected) {
+                    if expected == Place::Free || near.any(|q| self.expected(jambs, q) != expected)
+                    {
                         continue;
                     }
                     let at = turn.rotate(p.truncate()) + move_by;
@@ -266,18 +310,63 @@ impl Pair {
         assert!(seen[0] > 1000 && seen[1] > 40, "{} {seen:?}", self.name);
     }
 
+    /// The sides are square to a flat wall, and lean the same way out where both rooms bend.
+    fn check_jambs(&self, jambs: &Jambs) {
+        let name = self.name;
+        let [low, high] = jambs.0.map(|(_, rate)| rate);
+        if self.rooms.iter().any(|room| room.len() == 4) {
+            assert_eq!((low, high), (0., 0.), "{name}");
+            let (lo, hi) = jambs.at(0.);
+            assert_eq!((lo, hi), self.across, "{name}");
+        }
+        if name.starts_with(")))") {
+            // From the middle of the rings, as near as facets go: both by half the way it takes.
+            let middle = |y: f32| y / (88f32 * 88. - y * y).sqrt();
+            let (lo, hi) = self.across;
+            for (rate, y) in [(low, lo), (high, hi)] {
+                let [is, should] = [rate, middle(y)].map(|r| r.atan().to_degrees());
+                assert!((is - should).abs() < 5., "{name}: {is} {should}");
+            }
+        }
+    }
+
+    /// Where each side starts and ends between the two rooms, by small steps along x.
+    fn walked(&self, jambs: &Jambs) -> [[Vec2; 2]; 2] {
+        let (lo, hi) = self.across;
+        let between = |p: Vec2| {
+            let [a, b] = [0, 1].map(|n| inside(&self.rooms[n], p.y));
+            (lo - 30. ..hi + 30.).contains(&p.y)
+                && a.is_some_and(|a| a.1 < p.x)
+                && b.is_some_and(|b| p.x < b.0)
+        };
+        [0, 1].map(|side| {
+            let places = (-120_000..100_000).map(|i| i as f32 * 0.002);
+            let on = places.map(|x| Vec2::new(x, [jambs.at(x).0, jambs.at(x).1][side]));
+            let on: Vec<Vec2> = on.filter(|p| between(*p)).collect();
+            [on[0], on[on.len() - 1]]
+        })
+    }
+
     /// The faces in the hole go from the wall of one room to that of the other, and the rooms'
     /// walls are whole up to it.
-    fn check_faces(&self, world: &World) {
+    fn check_faces(&self, world: &World, jambs: &Jambs) {
         let name = self.name;
-        let (lo, hi) = self.across;
+        let walked = self.walked(jambs);
         let mut lined = 0.;
         for face in &world.surfaces {
             let n = face.vertices[0].normal;
             let sill = face.material == "wood/floor" && n.z > 0.5;
             let own = face.vertices.iter().all(|v| {
-                let (p, y) = (v.position, v.position.y.clamp(lo + 0.01, hi - 0.01));
-                let [a, b] = [0, 1].map(|n| inside(&self.rooms[n], y).unwrap());
+                let p = v.position;
+                let (lo, hi) = jambs.at(p.x);
+                // A face far off, where the sides go on past the rooms or have met.
+                if lo + 0.02 >= hi {
+                    return false;
+                }
+                let y = p.y.clamp(lo + 0.01, hi - 0.01);
+                let [Some(a), Some(b)] = [0, 1].map(|n| inside(&self.rooms[n], y)) else {
+                    return false;
+                };
                 let ends = (p.x - a.1).abs() < 0.1 || (p.x - b.0).abs() < 0.1;
                 ends && lo - 0.01 < p.y && p.y < hi + 0.01
             });
@@ -287,15 +376,22 @@ impl Pair {
                 lined += area(face);
             }
         }
+        // The sill: how much of the way between the rooms at each y is between the sides.
+        let ends = walked.iter().flatten().map(|p| p.y);
+        let (from, to) = ends.fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(y), b.max(y)));
+        let steps = 1000u16;
+        let across =
+            (0..steps).map(|i| from + (to - from) * (f32::from(i) + 0.5) / f32::from(steps));
         let gap = |y: f32| {
             let [a, b] = [0, 1].map(|n| inside(&self.rooms[n], y).unwrap());
-            b.0 - a.1
+            let long = b.0 - a.1;
+            let places = (0..200u8).map(|i| a.1 + long * (f32::from(i) + 0.5) / 200.);
+            let open = places.filter(|&x| jambs.at(x).0 < y && y < jambs.at(x).1);
+            long * open.count() as f32 / 200.
         };
-        let steps = 2000u16;
-        let across = (0..steps).map(|i| lo + (hi - lo) * (f32::from(i) + 0.5) / f32::from(steps));
-        let flat = across.map(gap).sum::<f32>() / f32::from(steps) * (hi - lo);
-        let jambs = (gap(lo + 0.001) + gap(hi - 0.001)) * (self.up.1 - self.up.0);
-        let expected = 2. * flat + jambs;
+        let flat = across.map(gap).sum::<f32>() / f32::from(steps) * (to - from);
+        let upright: f32 = walked.iter().map(|[a, b]| a.distance(*b)).sum();
+        let expected = 2. * flat + upright * (self.up.1 - self.up.0);
         assert!((lined - expected).abs() < 2., "{name}: {lined} {expected}");
         for n in 0..2 {
             let room = &self.rooms[n];
@@ -318,7 +414,7 @@ impl Pair {
             });
             // As seen along x.
             let seen: f32 = walls.map(|s| area(s) * s.vertices[0].normal.x.abs()).sum();
-            let door = (hi - lo) * (self.up.1 - self.up.0);
+            let door = (walked[1][n].y - walked[0][n].y) * (self.up.1 - self.up.0);
             let edges = room.iter().zip(room.iter().cycle().skip(1));
             let long = edges.map(|(a, b)| if n == 0 { b.y - a.y } else { a.y - b.y });
             let whole = long.map(|l| l.max(0.)).sum::<f32>() * HIGH;
@@ -344,8 +440,10 @@ fn a_door_between_bent_walls_is_open_and_the_wall_around_it_whole() {
         for solid in [false, true] {
             let what = if solid { "in rock" } else { "in the void" };
             let world = pair.build(HOLE, None, false, solid);
-            pair.check(&world, None, what);
-            pair.check_faces(&world);
+            let jambs = Jambs::of(&world);
+            pair.check_jambs(&jambs);
+            pair.check(&world, &jambs, None, what);
+            pair.check_faces(&world, &jambs);
         }
     }
 }
@@ -353,9 +451,12 @@ fn a_door_between_bent_walls_is_open_and_the_wall_around_it_whole() {
 #[test]
 fn a_door_is_the_same_from_either_room_and_in_a_turned_building() {
     for pair in pairs() {
-        pair.check(&pair.build(HOLE, None, true, false), None, "listed behind");
+        let jambs = Jambs::of(&pair.build(HOLE, None, false, false));
+        let behind = pair.build(HOLE, None, true, false);
+        pair.check(&behind, &jambs, None, "listed behind");
         pair.check(
             &pair.build(HOLE, Some(33.), false, false),
+            &jambs,
             Some(33.),
             "turned",
         );
@@ -385,7 +486,7 @@ fn leaf_points(world: &World, class: &str, inset: f32) -> (Entity, Vec3, Vec<Vec
 #[test]
 fn a_turning_door_opens_in_a_bent_wall() {
     // The others are too thin for a flat leaf.
-    let fits = [")||", "||(", ")(", ")|| raised"];
+    let fits = [")||", "||(", ")(", ")|| raised", ")))", "))) aside"];
     for mut pair in pairs().into_iter().filter(|p| fits.contains(&p.name)) {
         pair.up = (0., 100.);
         for opens in ["in", "out"] {

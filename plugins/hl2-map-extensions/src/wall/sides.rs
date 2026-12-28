@@ -3,6 +3,7 @@
 //! differ are all the same thing. Holes go through it from line to line. Places on it are in
 //! its facing's tangent plane, so a floor or a ceiling is a wall too.
 
+use super::splay::{Splay, Through};
 use crate::format::Panel;
 use crate::geometry::{Facing, Rect, polygon_brush};
 use glam::{Vec2, Vec3};
@@ -74,6 +75,14 @@ impl Line {
         self.points.len() == 1
     }
 
+    /// From where to where along the wall it was drawn; one that is flat goes everywhere.
+    pub(crate) fn span(&self) -> (f32, f32) {
+        match self.points[..] {
+            [first, .., last] => (first.x, last.x),
+            _ => (f32::NEG_INFINITY, f32::INFINITY),
+        }
+    }
+
     /// The tangent of the wall it bends along.
     pub(crate) fn run(&self) -> usize {
         self.run
@@ -128,9 +137,21 @@ impl Line {
     }
 
     /// The places between its ends where it bends.
-    fn joints(&self) -> impl Iterator<Item = f32> + '_ {
+    pub(super) fn joints(&self) -> impl Iterator<Item = f32> + '_ {
         let inner = self.points.len().saturating_sub(2);
         self.points.iter().skip(1).take(inner).map(|p| p.x)
+    }
+
+    /// Its straight pieces, each with where it goes from and to along the wall: the first and
+    /// the last go on.
+    pub(super) fn pieces(&self) -> impl Iterator<Item = (Slope, (f32, f32))> + '_ {
+        let ends = self.joints().chain([f32::INFINITY]);
+        let starts = [f32::NEG_INFINITY].into_iter().chain(self.joints());
+        std::iter::zip(starts, ends).map(|(lo, hi)| {
+            let place = if lo.is_finite() { lo } else { hi - 1. };
+            let place = if place.is_finite() { place } else { 0. };
+            (self.slope(Vec2::splat(place)), (lo, hi))
+        })
     }
 
     /// Cuts a convex outline where the line bends, so that each part is in one straight piece
@@ -224,13 +245,19 @@ impl Slope {
 pub struct Hole {
     pub rect: Rect,
     pub rise: Option<f32>,
+    /// The ways of its two sides, if they do not go straight through.
+    pub splay: Option<Splay>,
 }
 
 impl Hole {
     /// One without an arch.
     pub fn plain(min: Vec2, max: Vec2) -> Self {
         let rect = Rect { min, max };
-        Self { rect, rise: None }
+        Self {
+            rect,
+            rise: None,
+            splay: None,
+        }
     }
 
     /// Its corners, counterclockwise from the lowest, round the arch.
@@ -242,6 +269,12 @@ impl Hole {
         let middle = (min + max) / 2.;
         let arch = crate::arch::outline(max - min, rise);
         arch.into_iter().map(|p| p + middle).collect()
+    }
+
+    /// Where its middle is along the wall, at a depth across it.
+    pub(crate) fn centre(&self, across: f32) -> f32 {
+        let straight = (self.rect.min.x + self.rect.max.x) / 2.;
+        self.splay.map_or(straight, |splay| splay.centre(across))
     }
 }
 
@@ -342,9 +375,25 @@ impl Wall {
     /// What a hole takes out of the map: straight through, from the plane at `face` or what
     /// stands out of it to the deepest of the back.
     pub fn volume(&self, hole: Hole, face: f32) -> Option<Brush> {
-        let (lo, hi) = self.reach(hole.rect);
+        let (lo, hi) = self.bounds(hole).1;
         // A face of the map in the plane of either end is cut too.
         self.through(hole, (lo.min(face), hi.max(face)), PAST)
+    }
+
+    /// All that a hole takes of the wall: along it and up, and from where to where across.
+    pub fn bounds(&self, hole: Hole) -> (Rect, (f32, f32)) {
+        match hole.splay {
+            Some(splay) => self.splayed(splay, hole).bounds(),
+            None => (hole.rect, self.reach(hole.rect)),
+        }
+    }
+
+    fn splayed(&self, splay: Splay, hole: Hole) -> Through<'_> {
+        Through {
+            splay,
+            hole,
+            wall: self,
+        }
     }
 
     /// From where to where across it its sides are in `area`.
@@ -358,6 +407,9 @@ impl Wall {
     /// The inside of a hole from `lo` to `hi` across, and `past` both.
     pub fn through(&self, hole: Hole, (lo, hi): (f32, f32), past: f32) -> Option<Brush> {
         let reach = (lo - past, hi + past);
+        if let Some(splay) = hole.splay {
+            return self.splayed(splay, hole).volume(reach, SOLID);
+        }
         match hole.rise {
             Some(_) => polygon_brush(&hole.outline(), reach, self.facing, Vec3::ZERO, SOLID),
             None => Some(crate::compose::prism(self.facing, reach, hole.rect).brush(SOLID)),
@@ -394,8 +446,14 @@ impl Wall {
     pub fn sides<'a>(&self, hole: Hole, panel: impl Fn(Vec3) -> &'a Panel) -> Vec<Surface> {
         let outline = hole.outline();
         let ends = outline.iter().zip(outline.iter().cycle().skip(1));
-        ends.filter_map(|(&p, &q)| self.side(p, q, &panel))
-            .collect()
+        ends.filter_map(|(&p, &q)| match hole.splay {
+            Some(splay) => {
+                let (rows, normal) = self.splayed(splay, hole).side(p, q);
+                self.lined(&rows, normal, panel(normal))
+            }
+            None => self.side(p, q, &panel),
+        })
+        .collect()
     }
 
     fn side<'a>(&self, p: Vec2, q: Vec2, panel: &impl Fn(Vec3) -> &'a Panel) -> Option<Surface> {
@@ -422,7 +480,11 @@ impl Wall {
             [point(self.front.at(place)), point(self.back.at(place))]
         });
         let rows: Vec<[Vec3; 2]> = rows.collect();
-        let panel = panel(normal);
+        self.lined(&rows, normal, panel(normal))
+    }
+
+    /// The face through `rows` of places at the front and at the back.
+    fn lined(&self, rows: &[[Vec3; 2]], normal: Vec3, panel: &Panel) -> Option<Surface> {
         let parts = rows.windows(2).filter_map(|r| {
             let corners = [r[0][0], r[1][0], r[1][1], r[0][1]];
             panel.face(&corners, normal, Vec3::AXES[self.facing.axis])

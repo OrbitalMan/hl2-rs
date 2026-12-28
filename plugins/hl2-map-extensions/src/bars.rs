@@ -2,10 +2,13 @@
 //! sees. The same for a fixed window in a wall that bends, for a leaf that moves and for the
 //! casing around one.
 
+use crate::angled::carve::brush_vertices;
 use crate::format::Panel;
 use crate::geometry::{Facing, polygon_brush};
 use crate::wall::sides::Line;
+use crate::wall::splay::Within;
 use glam::{Vec2, Vec3};
+use hl2_map_edit::polygon;
 use modkit_core::{Brush, Surface};
 
 const SOLID: u32 = 1;
@@ -27,6 +30,8 @@ pub(crate) struct Bars<'a> {
     pub panel: &'a Panel,
     /// Changes a front or back face, which shows the panel, to show something else.
     pub paint: Option<Paint<'a>>,
+    /// The opening whose sides cut its outer edges, if they splay.
+    pub within: Option<&'a Within>,
 }
 
 impl Bars<'_> {
@@ -63,6 +68,16 @@ impl Bars<'_> {
         };
         let slope = self.middle.slope(centre(points));
         slope.brush(&mut brush, facing);
+        if let Some(within) = self.within {
+            // Those of the opening's sides that cut it.
+            let corners = brush_vertices(&brush);
+            let cuts = within.planes().iter();
+            let cuts = cuts.filter(|q| corners.iter().any(|p| q.normal.dot(*p) > q.distance));
+            brush.planes.extend(cuts);
+            if brush_vertices(&brush).is_empty() {
+                return;
+            }
+        }
         brushes.push(brush);
         let (along, across) = (Vec3::AXES[facing.tangents().0], Vec3::AXES[facing.axis]);
         for (depth, sign) in [(self.depth.1, 1.), (self.depth.0, -1.)] {
@@ -70,6 +85,13 @@ impl Bars<'_> {
                 .iter()
                 .map(|&p| self.point(p, depth + slope.at(p)))
                 .collect();
+            let corners = match self.within {
+                Some(within) => polygon::inside(&corners, within.planes()),
+                None => corners,
+            };
+            if corners.len() < 3 {
+                continue;
+            }
             let normal = slope.normal(across * sign, facing);
             if let Some(mut face) = self.panel.face(&corners, normal, along) {
                 if let Some(paint) = self.paint {
