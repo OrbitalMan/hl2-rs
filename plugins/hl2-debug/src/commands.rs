@@ -40,6 +40,9 @@ pub enum Request {
     MapDump(MapDumpQuery),
     /// What a pixel of the last screenshot shows.
     DebugPick([f32; 2]),
+    DebugLight {
+        clear: bool,
+    },
     /// The geometry overlay: 0 off, 1 what is under the crosshair, 2 also the rest of the screen,
     /// 3 instead what NPCs move by.
     DebugGeometry(u8),
@@ -314,6 +317,15 @@ const fn debug_pick_spec<C: Host>() -> Spec<C> {
     )
 }
 
+const fn debug_light_spec<C: Host>() -> Spec<C> {
+    command(
+        "debug_light",
+        "debug_light [clear]: trace sky leaks (cyan), direct lights (yellow) and upwind shadow casters (violet) at the crosshair, pinning rays until cleared",
+        &[Arg::Values(&["clear"])],
+        debug_light,
+    )
+}
+
 const fn debug_geometry_spec<C: Host>() -> Spec<C> {
     cvar(
         "debug_geometry",
@@ -333,7 +345,7 @@ const fn npc_dump_spec<C: Host>() -> Spec<C> {
     )
 }
 
-pub const fn specs<C: Host>() -> [Spec<C>; 24] {
+pub const fn specs<C: Host>() -> [Spec<C>; 25] {
     [
         command(
             "viewmodel_debug_mode",
@@ -372,6 +384,7 @@ pub const fn specs<C: Host>() -> [Spec<C>; 24] {
         map_dump_spec::<C>(),
         npc_dump_spec::<C>(),
         debug_pick_spec::<C>(),
+        debug_light_spec::<C>(),
         debug_geometry_spec::<C>(),
         command(
             "spawn_at",
@@ -543,6 +556,16 @@ fn debug_pick<C: Host>(_console: &mut C, spec: &Spec<C>, args: &[String]) -> Out
     let number = |v: &str| parse::<f32>(v).ok().filter(|v| v.is_finite() && *v >= 0.);
     match (number(x), number(y)) {
         (Some(x), Some(y)) => Ok(Some(C::effect(Request::DebugPick([x, y])))),
+        _ => Err(spec.usage()),
+    }
+}
+
+fn debug_light<C: Host>(_console: &mut C, spec: &Spec<C>, args: &[String]) -> Outcome<C::Effect> {
+    match args {
+        [] => Ok(Some(C::effect(Request::DebugLight { clear: false }))),
+        [arg] if arg.eq_ignore_ascii_case("clear") => {
+            Ok(Some(C::effect(Request::DebugLight { clear: true })))
+        }
         _ => Err(spec.usage()),
     }
 }

@@ -2,6 +2,7 @@
 //! written on a thread), `debug_pick` from the last shot's camera, and the `debug_geometry`
 //! mode.
 
+use crate::geometry::light::{self, LightProbe};
 use crate::geometry::movement::{Ink, Mover, Scene};
 use crate::geometry::{Camera, Details, Survey, dump, pick};
 use glam::Vec2;
@@ -25,6 +26,8 @@ pub struct Geometry {
     /// 3 instead what NPCs move by.
     mode: u8,
     survey: Survey,
+    /// Pinned `debug_light` ray probe, cleared with `debug_light clear` or on map change.
+    light_probe: Option<LightProbe>,
 }
 
 impl Geometry {
@@ -94,8 +97,16 @@ impl Geometry {
         view: Option<WorldView>,
         [width, height]: [f32; 2],
     ) -> Option<Details> {
-        let view = view.filter(|_| self.mode > 0)?;
+        let view = view.filter(|_| self.mode > 0 || self.light_probe.is_some())?;
         let camera = camera(view, [width as u32, height as u32]);
+        let painter = crate::painter(ui);
+        if let Some(probe) = &self.light_probe {
+            let (lines, labels) = light::project(probe, &camera);
+            painter.draw_light_probe(&lines, &labels);
+        }
+        if self.mode == 0 {
+            return None;
+        }
         let pose = |id: usize| pose(game, id);
         let boxes = physics.npc_boxes();
         let movers = match self.mode {
@@ -104,7 +115,6 @@ impl Geometry {
         };
         self.survey.set_npcs(boxes);
         let (outlines, details) = self.survey.look(&game.world, &camera, &pose, self.mode);
-        let painter = crate::painter(ui);
         // First, so that a brush under the crosshair keeps the colour of an NPC's contact.
         painter.draw_outlines(&outlines);
         if self.mode == MOVEMENT {
@@ -125,6 +135,45 @@ impl Geometry {
     /// `debug_geometry <mode>`.
     pub fn set_mode(&mut self, mode: u8) {
         self.mode = mode;
+    }
+
+    /// `debug_light [clear]`: probes sky leaks, direct lights and upwind shadow casters.
+    pub fn probe_light(
+        &mut self,
+        game: Option<&Gameplay>,
+        sim: &hl2_bevy::simulation::Simulation,
+        ui: &mut Console,
+        clear: bool,
+    ) {
+        if clear {
+            self.light_probe = None;
+            ui.source.log("debug_light: cleared");
+            return;
+        }
+        let Some(game) = game else {
+            ui.source.log("debug_light: no gameplay map");
+            return;
+        };
+        let eye = glam::Vec3::from_array(sim.view_origin().to_array());
+        let (yaw, pitch) = sim.view_angles();
+        let forward = glam::Vec3::new(
+            pitch.cos() * yaw.cos(),
+            pitch.cos() * yaw.sin(),
+            pitch.sin(),
+        );
+        match light::probe(&game.world, &game.scene.states, eye, forward) {
+            Some(probe) => {
+                for line in &probe.lines {
+                    ui.source.log(line.clone());
+                }
+                self.light_probe = Some(probe);
+            }
+            None => ui.source.log("debug_light: no solid brush under crosshair"),
+        }
+    }
+
+    pub fn clear_light_probe(&mut self) {
+        self.light_probe = None;
     }
 }
 

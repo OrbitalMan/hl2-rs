@@ -227,6 +227,28 @@ impl OverlayPainter<'_> {
         }
     }
 
+    /// `debug_light`: pinned sky-leak (cyan), direct light (yellow) and shadow caster (magenta) rays.
+    pub fn draw_light_probe(
+        &self,
+        lines: &[crate::geometry::light::ProbeLine],
+        labels: &[crate::geometry::light::ProbeLabel],
+    ) {
+        use crate::geometry::light::RayKind;
+        let colour = |kind: RayKind| match kind {
+            RayKind::SkyLeak => Color::new(0., 0.9, 1., 0.95),
+            RayKind::LightHit => Color::new(1., 0.88, 0.25, 0.9),
+            RayKind::ShadowCaster => Color::new(0.62, 0.35, 1., 0.95),
+        };
+        for line in lines {
+            let [from, to] = line.ends;
+            self.line(from, to, (2. * self.scale).max(1.), colour(line.kind));
+        }
+        for label in labels {
+            let origin = label.at + vec2(2., LABEL) * self.scale;
+            self.text(&label.text, origin, LABEL, colour(label.kind));
+        }
+    }
+
     /// A contour over the world, dark on both sides so that it shows on any ground.
     pub fn draw_contour(&self, segments: &[[Vec2; 2]], [r, g, b]: [f32; 3]) {
         for (width, colour) in [

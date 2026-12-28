@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2026-12-28 - Add `debug_light [clear]` crosshair lighting, sky-leak and shadow-caster tracer
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added portable `plugins/hl2-debug/src/geometry/light.rs` (`probe`, `project`, unit test
+  `detects_sky_leak_direct_light_and_upwind_shadow_caster`), registered `debug_light [clear]` in
+  `plugins/hl2-debug/src/commands.rs`, added `OverlayPainter::draw_light_probe` in `plugins/hl2-debug/src/overlay.rs`
+  (cyan sky-leak rays, yellow direct-light rays, violet upwind shadow-caster rays with labels), and wired pinned
+  ray rendering + map-change cleanup in `plugins/hl2-debug/src/bevy/geometry.rs` and `host.rs`. Zero core changes.
+- Why: owner requested a lighting/shadow debug tracer to pinpoint sky leaks, illuminating lamps, and shadow casters
+  in-game in seconds.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --features bevy` (239 passed), headless `d1_trainstation_02`
+  capture in `pool_hall` with `+debug_light` (rendered yellow rays to all 3 dome lamps, violet rays up through the
+  ceiling to `station_west_suitcase_5 (prop_dynamic) [blocked]`, and a cyan sky-leak ray), and full workspace
+  validation.
+- Result: works cleanly with zero per-frame cost when no probe is pinned.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (#4 — ivy in front of a glossy pane, or #5 — night baked
+  light).
+
 ## 2026-12-28 - Seal inter-storey cutout reveals against sky leaks and stop projected shadows bleeding through floors
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

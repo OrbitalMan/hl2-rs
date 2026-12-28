@@ -230,6 +230,12 @@ impl RuntimeExtension for State {
             crate::commands::Request::DebugPick(pixel) => {
                 self.geometry.pick(context.gameplay.as_deref(), ui, pixel)
             }
+            crate::commands::Request::DebugLight { clear } => self.geometry.probe_light(
+                context.gameplay.as_deref(),
+                context.simulation,
+                ui,
+                clear,
+            ),
             crate::commands::Request::DebugGeometry(mode) => self.geometry.set_mode(mode),
             crate::commands::Request::DebugOverlay(level) => self.dev_overlay = level,
             crate::commands::Request::SpawnMenu => self.toggle_spawn_menu(context.simulation, ui),
@@ -351,6 +357,7 @@ impl RuntimeExtension for State {
     fn map_changed(&mut self, _sim: &mut hl2_bevy::simulation::Simulation) {
         self.viewmodel_debug = ViewmodelDebug::default();
         self.subtitles = subtitles::RemoteSubtitles::default();
+        self.geometry.clear_light_probe();
     }
     fn map_installed(
         &mut self,
