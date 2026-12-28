@@ -32,6 +32,11 @@ pub(super) struct Change {
     pub off: Vec<usize>,
 }
 
+/// Removed from the world; its place in the lists stays.
+pub(in crate::ai::runtime) fn gone(scene: &Scene, id: usize) -> bool {
+    scene.states.get(id).is_some_and(|s| s.killed)
+}
+
 /// In the world (no held template) and not dead.
 pub(super) fn alive(scene: &Scene, id: usize) -> bool {
     (scene.states.get(id)).is_some_and(|s| s.visible && !s.killed)
@@ -40,7 +45,7 @@ pub(super) fn alive(scene: &Scene, id: usize) -> bool {
 impl AiRuntime {
     /// ResolveNames: the living NPCs a goal's `actor` names now.
     fn named_actors(&self, world: &World, scene: &Scene, goal: usize) -> BTreeSet<usize> {
-        let named = self.goal_actors(world, goal).into_iter();
+        let named = self.goal_actors(world, scene, goal).into_iter();
         named.filter(|&id| alive(scene, id)).collect()
     }
 

@@ -93,6 +93,8 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         shortcuts::adopt_loadout_key,
         gameplay_console::restore,
     ]);
+    let backlog = std::sync::Arc::new(prompt::backlog::Backlog::default());
+    extensions.text_files.push(backlog);
     // `exec` and `objectives load` find scenario files (such as `cfg/manhack_trilogy.json`) beside the launch folder.
     extensions.script_folders.push(".".into());
     // The session watcher sets the agent status on every message: not worth a log line each.

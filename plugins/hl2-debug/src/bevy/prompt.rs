@@ -64,12 +64,8 @@ impl Bridge {
 
     /// The contributor that offers `name`.
     fn offering(&self, name: &str) -> Result<&dyn TextFiles, String> {
-        let offers = |files: &&Arc<dyn TextFiles>| {
-            files
-                .list()
-                .is_ok_and(|names| names.iter().any(|n| n == name))
-        };
-        let found = self.files.iter().find(offers).map(AsRef::as_ref);
+        let found = self.files.iter().find(|files| files.offers(name));
+        let found = found.map(AsRef::as_ref);
         found.ok_or_else(|| format!("{name} is not on offer; see `files`"))
     }
 }
@@ -99,10 +95,7 @@ impl mcp::Tools for Bridge {
     fn edit_file(&self, name: &str, old: &str, new: &str) -> Result<String, String> {
         // Asked first, so a request that is over or at its limit changes nothing.
         self.ask(format!("edit {name}"), Kind::Edit)?;
-        self.offering(name)?.replace(name, old, new)?;
-        Ok(format!(
-            "{name} is written. Run `map_ext reload` to see it."
-        ))
+        self.offering(name)?.replace(name, old, new)
     }
 
     fn look(&self, drone: Option<(&str, &str)>) -> Result<Vec<Vec<u8>>, String> {
@@ -416,7 +409,8 @@ impl Running {
                 waiting.later = later.len();
                 waiting.changed = Instant::now();
             }
-            let quiet = !sim.loading && waiting.changed.elapsed() >= QUIET;
+            let changing = sim.loading || game.is_some_and(|game| game.swapping_world());
+            let quiet = !changing && waiting.changed.elapsed() >= QUIET;
             if quiet || waiting.since.elapsed() >= LONGEST {
                 let mut answer = waiting.printed;
                 for line in later {

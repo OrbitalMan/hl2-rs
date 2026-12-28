@@ -7,6 +7,7 @@ use hl2_ui::console::commands::{Spec, command};
 use hl2_ui::console::{Console, Effect};
 use source_ui::console::command::Arg;
 
+pub(crate) mod backlog;
 pub mod launch;
 pub mod mcp;
 

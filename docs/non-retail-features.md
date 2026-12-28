@@ -310,8 +310,10 @@ ends. Set it up once with the `.agents/skills/hl2-prompt` skill, or: `prompt_age
   console's history for that run only.
 - Its tools are served by the game on loopback for that one request behind its own token: run a
   console command, take new pictures of your view or of what its drone sees (to check its work), and list, read and edit the running map's
-  extension files (in the folder `map_ext` uses; an edit that does not load is refused, and
-  `map_ext reload` shows it). No other files, shell or web.
+  extension files and the catalogs in `entities/` they share (in the folder `map_ext` uses; it may add a catalog; an
+  edit with which any map file does not load is refused, and `map_ext reload` shows it) and, when the game runs from a
+  checkout, [prompt-backlog.md](prompt-backlog.md). No other files, shell or web.
+- While a reload builds the world, the agent's next command waits for it, so it spends no commands on asking.
 - It may run every command, cheats too (after `sv_cheats 1`; the answer says if that was
   turned on), except those in one table in `plugins/hl2-debug/src/prompt.rs`: `quit`, `exec`,
   `bind`, `alias`, `prompt*`, RCON settings and others that end the game, outlast the request,

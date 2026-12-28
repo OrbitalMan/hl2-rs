@@ -1,5 +1,41 @@
 # MODLOG
 
+## 2026-12-28 - The tenant's evening goes on, scanners no longer hang at walls, the in-game agent reaches catalogs and a backlog
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, simulation: goal orders by name (`ForceNPCToActBusy`, `ForceThisNPCToActBusy`, goal actors, named hints) pass
+  over NPCs and hints that were removed, and a seat held by a removed NPC is free. Filters take the retail input
+  `TestActivator` (`OnPass`, `OnFail`).
+- Changed, scanners: on a route, the next waypoint is taken early only when the flight to it is clear, as in the Source
+  SDK (`ProgressFlyPath`). Before, a scanner could turn round a corner too soon and push against the wall for good.
+- Changed, live maps: `logic_case`, `logic_branch`, `logic_compare` and three filters start on a running map. Adding a
+  `logic_case` had loaded the map again.
+- Changed, map extensions: `habits` leaves a resident alone while they sit on furniture of the file, and asks again once
+  they stand; a script took them off the seat still seated. Seats of the armchair, couch, lounge set and sauna bench are
+  corrected in `entities/interiors.json`; the station's own copies are gone. The sauna's seats are clear of its door.
+- Changed, `d1_trainstation_02_ext.jsonc`: a tenant watches TV, then strolls through both storeys for 90 s, again and
+  again (its scripts may repeat now). City scanners ignore Barney in the bay.
+- Changed, `prompt`: the agent reads and edits the shared catalogs, may start one, and reads and edits
+  `docs/prompt-backlog.md`; an edit is refused if any map file no longer loads with it. Its next command after
+  `map_ext reload` waits for the new world.
+- Why: owner's requests from a game session, its console log and the notes in the map file.
+- Causes of the "stuck" scanners, two of them. At walls: see above; the build before hung for 265 s at one spot. In front
+  of the bay: `pathscanner_1_scanner` hated Barney and saw him through the glass, found no path to him, and changed
+  between chase and patrol about 16 times a second for 15 minutes (saved snapshots of the evening before). The Source
+  SDK's schedules say the same, so there the map file was changed. Which of the two the player asked about is not known.
+- Tested how (M1 Pro, macOS): unit tests of the five crates; the packaged game, hidden, 10 minutes with `npc_dump` twice a
+  second; pictures of the armchair, couch and attic seats.
+- Result: four evenings in a row with TV and couch and every place of the stroll visited, also after two live
+  changes; a live `logic_case` without a load; both plaza scanners over 430 game seconds at `--speed 6`: the longest stay
+  within 150 units is 24 s, before 265 s; a seated resident ignored an errand
+  and did it when standing. A live change of one entity takes about 15 s beside the game and 3 to 5 ms in it.
+- Still broken or not tested: two residents can block each other in the bathroom for about 40 s
+  (`docs/prompt-backlog.md`). A live `prompt` request with the new files and the wait after a reload is **not tested**, as
+  only the player's console may start one. The sauna seats were checked by position, not by a picture. Windows and Linux
+  **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: none.
+
 ## 2026-12-27 - Main's sessions 87 and 88 are merged into the map extension branch
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

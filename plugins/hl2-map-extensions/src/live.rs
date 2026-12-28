@@ -476,13 +476,27 @@ pub fn read_folder(
     only: Option<&BTreeSet<String>>,
     style: &str,
 ) -> Result<Library, String> {
-    let descriptors = read_json(&folder.join("entities"), None)?;
+    parse_folder(folder, only, None)?.using(style)
+}
+
+/// The set of `folder`, with a catalog's text (its path, its text) as it would be after an edit.
+pub(crate) fn parse_folder(
+    folder: &Path,
+    only: Option<&BTreeSet<String>>,
+    edited: Option<(&Path, &str)>,
+) -> Result<Library, String> {
+    let mut descriptors = read_json(&folder.join("entities"), None)?;
+    if let Some((path, text)) = edited {
+        descriptors.retain(|(other, _)| other != path);
+        descriptors.push((path.to_owned(), text.to_owned()));
+        descriptors.sort();
+    }
     let (maps, _) = read_maps(folder, only)?;
     for (path, text) in &descriptors {
         crate::variants::bundle(text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     let descriptors: Vec<String> = descriptors.into_iter().map(|(_, text)| text).collect();
-    Library::parse(&refs(&descriptors), &refs(&maps))?.using(style)
+    Library::parse(&refs(&descriptors), &refs(&maps))
 }
 
 /// The texts of the map files of `folder` (`only` these), and the files themselves as far as they

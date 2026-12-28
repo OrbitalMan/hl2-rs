@@ -1,0 +1,28 @@
+# Prompt backlog
+
+What somebody at the game found, or a `prompt` agent could not fix, on whichever map. The in-game agent reads and edits
+this file as `backlog`, when the game runs from a checkout.
+
+- **Add an entry** when the cause is in the game's code or in more than one map file, when a workaround was left in a
+  map file, or when the player asks for one. First look for an entry of the same fault and add to that one. What an edit
+  of the map file fixes needs none.
+- **An entry** goes to the end of "Open", under a heading of one line, with these points, short and in English:
+  *Seen* (map, place, date, what happened and what should have), *Try it* (the console lines that show it), *Suspected*
+  (say what is a guess), *Tried* (also what did not help), *Where to look* (map file entry, catalog, console output).
+- **Taking one out:** whoever fixed it and saw it work in the game removes the entry in the same change; the history of
+  the file keeps it. An agent in the game that fixed one with an edit of its own does so too. Not seen working: leave it
+  and add to *Tried*.
+
+## Open
+
+### Two residents who meet in a narrow passage block each other
+
+- *Seen*: `d1_trainstation_02` with its extension, the bathroom between the tub and the wall, 2026-12-28. `tv_walker`
+  came out of the sauna while `sitter_sauna` stood at the light switch on his way in. She walked on the spot for about
+  40 s, until her stroll ended; one of them should have stepped aside.
+- *Try it*: let the stroll and the habits run and watch both with `npc_dump`; it came once in five rounds.
+- *Suspected*: whoever stands still makes room for the player only. Nothing sets `COND_GIVE_WAY`, here or in the
+  Source SDK, so the installed game may do the same: the cure may be a wider passage or another place for the switch.
+- *Tried*: nothing.
+- *Where to look*: `crates/hl2-simulation/src/ai/humanoid/push.rs`; in the map file `stroll_to_sauna` and the
+  bathroom's `switch.wall`.

@@ -280,7 +280,8 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
 - **Done (2026-12-23):** `plugins/hl2-debug` (DESIGN.md "One request to an agent"). A second
   tool, `look`, shows the snapshot's pictures. Three more, `files`, `read_file` and
   `edit_file`, reach the running map's extension files and nothing else (owner, 2026-12-23,
-  replacing D4's "no access to files").
+  replacing D4's "no access to files"). Since 2026-12-28 also the catalogs in `kit/`, which it may add to, and
+  [prompt-backlog.md](prompt-backlog.md), for faults no map edit fixes.
 - **Tested (owner, 2026-12-23):** with Claude. The request starts only from the local console
   or a bound key, on purpose, so no script can run this check. Windows **not tested**. No
   console command hangs a lit lamp on a wall; an agent can add one with `edit_file` in the

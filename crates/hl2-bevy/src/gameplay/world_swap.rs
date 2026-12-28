@@ -14,6 +14,8 @@ use std::sync::Arc;
 pub(crate) struct Exchange {
     pub(crate) request: Option<Request>,
     pub(crate) outcome: Option<Result<Swapped, String>>,
+    /// Asked for, and what came of it not taken yet.
+    pending: bool,
     /// The map's overlays that changed, whose draws the host refreshes next frame.
     pub(crate) overlays: Vec<usize>,
     /// Materials whose reflection changed, for the draws that show them, and whether they
@@ -85,11 +87,19 @@ impl Gameplay {
     /// was, and only a load shows the change.
     pub fn swap_world(&mut self, before: Arc<dyn WorldExtension>, restore: bool) {
         self.exchange.request = Some(Request { before, restore });
+        self.exchange.pending = true;
+    }
+
+    /// Whether a swap is on its way.
+    pub fn swapping_world(&self) -> bool {
+        self.exchange.pending
     }
 
     /// What came of the last `swap_world`, once.
     pub fn take_world_swap(&mut self) -> Option<Result<Swapped, String>> {
-        self.exchange.outcome.take()
+        let outcome = self.exchange.outcome.take();
+        self.exchange.pending &= outcome.is_none();
+        outcome
     }
 
     /// Installs a prepared swap, or refuses it and changes nothing.

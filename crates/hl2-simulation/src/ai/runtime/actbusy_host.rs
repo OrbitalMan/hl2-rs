@@ -11,6 +11,7 @@ use super::super::actbusy::{
 };
 use super::super::conditions::{COND_HEAR_DANGER, COND_NO_HEAR_DANGER};
 use super::super::senses::{self, SightWorld, Sound, SoundEnt};
+use super::goal_inputs::members::gone;
 use super::{AiActor, AiClass, NpcState, PlayerState};
 use crate::entities::Scene;
 use crate::npc_probe::{self, Hull, Query};
@@ -160,10 +161,10 @@ impl<'a> HintSearch<'a> {
             NpcState::Alert => 2,
             _ => 1,
         };
-        // A hint taken off the running map is gone.
-        let gone = |hint: usize| scene.states.get(hint).is_some_and(|s| s.killed);
-        let free =
-            |hint: &usize| !gone(*hint) && self.locks.get(hint).is_none_or(|&holder| holder == id);
+        // A hint taken off the running map is gone, and whoever was removed holds none.
+        let held =
+            |hint: &usize| (self.locks.get(hint)).is_some_and(|&by| by != id && !gone(scene, by));
+        let free = |hint: &usize| !gone(scene, *hint) && !held(hint);
         let room = |hint: &HintCandidate| hint.has_room(|at| self.clear(id, player, at));
         busy.candidate = if busy.leaving {
             find_exit_hint(self.hints, state, room, roll)

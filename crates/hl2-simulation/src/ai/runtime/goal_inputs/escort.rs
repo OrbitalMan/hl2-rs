@@ -145,8 +145,13 @@ impl Lead {
 }
 
 impl AiRuntime {
-    fn companions(&self, world: &World, id: usize, implicit: bool) -> Vec<usize> {
-        let mut actors = self.goal_actors(world, id);
+    fn companions(
+        &self,
+        (world, scene): (&World, &Scene),
+        id: usize,
+        implicit: bool,
+    ) -> Vec<usize> {
+        let mut actors = self.goal_actors(world, scene, id);
         actors.retain(|&actor| {
             matches!(
                 self.actors[&actor].class.humanoid().map(|h| h.kind),
@@ -190,7 +195,7 @@ impl AiRuntime {
         } else {
             return;
         };
-        let mut actors = self.companions(world, id, implicit);
+        let mut actors = self.companions((world, scene), id, implicit);
         actors.retain(|&actor| actor != destination);
         if lead {
             actors.truncate(1);

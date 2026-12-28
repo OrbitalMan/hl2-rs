@@ -25,6 +25,7 @@ fn parse(habits: &Value) -> Result<MapExtensions, String> {
                 "wall_min_x": { "fixtures": [
                     { "fixture": "switch.wall", "x": 100, "y": 50, "controls": ["hall"] },
                     { "fixture": "button.wall", "x": 150, "y": 50, "controls": ["hall"] }] },
+                "wall_min_y": { "fixtures": [{ "fixture": "armchair", "x": 150, "y": 0 }] },
                 "wall_max_y": { "fixtures": [
                     { "fixture": "tv.plasma", "x": 100, "y": 30, "circuit": "tv", "controls": ["tv"], "switch": true }] }
             }] }] }] });
@@ -122,6 +123,31 @@ fn whoever_comes_lights_the_dark_room_and_the_last_to_go_darkens_it() {
                 let output = format!("{name},{input},,0,-1");
                 assert!(outputs(relay, "OnTrigger").contains(&output.as_str()));
             }
+        }
+    }
+}
+
+/// Whoever sits is not taken off their seat for a window, and is asked again after.
+#[test]
+fn a_seated_resident_is_left_alone_until_they_stand() {
+    let world = built(&json!({ "residents": ["ann", "ben"] }));
+    let seats = world.entities.iter();
+    let seats: Vec<_> = seats.filter(|e| e.class() == "info_node_hint").collect();
+    assert_eq!(seats.len(), 1);
+    for (output, moment, input) in [
+        ("OnNPCStartedUsing", "sits", "Disable"),
+        ("OnNPCStoppedUsing", "rises", "Enable"),
+    ] {
+        let asks = format!("habits_{moment}*,TestActivator,,0,-1");
+        assert_eq!(outputs(seats[0], output), [asks]);
+        for (n, who) in ["ann", "ben"].into_iter().enumerate() {
+            let filter = named(&world, &format!("habits_{moment}{n}"));
+            assert_eq!(filter.get("filtername"), Some(who));
+            let errands = ["b_switch.wall_0_button", "f_0"];
+            let errands = errands.map(|thing| format!("{thing}_use{n}_go,{input},,0,-1"));
+            let mut sent = outputs(filter, "OnPass");
+            sent.sort_unstable();
+            assert_eq!(sent, errands);
         }
     }
 }

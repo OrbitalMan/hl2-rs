@@ -1,5 +1,12 @@
 # STATUS
 
+Scanners no longer hang at walls (2026-12-28): the next waypoint of a route is taken early only when the flight to it is
+clear. Map extensions: whoever sits on added furniture is left alone by `habits`; `logic_case`, `logic_branch`,
+`logic_compare` and filters start on a running map; orders by name pass over removed NPCs. The in-game agent (`prompt`)
+also edits the shared catalogs and `docs/prompt-backlog.md`. Run `cargo test --locked -p hl2-simulation --lib scanner`
+and `cargo test --locked -p hl2-map-extensions`. A live `prompt` request with the new files and Windows are **not
+tested**. See MODLOG "The tenant's evening goes on".
+
 Main's sessions 87 and 88 are merged into the map extension branch (2026-12-27). Outputs that are due together go out in
 the reverse of the map's order now; the push switches of map extensions follow it. On an M1 Pro all 104 replays pass with
 no outcome changed and frame times are the same. Walk the route of `d1_trainstation_02` without the station extension,
@@ -178,7 +185,7 @@ One request to an agent (2026-12-23, map extension task 19). `prompt_agent claud
 `prompt make this wall brick` in the console. Run
 `cargo test --locked -p hl2-debug --features bevy prompt`. `claude` answered a request
 typed in the game on macOS, and the owner confirmed it tested with Claude (task closed).
-`opencode` with a model and Windows are **not tested**.
+`opencode` with a model and Windows are **not tested**. Since 2026-12-28 it also edits catalogs and the backlog.
 
 Looks on models (2026-12-22, map extension task 13). Give a chair, lamp, door or
 window frame of a map file `"look": { "tint": [200, 80, 60] }`, or name a static

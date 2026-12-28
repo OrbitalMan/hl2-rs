@@ -194,3 +194,41 @@ fn a_busy_goal_that_never_was_active_lets_go_whom_it_forced() {
     send(&mut r, "deactivate");
     assert!(!busy(&r, 0).enabled);
 }
+
+/// A map changed as it runs has another NPC of the same name after the one that went, and the
+/// same for a seat: an order means the ones that are there now.
+#[test]
+fn an_order_by_name_passes_over_whoever_was_removed() {
+    let mut r = plaza("0");
+    let chair = |x: &str| {
+        entity(&[
+            ("classname", "info_node_hint"),
+            ("targetname", "chair"),
+            ("origin", x),
+        ])
+    };
+    let old_chair = r.scene.spawn_entity(&mut r.world, chair("0 64 0"));
+    r.ai.hint_locks.insert(old_chair, 0);
+    let again = r.world.entities[0].clone();
+    let new = comes(&mut r, again);
+    let new_chair = r.scene.spawn_entity(&mut r.world, chair("0 96 0"));
+    for gone in [0, old_chair] {
+        r.scene.states[gone].killed = true;
+    }
+    let order = "forcenpctoactbusy".to_owned();
+    (r.scene.ai_inputs).push((GOAL, order, "plaza_cop chair 5".into(), usize::MAX));
+    wait(&mut r, 1);
+    assert!(busy(&r, new).enabled && !busy(&r, 0).enabled);
+    assert_eq!(busy(&r, new).forced_hint, Some(new_chair));
+    let order = "forcethisnpctoactbusy".to_owned();
+    r.ai.actors
+        .get_mut(&new)
+        .unwrap()
+        .class
+        .actbusy_mut()
+        .unwrap()
+        .enabled = false;
+    (r.scene.ai_inputs).push((GOAL, order, "plaza_*".into(), usize::MAX));
+    wait(&mut r, 1);
+    assert!(busy(&r, new).enabled && !busy(&r, 0).enabled);
+}

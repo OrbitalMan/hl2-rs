@@ -14,6 +14,9 @@ const LIVE: &[&str] = &[
     "env_spark",
     "env_sprite",
     "env_sun",
+    "filter_activator_class",
+    "filter_activator_name",
+    "filter_multi",
     "func_breakable",
     "func_brush",
     "func_button",
@@ -27,6 +30,9 @@ const LIVE: &[&str] = &[
     "light_dynamic",
     "light_spot",
     "logic_auto",
+    "logic_branch",
+    "logic_case",
+    "logic_compare",
     "logic_relay",
     "logic_timer",
     "move_rope",
@@ -251,6 +257,11 @@ mod tests {
             None,
             "its class can be loaded"
         );
+        for class in ["logic_case", "logic_branch", "filter_activator_name"] {
+            let logic = [added(&[("classname", class)], 0.)];
+            let lineup = line_up(&[], &logic, &[]);
+            assert_eq!(refused(&logic, &lineup, &none), None, "{class}");
+        }
         let decal = [added(&[("classname", "infodecal")], 0.)];
         let lineup = line_up(&[], &decal, &[]);
         assert_eq!(refused(&decal, &lineup, &none), None, "a face");

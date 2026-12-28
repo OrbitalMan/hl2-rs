@@ -387,6 +387,47 @@ pub(crate) fn wire(circuits: &BTreeMap<String, Circuit>, world: &mut World, from
     }
 }
 
+/// Keeps residents who sit on the furniture among the entities from `from` on out of errands: a
+/// script would take them off their seat as they are, and they would sit on wherever it leaves
+/// them. Once they have stood up they are asked again.
+pub(crate) fn spare_the_seated(habits: &Habits, world: &mut World, from: usize) {
+    let own = world.entities[from..].iter();
+    let relays = own.filter(|e| e.class() == "logic_relay");
+    let relays = relays.filter_map(|e| e.get("targetname").map(str::to_owned));
+    let relays: Vec<String> = relays.collect();
+    for (n, who) in habits.residents.iter().enumerate() {
+        let errands = relays
+            .iter()
+            .filter(|r| r.ends_with(&format!("_use{n}_go")));
+        for (moment, input) in [("sits", "Disable"), ("rises", "Enable")] {
+            let mut filter = entity(&[
+                ("classname", "filter_activator_name"),
+                ("targetname", &format!("habits_{moment}{n}")),
+                ("origin", "0 0 0"),
+                ("filtername", who),
+                ("Negated", "0"),
+            ]);
+            let sends = errands.clone().map(|go| format!("{go},{input},,0,-1"));
+            let sends = sends.map(|send| ("OnPass".to_owned(), send));
+            filter.properties.extend(sends);
+            world.entities.push(filter);
+        }
+    }
+    if habits.residents.is_empty() {
+        return;
+    }
+    let own = world.entities[from..].iter_mut();
+    for seat in own.filter(|e| e.class() == "info_node_hint") {
+        for (output, moment) in [
+            ("OnNPCStartedUsing", "sits"),
+            ("OnNPCStoppedUsing", "rises"),
+        ] {
+            let asks = format!("habits_{moment}*,TestActivator,,0,-1");
+            seat.properties.push((output.to_owned(), asks));
+        }
+    }
+}
+
 fn entity(pairs: &[(&str, &str)]) -> Entity {
     let own = pairs.iter();
     Entity {

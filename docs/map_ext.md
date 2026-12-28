@@ -323,6 +323,7 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
                           locked switch. The nearest within 512 units walks there and presses, unless in a fight or
                           in another scene; nobody comes if none is near, and one who cannot get there gives up
     "residents"           none; ["ann", "guest_*"], use one of them now and then, and see to the lights as visitors do
+                          and are left alone while they sit on a seat the file places
     "visitors"            none; switch on the light of a dark room they come into, and off that of a lit one
                           they leave empty, without the player too
     "every"               [45, 120], seconds between two things residents do, at least and at most

@@ -512,12 +512,16 @@ impl Scanner {
             Mode::Patrol | Mode::Chase | Mode::Attack => Plan::Patrol,
         }
     }
-    /// The point of its route to fly at, past those it has reached.
-    pub fn next_leg(&mut self, at: Vec3) -> Option<Vec3> {
+    /// The point of its route to fly at, past those it has reached. One on the way counts as reached
+    /// only where the flight to the next is `open`: turned early round a corner, it would push
+    /// against the wall for good (ProgressFlyPath).
+    pub fn next_leg(&mut self, at: Vec3, open: impl Fn(Vec3) -> bool) -> Option<Vec3> {
         while let Some(&point) = self.route.first() {
-            let last = self.route.len() == 1;
-            let tolerance = if last { self.tolerance } else { LEG_TOLERANCE };
-            if at.distance(point) > tolerance {
+            let there = match self.route.get(1) {
+                Some(&next) => at.distance(point) <= LEG_TOLERANCE && open(next),
+                None => at.distance(point) <= self.tolerance,
+            };
+            if !there {
                 return Some(point);
             }
             self.route.remove(0);

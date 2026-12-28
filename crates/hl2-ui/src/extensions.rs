@@ -45,9 +45,14 @@ pub trait TextFiles: std::fmt::Debug + Send + Sync {
     /// The names on offer now.
     fn list(&self) -> Result<Vec<String>, String>;
     fn read(&self, name: &str) -> Result<String, String>;
+    /// Whether `name` is on offer, or may be started as a new file.
+    fn offers(&self, name: &str) -> bool {
+        self.list()
+            .is_ok_and(|names| names.iter().any(|n| n == name))
+    }
     /// Replaces the one place `old` stands with `new`, or refuses; an empty `old` starts a file
-    /// that is listed and not there yet.
-    fn replace(&self, name: &str, old: &str, new: &str) -> Result<(), String>;
+    /// that is offered and not there yet. Returns what the editor should know or do next.
+    fn replace(&self, name: &str, old: &str, new: &str) -> Result<String, String>;
 }
 
 #[derive(Clone, Debug)]

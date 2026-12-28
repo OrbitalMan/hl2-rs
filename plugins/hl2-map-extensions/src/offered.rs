@@ -1,11 +1,12 @@
 //! The running map's extension files as text a helper may read and edit
 //! ([`hl2_ui::extensions::TextFiles`]): the files of the folder in use that are for this map, by
-//! their names without the extension, and the key reference. No path is ever taken.
+//! their names without the extension, its shared catalogs as `entities/<name>`, new ones too, and
+//! the key reference. No other path is ever taken.
 use crate::format::MapExtension;
 use crate::{Library, MapExtensions};
 use hl2_ui::extensions::TextFiles;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The read-only texts, by name, and where they lie in a checkout: the key reference and how
 /// to edit a map file.
@@ -13,6 +14,8 @@ const READ_ONLY: [(&str, &str); 2] = [
     ("reference", "docs/map_ext.md"),
     ("guide", ".agents/skills/hl2-map-ext/SKILL.md"),
 ];
+/// What the name of a catalog starts with, and the folder they are in.
+const CATALOGS: &str = "entities";
 const MAX_BYTES: usize = crate::live::MAX_FILE_BYTES as usize;
 
 /// What may be edited now.
@@ -24,13 +27,90 @@ struct Offered {
     files: BTreeMap<String, Option<PathBuf>>,
 }
 
+/// The name of a catalog in `entities/<name>`, with or without its extension: small letters,
+/// digits, dots, dashes and underscores alone, so that it is no path.
+fn catalog(name: &str) -> Option<&str> {
+    let own = name.strip_prefix(CATALOGS)?.strip_prefix('/')?;
+    let bare = own.strip_suffix(".jsonc").or(own.strip_suffix(".json"));
+    let own = bare.unwrap_or(own);
+    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
+    let fits = own.len() <= 64 && own.starts_with(|c: char| c.is_ascii_alphanumeric());
+    (fits && !own.ends_with('.') && own.chars().all(plain)).then_some(own)
+}
+
+/// `text` with the one place `old` stands in it replaced; `text` is that of the file `name`.
+fn replaced(name: &str, text: &str, old: &str, new: &str) -> Result<String, String> {
+    let found = text.matches(old).count();
+    if old.is_empty() || found != 1 {
+        return Err(format!(
+            "`old` must stand once in {name}; it stands {found} times"
+        ));
+    }
+    Ok(text.replacen(old, new, 1))
+}
+
+/// Puts `text` in the place of the file at once.
+fn write(path: &Path, text: &str) -> Result<(), String> {
+    let part = path.with_extension("part");
+    std::fs::write(&part, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, path).map_err(|e| e.to_string())
+}
+
+fn small_enough(name: &str, text: &str) -> Result<(), String> {
+    match text.len() > MAX_BYTES {
+        true => Err(format!("{name} would be larger than {MAX_BYTES} bytes")),
+        false => Ok(()),
+    }
+}
+
 impl MapExtensions {
-    fn offered(&self) -> Result<Offered, String> {
-        let (folder, only, last) = {
-            let state = self.state();
-            (state.folder.clone(), state.only.clone(), state.last.clone())
+    /// The folder in use.
+    fn folder(&self) -> Result<PathBuf, String> {
+        let folder = self.state().folder.clone();
+        folder.ok_or_else(|| "no map files in use; load a folder with `map_ext load`".to_owned())
+    }
+
+    /// The shared catalogs, as `entities/<name>`.
+    fn catalogs(&self) -> Result<Vec<String>, String> {
+        let entries = std::fs::read_dir(self.folder()?.join(CATALOGS));
+        let entries = entries.map_err(|e| e.to_string())?;
+        let stems = entries.filter_map(|entry| crate::json::stem(&entry.ok()?.path()));
+        let mut names: Vec<String> = stems.map(|stem| format!("{CATALOGS}/{stem}")).collect();
+        names.retain(|name| catalog(name).is_some());
+        names.sort();
+        Ok(names)
+    }
+
+    /// Edits or starts the catalog `stem`, if the folder's whole set holds with it.
+    fn replace_catalog(&self, stem: &str, old: &str, new: &str) -> Result<(), String> {
+        let folder = self.folder()?;
+        let name = format!("{CATALOGS}/{stem}");
+        let path = crate::json::file(&folder.join(CATALOGS), stem);
+        let text = match path.exists() {
+            true => {
+                let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                replaced(&name, &text, old, new)?
+            }
+            false if old.is_empty() => new.to_owned(),
+            false => return Err(format!("{name} is not there yet; give an empty `old`")),
         };
-        let folder = folder.ok_or("no map files in use; load a folder with `map_ext load`")?;
+        small_enough(&name, &text)?;
+        // Every map file, not only those in use: they share it.
+        let set = crate::live::parse_folder(&folder, None, Some((&path, &text)));
+        let checked = set.and_then(|library| {
+            let state = self.state();
+            state.check(&library.using(&state.library.style)?.maps)
+        });
+        checked.map_err(|e| format!("{e}; {name} is unchanged"))?;
+        write(&path, &text)
+    }
+
+    fn offered(&self) -> Result<Offered, String> {
+        let folder = self.folder()?;
+        let (only, last) = {
+            let state = self.state();
+            (state.only.clone(), state.last.clone())
+        };
         let (game, map) = last.ok_or("no map is loaded")?;
         let mut files = BTreeMap::new();
         let entries = std::fs::read_dir(folder.join("maps")).map_err(|e| e.to_string())?;
@@ -92,6 +172,7 @@ impl TextFiles for MapExtensions {
     fn list(&self) -> Result<Vec<String>, String> {
         let offered = self.offered()?;
         let mut names: Vec<String> = offered.files.into_keys().collect();
+        names.extend(self.catalogs()?);
         let there = READ_ONLY
             .iter()
             .filter(|(_, path)| std::path::Path::new(path).is_file());
@@ -103,6 +184,10 @@ impl TextFiles for MapExtensions {
         if let Some((_, path)) = READ_ONLY.iter().find(|(own, _)| *own == name) {
             return std::fs::read_to_string(path).map_err(|e| e.to_string());
         }
+        if let Some(stem) = catalog(name) {
+            let path = crate::json::file(&self.folder()?.join(CATALOGS), stem);
+            return std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"));
+        }
         let offered = self.offered()?;
         match offered.files.get(name) {
             Some(Some(path)) => std::fs::read_to_string(path).map_err(|e| e.to_string()),
@@ -111,7 +196,18 @@ impl TextFiles for MapExtensions {
         }
     }
 
-    fn replace(&self, name: &str, old: &str, new: &str) -> Result<(), String> {
+    fn offers(&self, name: &str) -> bool {
+        catalog(name).is_some_and(|_| self.folder().is_ok())
+            || self
+                .list()
+                .is_ok_and(|names| names.iter().any(|n| n == name))
+    }
+
+    fn replace(&self, name: &str, old: &str, new: &str) -> Result<String, String> {
+        let done = format!("{name} is written. Run `map_ext reload` to see it.");
+        if let Some(stem) = catalog(name) {
+            return self.replace_catalog(stem, old, new).map(|()| done);
+        }
         let offered = self.offered()?;
         let path = offered
             .files
@@ -120,13 +216,7 @@ impl TextFiles for MapExtensions {
         let (path, text) = match path {
             Some(path) => {
                 let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-                let found = text.matches(old).count();
-                if old.is_empty() || found != 1 {
-                    return Err(format!(
-                        "`old` must stand once in {name}; it stands {found} times"
-                    ));
-                }
-                (path.clone(), text.replacen(old, new, 1))
+                (path.clone(), replaced(name, &text, old, new)?)
             }
             None if old.is_empty() => {
                 let file = offered.folder.join("maps").join(format!("{name}.jsonc"));
@@ -134,14 +224,10 @@ impl TextFiles for MapExtensions {
             }
             None => return Err(format!("{name} is not there yet; give an empty `old`")),
         };
-        if text.len() > MAX_BYTES {
-            return Err(format!("{name} would be larger than {MAX_BYTES} bytes"));
-        }
+        small_enough(name, &text)?;
         self.check_edit(&offered, name, &text)
             .map_err(|e| format!("{e}; {name} is unchanged"))?;
-        let part = path.with_extension("part");
-        std::fs::write(&part, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&part, &path).map_err(|e| e.to_string())
+        write(&path, &text).map(|()| done)
     }
 }
 

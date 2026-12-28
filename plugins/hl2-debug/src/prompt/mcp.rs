@@ -176,7 +176,7 @@ fn result(message: &Value, tools: &dyn Tools) -> Option<Value> {
             },
             {
                 "name": "files",
-                "description": "The names of the files you may read; all but console.log may be edited.",
+                "description": "The names of the files you may read: the map's extension files, the shared catalogs (entities/...), the backlog and console.log. All but console.log may be edited.",
                 "inputSchema": {"type": "object", "properties": {}}
             },
             {
@@ -187,7 +187,7 @@ fn result(message: &Value, tools: &dyn Tools) -> Option<Value> {
             },
             {
                 "name": "edit_file",
-                "description": "Replace the one place old_text stands in a file with new_text. An empty old_text starts a listed file that is not there yet.",
+                "description": "Replace the one place old_text stands in a file with new_text. An empty old_text starts a listed file that is not there yet, or a new catalog named entities/<name>.",
                 "inputSchema": {"type": "object", "required": ["name", "old_text", "new_text"],
                     "properties": {"name": {"type": "string"}, "old_text": {"type": "string"},
                         "new_text": {"type": "string"}}}

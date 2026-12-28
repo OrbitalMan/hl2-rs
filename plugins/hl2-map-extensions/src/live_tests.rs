@@ -780,3 +780,54 @@ fn a_helper_edits_only_the_files_of_the_running_map_and_bad_edits_change_nothing
     assert!(text().contains(note));
     assert_eq!(extensions.read("m_ext").unwrap(), text());
 }
+
+/// A catalog is edited and started by name, never by path, and only when every map still holds.
+#[test]
+fn a_helper_edits_and_adds_catalogs_that_every_map_file_holds_with() {
+    use hl2_ui::extensions::TextFiles;
+    let root = folder(
+        "catalogs",
+        &[("p.json", PANEL), ("k.json", KIT)],
+        &[("m_ext.jsonc", MAP)],
+    );
+    let extensions = MapExtensions::unloaded().unwrap();
+    assert!(!extensions.offers("entities/new"), "no folder yet");
+    extensions.load(Some(root.to_str().unwrap()), None).unwrap();
+    materials(&extensions);
+    let names = extensions.list().unwrap();
+    assert!(names.contains(&"entities/k".to_owned()), "{names:?}");
+    assert_eq!(extensions.read("entities/k").unwrap(), KIT);
+    assert_eq!(extensions.read("entities/k.json").unwrap(), KIT);
+    for name in [
+        "entities/.json",
+        "entities/../maps/m_ext",
+        "entities/",
+        "entities/.k",
+        "entities/a/b",
+        "new",
+    ] {
+        assert!(!extensions.offers(name), "{name}");
+        assert!(extensions.replace(name, "", "{}").is_err(), "{name}");
+    }
+    let id = r#""id":"#;
+    assert!(KIT.contains(id));
+    let broken = extensions
+        .replace("entities/k", id, r#""idd":"#)
+        .unwrap_err();
+    assert!(broken.contains("unchanged"), "{broken}");
+    assert_eq!(extensions.read("entities/k").unwrap(), KIT);
+    let new = r#"{"descriptors":[{"id":"stool","kind":"entity","classname":"prop_dynamic"}]}"#;
+    assert!(extensions.offers("entities/stools"));
+    assert!(extensions.replace("entities/stools", "x", new).is_err());
+    let said = extensions.replace("entities/stools.json", "", new).unwrap();
+    assert!(said.contains("map_ext reload"), "{said}");
+    assert!(root.join("entities/stools.json").is_file());
+    extensions.reload(None).unwrap();
+    materials(&extensions);
+    assert!(
+        extensions.status().contains("3 descriptors"),
+        "{}",
+        extensions.status()
+    );
+    let _ = std::fs::remove_dir_all(root);
+}

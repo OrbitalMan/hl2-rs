@@ -15,11 +15,12 @@ mod danger;
 mod enemy_memory;
 pub(super) mod escort;
 pub(super) mod hint_groups;
-mod members;
+pub(super) mod members;
 pub(super) mod scripted;
 mod set_relationship;
 mod standoffs;
 pub(super) use actbusy_queue::ActBusyGoals;
+use members::gone;
 
 /// What the map's goal entities keep: standoffs with their battle lines, and ally managers.
 #[derive(Clone, Debug, Default)]
@@ -164,7 +165,7 @@ impl AiRuntime {
                     input.as_str(),
                     "forcethisnpctoactbusy" | "forcethisnpctoleave"
                 ) {
-                    self.force_this_npc(world, scene.time, target, &input, (&parameter, activator));
+                    self.force_this_npc((world, scene), target, &input, (&parameter, activator));
                 } else {
                     self.actbusy_goal_input(world, scene, target, &input, &parameter);
                 }
@@ -278,21 +279,17 @@ impl AiRuntime {
     /// without a parameter, the firing output's value (OnSpawnNPC: the child, its activator).
     fn force_this_npc(
         &mut self,
-        world: &World,
-        now: f64,
+        (world, scene): (&World, &Scene),
         goal: usize,
         input: &str,
         (parameter, activator): (&str, usize),
     ) {
-        let name = parameter.trim().to_lowercase();
+        let now = scene.time;
+        let name = parameter.trim();
         let target = if name.is_empty() {
             Some(activator)
         } else {
-            self.actors.keys().copied().find(|&id| {
-                world.entities.get(id).is_some_and(|e| {
-                    crate::entities::glob(&name, &e.get("targetname").unwrap_or("").to_lowercase())
-                })
-            })
+            self.actor_named(world, scene, name)
         };
         let range = self.actbusy_ranges.get(&goal).copied().unwrap_or(2048.);
         let Some(actor) = target.and_then(|id| self.actors.get_mut(&id)) else {
@@ -346,7 +343,6 @@ impl AiRuntime {
             }
             "forcenpctoactbusy" => {
                 let (name, order) = Order::parse(parameter);
-                let name = name.to_lowercase();
                 let mut unknown: Vec<String> = order
                     .see
                     .iter()
@@ -355,11 +351,11 @@ impl AiRuntime {
                 let mut hint = None;
                 for named in &order.hints {
                     // A hint node name (FindEntityByName; a non-hint is refused).
-                    hint = world.entities.iter().position(|e| {
-                        e.class() == "info_node_hint"
-                            && e.get("targetname")
-                                .is_some_and(|n| n.eq_ignore_ascii_case(named))
+                    let mut all = world.entities.iter().enumerate();
+                    let found = all.find(|(id, e)| {
+                        e.class() == "info_node_hint" && e.is_named(named) && !gone(scene, *id)
                     });
+                    hint = found.map(|(id, _)| id);
                     if hint.is_none() {
                         unknown.push(format!("actbusy hint {named}"));
                     }
@@ -367,14 +363,7 @@ impl AiRuntime {
                 for goal in unknown {
                     *self.diagnostics.unknown_goals.entry(goal).or_default() += 1;
                 }
-                let target = self.actors.keys().copied().find(|&id| {
-                    world.entities.get(id).is_some_and(|e| {
-                        crate::entities::glob(
-                            &name,
-                            &e.get("targetname").unwrap_or("").to_lowercase(),
-                        )
-                    })
-                });
+                let target = self.actor_named(world, scene, name);
                 let Some(actor) = target.and_then(|id| self.actors.get_mut(&id)) else {
                     *self
                         .diagnostics
@@ -402,7 +391,7 @@ impl AiRuntime {
 
     /// CAI_GoalEntity actors: the NPCs whose targetname (SearchType 0) or classname
     /// (SearchType 1) matches the goal's "actor" keyvalue.
-    pub(super) fn goal_actors(&self, world: &World, goal: usize) -> Vec<usize> {
+    pub(super) fn goal_actors(&self, world: &World, scene: &Scene, goal: usize) -> Vec<usize> {
         let Some(e) = world.entities.get(goal) else {
             return Vec::new();
         };
@@ -414,6 +403,7 @@ impl AiRuntime {
         self.actors
             .keys()
             .copied()
+            .filter(|&id| !gone(scene, id))
             .filter(|&id| {
                 world.entities.get(id).is_some_and(|a| {
                     let key = if by_class {
@@ -425,6 +415,16 @@ impl AiRuntime {
                 })
             })
             .collect()
+    }
+
+    /// The first NPC in the world of that name, which may end in `*` (FindEntityByName: one that
+    /// was removed is not found, though another of its name has come since).
+    fn actor_named(&self, world: &World, scene: &Scene, name: &str) -> Option<usize> {
+        let name = name.to_lowercase();
+        self.actors.keys().copied().find(|&id| {
+            let own = world.entities.get(id).and_then(|e| e.get("targetname"));
+            !gone(scene, id) && crate::entities::glob(&name, &own.unwrap_or("").to_lowercase())
+        })
     }
 
     /// Entities of a class matching a name (FindEntityByName: a trailing '*' matches

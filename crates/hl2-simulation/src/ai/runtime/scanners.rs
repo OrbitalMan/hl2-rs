@@ -172,10 +172,11 @@ fn steer(s: &mut Scanner, air: &Air, scene: &mut Scene, state: NpcState) {
     s.fly_blocked = after.map(|at| blocked(air, origin, at));
     s.can_photograph = can_photograph(s, air, scene);
     let hover = |s: &Scanner| s.hover_point(origin).map(|p| above_ground(air, p));
-    let mut wanted = s.next_leg(origin);
+    let open = |to: Vec3| air.trace(origin, to).trace.fraction >= 1.;
+    let mut wanted = s.next_leg(origin, open);
     if wanted.is_none() {
         pass_corner(s, air.world, scene, air.id);
-        wanted = s.next_leg(origin).or_else(|| hover(s));
+        wanted = s.next_leg(origin, open).or_else(|| hover(s));
     }
     // Held, the grab flies it; stalled, MoveToTarget returns and it flies on as it was thrown.
     if !s.grounded(scene.time) {

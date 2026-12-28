@@ -34,32 +34,78 @@
     // Metrocops ignore him, those spawned later too.
     { "op": "add", "class": "logic_timer", "origin": [-1040, -1296, 66],
       "keys": { "targetname": "cops_ignore_barney", "RefireTime": "1", "OnTimer": "npc_metropolice,SetRelationship,barney_bay D_NU 99,0,-1" } },
+    // The scanners ignore him as well. One that hates him sees him through the bay's glass, finds no way in and stays
+    // in front of it.
+    { "op": "add", "class": "logic_timer", "origin": [-1040, -1296, 68],
+      "keys": { "targetname": "scanners_ignore_barney", "RefireTime": "1", "OnTimer": "npc_cscanner,SetRelationship,barney_bay D_NU 99,0,-1" } },
     // He ignores the Combine cameras and the metrocops.
     { "op": "add", "class": "logic_auto", "origin": [-1040, -1296, 66],
       "keys": { "targetname": "barney_bay_ignores_cameras", "OnMapSpawn": "barney_bay,SetRelationship,npc_combine_camera D_NU 99,1,-1" } },
     { "op": "add", "class": "logic_auto", "origin": [-1040, -1296, 66],
       "keys": { "targetname": "barney_bay_ignores_metrocops", "OnMapSpawn": "barney_bay,SetRelationship,npc_metropolice D_NU 99,1,-1" } },
-    // The TV evening in the hall: tv_viewer walks to the plasma TV, presses it on, sits on the couch
-    // for half a minute, gets up, walks back and presses it off; every 90 s again. Seats that are
-    // taken are passed over for another of the group; the timer starts the evening over.
-    { "op": "add", "class": "npc_citizen", "origin": [-3200, -848, 64], "angles": [0, 180, 0],
-      "keys": { "targetname": "tv_viewer", "hintgroup": "tv_seats" } },
+    // The TV evening in the hall: tv_walker walks to the plasma TV, presses it on, sits on the couch
+    // for half a minute, gets up, walks back and presses it off. Then she strolls through the rooms of
+    // both storeys for 90 s (see "stroll" below), and the timer starts the evening over. Seats that are
+    // taken are passed over for another of the group. Spawnflag 4 of a scripted_sequence lets it run
+    // again: without it, it is gone after its first run.
+    { "op": "add", "class": "npc_citizen", "model": "models/humans/group01/female_07.mdl", "origin": [-3200, -848, 64], "angles": [0, 180, 0],
+      "keys": { "targetname": "tv_walker", "hintgroup": "tv_seats" } },
     { "op": "add", "class": "logic_timer", "origin": [-3200, -848, 120],
       "keys": { "targetname": "tv_timer", "RefireTime": "90", "StartDisabled": "0",
-                "OnTimer": "tv_press_start,BeginSequence,,0,-1" } },
+                "OnTimer": "stroll_end,Trigger,,0,-1" } },
     { "op": "add", "class": "logic_auto", "origin": [-3200, -848, 130],
       "keys": { "OnMapSpawn": "tv_press_start,BeginSequence,,8,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3428, -800, 64], "angles": [0, 90, 0],
-      "keys": { "targetname": "tv_press_start", "m_iszEntity": "tv_viewer", "m_iszPlay": "hl2rs_press", "m_fMoveTo": "1",
+      "keys": { "targetname": "tv_press_start", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_iszPlay": "hl2rs_press", "m_fMoveTo": "1",
                 "OnBeginSequence": "tv_on,Trigger,,0.6,-1",
-                "OnEndSequence": "tv_goal,ForceNPCToActBusy,tv_viewer tv_sofa_seat0 30,0.5,-1" } },
-    { "op": "add", "class": "ai_goal_actbusy", "origin": [-3200, -848, 140],
-      "keys": { "targetname": "tv_goal", "actor": "tv_viewer", "busysearchrange": "512", "StartActive": "0",
+                "OnEndSequence": "tv_goal,ForceNPCToActBusy,tv_walker tv_sofa_seat0 30,0.5,-1" } },
+    { "op": "add", "class": "ai_goal_actbusy", "origin": [-3200, -848, 142],
+      "keys": { "targetname": "tv_goal", "actor": "tv_walker", "busysearchrange": "512", "StartActive": "0",
                 "OnNPCFinishedBusy": "tv_press_stop,BeginSequence,,1,-1" } },
     { "op": "add", "class": "scripted_sequence", "origin": [-3428, -800, 64], "angles": [0, 90, 0],
-      "keys": { "targetname": "tv_press_stop", "m_iszEntity": "tv_viewer", "m_iszPlay": "hl2rs_press", "m_fMoveTo": "1",
+      "keys": { "targetname": "tv_press_stop", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_iszPlay": "hl2rs_press", "m_fMoveTo": "1",
                 "OnBeginSequence": "tv_off,Trigger,,0.6,-1",
-                "OnEndSequence": "tv_goal,Deactivate,,0,-1" } },
+                "OnEndSequence": "stroll_start,Trigger,,0,-1" } },
+    // The stroll: "stroll_pick" sends tv_walker to one of these places at random, each once before any comes again.
+    // She stops there for a moment and goes on, until tv_timer ends it. Only a ladder leads to the attic.
+    // A key holds one output, so the relays of one name each do a part of the start or the end.
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 160],
+      "keys": { "targetname": "stroll_start", "spawnflags": "2", "OnTrigger": "tv_goal,Deactivate,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 162],
+      "keys": { "targetname": "stroll_start", "spawnflags": "2", "OnTrigger": "tv_timer,Enable,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 164],
+      "keys": { "targetname": "stroll_start", "spawnflags": "2", "OnTrigger": "stroll_go,Enable,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 166],
+      "keys": { "targetname": "stroll_start", "spawnflags": "2", "OnTrigger": "stroll_go,Trigger,,1,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 168],
+      "keys": { "targetname": "stroll_end", "spawnflags": "2", "OnTrigger": "stroll_go,Disable,,0,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 170],
+      "keys": { "targetname": "stroll_end", "spawnflags": "2", "OnTrigger": "stroll_to_*,CancelSequence,,0.1,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 172],
+      "keys": { "targetname": "stroll_end", "spawnflags": "2", "OnTrigger": "tv_press_start,BeginSequence,,0.5,-1" } },
+    { "op": "add", "class": "logic_relay", "origin": [-3200, -848, 174],
+      "keys": { "targetname": "stroll_go", "StartDisabled": "1", "spawnflags": "2", "OnTrigger": "stroll_pick,PickRandomShuffle,,0,-1" } },
+    { "op": "add", "class": "logic_case", "origin": [-3200, -848, 176],
+      "keys": { "targetname": "stroll_pick",
+                "OnCase01": "stroll_to_hall,BeginSequence,,0,-1",
+                "OnCase02": "stroll_to_bathroom,BeginSequence,,0,-1",
+                "OnCase03": "stroll_to_sauna,BeginSequence,,0,-1",
+                "OnCase04": "stroll_to_front,BeginSequence,,0,-1",
+                "OnCase05": "stroll_to_side2,BeginSequence,,0,-1",
+                "OnCase06": "stroll_to_side2_window,BeginSequence,,0,-1" } },
+    { "op": "add", "class": "scripted_sequence", "origin": [-3128, -848, 64], "angles": [0, 0, 0],
+      "keys": { "targetname": "stroll_to_hall", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    { "op": "add", "class": "scripted_sequence", "origin": [-3200, -976, 64], "angles": [0, 270, 0],
+      "keys": { "targetname": "stroll_to_bathroom", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    // Just inside the door: further in, whoever sits on the bench is in her way.
+    { "op": "add", "class": "scripted_sequence", "origin": [-3352, -960, 64], "angles": [0, 180, 0],
+      "keys": { "targetname": "stroll_to_sauna", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    { "op": "add", "class": "scripted_sequence", "origin": [-3128, -848, 192], "angles": [0, 0, 0],
+      "keys": { "targetname": "stroll_to_front", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    { "op": "add", "class": "scripted_sequence", "origin": [-3236, -1109, 192], "angles": [0, 270, 0],
+      "keys": { "targetname": "stroll_to_side2", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
+    { "op": "add", "class": "scripted_sequence", "origin": [-3144, -992, 192], "angles": [0, 0, 0],
+      "keys": { "targetname": "stroll_to_side2_window", "spawnflags": "4", "m_iszEntity": "tv_walker", "m_fMoveTo": "1", "OnEndSequence": "stroll_go,Trigger,,2,-1" } },
     // Citizens who sit down by themselves wherever a seat of their group is free.
     { "op": "add", "class": "npc_citizen", "origin": [-3400, -975, 64],
       "keys": { "targetname": "sitter_sauna", "hintgroup": "sauna_seats" } },
@@ -322,6 +368,7 @@
                 { "fixture": "clock.wall", "x": 79, "y": 93 },
                 { "fixture": "thermometer", "x": 102, "y": 93 }
               ] },
+              // Whoever goes to sit on it stands clear of the door's swing.
               "wall_min_y": { "fixtures": [{ "fixture": "bench.sauna", "x": 78, "y": 0, "seat_group": "sauna_seats" }] }
             }
           ]
@@ -347,9 +394,9 @@
               "style": { "walls": "wall.indoor.plaster.wallpaper" },
               "ceiling": { "panel": "ceiling.metal", "fixtures": [{ "fixture": "lamp.ceiling.dome" }] },
               // Furniture on a wall faces into the room.
-              "floor": { "fixtures": [{ "fixture": "table.plain", "x": 82, "y": 122 }] },
-              "wall_min_x": { "fixtures": [{ "fixture": "couch", "x": 122, "y": 0 }, { "fixture": "lamp.floor", "x": 18, "y": 0 }, { "fixture": "picture", "x": 122, "y": 80 }] },
-              "wall_min_y": { "fixtures": [{ "fixture": "armchair", "x": 232, "y": 0 }, { "fixture": "shelf", "x": 160, "y": 0 }, { "fixture": "drawers", "x": 95, "y": 0 }] },
+              "floor": { "fixtures": [{ "fixture": "table.plain", "x": 104, "y": 130 }] },
+              "wall_min_x": { "fixtures": [{ "fixture": "couch", "x": 122, "y": 0, "seat_name": "side2_couch" }, { "fixture": "lamp.floor", "x": 18, "y": 0 }, { "fixture": "picture", "x": 122, "y": 80 }] },
+              "wall_min_y": { "fixtures": [{ "fixture": "armchair", "x": 232, "y": 0, "seat_name": "side2_armchair" }, { "fixture": "shelf", "x": 160, "y": 0 }, { "fixture": "drawers", "x": 95, "y": 0 }] },
               "wall_max_x": { "fixtures": [{ "fixture": "tv", "x": 118, "y": 0 }] }
             }
           ]

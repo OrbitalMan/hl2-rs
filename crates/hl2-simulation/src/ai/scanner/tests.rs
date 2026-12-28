@@ -186,10 +186,13 @@ fn the_way_to_its_enemy_interrupts_the_schedules_that_listen() {
 fn a_route_is_flown_point_by_point_and_ends_within_its_tolerance() {
     let mut s = Scanner::new(false, 3);
     s.route = vec![Vec3::X * 100., Vec3::X * 200.];
-    assert_eq!(s.next_leg(Vec3::ZERO), Some(Vec3::X * 100.));
-    assert_eq!(s.next_leg(Vec3::X * 40.), Some(Vec3::X * 200.));
-    assert_eq!(s.next_leg(Vec3::X * 160.), Some(Vec3::X * 200.));
-    assert_eq!(s.next_leg(Vec3::X * 170.), None);
+    assert_eq!(s.next_leg(Vec3::ZERO, |_| true), Some(Vec3::X * 100.));
+    let near = Vec3::X * 40.;
+    let shut = s.next_leg(near, |_| false);
+    assert_eq!(shut, Some(Vec3::X * 100.), "a wall before the next");
+    assert_eq!(s.next_leg(near, |_| true), Some(Vec3::X * 200.));
+    assert_eq!(s.next_leg(Vec3::X * 160., |_| true), Some(Vec3::X * 200.));
+    assert_eq!(s.next_leg(Vec3::X * 170., |_| true), None);
     assert!(s.route.is_empty());
 }
 

@@ -533,6 +533,7 @@ impl Library {
             let clashes = circuits::wire(&file.circuits, world, before.entities());
             applied.problems.extend(clashes);
             habits::wire(&file.circuits, world, before.entities());
+            habits::spare_the_seated(&file.habits, world, before.entities());
             let unguarded = breaks::guard(world, before.entities(), models);
             applied.problems.extend(unguarded);
             let shapeless = switches::fit(world, before.entities(), &file.circuits, models);

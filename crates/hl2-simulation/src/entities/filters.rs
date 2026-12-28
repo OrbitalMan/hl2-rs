@@ -1,6 +1,7 @@
 //! The filters of triggers, microphones and damage (SDK filters.cpp): by name, by class, by the
 //! kind of damage, and several of them together.
 
+use super::inputs::Delivery;
 use super::{glob, Scene};
 use crate::projectiles::{Attacker, FROM_MISSILE};
 use modkit_core::{Entity, World};
@@ -39,6 +40,32 @@ fn whole(entity: &Entity, key: &str) -> i32 {
     value.unwrap_or(0)
 }
 
+/// CBaseFilter::InputTestActivator: OnPass or OnFail, for the same activator.
+pub(super) fn input(scene: &mut Scene, d: &Delivery) -> bool {
+    if d.input != "testactivator" {
+        return false;
+    }
+    let judged = Judged {
+        who: who(d.pending.activator),
+        damage: None,
+    };
+    let passes = scene.passes(d.world, d.entity, judged, 0);
+    scene.fire(
+        d.id,
+        if passes { "OnPass" } else { "OnFail" },
+        d.pending.activator,
+    );
+    true
+}
+
+/// An output's activator; usize::MAX is the player.
+fn who(activator: usize) -> Attacker {
+    match activator {
+        usize::MAX => Attacker::Player,
+        id => Attacker::Entity(id),
+    }
+}
+
 impl Scene {
     /// The damage filter of an entity: its key, or what SetDamageFilter made of it.
     fn damage_filter<'a>(&'a self, world: &'a World, id: usize) -> Option<&'a str> {
@@ -52,11 +79,11 @@ impl Scene {
     /// CBaseFilter::PassesFilter for triggers and microphones (`other` usize::MAX is the player);
     /// a filter that is not there lets everybody pass.
     pub(crate) fn passes_filter(&self, world: &World, filter: &str, other: usize) -> bool {
-        let who = match other {
-            usize::MAX => Attacker::Player,
-            id => Attacker::Entity(id),
+        let judged = Judged {
+            who: who(other),
+            damage: None,
         };
-        self.judge(world, filter, Judged { who, damage: None }, 0)
+        self.judge(world, filter, judged, 0)
     }
 
     /// CBaseEntity::PassesDamageFilter.
@@ -84,9 +111,11 @@ impl Scene {
 
     fn judge(&self, world: &World, filter: &str, judged: Judged, depth: usize) -> bool {
         let filter = self.filter_named(world, filter);
-        let Some(filter) = filter.filter(|_| depth < DEEPEST) else {
-            return true;
-        };
+        let filter = filter.filter(|_| depth < DEEPEST);
+        filter.is_none_or(|filter| self.passes(world, filter, judged, depth))
+    }
+
+    fn passes(&self, world: &World, filter: &Entity, judged: Judged, depth: usize) -> bool {
         let passes = match filter.class() {
             "filter_activator_name" => self.name_matches(world, filter, judged.who),
             "filter_activator_class" => self.class_matches(world, filter, judged.who),
@@ -144,5 +173,51 @@ impl Scene {
         wanted.is_some_and(|wanted| {
             glob(wanted, class) || wanted == "npc_helicoptersensor" && class == "npc_helicopter"
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Scene, World};
+    use crate::entities::Pending;
+    use modkit_core::Entity;
+
+    /// TestActivator asks about whoever set the input off, and tells on for them.
+    #[test]
+    fn a_filter_tells_whether_an_activator_passes() {
+        let entity = |pairs: &[(&str, &str)]| Entity {
+            properties: (pairs.iter()).map(|&(k, v)| (k.into(), v.into())).collect(),
+        };
+        let world = World {
+            entities: vec![
+                entity(&[
+                    ("classname", "filter_activator_name"),
+                    ("targetname", "is_ann"),
+                    ("filtername", "ann"),
+                    ("OnPass", "door,Open,,0,-1"),
+                    ("OnFail", "door,Close,,0,-1"),
+                ]),
+                entity(&[("classname", "npc_citizen"), ("targetname", "ann")]),
+                entity(&[("classname", "npc_citizen"), ("targetname", "ben")]),
+            ],
+            ..Default::default()
+        };
+        for (activator, input) in [(1, "open"), (2, "close"), (usize::MAX, "close")] {
+            let mut scene = Scene::new(&world);
+            let asks = Pending {
+                due: 0.,
+                sequence: 0,
+                target: "is_ann".into(),
+                input: "testactivator".into(),
+                parameter: String::new(),
+                caller: 0,
+                activator,
+                opener: None,
+            };
+            scene.deliver(&world, 0, &asks, glam::Vec3::ZERO);
+            let sent = scene.queue.last().expect("an output");
+            assert!(sent.input.eq_ignore_ascii_case(input), "{}", sent.input);
+            assert_eq!(sent.activator, activator);
+        }
     }
 }
