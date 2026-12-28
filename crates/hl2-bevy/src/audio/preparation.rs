@@ -48,7 +48,7 @@ impl PreparedAudio {
                 .filter_map(|m| m.break_sound.clone()),
         );
         cues.extend(game.scene.breakable_surfs.sound_cues().map(String::from));
-        if !game.world.water_brushes.is_empty() {
+        if game.world.has_liquid() {
             cues.insert(hl2_simulation::water_splash::SOUND.into());
         }
         if hl2_simulation::geiger::has_radiation_trigger(&game.world) {
@@ -193,7 +193,7 @@ fn collect_movement_cues(game: &crate::gameplay::Gameplay, cues: &mut BTreeSet<S
     if game.scene.trains.player_ladders.has_ladders() {
         cues.extend(ladder_cues(game));
     }
-    if !game.world.water_brushes.is_empty() {
+    if game.world.has_liquid() {
         for property in ["water", "wade"] {
             let surface = game.impacts.step_surface(property);
             cues.extend(

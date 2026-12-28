@@ -1,0 +1,20 @@
+// A tank on the square with water that rises and falls, and things that float in it, for steps.txt
+// beside this.
+{
+  "game": "hl2",
+  "map": "d1_trainstation_02",
+  "circuits": { "level": { "on": true } },
+  "waters": [{ "water_id": "tank", "water": "water.pool", "min": [-2524, -1184, 4], "max": [-2236, -996, 100],
+               "low": 20, "speed": 20, "circuit": "level" }],
+  "brushes": [
+    { "op": "add", "min": [-2540, -1200, -4], "max": [-2220, -980, 4], "material": "tile/tilefloor013a", "texture": { "repeat": 64 } },
+    { "op": "add", "min": [-2540, -1200, 4], "max": [-2524, -980, 108], "material": "tile/tilefloor013a", "texture": { "repeat": 64 } },
+    { "op": "add", "min": [-2236, -1200, 4], "max": [-2220, -980, 108], "material": "tile/tilefloor013a", "texture": { "repeat": 64 } },
+    { "op": "add", "min": [-2524, -1200, 4], "max": [-2236, -1184, 108], "material": "tile/tilefloor013a", "texture": { "repeat": 64 } },
+    { "op": "add", "min": [-2524, -996, 4], "max": [-2236, -980, 108], "material": "tile/tilefloor013a", "texture": { "repeat": 64 } }
+  ],
+  "entities": [
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/watermelon01.mdl", "origin": [-2460, -1040, 116], "keys": { "targetname": "melon" } },
+    { "op": "add", "class": "prop_physics", "model": "models/props_junk/wood_crate001a.mdl", "origin": [-2300, -1100, 130], "keys": { "targetname": "crate" } }
+  ]
+}

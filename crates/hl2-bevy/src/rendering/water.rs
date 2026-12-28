@@ -23,9 +23,11 @@ use bevy::{
     shader::ShaderRef,
 };
 
+mod moving;
 pub(crate) mod overlay;
 mod reflection;
 mod window;
+pub(crate) use moving::WaterBody;
 pub(crate) use reflection::{REFLECT_WORLD_LAYER, WATER_LAYER, WaterReflection, WaterSurface};
 
 #[derive(Clone, Debug, ShaderType)]
@@ -134,6 +136,12 @@ impl Plugin for WaterPlugin {
         use bevy::ecs::schedule::IntoScheduleConfigs;
         app.add_plugins(MaterialPlugin::<WaterMaterial>::default())
             .add_plugins(overlay::Plugin)
+            .add_systems(
+                bevy::app::PostUpdate,
+                moving::follow
+                    .after(super::present_entities)
+                    .before(crate::fog::present),
+            )
             .add_systems(
                 Update,
                 reflection::present
@@ -366,6 +374,9 @@ fn spawn_draw(
                 max: draw.bounds.1,
             },
         ));
+    }
+    if let Some(moving) = draw.moving {
+        entity.insert(moving::components(moving));
     }
 }
 

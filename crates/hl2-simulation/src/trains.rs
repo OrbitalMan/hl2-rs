@@ -140,6 +140,8 @@ impl Links {
 #[derive(Clone, Debug, Default)]
 pub struct Trains {
     pub water: modkit_core::BrushSet,
+    /// Water that moves with an entity (`func_water_analog`), around that entity's origin.
+    pub moving_water: Vec<(usize, modkit_core::BrushSet)>,
     pub trains: BTreeMap<usize, Train>,
     /// path_track links, built when a train first needs them.
     pub links: Option<Links>,

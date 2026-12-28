@@ -72,7 +72,8 @@ pub(super) fn load_map_sprites(
         .flatten()
         .map(str::to_owned);
     // FX_GunshotSplash's materials on maps with water.
-    let splash = (!world.water_brushes.is_empty())
+    let splash = world
+        .has_liquid()
         .then_some(hl2_simulation::water_splash::MATERIALS)
         .into_iter()
         .flatten()

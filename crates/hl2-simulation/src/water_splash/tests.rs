@@ -158,25 +158,62 @@ fn shots_into_water_splash_at_the_surface_they_crossed() {
     assert!(scales.windows(2).any(|w| w[0] != w[1]));
 }
 
+fn water_brush(contents: u32) -> modkit_core::Brush {
+    let sides = [
+        (Vec3::X, 200.),
+        (-Vec3::X, 200.),
+        (Vec3::Y, 200.),
+        (-Vec3::Y, 200.),
+        (Vec3::Z, 0.),
+        (-Vec3::Z, 200.),
+    ];
+    let planes = sides.map(|(normal, distance)| modkit_core::Plane { normal, distance });
+    modkit_core::Brush {
+        contents,
+        planes: planes.into(),
+    }
+}
+
 fn water_scene(contents: u32) -> crate::entities::Scene {
     let world = World {
-        water_brushes: vec![modkit_core::Brush {
-            contents,
-            planes: [
-                (Vec3::X, 200.),
-                (-Vec3::X, 200.),
-                (Vec3::Y, 200.),
-                (-Vec3::Y, 200.),
-                (Vec3::Z, 0.),
-                (-Vec3::Z, 200.),
-            ]
-            .into_iter()
-            .map(|(normal, distance)| modkit_core::Plane { normal, distance })
-            .collect(),
-        }],
+        water_brushes: vec![water_brush(contents)],
         ..Default::default()
     };
     crate::entities::Scene::new(&world)
+}
+
+/// The surface of water that moves with an entity is where the entity has it.
+#[test]
+fn a_player_and_a_shot_splash_in_water_that_moved() {
+    let pool = Entity {
+        properties: [("classname", "func_water_analog"), ("model", "*1")]
+            .map(|(k, v)| (k.into(), v.into()))
+            .into(),
+    };
+    let world = World {
+        entities: vec![pool],
+        brush_models: vec![modkit_core::BrushModel {
+            id: 1,
+            surfaces: Vec::new(),
+            brushes: vec![water_brush(CONTENTS_WATER)],
+            mins: Vec3::new(-200., -200., -200.),
+            maxs: Vec3::new(200., 200., 0.),
+        }],
+        ..Default::default()
+    };
+    let mut scene = crate::entities::Scene::new(&world);
+    scene.states[0].origin.z = -50.;
+    let surface = |scene: &crate::entities::Scene| {
+        let splashes = &scene.env_splashes.splashes;
+        splashes.last().map(|splash| splash.position.z.round())
+    };
+    scene.shot_splash(Vec3::new(0., 0., -10.), Vec3::NEG_Z);
+    assert_eq!(surface(&scene), None, "it is not that high now");
+    scene.shot_splash(Vec3::new(0., 0., -90.), Vec3::NEG_Z);
+    assert_eq!(surface(&scene), Some(-50.));
+    scene.states[0].origin.z = -20.;
+    scene.player_splash(Vec3::new(0., 0., -25.), 450.);
+    assert_eq!(surface(&scene), Some(-20.));
 }
 
 #[test]

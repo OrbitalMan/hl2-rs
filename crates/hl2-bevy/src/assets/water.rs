@@ -136,6 +136,26 @@ impl Water {
             frame_rate: normal_frame_rate(def),
         })
     }
+
+    /// Changes it as a look says: `tint` colours what is seen through the surface, `fog` what is
+    /// lost in the deep, `clarity` how far off that is, and `waves` bend more or less.
+    pub(super) fn look(&mut self, look: &modkit_core::look::Look) {
+        if look.tint.is_some() {
+            let by = look.linear_tint().to_array();
+            self.refract_tint = std::array::from_fn(|i| self.refract_tint[i] * by[i]);
+        }
+        if let Some(fog) = look.fog {
+            self.fog = fog.map(|c| crate::monitors::linear_modulation(f32::from(c) / 255.));
+        }
+        if let Some(clarity) = look.clarity {
+            self.fog_range = [0., clarity];
+            self.density = 64. / clarity.max(16.);
+        }
+        if let Some(waves) = look.waves {
+            self.distortion *= waves;
+            self.reflect *= waves;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -158,6 +178,17 @@ pub(crate) struct WaterDraw {
     pub background: bool,
     /// The animated normal map's path in `PreparedWater::frames`.
     pub frames: Option<String>,
+    /// Of water that moves with an entity.
+    pub moving: Option<Moving>,
+}
+
+/// The water of an entity that a surface belongs to, around the entity's origin.
+pub(crate) struct Moving {
+    pub entity: usize,
+    pub volume: Arc<modkit_core::Liquids>,
+    pub bounds: [glam::Vec3; 2],
+    /// The height of its surface.
+    pub top: f32,
 }
 
 impl PreparedWater {
@@ -166,7 +197,6 @@ impl PreparedWater {
         materials: &BTreeMap<String, MaterialData>,
         (vfs, picmip): (&Vfs, i32),
     ) -> Self {
-        let mut decoded = BTreeMap::<String, (f32, Option<Frames>)>::new();
         let lod = world
             .entities
             .iter()
@@ -176,58 +206,115 @@ impl PreparedWater {
                 .and_then(|v| v.parse::<f32>().ok())
                 .filter(|v| v.is_finite())
         };
-        let draws = world
-            .surfaces
-            .iter()
-            .filter_map(|surface| {
-                let material = materials.get(&surface.material)?;
-                let mut spec = material.water?;
-                let vertex = surface.vertices.first()?;
-                if spec.lod_proxy {
-                    spec.cheap[0] = distance("CheapWaterStartDistance").unwrap_or(spec.cheap[0]);
-                    spec.cheap[1] = distance("CheapWaterEndDistance").unwrap_or(spec.cheap[1]);
-                }
-                spec.cheap[1] = spec.cheap[1].max(spec.cheap[0] + 1.);
-                let normals = material.base_path.as_ref();
-                let waves = normals.map(|path| {
-                    decoded.entry(path.clone()).or_insert_with(|| {
-                        let frames = decode_normal_frames(vfs, path, picmip);
-                        let swing = frames.as_ref().map_or(0., |frames| swing(frames));
-                        (swing, frames.filter(|frames| frames.len() > 1))
-                    })
-                });
-                spec.swing = waves.as_ref().map_or(0., |(swing, _)| *swing);
-                let runs =
-                    spec.frame_rate > 0. && waves.is_some_and(|(_, frames)| frames.is_some());
-                let frames = normals.filter(|_| runs).cloned();
-                let mut lo = vertex.position;
-                let mut hi = lo;
-                for v in &surface.vertices {
-                    lo = lo.min(v.position);
-                    hi = hi.max(v.position);
-                }
-                Some(WaterDraw {
-                    name: surface.material.clone(),
-                    has_normal: material.base.is_some(),
-                    centre: (lo + hi) * 0.5,
-                    bounds: (lo, hi),
-                    mesh: crate::rendering::mesh_from_surface(surface, material),
-                    spec,
-                    background: surface.background,
-                    frames,
-                })
-            })
-            .collect();
-        let frames = decoded
-            .into_iter()
-            .filter_map(|(path, (_, frames))| Some((path, frames?)))
-            .collect();
+        let lod = [
+            distance("CheapWaterStartDistance"),
+            distance("CheapWaterEndDistance"),
+        ];
+        let mut waves = Waves(vfs, picmip, BTreeMap::new());
+        let surfaces = world.surfaces.iter();
+        let draws = surfaces.filter_map(|surface| waves.draw(surface, materials, lod));
+        let draws = draws.collect();
         Self {
             draws,
             overlays: Vec::new(),
-            frames,
+            frames: waves.frames(),
             picmip,
         }
+    }
+
+    /// Adds the water that moves with entities: faces of the brush models of
+    /// `func_water_analog`, around the entity's origin, and the overlay for an eye in it.
+    pub fn build_moving(
+        &mut self,
+        world: &World,
+        materials: &BTreeMap<String, MaterialData>,
+        (vfs, hdr): (&Vfs, bool),
+    ) {
+        let mut waves = Waves(vfs, self.picmip, BTreeMap::new());
+        for (entity, model) in world.moving_water() {
+            let volume = Arc::new(modkit_core::Liquids::new(&model.brushes));
+            let faces = model.surfaces.iter();
+            let faces = faces.filter_map(|face| waves.draw(face, materials, [None; 2]));
+            let mut draws: Vec<_> = faces.collect();
+            let looks = draws.iter().map(|draw| draw.name.clone());
+            let looks: std::collections::BTreeSet<_> = looks.collect();
+            let overlay = looks.iter().find_map(|name| {
+                let definition = super::definition(vfs, name, 0, hdr).ok()?;
+                self.overlay(vfs, definition, hdr)
+            });
+            let tops = draws.iter().map(|draw| draw.bounds.1.z);
+            let top = tops.reduce(f32::max).unwrap_or(model.maxs.z);
+            for draw in &mut draws {
+                draw.spec.overlay = overlay;
+                draw.centre += world.entities[entity].origin();
+                draw.moving = Some(Moving {
+                    entity,
+                    volume: volume.clone(),
+                    bounds: [draw.bounds.0, draw.bounds.1],
+                    top,
+                });
+            }
+            self.draws.extend(draws);
+        }
+        self.frames.extend(waves.frames());
+    }
+}
+
+/// The normal maps read so far, by path: the steepest wave of each and, of those with several,
+/// its frames.
+struct Waves<'a>(&'a Vfs, i32, BTreeMap<String, (f32, Option<Frames>)>);
+
+impl Waves<'_> {
+    /// What draws a surface, if it is water. `lod`: where the map has cheap water begin and end.
+    fn draw(
+        &mut self,
+        surface: &modkit_core::Surface,
+        materials: &BTreeMap<String, MaterialData>,
+        lod: [Option<f32>; 2],
+    ) -> Option<WaterDraw> {
+        let material = materials.get(&surface.material)?;
+        let mut spec = material.water?;
+        let vertex = surface.vertices.first()?;
+        if spec.lod_proxy {
+            spec.cheap[0] = lod[0].unwrap_or(spec.cheap[0]);
+            spec.cheap[1] = lod[1].unwrap_or(spec.cheap[1]);
+        }
+        spec.cheap[1] = spec.cheap[1].max(spec.cheap[0] + 1.);
+        let normals = material.base_path.as_ref();
+        let Self(vfs, picmip, decoded) = self;
+        let waves = normals.map(|path| {
+            decoded.entry(path.clone()).or_insert_with(|| {
+                let frames = decode_normal_frames(vfs, path, *picmip);
+                let swing = frames.as_ref().map_or(0., |frames| swing(frames));
+                (swing, frames.filter(|frames| frames.len() > 1))
+            })
+        });
+        spec.swing = waves.as_ref().map_or(0., |(swing, _)| *swing);
+        let runs = spec.frame_rate > 0. && waves.is_some_and(|(_, frames)| frames.is_some());
+        let frames = normals.filter(|_| runs).cloned();
+        let mut lo = vertex.position;
+        let mut hi = lo;
+        for v in &surface.vertices {
+            lo = lo.min(v.position);
+            hi = hi.max(v.position);
+        }
+        Some(WaterDraw {
+            name: surface.material.clone(),
+            has_normal: material.base.is_some(),
+            centre: (lo + hi) * 0.5,
+            bounds: (lo, hi),
+            mesh: crate::rendering::mesh_from_surface(surface, material),
+            spec,
+            background: surface.background,
+            frames,
+            moving: None,
+        })
+    }
+
+    fn frames(self) -> NormalFrames {
+        let frames = self.2.into_iter();
+        let frames = frames.filter_map(|(path, (_, frames))| Some((path, frames?)));
+        frames.collect()
     }
 }
 

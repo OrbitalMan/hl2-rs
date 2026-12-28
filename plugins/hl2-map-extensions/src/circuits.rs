@@ -144,6 +144,13 @@ pub(crate) fn wire(
         let mut outputs = [true, false].map(|_| Vec::new());
         let mut origin = None;
         for entity in world.entities[from..].iter_mut().filter(own) {
+            if let Some(inputs) = crate::water::inputs(entity) {
+                let target = entity.get("targetname").unwrap_or_default();
+                for (input, outputs) in inputs.into_iter().zip(&mut outputs) {
+                    outputs.push(format!("{target},{input},,0,-1"));
+                }
+                continue;
+            }
             let Some(part) = Part::of(entity) else {
                 continue;
             };

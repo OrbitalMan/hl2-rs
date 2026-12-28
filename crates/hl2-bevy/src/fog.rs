@@ -3,8 +3,12 @@
 
 use crate::rendering::water::overlay;
 use crate::{
-    FlyCamera, bevy_to_source, gameplay::Gameplay, intro_view::IntroCamera,
-    monitors::MonitorCamera, rendering::water::WaterSurface, sky::SkyCamera,
+    FlyCamera, bevy_to_source,
+    gameplay::Gameplay,
+    intro_view::IntroCamera,
+    monitors::MonitorCamera,
+    rendering::water::{WaterBody, WaterSurface},
+    sky::SkyCamera,
 };
 use bevy::ecs::{
     query::{With, Without},
@@ -156,13 +160,27 @@ type PostViews<'w, 's> = Query<
     bevy::prelude::Or<(With<crate::bloom::SourceBloom>, With<overlay::Warp>)>,
 >;
 
+type MovingWater<'w, 's> =
+    Query<'w, 's, (&'static WaterSurface, &'static WaterBody), Without<FlyCamera>>;
+
+/// The look of the water that moves with an entity and that an eye is in, and the height of its
+/// surface: by its underside, if that has a look of its own.
+fn submerged_in_moving<'a>(
+    eye: glam::Vec3,
+    waters: impl Iterator<Item = (&'a WaterSurface, &'a WaterBody)>,
+) -> Option<(crate::assets::water::Water, f32)> {
+    let around = waters.filter(|(_, body)| body.holds(eye));
+    let (surface, body) = around.min_by_key(|(surface, _)| surface.spec.above_water)?;
+    Some((surface.spec, body.top()))
+}
+
 pub(crate) fn present(
     (mut commands, overlays, views): (Commands, Option<Res<overlay::Overlays>>, PostViews),
     game: Res<Gameplay>,
     console: Option<Res<crate::ui_host::Console>>,
     monitors: Option<Res<crate::monitors::Monitors>>,
     layers: Option<Res<crate::sky::Sky>>,
-    water_surfaces: Query<&WaterSurface>,
+    (water_surfaces, moving_water): (Query<&WaterSurface>, MovingWater),
     (mut fly, mut sky, mut monitor, mut intro): (
         FlyCameraQuery,
         SkyFogQuery,
@@ -186,6 +204,7 @@ pub(crate) fn present(
         .then(|| fog.world_sample(forward_source, time, hdr))
         .flatten();
     let volume = layers.as_deref().and_then(|s| s.submerged(eye_source));
+    let volume = volume.or_else(|| submerged_in_moving(eye_source, moving_water.iter()));
     let warp = overlays
         .as_ref()
         .and_then(|o| o.at(volume?.0.overlay?, game.scene.time));

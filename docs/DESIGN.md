@@ -4295,9 +4295,10 @@ One implementation since the merge of 2026-12-26: the surfaces, cubemaps, detail
 - **Under water** the view fills with the colour and range of the surface's underside (`$abovewater 0`), and that surface bends what is above it and hides it by its own fog with the distance to the surface (`water_ps2x_helper.h`). The SDK draws what is above with the world's fog first; ours has none there. It is the camera that is in the water, not the player.
 - The last camera of a frame replaces the picture (`video/outputs.rs`), so the depth in its alpha never shows.
 - Cost: MODLOG "Merge main's session 85 into the retail-fidelity branch", and O64 in docs/optimization-backlog.md.
+- Water that moves with a `func_water_analog` is such a surface too (`rendering/water/moving.rs`): the mirror and the fog under it follow the entity. One mirror height is chosen a frame, as for the map's waters.
 - Not built: decals, smoke and glass seen through water, the flashlight in the mirror, water on moving brushes mirrored at more than one height.
 
-Validation, on main's side before the merge: unit tests of the mirror's place and clip plane, an owned-file test of the canal's material, pictures at the same eyes in both games (mean difference of 255: d1_canals_06 3.0 and 0.1, d1_canals_01 4.8 with the crowbar in retail's picture and 4.4, d1_canals_01a 8.5, 3.5 and 5.3 from under the surface). Not tested: moving water (d1_canals_03), water in monitors, the settings "Simple" and "Reflect all".
+Validation, on main's side before the merge: unit tests of the mirror's place and clip plane, an owned-file test of the canal's material, pictures at the same eyes in both games (mean difference of 255: d1_canals_06 3.0 and 0.1, d1_canals_01 4.8 with the crowbar in retail's picture and 4.4, d1_canals_01a 8.5, 3.5 and 5.3 from under the surface). Not tested: water in monitors, the settings "Simple" and "Reflect all".
 
 14z-z31. What floats (2026-12-26)
 

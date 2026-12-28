@@ -17,8 +17,7 @@ fn parse_bool_key(e: &Entity, key: &str) -> bool {
 
 /// The brush model `e` is made of.
 pub(crate) fn brush_model_of<'a>(world: &'a World, e: &Entity) -> Option<&'a BrushModel> {
-    let id = e.get("model")?.strip_prefix('*')?.parse::<usize>().ok()?;
-    world.brush_models.iter().find(|m| m.id == id)
+    world.brush_model_of(e)
 }
 
 impl Scene {

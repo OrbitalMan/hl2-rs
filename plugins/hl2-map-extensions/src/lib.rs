@@ -103,6 +103,9 @@ mod templates;
 mod tests;
 mod variants;
 mod wall;
+mod water;
+#[cfg(test)]
+mod water_tests;
 mod window;
 #[cfg(test)]
 mod window_tests;
@@ -150,6 +153,7 @@ const DESCRIPTORS: &[&str] = &[
     include_str!("../entities/door.hinged.json"),
     include_str!("../entities/door.hinged.leaf.json"),
     include_str!("../entities/windows.json"),
+    include_str!("../entities/waters.json"),
     include_str!("../entities/trim.metal.json"),
     include_str!("../entities/trim.wood.json"),
     include_str!("../entities/trim.painted.json"),
@@ -229,6 +233,7 @@ impl Catalog {
                 glass.try_for_each(|id| known(self.glass(id).is_some(), "glass", id))
             }
             Descriptor::Window(w) => w.check(self),
+            Descriptor::Water(w) => w.check(),
             Descriptor::Entity(e) => {
                 e.check_closed_bounds()?;
                 e.check_part()?;
@@ -258,6 +263,12 @@ impl Catalog {
     pub fn window(&self, id: &str) -> Option<&WindowKit> {
         match self.descriptors.get(id)? {
             Descriptor::Window(w) => Some(w),
+            _ => None,
+        }
+    }
+    pub fn water(&self, id: &str) -> Option<&water::WaterKit> {
+        match self.descriptors.get(id)? {
+            Descriptor::Water(w) => Some(w),
             _ => None,
         }
     }

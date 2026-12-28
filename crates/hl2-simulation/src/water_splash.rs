@@ -224,10 +224,7 @@ impl crate::entities::Scene {
         }
         let states = &self.states;
         let origin = |id: usize| states.get(id).filter(|s| !s.killed).map(|s| s.origin);
-        let world = Water {
-            water: &self.trains.water,
-            brush_hit,
-        };
+        let world = Water::of(&self.trains, states, brush_hit);
         let dispatched = self.env_splashes.resolve(self.time, &origin, &world);
         for splash in dispatched {
             self.sounds.push(crate::sounds::SoundRequest {
@@ -243,10 +240,7 @@ impl crate::entities::Scene {
     /// splashes (`gunshotsplash`) where it crossed the surface, unless it started under
     /// water. `end` is where the shot stopped and `direction` its travel.
     pub fn shot_splash(&mut self, end: Vec3, direction: Vec3) {
-        let world = Water {
-            water: &self.trains.water,
-            brush_hit: &|_, _| None,
-        };
+        let world = Water::of(&self.trains, &self.states, &|_, _| None);
         let Some((surface, slime)) = shot_surface(&world, end, direction) else {
             return;
         };
@@ -270,13 +264,10 @@ impl crate::entities::Scene {
     /// `waterripple` below 300 u/s and a full `watersplash` (with sound / slime) at or
     /// above 300 u/s at the crossed water surface.
     pub fn player_splash(&mut self, feet: Vec3, speed: f32) {
-        if self.trains.water.brushes().is_empty() {
+        if self.trains.water.brushes().is_empty() && self.trains.moving_water.is_empty() {
             return;
         }
-        let world = Water {
-            water: &self.trains.water,
-            brush_hit: &|_, _| None,
-        };
+        let world = Water::of(&self.trains, &self.states, &|_, _| None);
         let Some((surface, slime)) = world.water_hit(feet + Vec3::Z * 72., feet - Vec3::Z * 64.)
         else {
             return;
@@ -318,9 +309,10 @@ fn shot_surface(world: &dyn SplashWorld, end: Vec3, direction: Vec3) -> Option<(
     world.water_hit(back, end)
 }
 
-/// The map's water brushes and solid brush trace.
+/// The map's water brushes, those that move with where they are, and solid brush trace.
 struct Water<'a> {
     water: &'a modkit_core::BrushSet,
+    moving: Vec<(&'a modkit_core::BrushSet, Vec3)>,
     brush_hit: &'a dyn Fn(Vec3, Vec3) -> Option<Vec3>,
 }
 
@@ -328,13 +320,33 @@ struct Water<'a> {
 pub(crate) const CONTENTS_SLIME: u32 = 0x10;
 const CONTENTS_WATER: u32 = 0x20;
 
-impl Water<'_> {
+impl<'a> Water<'a> {
+    fn of(
+        trains: &'a crate::trains::Trains,
+        states: &[crate::entities::State],
+        brush_hit: &'a dyn Fn(Vec3, Vec3) -> Option<Vec3>,
+    ) -> Self {
+        let moving = trains.moving_water.iter().filter_map(|(id, water)| {
+            let state = states.get(*id).filter(|s| !s.killed)?;
+            Some((water, state.origin))
+        });
+        Self {
+            water: &trains.water,
+            moving: moving.collect(),
+            brush_hit,
+        }
+    }
+    /// All its waters, each with where it is.
+    fn all(&self) -> impl Iterator<Item = (&'a modkit_core::BrushSet, Vec3)> + '_ {
+        std::iter::once((self.water, Vec3::ZERO)).chain(self.moving.iter().copied())
+    }
     /// Whether the box `mins..maxs` around `center` overlaps water or slime.
     fn in_box(&self, center: Vec3, mins: Vec3, maxs: Vec3) -> bool {
         let liquid = modkit_core::CONTENTS_LIQUID;
-        self.water
-            .trace(center, center, mins, maxs, liquid)
-            .start_solid
+        self.all().any(|(water, at)| {
+            let center = center - at;
+            water.trace(center, center, mins, maxs, liquid).start_solid
+        })
     }
 }
 
@@ -344,8 +356,11 @@ impl SplashWorld for Water<'_> {
     }
     fn water_hit(&self, from: Vec3, to: Vec3) -> Option<(Vec3, bool)> {
         let hit = |mask| {
-            let trace = self.water.trace(from, to, Vec3::ZERO, Vec3::ZERO, mask);
-            (trace.fraction < 1. && !trace.start_solid).then_some(trace.fraction)
+            let hits = self.all().filter_map(|(water, at)| {
+                let trace = water.trace(from - at, to - at, Vec3::ZERO, Vec3::ZERO, mask);
+                (trace.fraction < 1. && !trace.start_solid).then_some(trace.fraction)
+            });
+            hits.min_by(f32::total_cmp)
         };
         let (water, slime) = (hit(CONTENTS_WATER), hit(CONTENTS_SLIME));
         let (fraction, is_slime) = match (water, slime) {

@@ -62,6 +62,7 @@ impl<'de> Deserialize<'de> for Name {
                     opacity: written.opacity,
                     gloss: written.gloss,
                     glow: written.glow,
+                    ..Look::default()
                 };
                 of(&written.base, look).map(Name).map_err(de::Error::custom)
             }

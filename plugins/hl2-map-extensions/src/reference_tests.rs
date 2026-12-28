@@ -220,3 +220,12 @@ fn every_panel_is_listed_under_its_thickness_and_works() {
         }
     }
 }
+
+#[test]
+fn every_kind_of_water_is_listed() {
+    let catalog = crate::Catalog::parse(crate::DESCRIPTORS).unwrap();
+    let kinds = catalog.descriptors.iter();
+    for (id, _) in kinds.filter(|(_, d)| matches!(d, crate::format::Descriptor::Water(_))) {
+        assert!(reference().contains(&format!("\n  {id} ")), "{id}");
+    }
+}

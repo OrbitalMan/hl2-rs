@@ -107,6 +107,7 @@ impl MapExtension {
         for name in self.circuits.keys() {
             crate::circuits::check_name(name)?;
         }
+        self.check_waters(self.local.as_deref().unwrap_or(shared))?;
         self.habits.check()?;
         self.prepare_styles(shared)?;
         self.check_edits()

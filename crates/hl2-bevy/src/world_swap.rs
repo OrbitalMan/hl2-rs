@@ -289,7 +289,9 @@ fn built_at_load(new: &Prepared, cache: &ModelCache) -> Option<String> {
         let definition = cache.definitions.get(*material).or(late);
         definition.is_some_and(|d| d.water.is_some() || d.two_texture.is_some() || d.camera)
     };
-    let entities = new.entities.iter();
+    // One that stays is drawn as it is.
+    let entities = std::iter::zip(&new.entities, &new.lineup.kept);
+    let entities = entities.filter(|(_, kept)| kept.is_none()).map(|(e, _)| e);
     let entities = entities.chain(new.returning.iter().map(|(_, added)| added));
     let models = entities.filter_map(|e| e.brush.as_ref());
     let faces = new.added.iter().map(|faces| &faces.surface);

@@ -1,0 +1,11 @@
+{
+  "templates": {
+    "water": { "kind": "water", "surface": "nature/water_canals_water_clear", "under": "nature/water_canals_waterbeneath_clear", "repeat": 256 }
+  },
+  "descriptors": [
+    { "id": "water.clear", "use": "water", "fog": [60, 110, 120], "clarity": 1200, "waves": 0.5 },
+    { "id": "water.pool", "use": "water", "tint": [215, 245, 255], "fog": [24, 120, 150], "clarity": 900, "waves": 0.35 },
+    { "id": "water.canal", "use": "water", "surface": "nature/water_canals03", "under": "nature/water_canals_waterbeneath_clear" },
+    { "id": "water.coast", "use": "water", "surface": "nature/water_coast01", "under": "nature/water_coast01_beneath" }
+  ]
+}

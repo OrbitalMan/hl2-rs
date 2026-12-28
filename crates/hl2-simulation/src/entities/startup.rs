@@ -258,6 +258,10 @@ impl Scene {
         self.render_fx.spawn(world);
         self.trains.player_ladders.spawn(&world.entities);
         self.trains.water = modkit_core::BrushSet::new(world.water_brushes.clone());
+        let moving = world.moving_water();
+        let moving =
+            moving.map(|(id, model)| (id, modkit_core::BrushSet::new(model.brushes.clone())));
+        self.trains.moving_water = moving.collect();
         self.dynamic_lights.spawn(world, self.time);
         // Again, with the styles of those.
         super::inputs::use_styles(self, world);
@@ -391,9 +395,18 @@ impl Scene {
             solid_attached: super::vehicles::passes_player(e),
             tick_flags: TickFlags::of(e.class()),
         };
+        Self::start_along_the_way(&mut s, e);
         s.origin = s.base_origin + s.translation * s.fraction;
         s.rotation = s.base_rotation * Quat::from_axis_angle(s.axis, s.angle * s.fraction);
         s
+    }
+    /// CFuncMoveLinear::Spawn: its place in the map is the share `startposition` of its way.
+    fn start_along_the_way(s: &mut State, e: &Entity) {
+        if matches!(e.class(), "func_movelinear" | "func_water_analog") {
+            s.fraction = number(e, "startposition", 0.).clamp(0., 1.);
+            s.target = s.fraction;
+            s.base_origin -= s.translation * s.fraction;
+        }
     }
     pub(super) fn initialize_idle_activities(&mut self, world: &World) {
         // Preserve explicit/default labels and existing loaded poses. Unsupported

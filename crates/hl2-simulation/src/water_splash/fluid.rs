@@ -233,6 +233,7 @@ impl crate::entities::Scene {
         let fluid = FluidBody::of(body, &shape.local);
         let water = Water {
             water: &self.trains.water,
+            moving: Vec::new(),
             brush_hit: &|_, _| None,
         };
         let center = (fluid.min + fluid.max) * 0.5;

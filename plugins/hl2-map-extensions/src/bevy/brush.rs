@@ -221,18 +221,39 @@ fn check_look(vfs: &Vfs, material: &str) -> Result<(), String> {
     let Some(own) = look::of(material) else {
         return Ok(());
     };
-    if built_at_load(vfs, material) {
-        return Err(format!(
-            "{material}: water and moving two-layer effects take no look"
-        ));
-    }
-    let refused = [("opacity", own.opacity), ("glow", own.glow)];
-    let refused = refused.iter().find(|(_, value)| value.is_some());
-    match refused {
-        Some((key, _)) if shader_of(vfs, material).as_deref() == Some("refract") => Err(format!(
-            "{material}: this glass bends what is behind it and takes no {key}, only tint and gloss"
-        )),
-        _ => Ok(()),
+    let shader = shader_of(vfs, material);
+    let has = |key: &str| match key {
+        "opacity" => own.opacity.is_some(),
+        "glow" => own.glow.is_some(),
+        "gloss" => own.gloss.is_some(),
+        "fog" => own.fog.is_some(),
+        "clarity" => own.clarity.is_some(),
+        _ => own.waves.is_some(),
+    };
+    let of_water = ["fog", "clarity", "waves"];
+    let (what, refused, takes) = match shader.as_deref() {
+        Some("unlittwotexture") => {
+            return Err(format!("{material}: moving two-layer effects take no look"));
+        }
+        Some(s) if s.starts_with("water") => (
+            "water",
+            &["opacity", "glow", "gloss"][..],
+            "tint, fog, clarity and waves",
+        ),
+        Some("refract") => (
+            "this glass bends what is behind it and",
+            &["opacity", "glow", "fog", "clarity", "waves"][..],
+            "tint and gloss",
+        ),
+        _ => (
+            "what is not water",
+            &of_water[..],
+            "tint, opacity, gloss and glow",
+        ),
+    };
+    match refused.iter().find(|key| has(key)) {
+        Some(key) => Err(format!("{material}: {what} takes no {key}, only {takes}")),
+        None => Ok(()),
     }
 }
 

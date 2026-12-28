@@ -13,6 +13,19 @@ pub(crate) fn apply(name: &str, material: &mut MaterialData, errors: &mut Vec<St
         return;
     };
     material.crack_material = crack(name, material);
+    if let Some(water) = &mut material.water {
+        for (key, there) in [
+            ("opacity", own.opacity.is_some()),
+            ("glow", own.glow.is_some()),
+            ("gloss", own.gloss.is_some()),
+        ] {
+            if there {
+                errors.push(format!("{name}: water has no {key}"));
+            }
+        }
+        water.look(&own);
+        return;
+    }
     let refracts = material.refract.is_some();
     if let Some(tint) = own.tint {
         // A refraction is tinted in linear light, a texture before it is made linear.

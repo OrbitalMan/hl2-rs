@@ -1,4 +1,18 @@
 # Performance measurements - 2026-10-05
+## Placed water (2026-12-28)
+
+Apple M1 Pro CPU and GPU, macOS Metal, release, `d1_trainstation_02`, hidden and muted, uncapped with `--profile`, 960x540,
+mean of 2 s, median of three, two alternating runs a side. With: the tank of `game-tests/water` (288 x 188, a crate and
+a melon in it). Without: the map as installed.
+
+| View | Without | With |
+|---|---:|---:|
+| At the tank, which fills a third of the picture | 3.50 ms | 4.69, 4.73 ms |
+| Away from it, tank behind | 4.63 ms | 4.90, 4.89 ms |
+
+The 1.2 ms are the pass that draws the street again for the mirror, as for the map's own water, and stop when the
+surface is out of view. A map without water that moves has no entity that the new system visits, and no new pass.
+
 ## Map loads: textures uploaded together (2026-12-27, O49)
 
 Apple M1 Pro, macOS Metal, release builds, hidden and muted at 1280x800, alternating runs of each build; medians and the

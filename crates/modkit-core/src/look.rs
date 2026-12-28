@@ -16,6 +16,12 @@ pub struct Look {
     pub gloss: Option<f32>,
     /// Its light whatever falls on it, 1 the material as it is and 0 no light of its own.
     pub glow: Option<f32>,
+    /// Of water: the colour that what is deep in it is lost in.
+    pub fog: Option<[u8; 3]>,
+    /// Of water: how far one sees in it, in units.
+    pub clarity: Option<f32>,
+    /// Of water: times how far its waves bend what is seen in and through it.
+    pub waves: Option<f32>,
 }
 
 const MARK: char = '?';
@@ -70,12 +76,16 @@ impl Look {
                 .ok_or_else(|| format!("{name}: {change:?} is not a key=value"))?;
             let wrong = || format!("{name}: {key} {value:?} is not right");
             let number = || value.parse::<f32>().map(Some).map_err(|_| wrong());
+            let color = || {
+                let parts = value.split(',').map(|v| v.parse::<u8>());
+                let parts: Vec<u8> = parts.collect::<Result<_, _>>().map_err(|_| wrong())?;
+                parts.try_into().map(Some).map_err(|_| wrong())
+            };
             match key {
-                "tint" => {
-                    let parts = value.split(',').map(|v| v.parse::<u8>());
-                    let parts: Vec<u8> = parts.collect::<Result<_, _>>().map_err(|_| wrong())?;
-                    look.tint = Some(parts.try_into().map_err(|_| wrong())?);
-                }
+                "tint" => look.tint = color()?,
+                "fog" => look.fog = color()?,
+                "clarity" => look.clarity = number()?,
+                "waves" => look.waves = number()?,
                 "opacity" => look.opacity = number()?,
                 "gloss" => look.gloss = number()?,
                 "glow" => look.glow = number()?,
@@ -91,7 +101,15 @@ impl Look {
         if let Some(o) = self.opacity.filter(|o| !(0. ..=1.).contains(o)) {
             return Err(format!("opacity {o}: must be 0 to 1"));
         }
-        for (key, value) in [("gloss", self.gloss), ("glow", self.glow)] {
+        if let Some(c) = self.clarity.filter(|c| !(c.is_finite() && *c >= 1.)) {
+            return Err(format!("clarity {c}: must be 1 or more"));
+        }
+        let numbers = [
+            ("gloss", self.gloss),
+            ("glow", self.glow),
+            ("waves", self.waves),
+        ];
+        for (key, value) in numbers {
             if let Some(v) = value.filter(|v| !(v.is_finite() && *v >= 0.)) {
                 return Err(format!("{key} {v}: must be 0 or more"));
             }
@@ -111,7 +129,12 @@ impl Look {
             ("opacity", opacity),
             ("gloss", self.gloss),
             ("glow", self.glow),
+            ("clarity", self.clarity),
+            ("waves", self.waves),
         ];
+        if let Some([r, g, b]) = self.fog {
+            changes.push(format!("fog={r},{g},{b}"));
+        }
         for (key, value) in numbers {
             // A negative zero is one with zero.
             changes.extend(value.map(|v| format!("{key}={}", v + 0.)));
@@ -130,6 +153,9 @@ impl Look {
             opacity: over.opacity.or(self.opacity),
             gloss: over.gloss.or(self.gloss),
             glow: over.glow.or(self.glow),
+            fog: over.fog.or(self.fog),
+            clarity: over.clarity.or(self.clarity),
+            waves: over.waves.or(self.waves),
         }
     }
 
@@ -151,6 +177,9 @@ mod tests {
             opacity: Some(85. / 255.),
             gloss: Some(1.),
             glow: Some(0.),
+            fog: Some([20, 90, 110]),
+            clarity: Some(900.),
+            waves: Some(0.5),
         };
         let name = look.name("Wood/Door");
         assert_eq!(base(&name), "wood/door");

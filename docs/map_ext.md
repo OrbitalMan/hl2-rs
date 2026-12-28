@@ -274,6 +274,28 @@ PANELS ("walls", "floor", "ceiling" of a "style", or "panel" of one surface or "
   with thickness 1, made for frames:
     trim.wood            trim.metal     trim.painted          trim.station
 
+WATER ("waters" beside "buildings")
+  water.pool     tiled pools: clear, blue in the deep, low waves
+  water.clear    clear and nearly without colour
+  water.canal    the canals' brown water
+  water.coast    the sea's
+  { "water_id": required, "water": required, "min": required, "max": required }: swum in, floated in and heard
+  as the water of a map. "min" and "max" are the box it fills at its highest level; what holds it (a floor
+  and walls) is yours to build.
+    "low"                 none: the lowest level, a height in the map; the water then rises and falls
+    "level"               the highest: where it starts, from "low" to the top of "max"
+    "speed"               20, units a second
+    "circuit"             none: on, the water rises to its highest level, off, it falls to its lowest, and it starts
+                          as the circuit does. A wall switch or a button that controls the circuit moves it
+    "tint": [r, g, b]     colours what is seen through the surface
+    "fog": [r, g, b]      the colour of the deep, from above and from inside
+    "clarity"             how far one sees in it, in units (pool 900, clear 1200)
+    "waves"               times the waves of the material, 0 for a still surface
+  Outputs and the console move it by its "water_id": "ent_fire pool Open" (rise), "Close" (fall) and
+  "SetPosition" with 0 (lowest) to 1 (highest). All of it moves as one box, so as it falls by 80 its
+  bottom is 80 under "min": leave no room there. A change to it loads the map again. New kinds go into
+  entities/waters.json: { "id", "kind": "water", "surface": top material, "under": underside, "repeat": 256 }.
+
 THE 3D SKYBOX
   "in": "sky"     on a building, a "brushes" entry, a model or a static prop entry puts it in the map's 3D
                   skybox, or takes it from there. Coordinates and sizes are those seen from the map; the

@@ -1,5 +1,15 @@
 # STATUS
 
+A map file can place water that rises and falls (2026-12-28): `waters` in docs/map_ext.md, with kinds, colour, fog, clarity,
+waves and a level that a switch or `ent_fire <id> Open|Close|SetPosition` moves. The map's own water that moves
+(`d1_canals_03`) looks like water now. Run `cargo test --locked -p hl2-map-extensions --lib water`, and in the packaged game
+`python3 .agents/skills/hl2-map-ext/scripts/map_test.py plugins/hl2-map-extensions/game-tests/water/steps.txt`, then look
+from `setpos -2600 -1260 166; setang 35 45 0`. NPCs in such water and Windows are **not tested**. See MODLOG "Water that a
+map file places, and water that moves looks like water".
+
+NPCs no longer end a walk on the wrong storey (2026-12-28): a goal right below or above is reached by the stairs or not at
+all. Run `cargo test --locked -p hl2-simulation --lib npc::graph`. See MODLOG "A walk ends on the storey of its goal".
+
 Every lit room of the station of `d1_trainstation_02` has a light switch beside its door (2026-12-28), 48 over the floor, and
 the residents use them. Look at the round bay's from `setpos -1037 -1262 64; setang 20 101 0` and use it. Run
 `cargo test --locked -p hl2-map-extensions --lib -- habits lamp`, and in the packaged game

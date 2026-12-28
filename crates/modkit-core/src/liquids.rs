@@ -1,5 +1,5 @@
 //! Where water and slime are: the map's liquid brushes (`CONTENTS_WATER`, `CONTENTS_SLIME`).
-use crate::{Brush, Plane};
+use crate::{Brush, BrushModel, Entity, Plane, World};
 use glam::Vec3;
 use serde::Serialize;
 
@@ -119,6 +119,32 @@ impl Volume {
     }
 }
 
+impl World {
+    /// The brush model an entity names.
+    pub fn brush_model_of(&self, entity: &Entity) -> Option<&BrushModel> {
+        let id = entity.get("model")?.strip_prefix('*')?;
+        let id = id.parse::<usize>().ok()?;
+        self.brush_models.iter().find(|model| model.id == id)
+    }
+
+    /// The water that moves with an entity (`func_water_analog`), with that entity's place in
+    /// the list.
+    pub fn moving_water(&self) -> impl Iterator<Item = (usize, &BrushModel)> {
+        let entities = self.entities.iter().enumerate();
+        let water = entities.filter(|(_, e)| e.class() == "func_water_analog");
+        water.filter_map(|(id, entity)| {
+            let model = self.brush_model_of(entity)?;
+            let wet = |brush: &Brush| brush.contents & CONTENTS_LIQUID != 0;
+            model.brushes.iter().any(wet).then_some((id, model))
+        })
+    }
+
+    /// Whether anybody can get wet here: in water or slime of the map or of an entity.
+    pub fn has_liquid(&self) -> bool {
+        !self.water_brushes.is_empty() || self.moving_water().next().is_some()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +215,36 @@ mod tests {
             let found = liquids.depth(Vec3::Z * height);
             assert!((found - depth).abs() < 0.05, "{height}: {found}");
         }
+    }
+
+    #[test]
+    fn a_map_is_wet_by_the_water_of_an_entity_too() {
+        let entity = |class: &str| Entity {
+            properties: [("classname", class), ("model", "*3")]
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .into(),
+        };
+        let world = |class: &str, contents| World {
+            entities: vec![entity("info_null"), entity(class)],
+            brush_models: vec![BrushModel {
+                id: 3,
+                surfaces: Vec::new(),
+                brushes: vec![Brush {
+                    contents,
+                    planes: Vec::new(),
+                }],
+                mins: Vec3::ZERO,
+                maxs: Vec3::ONE,
+            }],
+            ..World::default()
+        };
+        let water = world("func_water_analog", 0x20);
+        assert_eq!(
+            water.moving_water().map(|(id, _)| id).collect::<Vec<_>>(),
+            [1]
+        );
+        assert!(water.has_liquid());
+        assert!(!world("func_water_analog", 1).has_liquid());
+        assert!(!world("func_brush", 0x20).has_liquid());
     }
 }

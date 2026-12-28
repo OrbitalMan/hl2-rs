@@ -33,6 +33,8 @@ pub enum Descriptor {
     Stairs(StairsKit),
     /// A ladder between storeys, with the hatch it cuts.
     Ladder(LadderKit),
+    /// A kind of water, which a file places.
+    Water(crate::water::WaterKit),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -560,6 +562,7 @@ impl Descriptor {
             Self::Fixture(f) => &f.id,
             Self::Stairs(s) => &s.id,
             Self::Ladder(l) => &l.id,
+            Self::Water(w) => &w.id,
         }
     }
 }
@@ -587,6 +590,9 @@ pub struct MapExtension {
     /// Models standing by themselves.
     #[serde(default)]
     pub models: Vec<crate::placing::Model>,
+    /// Water with a level that rises and falls.
+    #[serde(default)]
+    pub(crate) waters: Vec<crate::water::Water>,
     /// The map's own entities removed or changed, by Hammer ID.
     #[serde(default)]
     pub entities: Vec<crate::entities::EntityEdit>,
@@ -686,6 +692,7 @@ impl MapExtension {
             buildings: Vec::new(),
             brushes: Default::default(),
             models: Vec::new(),
+            waters: Vec::new(),
             entities: Vec::new(),
             remove_static_props: Vec::new(),
             look_static_props: Vec::new(),

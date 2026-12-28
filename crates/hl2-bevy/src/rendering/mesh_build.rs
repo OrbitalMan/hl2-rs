@@ -113,12 +113,10 @@ pub(super) fn collect_map_batches(
         let source = Source::Surface((ordinary.len() + i) as u32);
         key.inspect(|key| sources.record(key, source, Some(layer)));
     }
+    let is_water =
+        |s: &Surface| (loaded.materials.get(&s.material)).is_some_and(|m| m.water.is_some());
     for (idx, surface) in ordinary.iter().enumerate() {
-        if !loaded
-            .materials
-            .get(&surface.material)
-            .is_some_and(|m| m.water.is_some())
-        {
+        if !is_water(surface) {
             let probe = world.surface_cubemap_probes.get(&idx).copied();
             let key = append_layer(surface, Mat4::IDENTITY, Owner::World, None, probe);
             key.inspect(|key| sources.record(key, Source::Surface(idx as u32), None));
@@ -129,7 +127,10 @@ pub(super) fn collect_map_batches(
         key.inspect(|key| sources.record(key, Source::Overlay(i as u32), None));
     }
     collect_entity_batches(world, &mut |surface, transform, owner, probe| {
-        append_layer(surface, transform, owner, None, probe);
+        // `water::install` draws it.
+        if !is_water(surface) {
+            append_layer(surface, transform, owner, None, probe);
+        }
     });
     let mut append = |surface: &Surface, transform, owner| {
         append_layer(surface, transform, owner, None, None);

@@ -28,6 +28,7 @@ impl TryFrom<Written> for ModelLook {
             opacity: w.opacity,
             gloss: w.gloss,
             glow: w.glow,
+            ..Look::default()
         };
         look.check().map_err(|e| format!("look: {e}"))?;
         Ok(Self(look))

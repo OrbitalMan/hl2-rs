@@ -43,6 +43,7 @@ pub(crate) fn apply(
     let mut leaves = Vec::new();
     let mut edits = build(ext, catalog, Space::Map, (world, &mut leaves), &mut cut);
     edits += crate::placing::models(&ext.models, Space::Map, world);
+    edits += crate::water::place(&ext.waters, &ext.circuits, catalog, world);
     let skyward = |b: &crate::layout::Building| b.space == Space::Sky;
     if ext.buildings.iter().any(skyward) || ext.models.iter().any(|m| m.space == Space::Sky) {
         let found = crate::miniature::within(world, |sky| {

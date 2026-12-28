@@ -1,0 +1,25 @@
+# Water in a tank rises and falls, is swum in and floats things:
+# python3 .agents/skills/hl2-map-ext/scripts/map_test.py <this file>
+# The map is loaded again for the water. Swimming and drowning are map water's own (the same
+# volumes); play them by hand: jump rises, and under water the suit's power goes, then the air.
+load water_ext.jsonc
+wait 6
+do noclip
+look -2600,-1260,230,45,35
+wait 1
+shot water-high
+do map_dump near -2380 -1090 60 170
+console "tank","origin":\[-2380.0,-1090.0,100.0\]
+# The crate floats: its middle is within its own height of the surface.
+console "crate","origin":\[[-\d.]+,[-\d.]+,(7|8|9)\d
+do ent_fire level_off Trigger
+wait 5
+shot water-low
+do map_dump near -2380 -1090 60 170
+console "tank","origin":\[-2380.0,-1090.0,20.0\]
+console "crate","origin":\[[-\d.]+,[-\d.]+,[123]\d\.
+do ent_fire tank SetPosition 1
+wait 5
+# From inside: its colour and fog, and the street over the surface.
+look -2380,-1150,60,90,0
+shot water-inside

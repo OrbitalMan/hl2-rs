@@ -1831,3 +1831,30 @@ fn door_travel_is_the_compiled_brush_size_less_lip() {
     assert!((scene.states[0].translation - Vec3::new(0., -2., 0.)).length() < 1e-3);
     assert!((scene.states[1].translation - Vec3::new(-55., 0., 0.)).length() < 1e-3);
 }
+#[test]
+fn a_linear_mover_starts_the_share_of_its_way_that_its_place_stands_for() {
+    // CFuncMoveLinear::Spawn, which func_water_analog has too.
+    let keys = [
+        ("origin", "0 0 -12"),
+        ("movedir", "-90 0 0"),
+        ("movedistance", "48"),
+        ("startposition", "0.75"),
+        ("speed", "1000"),
+    ];
+    let w = World {
+        entities: vec![entity("func_water_analog", "pool", &keys)],
+        ..Default::default()
+    };
+    let mut scene = Scene::new(&w);
+    let height = |scene: &mut Scene| {
+        (0..20).for_each(|_| scene.tick(&w, Vec3::ZERO, 0.015));
+        scene.states[0].origin.z
+    };
+    assert!((height(&mut scene) + 12.).abs() < 1e-3, "it stays there");
+    scene.send(0, "Open", "");
+    assert!(height(&mut scene).abs() < 1e-3);
+    scene.send(0, "Close", "");
+    assert!((height(&mut scene) + 48.).abs() < 1e-3);
+    scene.send(0, "SetPosition", "0.5");
+    assert!((height(&mut scene) + 24.).abs() < 1e-3);
+}

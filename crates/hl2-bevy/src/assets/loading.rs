@@ -211,6 +211,7 @@ pub(crate) fn load_silent(input: LoadInput<'_>, mut mode: LoadMode) -> Result<Si
     arrivals.restore(&world, &mut gameplay.scene, &mut gameplay.ai, &mut physics);
     let (mut details, ropes, mut water) =
         load_world_decor(&vfs, &mut bsp, &world, &materials, config, &mut timing);
+    water.build_moving(&world, &materials, (&vfs, hdr));
     if !mode.world_extensions.is_empty() {
         details.follow_edits();
     }

@@ -1,5 +1,36 @@
 # MODLOG
 
+## 2026-12-28 - A walk ends on the storey of its goal
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, core: the last stretch from a node to the goal, a detour and the test of having arrived all look at the height
+  too (`npc_probe::level_with`, the rule direct walks already had: half the hull's height at most). A route that passes
+  right over or under its goal goes on to it.
+- Why: a resident sent to the sauna sat down on the floor above it, and another was at once in it, through the floor.
+- Tested how (M1 Pro, macOS): two new unit tests, two storeys with a node on each, and a way over the goal, down steps and
+  back under it; both fail without the change. All NPC tests, also those over installed maps.
+- Still broken or not tested: Windows and Linux are **not tested**.
+
+## 2026-12-28 - Water that a map file places, and water that moves looks like water
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, core: the faces of a `func_water_analog` are drawn as the map's water is, with its reflection, refraction and
+  fog, and all of it follows the entity as it moves. Under it there is its fog and warp. Players, shots and things splash
+  in it. It was a textured box. `startposition` is honoured (Source SDK `game/server/func_movelinear.cpp`). A material's
+  look takes `fog`, `clarity` and `waves` on water, beside `tint`.
+- Changed, `hl2-map-extensions`: `waters` in a map file, kinds `water.clear`, `water.pool`, `water.canal` and
+  `water.coast`; a volume with its lowest and first level and speed; the inputs `Open`, `Close` and `SetPosition`, also
+  from a switch's circuit. Adding water loads the map again.
+- Why: owner's request, a pool in the station's basement with a level that changes.
+- Tested how (M1 Pro, macOS): unit tests; the packaged game, hidden and muted: `game-tests/water`, a tank that empties and
+  fills with a crate and a melon afloat; pictures from above, inside and at both levels; a scripted player who sinks, rises with
+  jump, climbs out over the edge and is heard, and with the suit on runs out of power after 15 seconds and of air
+  7 later; without the suit nobody drowns, as in the SDK's `hl2_player.h`. Pictures of `d1_canals_03` before and after.
+- Frame time: docs/performance.md "Placed water".
+- Limits: one mirror height a frame, as before, so two waters in sight share one reflection.
+- Still broken or not tested: NPCs in placed water, `d1_canals_03` beside retail, Windows and Linux are **not tested**.
+- Plugin rules read: yes; exceptions: none.
+
 ## 2026-12-28 - Every lit room of the station has a light switch
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

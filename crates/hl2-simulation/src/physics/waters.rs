@@ -2,7 +2,6 @@
 //! `func_water_analog` (Source SDK `func_movelinear.cpp`, FSOLID_VOLUME_CONTENTS). Such a volume is
 //! solid to nobody, and what floats rises with it.
 
-use crate::entities::triggers::brush_model_of;
 use glam::Vec3;
 use modkit_core::{Liquid, Liquids, World};
 use std::collections::BTreeMap;
@@ -16,17 +15,13 @@ pub struct Waters {
 
 impl Waters {
     pub(super) fn new(world: &World) -> Self {
-        let volume = |(id, entity): (usize, &modkit_core::Entity)| {
-            let model =
-                (entity.class() == "func_water_analog").then(|| brush_model_of(world, entity));
-            let volume = Liquids::new(&model.flatten()?.brushes);
-            (!volume.is_empty()).then(|| (id, (volume, entity.origin())))
+        let volume = |(id, model): (usize, &modkit_core::BrushModel)| {
+            let origin = world.entities[id].origin();
+            (id, (Liquids::new(&model.brushes), origin))
         };
         Self {
             map: Liquids::new(&world.water_brushes),
-            moving: (world.entities.iter().enumerate())
-                .filter_map(volume)
-                .collect(),
+            moving: world.moving_water().map(volume).collect(),
         }
     }
 

@@ -136,13 +136,27 @@ impl Sky {
             self.sees_opened = Some((cluster, sees));
         }
     }
+    /// Whether `eye` may see something in these bounds. In opened space, which the map's data
+    /// calls solid, it is seen from that space, from what touches it and from where the data
+    /// lets one see the box.
     pub fn bounds_in_pvs(
         &self,
         eye: glam::Vec3,
         mins: glam::Vec3,
         maxs: glam::Vec3,
     ) -> anyhow::Result<bool> {
-        self.bsp.bounds_in_pvs(eye, mins, maxs)
+        let at = modkit_core::OpenedRegion::leaf_point(&self.opened, eye);
+        if self.bsp.bounds_in_pvs(at, mins, maxs)? {
+            return Ok(true);
+        }
+        for r in self.opened.iter().filter(|r| r.overlaps(mins, maxs)) {
+            let (min, max) = (r.min - 1., r.max + 1.);
+            let mut around = self.opened.iter().filter(|o| o.contains(eye));
+            if around.any(|o| o.overlaps(min, max)) || self.bsp.bounds_in_pvs(at, min, max)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({"ldr":self.faces,"leaf_visibility":self.visible,"frames_2d":self.frames_2d,
