@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-28 - Add pristine drone surface finishes (`enamel`, `chrome`, `metal`, `matte`, `wood`, `scanner`)
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `SurfaceFinish` and `LooseModel::finish` (`crates/hl2-bevy/src/loose_models.rs`) to override a
+  loose model's diffuse texture (spotless `cache.white` or loaded material texture), normal/envmap masks, and
+  `ModelCubemaps` gloss/Fresnel reflections; added `drone finish <name> <enamel|chrome|metal|matte|wood|scanner>`
+  (`plugins/hl2-debug/src/drone.rs`, `bevy/drones.rs`, `drone/tests.rs`), defaulting to `enamel` (spotless white
+  ceramic with Fresnel sheen and the agent's glowing core eye).
+- Why: owner asked for pristine, sharp drone finishes (EVE / Apple white enamel, chrome, metal, matte, clean wood)
+  with no rust or grime.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-bevy loose_models` (4 passed), `cargo test -p hl2-debug --features
+  bevy` (241 passed), in-game `d1_trainstation_02` 4-drone showcase capture (`enamel`, `chrome`, `metal`, `wood`),
+  and full workspace validation.
+- Result: all finishes render cleanly with zero impact on map scanners, and full validation passes.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: ready for the owner's next request.
+
 ## 2026-12-28 - Add Gemini CLI (`gemini`) and Antigravity (`agy`) support to `prompt` / `prompt_agent`
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

@@ -29,6 +29,21 @@ use moving::{Bones, Draws, Joints, Moving, Roots};
 /// The render layer of these models; only the player's world camera shows it.
 pub(crate) const LAYER: usize = 8;
 
+/// Optional pristine surface finish overriding a loose model's default textures and reflections.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SurfaceFinish {
+    /// Replace the diffuse texture with solid white (spotless enamel/metal/matte).
+    pub smooth_base: bool,
+    /// Clear bump/normal masks for an ultra-smooth curved surface.
+    pub clear_normal: bool,
+    /// Cubemap reflection strength (`0.0` = matte, `0.45` = enamel, `1.0` = chrome).
+    pub gloss: f32,
+    /// Fresnel reflection weighting (`0.15` = metallic chrome, `0.85` = dielectric enamel).
+    pub fresnel: f32,
+    /// Optional installed material name whose loaded texture replaces the diffuse texture.
+    pub material: Option<String>,
+}
+
 /// A model, where it stands (Source units) and the colour its textures are multiplied by.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LooseModel {
@@ -42,6 +57,8 @@ pub struct LooseModel {
     pub playing: Option<Playing>,
     /// Bone names (and their descendants) collapsed to zero scale.
     pub hidden_bones: Vec<String>,
+    /// Optional surface finish override (`None` keeps the model's original materials).
+    pub finish: Option<SurfaceFinish>,
 }
 
 /// A moment of one of a model's sequences, by its name.
@@ -105,6 +122,7 @@ struct Shown {
     /// Where it was lit last.
     lit: Option<glam::Vec3>,
     tint: [f32; 3],
+    finish: Option<SurfaceFinish>,
 }
 
 type Slot = Arc<Mutex<Option<Result<Loaded, String>>>>;
@@ -146,6 +164,7 @@ type MapContent<'w> = (
     Res<'w, Gameplay>,
     Res<'w, Console>,
     Option<Res<'w, crate::TextureCaps>>,
+    Option<Res<'w, rendering::cubemaps::ModelCubemaps>>,
     ResMut<'w, RuntimeProps>,
     ResMut<'w, ModelCache>,
 );
@@ -163,9 +182,11 @@ type MapMaterials<'a> = (
 );
 
 impl Shown {
-    /// Whether these draws can show `wanted`: the same model, and with bones for a sequence.
+    /// Whether these draws can show `wanted`: the same model, skeleton mode, and surface finish.
     fn fits(&self, wanted: &LooseModel, parts: &BTreeMap<String, Parts>) -> bool {
-        self.model == wanted.model && self.bones.is_some() == wanted.moves(parts.get(&self.model))
+        self.model == wanted.model
+            && self.bones.is_some() == wanted.moves(parts.get(&self.model))
+            && self.finish == wanted.finish
     }
     fn despawn(&self, commands: &mut Commands) {
         for (entity, _) in &self.draws {
@@ -198,7 +219,7 @@ impl LooseModel {
 fn present(
     mut commands: Commands,
     mut models: ResMut<LooseModels>,
-    (game, console, caps, mut props, mut cache): MapContent,
+    (game, console, caps, cubemaps, mut props, mut cache): MapContent,
     (mut meshes, mut materials, mut images, mut binds): RenderAssets,
     (mut draws, mut joints): (Roots, Joints),
 ) {
@@ -248,6 +269,7 @@ fn present(
                     bones,
                     lit: None,
                     tint: wanted.tint,
+                    finish: wanted.finish.clone(),
                 },
             );
         }
@@ -276,20 +298,73 @@ fn present(
             }
         }
         let moved = (shown.lit).is_none_or(|at| at.distance_squared(wanted.origin) >= 1.);
-        if !moved && shown.tint == wanted.tint {
-            continue;
+        if moved || shown.tint != wanted.tint {
+            (shown.lit, shown.tint) = (Some(wanted.origin), wanted.tint);
+            paint_shown(
+                &shown.draws,
+                wanted,
+                (&game, &cache, cubemaps.as_deref()),
+                &mut materials,
+            );
         }
-        (shown.lit, shown.tint) = (Some(wanted.origin), wanted.tint);
-        let light = (game.world.lighting.as_deref())
-            .map(|l| rendering::ModelLighting::from_state(&l.state_at(wanted.origin), false));
-        for (_, material) in &shown.draws {
-            if let Some(mut material) = materials.get_mut(material) {
-                if let Some(light) = &light {
-                    material.lighting = *light;
-                }
-                material.tint = Vec3::from_array(wanted.tint).extend(material.tint.w);
+    }
+}
+
+fn paint_shown(
+    draws: &Draws,
+    wanted: &LooseModel,
+    (game, cache, cubemaps): (
+        &Gameplay,
+        &ModelCache,
+        Option<&rendering::cubemaps::ModelCubemaps>,
+    ),
+    materials: &mut Assets<SourceMaterial>,
+) {
+    let light = (game.world.lighting.as_deref())
+        .map(|l| rendering::ModelLighting::from_state(&l.state_at(wanted.origin), false));
+    let cube = cubemaps.and_then(|c| c.pick(wanted.origin)).map(|(_, h)| h);
+    for (_, material) in draws {
+        if let Some(mut material) = materials.get_mut(material) {
+            if let Some(light) = &light {
+                material.lighting = *light;
+            }
+            material.tint = Vec3::from_array(wanted.tint).extend(material.tint.w);
+            if let Some(finish) = &wanted.finish {
+                apply_finish(&mut material, finish, cache, cube.as_ref());
             }
         }
+    }
+}
+
+fn apply_finish(
+    material: &mut SourceMaterial,
+    finish: &SurfaceFinish,
+    cache: &ModelCache,
+    cube: Option<&bevy::prelude::Handle<Image>>,
+) {
+    if finish.smooth_base {
+        material.base = cache.white.clone();
+        material.self_illum = bevy::prelude::Vec4::ZERO;
+    } else if let Some(name) = &finish.material {
+        let texture = cache.textures.get(name).unwrap_or(&cache.white);
+        material.base = texture.clone();
+        material.self_illum = bevy::prelude::Vec4::ZERO;
+    }
+    if finish.clear_normal {
+        material.envmap_mask = cache.white.clone();
+        material.envmap_saturation = bevy::prelude::Vec4::new(1., 1., 1., 0.);
+    }
+    if finish.gloss > 0.
+        && !cache.plain
+        && let Some(cube) = cube
+    {
+        material.envmap = cube.clone();
+        material.envmap_tint =
+            bevy::prelude::Vec4::new(finish.gloss, finish.gloss, finish.gloss, 1.);
+        material.envmap_contrast = bevy::prelude::Vec4::new(0.15, 0.15, 0.15, finish.fresnel);
+        material.envmap_saturation = bevy::prelude::Vec4::new(1., 1., 1., 0.);
+    } else {
+        material.envmap_tint = bevy::prelude::Vec4::ZERO;
     }
 }
 
@@ -443,6 +518,7 @@ mod tests {
             visible: true,
             playing: None,
             hidden_bones: Vec::new(),
+            finish: None,
         };
         models.show("one", at(1.));
         models.show("two", at(2.));

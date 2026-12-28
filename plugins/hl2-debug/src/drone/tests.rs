@@ -459,4 +459,26 @@ fn portal_core_tail_eye_and_color_orders_parse() {
     assert!((tint[0] - 2.8).abs() < 1e-4 && tint[1] < 1e-4 && (tint[2] - 2.8).abs() < 1e-4);
     assert_eq!(Eye::Theme.color(Theme::Agy), Some(Theme::Agy.label()));
     assert_eq!(Eye::Off.color(Theme::Agy), None);
+    assert_eq!(
+        order_of("finish claude enamel"),
+        Order::Finish(Finish::Enamel)
+    );
+    assert_eq!(order_of("finish claude eva"), Order::Finish(Finish::Enamel));
+    assert_eq!(
+        order_of("finish claude chrome"),
+        Order::Finish(Finish::Chrome)
+    );
+    assert_eq!(
+        order_of("finish claude metal"),
+        Order::Finish(Finish::Metal)
+    );
+    assert_eq!(
+        order_of("finish claude matte"),
+        Order::Finish(Finish::Matte)
+    );
+    assert_eq!(order_of("finish claude wood"), Order::Finish(Finish::Wood));
+    assert_eq!(
+        order_of("finish claude scanner"),
+        Order::Finish(Finish::Scanner)
+    );
 }

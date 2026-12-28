@@ -11,7 +11,7 @@ use bevy::prelude::{App, IntoScheduleConfigs, Real, Res, ResMut, Resource, Time,
 use glam::{Vec2, Vec3};
 use hl2_bevy::canvas_renderer::Hud;
 use hl2_bevy::extensions::{Context, Input, RuntimeExtension};
-use hl2_bevy::loose_models::{LooseModel, LooseModels, Playing};
+use hl2_bevy::loose_models::{LooseModel, LooseModels, Playing, SurfaceFinish};
 use hl2_bevy::point_view::PointViews;
 use hl2_bevy::{gameplay::Gameplay, simulation::Simulation, ui_host::Console};
 use hl2_simulation::view_control::View;
@@ -169,7 +169,9 @@ fn fly(
             model: MODEL.to_owned(),
             origin: body.pose.origin + body.bob(),
             rotation: body.pose.rotation(),
-            tint: drone.color.unwrap_or_else(|| drone.theme.tint()),
+            tint: drone
+                .color
+                .unwrap_or_else(|| drone.finish.default_tint(drone.theme)),
             // From inside it would cover the view.
             visible: state.veil == 0
                 && watched.as_ref() != Some(&drone.name)
@@ -181,6 +183,7 @@ fn fly(
             } else {
                 vec!["Scanner.Tail".to_owned()]
             },
+            finish: surface_finish(drone.finish),
         };
         models.show(&model_name(&drone.name), model);
         if state.silhouette.is_none() {
@@ -209,6 +212,48 @@ pub(super) fn out_of_view(hangar: Option<Res<Hangar>>) -> bool {
 
 fn model_name(drone: &str) -> String {
     format!("{PREFIX} {drone}")
+}
+
+fn surface_finish(finish: drone::Finish) -> Option<SurfaceFinish> {
+    use drone::Finish;
+    Some(match finish {
+        Finish::Scanner => return None,
+        Finish::Enamel => SurfaceFinish {
+            smooth_base: true,
+            clear_normal: true,
+            gloss: 0.35,
+            fresnel: 0.85,
+            material: None,
+        },
+        Finish::Chrome => SurfaceFinish {
+            smooth_base: true,
+            clear_normal: true,
+            gloss: 1.1,
+            fresnel: 0.15,
+            material: None,
+        },
+        Finish::Metal => SurfaceFinish {
+            smooth_base: true,
+            clear_normal: false,
+            gloss: 0.55,
+            fresnel: 0.35,
+            material: None,
+        },
+        Finish::Matte => SurfaceFinish {
+            smooth_base: true,
+            clear_normal: true,
+            gloss: 0.0,
+            fresnel: 0.0,
+            material: None,
+        },
+        Finish::Wood => SurfaceFinish {
+            smooth_base: false,
+            clear_normal: true,
+            gloss: 0.12,
+            fresnel: 0.7,
+            material: Some("wood/woodwall009a".to_owned()),
+        },
+    })
 }
 
 impl State {
@@ -304,6 +349,7 @@ impl State {
             Order::Tail(tail) => drone.tail = tail,
             Order::Eye(eye) => drone.eye = eye,
             Order::Color(color) => drone.color = color,
+            Order::Finish(finish) => drone.finish = finish,
             Order::Pos => {}
             Order::Watch => {
                 self.roster.watch(Some(&name));
