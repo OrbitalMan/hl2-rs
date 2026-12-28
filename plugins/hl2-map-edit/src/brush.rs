@@ -181,7 +181,8 @@ fn bare(world: &mut World, b: Aabb) {
     world.bare.push([b.min, b.max]);
 }
 
-/// Appends a box brush with `contents` and its six faces; returns its index.
+/// Appends a box brush with `contents` and the faces of its sides that are drawn; returns its
+/// index.
 pub fn add(world: &mut World, b: Aabb, sides: &Sides, contents: u32) -> usize {
     let index = world.brushes.len();
     pad_materials(world);
@@ -200,7 +201,7 @@ pub fn add(world: &mut World, b: Aabb, sides: &Sides, contents: u32) -> usize {
     index
 }
 
-/// Moves or resizes a brush to `b`, keeping its index, contents and side materials. Its six
+/// Moves or resizes a brush to `b`, keeping its index, contents and side materials. Its
 /// faces are made again, each with the material its old face showed (else the side's) and
 /// `texture`, or with no texture given, the old face's texture repeat. Returns how many
 /// surfaces changed.
@@ -215,7 +216,7 @@ pub fn reshape(
     }
     let old = sides(world, index).ok_or_else(|| format!("brush {index}: not an axial brush"))?;
     let contents = world.brushes[index].contents;
-    let edits = remove(world, index)?;
+    let mut edits = remove(world, index)?;
     world.brushes[index] = b.brush(contents);
     world.brush_side_materials[index] = old.iter().map(|s| s.material.clone()).collect();
     for side in old {
@@ -228,22 +229,27 @@ pub fn reshape(
             angle: 0.,
         });
         let at = side_at(b, side.facing);
-        push_face(world, &material, (side.facing, at), b, texture);
+        edits += push_face(world, &material, (side.facing, at), b, texture);
     }
-    Ok(edits + 6)
+    Ok(edits)
 }
 
-/// One face of box `b` on the plane `facing.axis = at`, front toward `facing`.
+/// One face of box `b` on the plane `facing.axis = at`, front toward `facing`; none of a material
+/// that is not drawn. Returns how many it added.
 fn push_face(
     world: &mut World,
     material: &str,
     (facing, at): (Facing, f32),
     b: Aabb,
     texture: Texture,
-) {
+) -> usize {
+    if !is_shown(material) {
+        return 0;
+    }
     world
         .surfaces
         .push(face(material, (facing, at), b, texture));
+    1
 }
 
 /// The face of box `b` on the plane `facing.axis = at`, front toward `facing`.
@@ -307,14 +313,13 @@ pub fn cut(world: &mut World, index: usize, hole: Aabb, walls: &Sides) -> Result
                 axis: facing.axis,
                 sign: -facing.sign,
             };
-            push_face(
+            edits += push_face(
                 world,
                 &walls.materials[i],
                 (into, at),
                 inside,
                 walls.texture,
             );
-            edits += 1;
         }
     }
     Ok(edits)
@@ -440,7 +445,8 @@ pub fn paint_live(
     let own = |s: &Surface| s.material.eq_ignore_ascii_case(&recorded);
     let mut changed = Vec::new();
     for (from, to) in painted(world, index, side, paint, own)? {
-        changed.extend([from, to]);
+        changed.push(from);
+        changed.extend(to);
     }
     changed.sort_unstable();
     Ok(changed)
@@ -463,14 +469,14 @@ fn shows(world: &World, index: usize, side: Facing, material: &str) -> bool {
 }
 
 /// Paints the faces on one side of a brush whose surface `own` takes; returns, for each surface
-/// faces left, that surface and the new one they moved to.
+/// faces left, that surface and the new one they moved to: none for a material that is not drawn.
 fn painted(
     world: &mut World,
     index: usize,
     side: Facing,
     paint: &Paint,
     own: impl Fn(&Surface) -> bool,
-) -> Result<Vec<(usize, usize)>, String> {
+) -> Result<Vec<(usize, Option<usize>)>, String> {
     let b = bounds(world, index).ok_or_else(|| format!("brush {index}: not an axial brush"))?;
     pad_materials(world);
     let plane = world.brushes[index]
@@ -529,10 +535,15 @@ fn painted(
         }
         moved.push((from, painted));
     }
-    let first = world.surfaces.len();
-    let (from, surfaces): (Vec<_>, Vec<_>) = moved.into_iter().unzip();
-    world.surfaces.extend(surfaces);
-    Ok(from.into_iter().zip(first..).collect())
+    let hidden = paint.material.as_deref().is_some_and(|m| !is_shown(m));
+    let place = |(from, surface)| {
+        let to = (!hidden).then(|| {
+            world.surfaces.push(surface);
+            world.surfaces.len() - 1
+        });
+        (from, to)
+    };
+    Ok(moved.into_iter().map(place).collect())
 }
 
 /// What one side of a brush shows: its recorded material and, from its first face, the face's

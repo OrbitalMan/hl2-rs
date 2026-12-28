@@ -82,6 +82,13 @@ class MapCheckTests(unittest.TestCase):
         missing = "a/b: VMT absent: materials/a/b.vmt"
         self.assertEqual(map_check.report(f"{good}\n{missing}")[1], True)
 
+    def test_a_map_loaded_again_is_settled_after_its_own_report(self):
+        read = ("map_ext: 3 edits on hl2/m\nmap_ext: loading the map again: its entities change\n"
+                "map extension hl2-map-extensions: 3 edits on hl2/m\nLoaded hl2/m\n")
+        self.assertTrue(map_check.DONE.search(read))
+        self.assertFalse(map_check.SETTLED.search(read), "the player is not back in place yet")
+        self.assertTrue(map_check.SETTLED.search(read + "map_ext: 3 edits on hl2/m\n"))
+
     def test_a_file_the_game_cannot_read_fails_at_once(self):
         game = map_check.Game(Path("no such folder"))
         game.console = lambda: ""

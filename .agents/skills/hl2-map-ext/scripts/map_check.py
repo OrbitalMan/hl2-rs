@@ -42,6 +42,9 @@ OUT = REPO / "artifacts/map-check"
 EYE = 64
 SIZE = (960, 540)
 DONE = re.compile(r"map_ext: live: |map_ext load: |keeping the previous set|map_ext: it is for |^Loaded \S+/", re.M)
+# A map loaded again puts the player back where they stood, and then its report is written.
+AGAIN = "map_ext: loading the map again"
+SETTLED = re.compile(r"^Loaded \S+/.*^map_ext: \d+ edits on ", re.M | re.S)
 ERROR = re.compile(r"map_ext load: |has no entities/ and maps/ folders|keeping the previous set|map_ext: it is for ")
 NOISE = re.compile(r"^(rcon from |Loaded |map extension |map_ext: reading |map_ext: \d+ (descriptors|edits) )")
 
@@ -265,7 +268,9 @@ class Game:
             raise CheckError("the packaged game has no map-extensions plugin; build it with that one")
         if ERROR.search(reply):  # Not in the log: the file could not be read at all.
             return report(reply)
-        self.wait(self.console, DONE, start, 60)
+        text = self.wait(self.console, DONE, start, 60)
+        if AGAIN in text and not ERROR.search(text):
+            self.wait(self.console, SETTLED, start, 60)
         time.sleep(0.3)  # A missing material is named just after.
         return report(self.console()[start:])
 

@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2026-12-28 - Sides that are not to be seen are not drawn
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, `hl2-map-edit`: a brush that is added, moved or cut, a side that is painted and a brush entity get no face where
+  the material is one that is never drawn (`tools/toolsnodraw`). They were drawn in its own flat bright yellow.
+- Changed, `map_check.py`: when a file makes the game load the map again, it goes on once the player is back in place; the
+  first picture of a new game showed the start of the map, as the player's old place was given back after the new one.
+- Changed, game test `water`: it reads the crate after 30 s, not in its first bob, which the longer wait above brought it to.
+- Why: the solid under the station's new basement door shone yellow through its threshold.
+- Tested how (M1 Pro, macOS): unit tests of each case; one over the installed station finds no such face in it, neither at
+  a doorway nor in the cut under the flower bed. Pictures of the doorway from both sides, the door closed and open, the
+  lamps of both rooms on and off, and of the pavement at the flower bed. The first picture of three new games. Game tests
+  `routes`, `switches`, `light-switches`, `curved`, `water` and `furniture`.
+- Still broken or not tested: Windows and Linux are **not tested**.
+
 ## 2026-12-28 - The station has a basement with a pool and a sauna
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

@@ -389,6 +389,7 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
     { "op": "reshape", "brush": required, "min": required, "max": required, "texture": each face's own }
     { "op": "cut", "brush": required, "hole": [min, max], "material": required, "texture": T }
     { "op": "paint", "brush": required, "side": "-x" to "+z" or "all", "material" or "texture": one required }
+                          "tools/toolsnodraw" makes a side that is solid and not drawn
     T is { "repeat": 128, "offset": [0, 0], "angle": 0 }: units per tile, a shift in units, and degrees the texture is turned
   "reflections"           { "a/material": 1 }: strength of the reflections of one of the map's own materials. 0 turns
                           them off, 1 keeps the map's, more than 1 boosts them. Above 0, plain surfaces and props

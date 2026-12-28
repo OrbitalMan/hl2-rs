@@ -248,8 +248,11 @@ impl Placed {
 }
 
 /// One side's faces: a single one, or lit by `light` where the map brush had light there and,
-/// beyond, by the nearest of it.
+/// beyond, by the nearest of it. None for a material that is not drawn.
 fn faces(side: &Side, facing: Facing, b: Aabb, light: &[Lit]) -> Vec<Surface> {
+    if !brush::is_shown(&side.material) {
+        return Vec::new();
+    }
     let at = brush::side_at(b, facing);
     let normal = facing.normal();
     let mut whole = brush::face(&side.material, (facing, at), b, side.texture.into());
@@ -366,6 +369,9 @@ mod tests {
         assert_eq!(model.mins, Vec3::new(-32., -16., -8.));
         assert_eq!(model.maxs, Vec3::new(32., 16., 8.));
         assert_eq!((model.surfaces.len(), model.brushes.len()), (6, 1));
+        let mut hidden = placed.clone();
+        hidden.sides.get_mut("-z").unwrap().material = "tools/toolsnodraw".into();
+        assert_eq!(hidden.model(&[]).surfaces.len(), 5, "a side not drawn");
         let mut world = World::default();
         let sides = Sides::all(&spec.material, spec.texture.into());
         let (min, max) = (spec.min.into(), spec.max.into());

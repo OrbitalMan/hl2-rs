@@ -56,6 +56,51 @@ fn one_cube() -> World {
     world
 }
 
+/// The texture of `tools/toolsnodraw` is a bright flat colour that no player ever sees.
+#[test]
+fn sides_of_a_material_that_is_not_drawn_have_no_faces() {
+    let shown = |world: &World| {
+        let mut own: Vec<_> = world
+            .surfaces
+            .iter()
+            .filter(|s| !s.indices.is_empty())
+            .collect();
+        own.retain(|s| !brush::is_shown(&s.material));
+        (world.surfaces.len(), own.len())
+    };
+    let hidden = Sides::all("Tools/ToolsNoDraw", Texture::default());
+    let mut world = World::default();
+    let mut top = hidden.clone();
+    top.materials[SIDES.iter().position(|f| *f == side("+z")).unwrap()] = "tile/a".into();
+    let index = brush::add(&mut world, cube(0., 64.), &top, brush::SOLID);
+    assert_eq!(shown(&world), (1, 0), "added");
+    assert_eq!(world.brushes[index].contents, brush::SOLID, "still solid");
+    assert_eq!(world.brush_side_materials[index].len(), 6);
+    brush::reshape(&mut world, index, cube(0., 32.), None).unwrap();
+    assert_eq!(shown(&world).1, 0, "moved");
+    assert!((face_area(&world, side("+z"), 32.) - 32. * 32.).abs() < 1e-2);
+
+    let mut world = one_cube();
+    brush::cut(&mut world, 0, cube(16., 32.), &hidden).unwrap();
+    assert_eq!(shown(&world), (6, 0), "the walls of a hole");
+    let paint = Paint {
+        material: Some("tools/toolsnodraw".into()),
+        texture: None,
+    };
+    let mut world = one_cube();
+    assert_eq!(brush::paint(&mut world, 0, side("+z"), &paint), Ok(1));
+    assert_eq!(shown(&world), (6, 0), "painted");
+    assert!(face_area(&world, side("+z"), 64.) < 1e-3);
+    assert_eq!(
+        brush::paint_live(&mut world, 0, side("+x"), &paint)
+            .unwrap()
+            .len(),
+        1,
+        "the face that went"
+    );
+    assert_eq!(shown(&world).1, 0, "painted live");
+}
+
 #[test]
 fn rect_minus_covers_outer_area_once() {
     let outer = Rect {

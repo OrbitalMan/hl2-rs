@@ -3,7 +3,8 @@
 # The map is loaded again for the water. Swimming and drowning are map water's own (the same
 # volumes); play them by hand: jump rises, and under water the suit's power goes, then the air.
 load water_ext.jsonc
-wait 6
+# The crate drops in and bobs for about 20 seconds.
+wait 30
 do noclip
 look -2600,-1260,230,45,35
 wait 1
