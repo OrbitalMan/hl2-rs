@@ -35,6 +35,8 @@ pub fn launch(agent: Agent, run: &Run<'_>, folder: &Path) -> Option<Launch> {
         Agent::None => None,
         Agent::Claude => Some(claude(run, folder)),
         Agent::Opencode => Some(opencode(run)),
+        Agent::Gemini => Some(gemini(run, folder)),
+        Agent::Agy => Some(agy(run, folder)),
     }
 }
 
@@ -104,8 +106,85 @@ fn opencode(run: &Run<'_>) -> Launch {
     }
 }
 
+fn gemini(run: &Run<'_>, folder: &Path) -> Launch {
+    let settings_path = folder
+        .join(format!(".{}", Agent::Gemini.name()))
+        .join("settings.json");
+    let system_path = folder.join("GEMINI.md");
+    let config = serde_json::json!({
+        "mcpServers": {
+            SERVER: {
+                "httpUrl": run.url,
+                "headers": bearer(run.token),
+                "trust": true
+            }
+        },
+        "tools": { "core": [] }
+    })
+    .to_string();
+    let mut args: Vec<OsString> = [
+        "-p",
+        "--output-format",
+        "json",
+        "--approval-mode",
+        "yolo",
+        "--allowed-mcp-server-names",
+        SERVER,
+        "--",
+    ]
+    .map(OsString::from)
+    .into();
+    args.push(run.message.into());
+    Launch {
+        args,
+        env: vec![(
+            "GEMINI_SYSTEM_MD",
+            system_path.to_string_lossy().into_owned(),
+        )],
+        files: vec![
+            (settings_path, config),
+            (system_path, run.instruction.to_owned()),
+        ],
+    }
+}
+
+fn agy(run: &Run<'_>, folder: &Path) -> Launch {
+    let mcp_path = folder.join(".agents").join("mcp_config.json");
+    let agents_md = folder.join("AGENTS.md");
+    let config = serde_json::json!({
+        "mcpServers": {
+            SERVER: {
+                "url": run.url,
+                "headers": bearer(run.token)
+            }
+        }
+    })
+    .to_string();
+    let mut args: Vec<OsString> = [
+        "-p",
+        "--output-format",
+        "json",
+        "--dangerously-skip-permissions",
+        "--disable-slash-commands",
+        "--",
+    ]
+    .map(OsString::from)
+    .into();
+    args.push(run.message.into());
+    Launch {
+        args,
+        env: Vec::new(),
+        files: vec![(mcp_path, config), (agents_md, run.instruction.to_owned())],
+    }
+}
+
 /// The agent's last answer in what it printed, or why there is none.
 pub fn answer(agent: Agent, output: &str) -> Result<String, String> {
+    if matches!(agent, Agent::Gemini | Agent::Agy)
+        && let Ok(value) = serde_json::from_str::<serde_json::Value>(output.trim())
+    {
+        return extract_json_answer(&value);
+    }
     let lines = output
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok());
@@ -117,6 +196,13 @@ pub fn answer(agent: Agent, output: &str) -> Result<String, String> {
                 if let Some(result) = value["result"].as_str() {
                     let failed = value["is_error"].as_bool() == Some(true);
                     *(if failed { &mut error } else { &mut text }) = Some(result.to_owned());
+                }
+            }
+            Agent::Gemini | Agent::Agy => {
+                if let Ok(found) = extract_json_answer(&value) {
+                    text = Some(found);
+                } else if let Some(err) = json_error(&value) {
+                    error = Some(err);
                 }
             }
             _ => {
@@ -138,6 +224,37 @@ pub fn answer(agent: Agent, output: &str) -> Result<String, String> {
     }
 }
 
+fn json_error(value: &serde_json::Value) -> Option<String> {
+    if value["is_error"].as_bool() == Some(true)
+        && let Some(msg) = value["result"]
+            .as_str()
+            .or_else(|| value["response"].as_str())
+    {
+        return Some(msg.to_owned());
+    }
+    match &value["error"] {
+        serde_json::Value::String(s) if !s.is_empty() => Some(s.clone()),
+        serde_json::Value::Object(map) => map
+            .get("message")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .or_else(|| Some(value["error"].to_string())),
+        _ => None,
+    }
+}
+
+fn extract_json_answer(value: &serde_json::Value) -> Result<String, String> {
+    if let Some(err) = json_error(value) {
+        return Err(err);
+    }
+    value["response"]
+        .as_str()
+        .or_else(|| value["result"].as_str())
+        .or_else(|| value["text"].as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| "no answer".into())
+}
+
 /// The program of `agent`: on the search path, else where its installer puts it.
 pub fn program(agent: Agent, path: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     let file = format!("{}{}", agent.name(), std::env::consts::EXE_SUFFIX);
@@ -148,6 +265,11 @@ pub fn program(agent: Agent, path: Option<OsString>, home: Option<OsString>) -> 
     if let Some(home) = home.map(PathBuf::from) {
         folders.push(home.join(".local/bin"));
         folders.push(home.join(".opencode/bin"));
+        folders.push(home.join(".antigravity/antigravity/bin"));
+    }
+    #[cfg(target_os = "macos")]
+    if agent == Agent::Agy {
+        folders.push(PathBuf::from("/Applications/Gemini.app/Contents/Helpers"));
     }
     folders
         .iter()

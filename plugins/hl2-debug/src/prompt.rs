@@ -24,10 +24,18 @@ pub enum Agent {
     None,
     Claude,
     Opencode,
+    Gemini,
+    Agy,
 }
 
 impl Agent {
-    const ALL: [Self; 3] = [Self::None, Self::Claude, Self::Opencode];
+    const ALL: [Self; 5] = [
+        Self::None,
+        Self::Claude,
+        Self::Opencode,
+        Self::Gemini,
+        Self::Agy,
+    ];
 
     /// What `prompt_agent` takes, the program's name and the speaker of its answers.
     pub const fn name(self) -> &'static str {
@@ -35,6 +43,8 @@ impl Agent {
             Self::None => "none",
             Self::Claude => "claude",
             Self::Opencode => "opencode",
+            Self::Gemini => "gemini",
+            Self::Agy => "agy",
         }
     }
 
@@ -43,6 +53,8 @@ impl Agent {
             Self::None => "",
             Self::Claude => "Claude",
             Self::Opencode => "OpenCode",
+            Self::Gemini => "Gemini",
+            Self::Agy => "Agy",
         }
     }
 }
@@ -189,8 +201,10 @@ pub const SPECS: [Spec; 5] = [
     ),
     command(
         AGENT_SETTING,
-        "prompt_agent <none|claude|opencode>: the installed program that carries out prompt",
-        &[Arg::Values(&["none", "claude", "opencode"])],
+        "prompt_agent <none|claude|opencode|gemini|agy>: the installed program that carries out prompt",
+        &[Arg::Values(&[
+            "none", "claude", "opencode", "gemini", "agy",
+        ])],
         |console, spec, args| {
             if let Some(value) = args.first() {
                 let chosen = Agent::ALL

@@ -46,7 +46,7 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         ("HL2RS_Console_ReverseSearch", "reverse-i-search"),
         (
             "HL2RS_Prompt_Setup",
-            "No agent for prompt. Choose an installed one: prompt_agent claude, or prompt_agent opencode.",
+            "No agent for prompt. Choose an installed one: prompt_agent claude, opencode, gemini, or agy.",
         ),
         (
             "HL2RS_Prompt_Local",

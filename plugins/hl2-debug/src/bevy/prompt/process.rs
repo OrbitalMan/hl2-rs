@@ -33,6 +33,9 @@ fn reader(from: impl Read + Send + 'static) -> JoinHandle<String> {
 
 fn write_private(path: &Path, text: &str) -> io::Result<()> {
     use std::io::Write;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]

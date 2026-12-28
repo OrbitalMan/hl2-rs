@@ -148,7 +148,7 @@ fn the_request_is_one_argument_and_the_token_is_not_in_the_command_line() {
         message: r#"--tools "x"; $(y)"#,
     };
     let folder = std::path::Path::new("folder");
-    for agent in [Agent::Claude, Agent::Opencode] {
+    for agent in [Agent::Claude, Agent::Opencode, Agent::Gemini, Agent::Agy] {
         let launch = launch::launch(agent, &run, folder).unwrap();
         assert_eq!(launch.args.last().unwrap(), r#"--tools "x"; $(y)"#);
         assert_eq!(launch.args[launch.args.len() - 2], "--");
@@ -173,6 +173,23 @@ fn the_answer_is_read_from_what_each_agent_prints() {
     );
     let open = "{\"type\":\"text\",\"part\":{\"text\":\"first\"}}\n{\"type\":\"text\",\"part\":{\"text\":\"last\"}}";
     assert_eq!(launch::answer(Agent::Opencode, open), Ok("last".into()));
+    let gemini = "{\n  \"response\": \"All set!\",\n  \"stats\": {}\n}";
+    assert_eq!(launch::answer(Agent::Gemini, gemini), Ok("All set!".into()));
+    let gemini_err = r#"{"error":{"message":"Quota exceeded"}}"#;
+    assert_eq!(
+        launch::answer(Agent::Gemini, gemini_err),
+        Err("Quota exceeded".into())
+    );
+    let agy_ok = r#"{"result":"Portal core ready."}"#;
+    assert_eq!(
+        launch::answer(Agent::Agy, agy_ok),
+        Ok("Portal core ready.".into())
+    );
+    let agy_err = r#"{"is_error":true,"result":"Not authenticated"}"#;
+    assert_eq!(
+        launch::answer(Agent::Agy, agy_err),
+        Err("Not authenticated".into())
+    );
     assert!(launch::answer(Agent::Claude, "").is_err());
 }
 

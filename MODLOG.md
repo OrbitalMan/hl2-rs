@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-28 - Add Gemini CLI (`gemini`) and Antigravity (`agy`) support to `prompt` / `prompt_agent`
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `Agent::Gemini` (`gemini`) and `Agent::Agy` (`agy`) to `plugins/hl2-debug/src/prompt.rs`,
+  `prompt/launch.rs`, and `#HL2RS_Prompt_Setup` in `plugins/hl2-debug/src/lib.rs`; configured headless MCP launches
+  (per-request settings JSON + `GEMINI.md` / `GEMINI_SYSTEM_MD` for `gemini`, per-request MCP config JSON +
+  `AGENTS.md` for `agy`) with private `0600` file creation (`create_dir_all` in `bevy/prompt/process.rs`), JSON
+  answer/error parsing (`response`/`result`/`error`), and `program()` discovery; extended `prompt/tests.rs`. Zero
+  core changes.
+- Why: owner asked to support Gemini CLI and Antigravity (`agy`) as `prompt_agent` backends.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --features bevy` (241 passed) and full workspace validation.
+- Result: unit tests and full workspace validation pass.
+- Still broken or not tested: live end-to-end `prompt` run against `gemini` / `agy` and Windows/Linux are
+  **not tested**.
+- Next: implement pristine drone finishes (`enamel`, `chrome`, `metal`, `matte`, `wood`).
+
 ## 2026-12-28 - Hide drone scanner tail by default (Portal-core mode) and add `drone tail`, `eye`, and `color`
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
