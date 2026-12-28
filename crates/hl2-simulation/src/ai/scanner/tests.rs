@@ -197,6 +197,30 @@ fn a_route_is_flown_point_by_point_and_ends_within_its_tolerance() {
 }
 
 #[test]
+fn blocked_leg_at_waypoint_aborts_route_and_stalled_inspection_ends() {
+    let mut s = Scanner::new(false, 3);
+    s.inspect_target(42, Mode::Spot, 10.);
+    s.route = vec![Vec3::X * 100., Vec3::X * 200.];
+    // Sitting right on route[0] with route[1] blocked drops the route and counts a stall.
+    assert_eq!(s.next_leg(Vec3::X * 96., |_| false), None);
+    assert!(s.route.is_empty());
+    assert_eq!(s.inspect_stalls, 1);
+
+    // After MAX_INSPECT_STALLS stalls (e.g. bouncing MOVE_TO_INSPECT), inspection finishes
+    // cleanly even when in Mode::Photo without a photo taken.
+    s.inspect_target(42, Mode::Photo, 20.);
+    for _ in 0..MAX_INSPECT_STALLS {
+        s.route = vec![Vec3::X * 100., Vec3::X * 200.];
+        assert_eq!(s.next_leg(Vec3::X * 99., |_| false), None);
+    }
+    let mut seen = Conditions::default();
+    s.sense_inspection(&mut seen, false, 21.);
+    assert!(seen.has(COND_INSPECT_DONE));
+    assert_eq!(s.inspect, None);
+    assert_eq!(s.inspect_stalls, 0);
+}
+
+#[test]
 fn it_hovers_short_of_its_enemy_and_above_it() {
     let at = Vec3::new(1000., 0., 0.);
     let mut s = Scanner {

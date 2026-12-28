@@ -125,16 +125,4 @@ this file as `backlog`, when the game runs from a checkout.
 - *Where to look*: the dome lamps of `station_cellar` and of the floor above it, the catalog `lamp.ceiling.dome`; the
   wall `station_cellar/basement/pool_hall/wall_max_y`.
 
-### The plaza scanner hovers on one spot behind the Combine gate
-
-- *Seen*: `d1_trainstation_02` with its extension, 2026-12-28, the player asked "is this scanner stuck?" and called it an
-  AI bug. `pathscanner_1_scanner` stayed around (-1860, -440, 250 to 320) from map time 3700 to 3955 at least, in
-  `SCHED_CSCANNER_SPOTLIGHT_HOVER` with over 5500 schedule changes. It should move on along its route. At 3975 it was
-  seen in `SCHED_CSCANNER_MOVE_TO_INSPECT`, down at z 214, and by 3991 it was back on the same spot.
-- *Try it*: `npc_dump 1200` a few times, some seconds apart; `drone go <name> -1700 -800 250`,
-  `drone look <name> -1856 -430 270`.
-- *Suspected*: a guess: it cannot get past the barricade, or its next path point or inspect target is never reached.
-- *Tried*: nothing; its path points and target have not been traced.
-- *Where to look*: the city scanner's schedules and flying to its `path_corner`s (the first is
-  `pathscanner_1_path_1`).
 

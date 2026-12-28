@@ -1,5 +1,27 @@
 # MODLOG
 
+## 2026-12-28 - Break city scanner blocked-leg deadlock and stalled inspection loops
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: `crates/hl2-simulation/src/ai/scanner.rs` aborts the remainder of a route in `next_leg` when the scanner
+  reaches a waypoint (`<= 16` units) whose straight leg to the next waypoint is still blocked, tracks `inspect_stalls`
+  across blocked legs, failed inspect routes, and repeated `MOVE_TO_INSPECT` bounces, and ends non-`Follow`
+  inspections (`COND_INSPECT_DONE`) once `inspect_stalls >= 3`; `crates/hl2-simulation/src/ai/runtime/scanners.rs`
+  clears `s.inspect` when `s.inspect_at` becomes `None` (dead/removed target). Added unit test
+  `blocked_leg_at_waypoint_aborts_route_and_stalled_inspection_ends` and removed the resolved entry from
+  `docs/prompt-backlog.md`.
+- Why: `next_leg` required `open(next)` even at `0` distance from `route[0]`, parking `pathscanner_1_scanner` dead still
+  on a waypoint while `!route.is_empty()` or `SPOTLIGHT_HOVER`/`MOVE_TO_INSPECT` oscillation endlessly reset
+  `inspect_end`.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-simulation scanner` (96 passed), 1,800-frame (~34 s) headless
+  `d1_trainstation_02` run before/after (`pathscanner_1_scanner` moved from parked at 3.46 units off `route[0]` with
+  velocity `[2.2, -1.8, 10.6]` to actively patrolling at velocity `[-127.9, -48.2, 34.6]`), and full workspace
+  validation.
+- Result: stalled inspections finish cleanly and the scanner resumes patrolling.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (#6 + #7 — cellar stairs stranded light patches and pool hall
+  slanted shadow).
+
 ## 2026-12-28 - Release and cool down unreachable actbusy hints on path failure
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

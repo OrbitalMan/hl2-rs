@@ -658,6 +658,11 @@ fn gather(actor: &mut AiActor, world: &World, scene: &Scene, player: &PlayerStat
     s.enemy_at = known;
     s.enemy_eye = enemy.and_then(|e| eyes(world, scene, player, e));
     s.inspect_at = s.inspect.and_then(|e| eyes(world, scene, player, e));
+    if s.inspect.is_some() && s.inspect_at.is_none() {
+        s.inspect = None;
+        s.inspect_stalls = 0;
+        s.route.clear();
+    }
     s.inspect_facing = s.inspect.and_then(|e| marked_side(world, scene, e));
     s.enemy_in_suit = enemy == Some(PLAYER) && player.suit;
     // Its health before any damage is its spawn health, so a smash just after a throw costs the

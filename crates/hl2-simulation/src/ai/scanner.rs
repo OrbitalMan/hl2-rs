@@ -60,6 +60,10 @@ const ENEMY_INSPECT: f64 = 9999.;
 /// How close to a point along a route counts as there, and to its end by default.
 const LEG_TOLERANCE: f32 = 64.;
 const END_TOLERANCE: f32 = 32.;
+/// Reaching a waypoint this closely when the leg to the next is still blocked aborts the route.
+const BLOCKED_LEG_TOLERANCE: f32 = 16.;
+/// Consecutive blocked legs / failed inspect paths / `MOVE_TO_INSPECT` bounces before giving up.
+const MAX_INSPECT_STALLS: u8 = 3;
 /// GetHeadTurnRate, degrees a second.
 const TURN_RATE: f32 = 350.;
 const ENEMY_TURN_RATE: f32 = 800.;
@@ -272,6 +276,9 @@ pub struct Scanner {
     pub inspect_end: f64,
     /// A target given since the last schedule choice.
     pub new_target: bool,
+    /// Stalled attempts (blocked legs, failed routes, `MOVE_TO_INSPECT` bounces) on `inspect`.
+    #[serde(skip)]
+    pub inspect_stalls: u8,
     /// m_fCheckCitizenTime, set by its first think; OnlyInspectPlayers and NeverInspectPlayers.
     pub next_search: Option<f64>,
     pub only_players: bool,
@@ -368,6 +375,7 @@ impl Scanner {
         self.inspect_end = now + INSPECT_LENGTH;
         self.mode = mode;
         self.new_target = true;
+        self.inspect_stalls = 0;
         self.photo_taken = self.photo_taken && mode != Mode::Photo;
         self.drop_route();
     }
@@ -424,14 +432,20 @@ impl Scanner {
         if enemy {
             return;
         }
+        let stalled = self.inspect_stalls >= MAX_INSPECT_STALLS;
         let waiting_for_photo = self.mode == Mode::Photo && !self.photo_taken;
         let on_the_way = self.inspect.is_some() && !self.route.is_empty();
-        if waiting_for_photo || on_the_way {
+        if !stalled && (waiting_for_photo || on_the_way) {
             self.inspect_end = now + INSPECT_LENGTH;
         }
-        if self.inspect.is_some() && now > self.inspect_end && self.mode != Mode::Follow {
+        if self.inspect.is_some()
+            && (stalled || now > self.inspect_end)
+            && self.mode != Mode::Follow
+        {
             conditions.set(COND_INSPECT_DONE);
             self.inspect = None;
+            self.inspect_stalls = 0;
+            self.drop_route();
             self.next_search = Some(now + inspect::SEARCH_DELAY);
         }
         if self.can_photograph {
@@ -517,9 +531,18 @@ impl Scanner {
     /// against the wall for good (ProgressFlyPath).
     pub fn next_leg(&mut self, at: Vec3, open: impl Fn(Vec3) -> bool) -> Option<Vec3> {
         while let Some(&point) = self.route.first() {
+            let dist = at.distance(point);
             let there = match self.route.get(1) {
-                Some(&next) => at.distance(point) <= LEG_TOLERANCE && open(next),
-                None => at.distance(point) <= self.tolerance,
+                Some(&next) if open(next) => dist <= LEG_TOLERANCE,
+                Some(_) if dist <= BLOCKED_LEG_TOLERANCE => {
+                    self.route.clear();
+                    if self.inspect.is_some() {
+                        self.inspect_stalls = self.inspect_stalls.saturating_add(1);
+                    }
+                    return None;
+                }
+                Some(_) => false,
+                None => dist <= self.tolerance,
             };
             if !there {
                 return Some(point);
@@ -634,6 +657,7 @@ impl Scanner {
         npc.activity = FLARE.into();
         motor.set_activity(FLARE);
         self.photo_taken = true;
+        self.inspect_stalls = 0;
         self.eye = Some(Eye::PHOTO);
     }
     /// One beat of the red warning: the eye changes and the shutter clicks.
@@ -760,7 +784,10 @@ impl Behavior for Scanner {
             Plan::Melee if self.roll() < 0.5 => ATTACK.into(),
             Plan::Melee => CHASE.into(),
             Plan::Corners => CORNERS.into(),
-            Plan::MoveToInspect => MOVE_TO_INSPECT.into(),
+            Plan::MoveToInspect => {
+                self.inspect_stalls = self.inspect_stalls.saturating_add(1);
+                MOVE_TO_INSPECT.into()
+            }
             Plan::PhotographHover => PHOTOGRAPH_HOVER.into(),
             Plan::Photograph => PHOTOGRAPH.into(),
             Plan::FollowHover => FOLLOW_HOVER.into(),
@@ -833,6 +860,9 @@ impl Behavior for Scanner {
             "TASK_CSCANNER_GET_PATH_TO_INSPECT_TARGET" => {
                 let route =
                     (self.inspect_at).and_then(|goal| motor.fly_route(goal, self.tolerance));
+                if route.is_none() {
+                    self.inspect_stalls = self.inspect_stalls.saturating_add(1);
+                }
                 self.follow(route)
             }
             "TASK_AISCRIPTED_GET_PATH_TO_GOAL" => {
