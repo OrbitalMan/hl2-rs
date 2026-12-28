@@ -273,3 +273,45 @@ fn installed_oxygen_device_draws_oxygen_label_and_stacks_with_sprint() {
         "expected OXYGEN + SPRINT stacked labels"
     );
 }
+
+#[test]
+#[ignore = "requires an owned installed Half-Life 2 copy"]
+fn installed_flashlight_indicator_hides_with_infinite_aux_power() {
+    let hud = installed("hl2");
+    let mut inv = Inventory::default();
+    inv.suit = true;
+    inv.health = 100.;
+    let mut light = Flashlight::default();
+    draw(&hud, &light, &inv, 0.);
+    draw(&hud, &light, &inv, 1.);
+    assert!(
+        !hud.canvas.drain().is_empty(),
+        "flashlight indicator draws with normal aux power"
+    );
+
+    // Turning on sv_infinite_aux_power hides the indicator whether the flashlight is off or on.
+    light.suit_power.infinite = true;
+    draw(&hud, &light, &inv, 2.);
+    assert!(
+        hud.canvas.drain().is_empty(),
+        "flashlight indicator hides when infinite aux power is enabled (off)"
+    );
+    light.turn_on(Context {
+        suit: true,
+        infinite_aux_power: true,
+        now: 2.5,
+    });
+    draw(&hud, &light, &inv, 3.);
+    assert!(
+        hud.canvas.drain().is_empty(),
+        "flashlight indicator stays hidden when toggled on with infinite aux power"
+    );
+
+    // Turning sv_infinite_aux_power back off restores the indicator.
+    light.suit_power.infinite = false;
+    draw(&hud, &light, &inv, 4.);
+    assert!(
+        !hud.canvas.drain().is_empty(),
+        "flashlight indicator returns when infinite aux power is disabled"
+    );
+}

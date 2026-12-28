@@ -101,6 +101,7 @@ struct PowerState {
     viewport: Vec2,
     time: f64,
     battery_initialized: bool,
+    battery_visible: Option<bool>,
 }
 impl Default for PowerState {
     fn default() -> Self {
@@ -111,6 +112,7 @@ impl Default for PowerState {
             viewport: Vec2::ZERO,
             time: 0.,
             battery_initialized: false,
+            battery_visible: None,
         }
     }
 }
@@ -208,9 +210,15 @@ impl PowerState {
             effects.panels[NumericPanel::Flashlight as usize]
                 .set_rect(hud.power.battery_layout.rect_for(viewport));
         }
-        if !self.battery_initialized {
-            start("SuitFlashlightOn", effects);
-            self.battery_initialized = true;
+        let show_battery = !light.suit_power.infinite;
+        if self.battery_visible != Some(show_battery) {
+            if show_battery {
+                start("SuitFlashlightOn", effects);
+                self.battery_initialized = true;
+            } else {
+                start("SuitFlashlightOff", effects);
+            }
+            self.battery_visible = Some(show_battery);
         }
         let power = light.suit_power.power;
         let devices = RUNNING
@@ -285,11 +293,13 @@ impl WeaponHud {
             .state
             .borrow_mut()
             .observe(self, light, time, &mut effects);
-        self.draw_battery(
-            light.battery,
-            light.on,
-            effects.panels[NumericPanel::Flashlight as usize],
-        );
+        if !light.suit_power.infinite {
+            self.draw_battery(
+                light.battery,
+                light.on,
+                effects.panels[NumericPanel::Flashlight as usize],
+            );
+        }
         self.draw_auxiliary(light, effects.panels[NumericPanel::SuitPower as usize]);
     }
     fn draw_auxiliary(&self, light: &Flashlight, panel: PanelEffects) {

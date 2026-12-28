@@ -16,7 +16,10 @@ const PRIVATE: &[(&str, &str)] = &[
     ("entry.tile", "caps the street just inside one doorway"),
     ("door.square", "shows the door painted on one facade"),
     ("glass.poplar", "shows its share of one decal of the map"),
-    ("window.poplar", "holds glass.poplar in one pair of windows of the map"),
+    (
+        "window.poplar",
+        "holds glass.poplar in one pair of windows of the map",
+    ),
     (
         "sills.wood",
         "floors the doorways of one building, along its round room's wall",

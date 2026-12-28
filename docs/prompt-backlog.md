@@ -86,16 +86,6 @@ this file as `backlog`, when the game runs from a checkout.
   wall and frames, never on the built panes. So a second fix would be decals that project onto built glass, matt
   over its sheen as on a wall.
 
-### The HUD's flashlight indicator stays up with infinite aux power
-
-- *Seen*: `d1_trainstation_02`, 2026-12-28, reported by the player: with `sv_infinite_aux_power 1` the flashlight
-  indicator on the HUD does not disappear. It should.
-- *Try it*: `sv_cheats 1`, `sv_infinite_aux_power 1`, then `impulse 100` to switch the flashlight on and off (with the
-  suit).
-- *Suspected*: a guess: the indicator's visibility does not take the cvar into account.
-- *Tried*: nothing; not reproduced by the agent.
-- *Where to look*: the HUD's code for the flashlight and aux power display, and what reads `sv_infinite_aux_power`.
-
 ### A map style cannot change the baked light, so night still has daylight
 
 - *Seen*: `d1_trainstation_02` with its extension, the style `night` on the square, 2026-12-28, reported by the player.

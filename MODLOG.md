@@ -1,5 +1,23 @@
 # MODLOG
 
+## 2026-12-28 - Hide HUD flashlight indicator with `sv_infinite_aux_power 1`
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: `crates/hl2-ui/src/hud/power.rs` tracks `battery_visible` against `!light.suit_power.infinite`, triggers
+  `SuitFlashlightOff` / `SuitFlashlightOn` on transitions, and skips drawing `HudFlashlight` while infinite aux power is
+  active. Added owned-install test `installed_flashlight_indicator_hides_with_infinite_aux_power` in
+  `crates/hl2-ui/src/hud/power/tests.rs` and removed the resolved entry from `docs/prompt-backlog.md`.
+- Why: with `sv_infinite_aux_power 1` (and `sv_cheats 1`), the flashlight battery never drains, yet the HUD flashlight
+  indicator stayed visible even while `HudSuitPower` hid.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-ui hud::power` (4 passed),
+  `cargo test -p hl2-ui hud::power -- --ignored` (4 passed), headless `d1_trainstation_02` captures with
+  `+sv_cheats 1 +"impulse 101" +"impulse 100"` with and without `+"sv_infinite_aux_power 1"`, and full workspace
+  validation.
+- Result: flashlight beam remains lit and toggles normally while the HUD flashlight indicator disappears under
+  `sv_infinite_aux_power 1` and returns when disabled.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (e.g., phantom metal scraping loops on the square).
+
 ## 2026-12-28 - Crash under water with Advanced motion blur
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
