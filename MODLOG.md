@@ -1,5 +1,35 @@
 # MODLOG
 
+## 2026-12-28 - Every lit room of the station has a light switch
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
+- Changed, `d1_trainstation_02_ext.jsonc`: every room with lamps has a circuit of its own and a wall switch for it beside its
+  door, 48 over the floor; the old ones stood 52 to 60 up. The hall behind the street door has one at each door, the
+  upper front room at the stairs and at the glazed door, the hall on the square at the street door and where the stairs
+  begin. The floor lamp of the upper back room goes with that room's switch. The glow of the sauna's stove is no lamp and stays.
+- Changed, `hl2-map-extensions`: `"switch": { "habits": false }` leaves a switch to the player. People stand on what is
+  really under them at a switch or window (they stood 1 unit inside a tile and could not walk on), and a little to the
+  side where a bench or a step is in the way. Whoever leaves a room within 10 seconds of the player does not turn back
+  to put its light out: Barney took half a minute to follow through the new rooms and then stood still. Several timers of one
+  building share the time between two things residents do.
+- Why: owner's request, a switch near the door of every room with lamps.
+- Tested how (M1 Pro, macOS): unit tests of the above, and one that every lamp of the station has a switch in its room;
+  the packaged game, hidden and muted: `game-tests/light-switches`, new, presses all 14 switches off and on and measures
+  the room; pictures of each, also with the doors beside them open; the game tests routes and switches; Barney following
+  from the round bay to the square and back; the resident of the sauna and of the attic at their switches;
+  evenings with the final file, 12 game minutes without the map's passers-by and twice 10 with them (a third with the player
+  out on the square): the residents switch the lights, sit, watch TV and stroll on. The build before stood still in the
+  sauna's doorway in the one watched from the same place.
+- Frame time (M1 Pro, maxed Retina, uncapped, alternating, 4 runs a side, before and after): hall on the square 6.10 and
+  6.20 ms, upper front room 6.11 and 6.12, start of the map 5.42 and 5.41. Light layers 25 and 40, 4.1 and 8.8 MB.
+- Limits: people who meet on the stairs or in a doorway can still block each other, as before (docs/prompt-backlog.md); on
+  the stairs it came in all three evenings watched before the last edit of the map file, and in none of those above. Two people who pass the hall can switch its light
+  several times within half a minute. The switch of the upper back room is left to the player: a resident got stuck behind the open door leaf beside it. Use beside the attic's ladder takes the ladder, so the
+  switches there are on the wall opposite it.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: the sauna moves to a basement; its switch is the fixture beside its door and moves with the room.
+
 ## 2026-12-28 - Doors and windows of map extensions have the game's own handles
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.

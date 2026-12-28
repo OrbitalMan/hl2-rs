@@ -226,6 +226,7 @@ LAMPS AND FURNITURE ("fixtures" of a floor, ceiling or wall; on a wall they face
                starts, unless a switch of the circuit is pressed before that. "delay" of a "toggle" is how soon
                it can be pressed again. "sound" is the number of an installed Buttons.snd<n>, false for none:
                14 a light switch, 9 a button, 21 a lever. "locked" only makes a sound, until "ent_fire <building_id>_<fixture>_<n>_button Unlock"
+               "habits": false leaves it to the player, such as the second switch of a hall's circuit
                "controls" and "switch" may also be in its descriptor; "switch": false here is none
 
 STAIRS AND LADDERS ("links" of a room; they climb to the storey above, which needs a room there)
@@ -334,8 +335,11 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
     "residents"           none; ["ann", "guest_*"], use one of them now and then, and see to the lights as visitors do
                           and are left alone while they sit on a seat the file places
     "visitors"            none; switch on the light of a dark room they come into, and off that of a lit one
-                          they leave empty, without the player too
-    "every"               [45, 120], seconds between two things residents do, at least and at most
+                          they leave empty, without the player too, but not in the 10 seconds after the player
+                          left it: they go along. Each stands before the switch, or up to 16 units beside it
+                          where a bench or a step is in the way
+    "every"               [45, 120], seconds between two things residents do, at least and at most, however
+                          many switches and windows a building has
   "entities"              the map's own entities: { "hammerid": required, "model", "origin", "angles", "keys": {} } or
                           { "hammerid": required, "op": "remove" }; "map_dump near x y z r" gives the Hammer ID.
                           A new one: { "op": "add", "class": required, "origin": required, "angles", "keys": {} }

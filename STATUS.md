@@ -1,5 +1,12 @@
 # STATUS
 
+Every lit room of the station of `d1_trainstation_02` has a light switch beside its door (2026-12-28), 48 over the floor, and
+the residents use them. Look at the round bay's from `setpos -1037 -1262 64; setang 20 101 0` and use it. Run
+`cargo test --locked -p hl2-map-extensions --lib -- habits lamp`, and in the packaged game
+`python3 .agents/skills/hl2-map-ext/scripts/map_test.py plugins/hl2-map-extensions/game-tests/light-switches/steps.txt`.
+Two residents who meet on the stairs or in a doorway can block each other for long, as before. Windows is **not
+tested**. See MODLOG "Every lit room of the station has a light switch".
+
 Doors and windows of map extensions have the game's own handles (2026-12-28), cut out of the installed door models, also
 over the painted grips of the station's doors. On `d1_trainstation_02` look at the street door from
 `setpos -3035 -848 54; setang 0 180 0` and use it. Run `cargo test --locked -p hl2-map-extensions --lib handle`, with

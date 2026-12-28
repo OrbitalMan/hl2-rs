@@ -82,7 +82,7 @@ Override only what differs. Objects merge by key, so brightness keeps the inheri
 | a lamp | `fixtures` of a wall or ceiling |
 | lamps that switch | `"circuits": { "hall": { "on": true } }` beside `buildings`, `"circuit": "hall"` on each lamp; try `--do "ent_fire hall_off Trigger"` (then `hall_on`) |
 | a door that keeps light out | Every opening's door does; a glazed one, closed, lets light through its panes alone. Compare both states with `--do "ent_fire <door> Open"` |
-| a wall switch for lamps | `{ "fixture": "switch.wall", "x": 40, "y": 48, "controls": ["hall"] }`, or `button.wall`; any other fixture with `"switch": true` too; try `--do "ent_fire <building_id>_switch.wall_<n>_button Press"` |
+| a wall switch for lamps | `{ "fixture": "switch.wall", "x": 40, "y": 48, "controls": ["hall"] }`, or `button.wall`; any other fixture with `"switch": true` too; try `--do "ent_fire <building_id>_switch.wall_<n>_button Press"`. Every room with lamps gets one: inside, beside the door on its latch side, `y` 48 over the floor people stand on, clear of open leaves, windows and furniture. More than 64 units from a ladder, or on the wall opposite it: Use takes a ladder in front of the player first. A hall with two entrances gets two, the second with `"switch": { "habits": false }`. `game-tests/light-switches/` presses each of the station's |
 | a model that changes as lamps switch | `off_look` on its fixture, or `_circuit` and `_off_look` on an added entity: `docs/map_ext.md` |
 | a lamp that breaks | `"health": 5` on it; `map_ext reload` mends it |
 | a lamp's shaft, glow, halo, sparks, flicker or cone | `"effects": { "beam": true, "glow": {}, "halo": true, "sparks": true, "pattern": true, "cone": { "outer": 30 } }` on it; `sparks` needs `health` |

@@ -1,0 +1,203 @@
+# Every wall switch of the station, pressed off and on: python3 .agents/skills/hl2-map-ext/scripts/map_test.py <this file>
+# A room is seen from its corner. Nobody else may see to the lights meanwhile.
+load d1_trainstation_02_ext.jsonc
+do ent_fire sitter_sauna Kill
+do ent_fire citizen_random_individual Kill
+do ent_fire barney_bay Kill
+wait 1
+
+# hall_front
+look -3133,-813,128,0,20
+use
+wait 0.7
+look hall
+light < 13
+shot hall_front-off
+look -3133,-813,128,0,20
+use
+wait 0.7
+look hall
+light > 16
+shot hall_front-on
+
+# hall_back
+look -3443,-836,128,180,20
+use
+wait 0.7
+look hall
+light < 13
+shot hall_back-off
+look -3443,-836,128,180,20
+use
+wait 0.7
+look hall
+light > 16
+shot hall_back-on
+
+# bathroom
+look -3235,-981,128,90,20
+use
+wait 0.7
+look bathroom
+light < 60
+shot bathroom-off
+look -3235,-981,128,90,20
+use
+wait 0.7
+look bathroom
+light > 130
+shot bathroom-on
+
+# sauna
+look -3375,-985,128,-20,20
+use
+wait 0.7
+look sauna
+light < 20
+shot sauna-off
+look -3375,-985,128,-20,20
+use
+wait 0.7
+look sauna
+light > 24
+shot sauna-on
+
+# front_stairs
+look -3398,-812,256,90,20
+use
+wait 0.7
+look front
+light < 40
+shot front_stairs-off
+look -3398,-812,256,90,20
+use
+wait 0.7
+look front
+light > 100
+shot front_stairs-on
+
+# front_side2
+look -3128,-883,256,-90,20
+use
+wait 0.7
+look front
+light < 40
+shot front_side2-off
+look -3128,-883,256,-90,20
+use
+wait 0.7
+look front
+light > 100
+shot front_side2-on
+
+# side2
+look -3272,-981,256,90,20
+use
+wait 0.7
+look side2
+light < 40
+shot side2-off
+look -3272,-981,256,90,20
+use
+wait 0.7
+look side2
+light > 90
+shot side2-on
+
+# attic
+look -3398,-812,384,90,20
+use
+wait 0.7
+look attic
+light < 40
+shot attic-off
+look -3398,-812,384,90,20
+use
+wait 0.7
+look attic
+light > 85
+shot attic-on
+
+# bay_room
+look -1037,-1262,128,101,20
+use
+wait 0.7
+look bay_room
+light < 48
+shot bay_room-off
+look -1037,-1262,128,101,20
+use
+wait 0.7
+look bay_room
+light > 62
+shot bay_room-on
+
+# entry_street
+look -1396,-1015,64,-45,20
+use
+wait 0.7
+look entry_hall
+light < 20
+shot entry_street-off
+look -1396,-1015,64,-45,20
+use
+wait 0.7
+look entry_hall
+light > 65
+shot entry_street-on
+
+# entry_raised
+look -1278,-872,128,135,20
+use
+wait 0.7
+look entry_hall
+light < 20
+shot entry_raised-off
+look -1278,-872,128,135,20
+use
+wait 0.7
+look entry_hall
+light > 65
+shot entry_raised-on
+
+# cross_hall
+look -1204,-990,128,135,20
+use
+wait 0.7
+look cross_hall
+light < 60
+shot cross_hall-off
+look -1204,-990,128,135,20
+use
+wait 0.7
+look cross_hall
+light > 75
+shot cross_hall-on
+
+# window_room
+look -1219,-1150,128,135,20
+use
+wait 0.7
+look window_room
+light < 48
+shot window_room-off
+look -1219,-1150,128,135,20
+use
+wait 0.7
+look window_room
+light > 70
+shot window_room-on
+
+# entry_landing
+look -1093,-740,256,-45,20
+use
+wait 0.7
+look entry_landing
+light < 20
+shot entry_landing-off
+look -1093,-740,256,-45,20
+use
+wait 0.7
+look entry_landing
+light > 120
+shot entry_landing-on

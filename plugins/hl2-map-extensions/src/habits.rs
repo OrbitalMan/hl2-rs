@@ -10,9 +10,10 @@ use crate::geometry::Aabb;
 use crate::placed::{WINDOW, coordinates, spawn_model};
 use crate::plan::{Building, PlacedOpening};
 use glam::Vec3;
-use modkit_core::{Entity, World};
+use modkit_core::{Brush, Entity, Plane, World};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
+use std::f32::consts::SQRT_2;
 
 /// Kept on a switch until `add`: where its user stands and looks, and the room it is in.
 const MARK: &str = "_mark";
@@ -26,6 +27,15 @@ const NEAR: &str = "512";
 const TOUCH: &str = "0.6";
 /// Whoever has not come by then gives up: the way may be shut.
 const PATIENCE: &str = "30";
+/// Whoever leaves a room so soon after the player goes with them, and does not turn back.
+const TOGETHER: &str = "10";
+/// Half a body's width with some room, and its height (HULL_HUMAN).
+const HALF: f32 = 13.5;
+const TALL: f32 = 72.;
+/// How far to the side of a thing somebody still reaches it.
+const ASIDE: u8 = 16;
+/// What lies as much higher or lower is the same floor: a tile, not a step.
+const LEVEL: f32 = 2.;
 /// SF_SCRIPT_REPEATABLE.
 const REPEATABLE: &str = "4";
 /// What a `logic_case` holds.
@@ -101,13 +111,16 @@ pub(crate) fn note(world: &mut World, (at, out): (Vec3, Vec3), room: Aabb) {
 }
 
 /// Adds what `habits` need for the windows and the switches of `building`, whose entities are
-/// those from `from` on, and points to walk to.
+/// those from `from` on and whose brushes those from `brushes` on, and points to walk to. A `turned`
+/// building is not along the map's axes, as bodies are.
 pub(crate) fn add(
     habits: &Habits,
     building: &Building,
     catalog: &Catalog,
-    (world, from): (&mut World, usize),
+    (world, from, brushes): (&mut World, usize, usize),
+    turned: bool,
 ) {
+    let half = if turned { HALF * SQRT_2 } else { HALF };
     let mut uses = Vec::new();
     let mut lit = BTreeSet::new();
     for id in from..world.entities.len() {
@@ -124,7 +137,7 @@ pub(crate) fn add(
         let circuit = crate::switches::first_controlled(button).to_owned();
         let n: Vec<f32> = noted.split(' ').filter_map(|n| n.parse().ok()).collect();
         let [at, out, min, max] = [0, 3, 6, 9].map(|i| Vec3::new(n[i], n[i + 1], n[i + 2]));
-        let spot = spot(building, at, out);
+        let spot = spot(&Ground::of(world, brushes, half), at, out);
         world.nav.points.push(spot.at);
         let press = format!("{name},Press,,{TOUCH},-1");
         uses.extend(offer(&habits.residents, (&name, &press), spot, world));
@@ -135,18 +148,16 @@ pub(crate) fn add(
         }
     }
     for (name, slot) in windows(building, catalog) {
-        let spot = beside(building, slot);
+        let spot = beside(&Ground::of(world, brushes, half), slot);
         world.nav.points.push(spot.at);
         let toggle = format!("{name},Toggle,,{TOUCH},-1");
         uses.extend(offer(&habits.residents, (&name, &toggle), spot, world));
     }
-    for (n, uses) in uses.chunks(CASES).enumerate() {
-        now_and_then(
-            &format!("{}_habits{n}", building.id),
-            habits.every,
-            uses,
-            world,
-        );
+    for (n, some) in uses.chunks(CASES).enumerate() {
+        // Several timers together ask as often as one would, for each thing alike.
+        let share = uses.len() as f32 / some.len() as f32;
+        let every = habits.every.map(|seconds| seconds * share);
+        now_and_then(&format!("{}_habits{n}", building.id), every, some, world);
     }
 }
 
@@ -168,18 +179,69 @@ fn windows<'a>(
 }
 
 /// In front of a window, in its room.
-fn beside(building: &Building, slot: &PlacedOpening) -> Spot {
+fn beside(ground: &Ground, slot: &PlacedOpening) -> Spot {
     let (at, out) = crate::placed::behind(slot, crate::nav::APPROACH);
-    spot(building, at, out)
+    spot(ground, at, out)
 }
 
-/// On the floor under `at`, looking against `out`.
-fn spot(building: &Building, at: Vec3, out: Vec3) -> Spot {
+/// On what is under `at`, a floor, a step or a tile, looking against `out`, or a little to the side
+/// where a bench or a step is in the way: a script puts its actor exactly there, and one who stands
+/// in something cannot walk on.
+fn spot(ground: &Ground, at: Vec3, out: Vec3) -> Spot {
+    let floor = |at: Vec3| {
+        let tops = ground.brushes.iter().filter_map(|b| top_under(b, at));
+        tops.max_by(f32::total_cmp).map(|z| at.with_z(z))
+    };
+    let straight = floor(at).unwrap_or(at);
+    let side = out.cross(Vec3::Z);
+    let aside = (0..=ASIDE).flat_map(|n| [n as f32, -(n as f32)]);
+    let clear = aside
+        .filter_map(|n| floor(at + side * n))
+        .find(|p| (p.z - straight.z).abs() < LEVEL && ground.has_room(*p));
     Spot {
-        at: at.with_z(crate::nav::floor_under(building, at)),
+        at: clear.unwrap_or(straight),
         // Without a minus zero.
         yaw: (-out.y).atan2(-out.x).to_degrees() + 0.,
     }
+}
+
+/// What people stand on and between in one building.
+struct Ground<'a> {
+    brushes: &'a [Brush],
+    /// From the middle of a body to its side, as the building is turned.
+    half: f32,
+}
+
+impl<'a> Ground<'a> {
+    fn of(world: &'a World, from: usize, half: f32) -> Self {
+        let brushes = &world.brushes[from..];
+        Self { brushes, half }
+    }
+
+    /// Whether a body with its feet at `at` is clear of every brush.
+    fn has_room(&self, at: Vec3) -> bool {
+        let half = Vec3::new(self.half, self.half, TALL / 2.);
+        let middle = at + Vec3::Z * (TALL / 2. + 0.1);
+        self.brushes.iter().all(|brush| {
+            let apart = |p: &Plane| p.normal.dot(middle) - p.distance >= p.normal.abs().dot(half);
+            brush.planes.iter().any(apart)
+        })
+    }
+}
+
+/// Where a line straight down from `at` comes upon the brush; none if it starts in it.
+fn top_under(brush: &Brush, at: Vec3) -> Option<f32> {
+    let (mut enter, mut leave) = (f32::NEG_INFINITY, f32::INFINITY);
+    for p in &brush.planes {
+        let over = p.normal.dot(at) - p.distance;
+        match p.normal.z {
+            z if z > 1e-4 => enter = enter.max(over / z),
+            z if z < -1e-4 => leave = leave.min(over / z),
+            _ if over > 0. => return None,
+            _ => {}
+        }
+    }
+    (enter >= 0. && enter < leave).then_some(at.z - enter)
 }
 
 /// Lets each of `who` do `act` to `thing` when asked; returns what to ask.
@@ -262,16 +324,20 @@ fn light(
             ("filtername", who),
             ("Negated", "0"),
         ]));
-        // Works while the room is empty: only who left last turns back.
-        let left = format!("{switch}_left{n}");
-        world.entities.push(entity(&[
-            ("classname", "logic_relay"),
-            ("targetname", &left),
-            ("origin", "0 0 0"),
-            ("spawnflags", "0"),
-            ("StartDisabled", "1"),
-            ("OnTrigger", &darkens),
-        ]));
+        // The first works while the room is empty: only who left last turns back. The second does
+        // not just after the player was there.
+        let [left, alone] = ["left", "alone"].map(|gate| format!("{switch}_{gate}{n}"));
+        let on = format!("{alone},Trigger,,0,-1");
+        for (gate, disabled, then) in [(&left, "1", on), (&alone, "0", darkens)] {
+            world.entities.push(entity(&[
+                ("classname", "logic_relay"),
+                ("targetname", gate),
+                ("origin", "0 0 0"),
+                ("spawnflags", "0"),
+                ("StartDisabled", disabled),
+                ("OnTrigger", &then),
+            ]));
+        }
         let passes = [
             ("OnStartTouch", lights),
             ("OnEndTouch", format!("{left},Trigger,,0.1,-1")),
@@ -302,7 +368,12 @@ fn light(
     );
     let each = 0..habits.everybody().count();
     let stay = each.map(|n| format!("{switch}_darkens{n},CancelSequence,,0,-1"));
-    let stay: Vec<_> = stay.map(|stop| ("OnStartTouch", stop)).collect();
+    let mut stay: Vec<_> = stay.map(|stop| ("OnStartTouch", stop)).collect();
+    stay.push(("OnStartTouch", format!("{switch}_alone*,Disable,,0,-1")));
+    stay.push((
+        "OnEndTouch",
+        format!("{switch}_alone*,Enable,,{TOGETHER},-1"),
+    ));
     trigger((&format!("{switch}_player"), "1"), room, None, &stay, world);
 }
 

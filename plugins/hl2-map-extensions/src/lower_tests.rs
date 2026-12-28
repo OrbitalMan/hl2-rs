@@ -424,3 +424,44 @@ fn walk_points_go_aslant_only_through_what_is_walked_through() {
         }
     }
 }
+
+/// Whoever comes into a room of the station finds a switch for every lamp in it, at one height.
+#[test]
+fn every_lamp_of_the_station_has_a_switch_in_its_room() {
+    let library = crate::Library::parse(crate::DESCRIPTORS, crate::MAPS).unwrap();
+    let file = &library.maps[0];
+    let catalog = file.local.as_deref().unwrap_or(&library.catalog);
+    let mut lamps = 0;
+    for n in 0..file.buildings.len() {
+        let building = lower::building(&file.buildings, n, catalog).unwrap();
+        for storey in &building.storeys {
+            for room in &storey.rooms {
+                let place = format!("{}/{}", storey.path, room.id);
+                let switches = || {
+                    let on = |f: &&plan::RoomFixture| f.fixture.starts_with("switch.");
+                    room.fixtures.iter().filter(on)
+                };
+                for switch in switches() {
+                    // A raised room has its floor 64 over the storey's.
+                    let height = switch.at.unwrap()[1];
+                    assert!([48., 112.].contains(&height), "{place}: switch at {height}");
+                }
+                let lit = |f: &&plan::RoomFixture| f.fixture.starts_with("lamp.");
+                for lamp in room.fixtures.iter().filter(lit) {
+                    let circuit = lamp.circuit.as_deref().unwrap_or_default();
+                    let own = |s: &plan::RoomFixture| {
+                        let switch = s.switch.as_ref();
+                        switch.is_some_and(|s| s.controls().iter().any(|c| c == circuit))
+                    };
+                    assert!(
+                        switches().any(own),
+                        "{place}: {} has no switch",
+                        lamp.fixture
+                    );
+                    lamps += 1;
+                }
+            }
+        }
+    }
+    assert!(lamps > 10, "{lamps}");
+}

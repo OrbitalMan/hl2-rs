@@ -57,6 +57,7 @@ pub struct Settings {
     delay: Option<f32>,
     sound: Option<Sound>,
     locked: Option<bool>,
+    habits: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -93,6 +94,8 @@ pub struct Placed {
     delay: f32,
     sound: u8,
     locked: bool,
+    /// Whether people see to it, where a map file gives them such habits.
+    habits: bool,
 }
 
 /// The switch that a fixture is with its descriptor's keys and those of its place, which win.
@@ -113,6 +116,7 @@ pub(crate) fn placed(
             all.delay = own.delay.or(all.delay);
             all.sound = own.sound.or(all.sound);
             all.locked = own.locked.or(all.locked);
+            all.habits = own.habits.or(all.habits);
         }
     }
     let controls = controls.or(kit.controls.as_ref());
@@ -140,6 +144,7 @@ pub(crate) fn placed(
         delay,
         sound: all.sound.map_or(CLICK, |sound| sound.0),
         locked: all.locked.unwrap_or_default(),
+        habits: all.habits.unwrap_or(true),
     }))
 }
 
@@ -166,11 +171,11 @@ impl Placed {
         &self.controls
     }
 
-    /// Whether it is a light switch for whoever passes: not locked, no push button, and nothing
-    /// that switches its `own` circuit, as a TV does.
+    /// Whether it is a light switch for whoever passes: not locked, no push button, not left to
+    /// the player, and nothing that switches its `own` circuit, as a TV does.
     pub(crate) fn lights(&self, own: Option<&str>) -> bool {
         let apart = self.controls.iter().all(|c| Some(c.as_str()) != own);
-        apart && self.mode == Mode::Toggle && !self.locked
+        apart && self.habits && self.mode == Mode::Toggle && !self.locked
     }
 
     /// Adds the button, around the fixture's `boxes` and to be fitted around its models, which

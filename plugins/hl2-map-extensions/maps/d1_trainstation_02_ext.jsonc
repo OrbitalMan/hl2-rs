@@ -192,7 +192,14 @@
     { "model": "models/props_foliage/tree_deciduous_03b.mdl", "origin": [-3008, -832, 0] },
     { "model": "models/props_foliage/tree_deciduous_03b.mdl", "origin": [-3008, -1040, 0] }
   ],
-  "circuits": { "corridor": { "on": true }, "hall": { "on": true }, "bathroom": { "on": true }, "tv": { "on": false } },
+  // Every room with lamps has a circuit of its own, and a wall switch for it beside its door, 48 over the floor.
+  "circuits": {
+    "hall": { "on": true }, "bathroom": { "on": true }, "sauna": { "on": true },
+    "corridor": { "on": true }, "side2": { "on": true }, "attic": { "on": true },
+    "bay_room": { "on": true }, "entry_hall": { "on": true }, "cross_hall": { "on": true },
+    "window_room": { "on": true }, "entry_landing": { "on": true },
+    "tv": { "on": false }
+  },
   // They open and close the windows and switch the lights now and then; Barney only the light of a room
   // he comes into or leaves. sitter_attic is not one of them: only a ladder leads down from there.
   "habits": { "residents": ["sitter_sauna", "citizen_random_individual"], "visitors": ["barney_bay"] },
@@ -322,9 +329,10 @@
                 "openings": [{ "opening": "door.sliding", "x": 88, "to": "bathroom" }],
                 "fixtures": [{ "fixture": "lamp.wall.cage", "x": 182, "y": 80, "circuit": "hall" }, { "fixture": "couch", "x": 290, "y": 0, "seat_name": "tv_sofa", "seat_group": "tv_seats" }]
               },
-              // By the front door: switches the hall lamp.
-              "wall_max_x": { "fixtures": [{ "fixture": "switch.wall", "x": 45, "y": 60, "controls": ["hall"] }] },
-              "wall_min_x": { "fixtures": [{ "fixture": "heater", "x": 111, "y": 0 }] },
+              // By the front door and by the one to the station's corridor: each switches the hall lamp. People go to
+              // the one by the front door.
+              "wall_max_x": { "fixtures": [{ "fixture": "switch.wall", "x": 45, "y": 48, "controls": ["hall"] }] },
+              "wall_min_x": { "fixtures": [{ "fixture": "heater", "x": 111, "y": 0 }, { "fixture": "switch.wall", "x": 92, "y": 48, "controls": ["hall"], "switch": { "habits": false } }] },
               "wall_max_y": { "fixtures": [{ "fixture": "suitcase", "x": 235, "y": 0 }, { "fixture": "tv.plasma", "x": 60, "y": 45, "circuit": "tv", "controls": ["tv"], "switch": true }, { "fixture": "tv.screen.whole", "x": 60, "y": 45, "circuit": "tv", "controls": ["tv"], "switch": true }] },
               // On a floor or ceiling, x and y start at the room's "min".
               "links": [{ "link_id": "main", "link": "stairs.wood", "x": 300, "y": 136, "yaw": 180, "style": "hollow", "beam": 2 }]
@@ -347,7 +355,7 @@
                 }]
               },
               "wall_min_y": { "fixtures": [{ "fixture": "washing.machine", "x": 76, "y": 0 }] },
-              "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 89, "y": 56, "controls": ["bathroom"] }, { "fixture": "sink.pedestal", "x": 179, "y": 22.8 }] }
+              "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 89, "y": 48, "controls": ["bathroom"] }, { "fixture": "sink.pedestal", "x": 179, "y": 22.8 }] }
             },
             {
               "room_id": "sauna",
@@ -355,7 +363,7 @@
               "max": [-3332, -936],
               "style": { "walls": "wall.indoor.wood", "ceiling": "floor.wood.planks" },
               "floor": { "panel": "floor.wood.planks", "fixtures": [{ "fixture": "stove.sauna", "x": 15, "y": 104 }, { "fixture": "bucket", "x": 66, "y": 114 }] },
-              "wall_max_x": { "fixtures": [{ "fixture": "lamp.wall.cage.dim", "x": 68, "y": 86 }] },
+              "wall_max_x": { "fixtures": [{ "fixture": "lamp.wall.cage.dim", "x": 68, "y": 86, "circuit": "sauna" }, { "fixture": "switch.wall", "x": 64, "y": 48, "controls": ["sauna"] }] },
               "wall_min_x": { "fixtures": [{ "fixture": "doll.hula", "x": 12, "y": 48 }] },
               "wall_max_y": { "fixtures": [
                 { "fixture": "clock.wall", "x": 79, "y": 93 },
@@ -372,12 +380,14 @@
           "style": { "walls": "wall.indoor.plaster", "floor": "floor.wood.planks", "ceiling": "floor.metal" },
           "rooms": [
             {
-              "room_id": "front", "wall_min_x": { "fixtures": [{ "fixture": "switch.wall", "x": 132, "y": 52, "controls": ["corridor"] }] },
+              "room_id": "front",
               "min": [-3424, -928],
               "max": [-3088, -768],
               "style": { "walls": "wall.indoor.plaster.faded" },
               "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "circuit": "corridor" }] },
-              "wall_min_y": { "fixtures": [{ "fixture": "switch.wall", "x": 40, "y": 52, "controls": ["corridor"] }], "openings": [{ "opening": "door.frosted", "x": 82, "to": "side2" }] },
+              // At the top of the stairs. Use takes a ladder in front of the player first: this one is behind him.
+              "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 26, "y": 48, "controls": ["corridor"] }] },
+              "wall_min_y": { "fixtures": [{ "fixture": "switch.wall", "x": 40, "y": 48, "controls": ["corridor"] }], "openings": [{ "opening": "door.frosted", "x": 82, "to": "side2" }] },
               "links": [{ "link_id": "attic", "link": "ladder.metal", "x": 0, "y": 48 }]
             },
             {
@@ -385,10 +395,13 @@
               "min": [-3424, -1180],
               "max": [-3104, -936],
               "style": { "walls": "wall.indoor.plaster.wallpaper" },
-              "ceiling": { "panel": "ceiling.metal", "fixtures": [{ "fixture": "lamp.ceiling.dome" }] },
+              "ceiling": { "panel": "ceiling.metal", "fixtures": [{ "fixture": "lamp.ceiling.dome", "circuit": "side2" }] },
+              // Clear of the door's leaves. Switches the floor lamp too. Only the player's: people get stuck behind the
+              // open leaf on their way from it to the door.
+              "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 152, "y": 48, "controls": ["side2"], "switch": { "habits": false } }] },
               // Furniture on a wall faces into the room.
               "floor": { "fixtures": [{ "fixture": "table.plain", "x": 104, "y": 130 }] },
-              "wall_min_x": { "fixtures": [{ "fixture": "couch", "x": 122, "y": 0, "seat_name": "side2_couch" }, { "fixture": "lamp.floor", "x": 18, "y": 0 }, { "fixture": "picture", "x": 122, "y": 80 }] },
+              "wall_min_x": { "fixtures": [{ "fixture": "couch", "x": 122, "y": 0, "seat_name": "side2_couch" }, { "fixture": "lamp.floor", "x": 18, "y": 0, "circuit": "side2" }, { "fixture": "picture", "x": 122, "y": 80 }] },
               "wall_min_y": { "fixtures": [{ "fixture": "armchair", "x": 232, "y": 0, "seat_name": "side2_armchair" }, { "fixture": "shelf", "x": 160, "y": 0 }, { "fixture": "drawers", "x": 95, "y": 0 }] },
               "wall_max_x": { "fixtures": [{ "fixture": "tv", "x": 118, "y": 0 }] }
             }
@@ -403,7 +416,9 @@
               "room_id": "attic",
               "min": [-3424, -928],
               "max": [-3088, -768],
-              "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome" }] },
+              "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "circuit": "attic" }] },
+              // Straight ahead of the ladder, which is behind whoever presses it.
+              "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 26, "y": 48, "controls": ["attic"] }] },
               "wall_min_y": { "fixtures": [{ "fixture": "lounge.set", "x": 200, "y": 0, "seat_group": "attic_seats" }] }
             }
           ]
@@ -446,7 +461,7 @@
               "room_id": "bay_room", "min": [-78.3, -78.3], "max": [78.3, 78.3],
               "style": { "floor": "floor.wood", "walls": "wall.indoor.plaster", "thickness": 0 },
               // Follow the bay's facets 16 units inside the brick. bay_passage opens it to the corridor.
-              "wall_max_y": { "thickness": 4 },
+              "wall_max_y": { "thickness": 4, "fixtures": [{ "fixture": "switch.wall", "x": 88, "y": 48, "controls": ["bay_room"] }] },
               "outline": [
                 [-66.4,-44.4], [-44.4,-66.4], [-15.6,-78.3],
                 [15.6,-78.3], [44.4,-66.4], [66.4,-44.4], [78.3,-15.6],
@@ -454,7 +469,7 @@
                 [-15.6,78.3], [-44.4,66.4],
                 [-66.4,44.4], [-78.3,15.6], [-78.3,-15.6]
               ],
-              "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim" }] }
+              "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome.dim", "circuit": "bay_room" }] }
             }]
           }]
         }
@@ -507,24 +522,29 @@
             "floor": { "profile": [[0, 0], [160, 0], [224, 64], [544, 64]], "along": "x",
                        "fixtures": [{ "fixture": "entry.tile", "x": 0, "y": 0 }] },
             "ceiling": { "fixtures": [
-              { "fixture": "lamp.ceiling.dome", "x": 52, "y": 64 },
-              { "fixture": "lamp.ceiling.dome.dim", "x": 204, "y": 64 }
+              { "fixture": "lamp.ceiling.dome", "x": 52, "y": 64, "circuit": "entry_hall" },
+              { "fixture": "lamp.ceiling.dome.dim", "x": 204, "y": 64, "circuit": "entry_hall" }
             ] },
             // The passages of this storey open the walls here; the facades at the same places add the steps and walk routes.
             "wall_min_y": { "openings": [{ "opening": "passage", "x": 304, "y": 64, "to": "cross_hall" }] },
+            // By the foot of the stair, over the landing, and by the street door, where the floor is 64 lower.
+            "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 185, "y": 112, "controls": ["entry_hall"] }] },
+            "wall_min_x": { "fixtures": [{ "fixture": "switch.wall", "x": 20, "y": 48, "controls": ["entry_hall"], "switch": { "habits": false } }] },
             "links": [{ "link_id": "up", "link": "stairs.wood", "x": 196, "y": 64, "yaw": 0 }]
           },
           {
             "room_id": "cross_hall", "min": [20, -166], "max": [272, -72],
             "wall_min_y": { "openings": [{ "opening": "passage", "x": 136, "y": 64, "to": "window_room" }] },
             "floor": { "profile": [[0, 64], [252, 64]], "along": "x" },
-            "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome" }] }
+            "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 154, "y": 112, "controls": ["cross_hall"] }] },
+            "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "circuit": "cross_hall" }] }
           },
           {
             "room_id": "window_room", "min": [20, -306], "max": [192, -174],
             "wall_min_y": { "openings": [{ "opening": "passage", "x": 56, "y": 64, "to": "bay_link" }] },
             "floor": { "profile": [[0, 64], [172, 64]], "along": "x" },
-            "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome" }] }
+            "wall_max_y": { "fixtures": [{ "fixture": "switch.wall", "x": 30, "y": 112, "controls": ["window_room"] }] },
+            "ceiling": { "fixtures": [{ "fixture": "lamp.ceiling.dome", "circuit": "window_room" }] }
           },
           {
             // The brick outside stands at x = 51 here.
@@ -541,9 +561,11 @@
             { "from": [328, 0], "to": [364, 36], "panel": "wall.indoor.plaster.twotone" },
             { "from": [364, 92], "to": [328, 128], "panel": "wall.indoor.plaster.twotone" }
           ],
+          // Where the stair comes up.
+          "wall_min_y": { "fixtures": [{ "fixture": "switch.wall", "x": 134, "y": 48, "controls": ["entry_landing"] }] },
           "ceiling": { "fixtures": [
-            { "fixture": "lamp.ceiling.dome", "x": 300, "y": 64 },
-            { "fixture": "lamp.ceiling.dome", "x": 144, "y": 64 }
+            { "fixture": "lamp.ceiling.dome", "x": 300, "y": 64, "circuit": "entry_landing" },
+            { "fixture": "lamp.ceiling.dome", "x": 144, "y": 64, "circuit": "entry_landing" }
           ] }
         }] }
       ]

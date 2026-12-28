@@ -20,9 +20,23 @@ this file as `backlog`, when the game runs from a checkout.
 - *Seen*: `d1_trainstation_02` with its extension, the bathroom between the tub and the wall, 2026-12-28. `tv_walker`
   came out of the sauna while `sitter_sauna` stood at the light switch on his way in. She walked on the spot for about
   40 s, until her stroll ended; one of them should have stepped aside.
+  On the stairs of the hall, 2026-12-28, two passers-by of the map (both `citizen_random_individual`), one on her way out
+  and one to the couch upstairs, met head-on and stood there until the end of the evening, and `tv_walker` behind them.
+  In the doorway of the sauna `tv_walker` and `sitter_sauna` did for nearly three minutes, before the station got its
+  other switches.
 - *Try it*: let the stroll and the habits run and watch both with `npc_dump`; it came once in five rounds.
 - *Suspected*: whoever stands still makes room for the player only. Nothing sets `COND_GIVE_WAY`, here or in the
   Source SDK, so the installed game may do the same: the cure may be a wider passage or another place for the switch.
-- *Tried*: nothing.
+- *Tried*: nothing in the code. Another place for the switches does not cure it: stairs and doors are as narrow.
 - *Where to look*: `crates/hl2-simulation/src/ai/humanoid/push.rs`; in the map file `stroll_to_sauna` and the
   bathroom's `switch.wall`.
+
+### A route to a place below or above ends on the wrong storey
+
+- *Seen*: `d1_trainstation_02` with its extension, 2026-12-28, once in an evening. `sitter_sauna` came from the upper room
+  `side2` and sat on its floor right above the sauna's bench, 128 units too high. `tv_walker`, sent from there to
+  `stroll_to_sauna`, walks to the place above it and is then at once in the sauna, through the floor.
+- *Try it*: `ent_fire stroll_to_sauna BeginSequence` while `tv_walker` is in `side2`, and watch her with `npc_dump`.
+- *Suspected*: the end of a route counts as reached across the floor, whatever the height.
+- *Tried*: nothing.
+- *Where to look*: `goal_connector` in `crates/hl2-simulation/src/npc/graph.rs`.

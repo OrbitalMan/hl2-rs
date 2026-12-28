@@ -135,6 +135,7 @@ fn apply_building(
         edits += hollow(&rooms, world);
         None
     };
+    let brushes = world.brushes.len();
     for facade in &building.facades {
         let cut = Cut::of(facade);
         if !cut.holes.is_empty() && transform.is_none() {
@@ -183,7 +184,14 @@ fn apply_building(
         .collect();
     edits += crate::building::build(building, (kit, catalog), &facades, leaves, world);
     walk_points(building, &cuts, catalog, world);
-    crate::habits::add(habits, building, catalog, (world, entities));
+    let turned = transform.is_some();
+    crate::habits::add(
+        habits,
+        building,
+        catalog,
+        (world, entities, brushes),
+        turned,
+    );
     open_rooms(building, &cuts, world);
     if let (Some(pose), Some(start)) = (transform, start) {
         pose.finish(start, world, leaves);
