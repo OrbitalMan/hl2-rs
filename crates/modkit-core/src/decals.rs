@@ -233,6 +233,29 @@ pub fn static_decal(
     reach: f32,
     material: &str,
 ) -> Vec<Surface> {
+    project_static_decal(surfaces, center, size, reach, material, true)
+}
+
+/// Static map decal (infodecal) on a brush entity's faces, including ambient-lit faces without a
+/// lightmap (such as built glass panes). Each projected piece keeps its receiver's lightmap.
+pub fn entity_static_decal(
+    surfaces: &[Surface],
+    center: Vec3,
+    size: Vec2,
+    reach: f32,
+    material: &str,
+) -> Vec<Surface> {
+    project_static_decal(surfaces, center, size, reach, material, false)
+}
+
+fn project_static_decal(
+    surfaces: &[Surface],
+    center: Vec3,
+    size: Vec2,
+    reach: f32,
+    material: &str,
+    require_lightmap: bool,
+) -> Vec<Surface> {
     use crate::Vertex;
     if !center.is_finite() || size.min_element() <= 0. || !size.is_finite() {
         return Vec::new();
@@ -241,7 +264,7 @@ pub fn static_decal(
     let mut out: Vec<Surface> = Vec::new();
     for surface in surfaces
         .iter()
-        .filter(|s| s.lightmap.is_some() && !s.background)
+        .filter(|s| (!require_lightmap || s.lightmap.is_some()) && !s.background)
     {
         let mut decal = Surface {
             background: false,

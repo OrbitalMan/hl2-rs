@@ -1,5 +1,29 @@
 # MODLOG
 
+## 2026-12-28 - Project `infodecal` onto built glass panes and sort brush-entity decals over glossy glass
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `modkit_core::decals::entity_static_decal` (`crates/modkit-core/src/decals.rs`) so brush-entity
+  `infodecal` projection includes ambient-lit faces without a lightmap; updated `add_static_decals` / `entity_decal`
+  (`crates/hl2-bevy/src/assets/static_decals.rs`) to always project onto all solid brush entities within the decal's
+  span (not only when world faces miss, and not stopping at the first entity); added `RefractionOrder::EntityDecal`
+  (`crates/hl2-bevy/src/rendering/main_pass.rs`, `map_draw.rs`, `brush_draws.rs`) so brush-entity decals sort
+  back-to-front with `BlendedSurface` glass and draw in front of co-located glass on the same entity; removed the
+  duplicate `window.poplar` / `glass.poplar` workaround from `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc`
+  and `plugins/hl2-map-extensions/src/fixture_tests.rs`, and cleared the resolved entry from `docs/prompt-backlog.md`.
+- Why: decals on brush entities were tagged `SurfaceOverlay` and forced before `BlendedSurface` glass (letting the
+  glass sheen draw over matt ivy), and `infodecal` skipped built `func_breakable` glass panes when world faces were
+  also in reach.
+- Tested how (M1 Pro, macOS): unit tests (`modkit-core decals`: 8 passed; `hl2-bevy static_decals`, `main_pass`,
+  `brush_draws`: 8 passed; `hl2-map-extensions fixture_tests`: 6 passed), in-game `d1_trainstation_02` capture at
+  `setpos_eyes -1375 -1235 120; setang -8.7 44.2 0` confirming matt ivy sits cleanly over the glossy glass sheen with
+  zero "no wall of the map is there" warnings, and full workspace validation.
+- Result: both arched windows on the square show glossy glass with matt ivy from the map's single `infodecal`, aligned
+  with the surrounding wall and breaking with each pane.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: pick the next item from `docs/prompt-backlog.md` (#1 — NPC narrow-passage give-way, #5 — night baked light,
+  or #10 — drone wishes).
+
 ## 2026-12-28 - Add `env_cubemap` reflection probe and 3D wireframe markers to `debug_light`
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

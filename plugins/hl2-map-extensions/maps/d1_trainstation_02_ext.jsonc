@@ -216,18 +216,6 @@
       "handle": { "fixture": "handle.pull", "at": 61.55, "inset": 1.29 }, // over those painted there
       "picture": { "material": "building_template/building_template014i",
                    "texture_px": [512, 512], "face_px": [384, 64, 128, 512], "painted_handle": "right" } }
-    ,
-    // The poplar's ivy on the square windows where it stood: a breakable layer just outside their own, glossy panes.
-    { "id": "glass.poplar", "kind": "glass", "classname": "func_breakable", "thickness": 0.2,
-      "material": { "base": "decals/ivy03", "gloss": 0 },
-      // One 256-unit ivy across both windows, where the poplar's decal had it.
-      "texture": { "repeat": 256, "offset": [-65, 255] },
-      "keyvalues": { "material": "0", "health": "1", "spawnflags": "0" } },
-    // As window.arched, its frame so thin that it is hidden inside that one's.
-    { "id": "window.poplar", "kind": "window", "width": 64, "height": 80,
-      "shape": { "arch": { "rise": 12 } }, "glass": "glass.poplar",
-      "frame": { "panel": "trim.painted", "width": 1.5, "depth": 0.2 },
-      "grid": { "columns": 3, "rows": 3, "rail": 1, "row_height": 31.6 } }
   ],
   // The lock on the diagonal entrance has a separate invisible use and collision brush.
   "remove_brush_doors": [1023548],
@@ -616,10 +604,7 @@
             "depth": 18.15, "opens": "both", "to": "entry_hall" },
           // Over the windows painted behind the poplar.
           { "opening": "window.arched", "x": 160, "y": 96, "depth": 1.35, "to": "cross_hall" },
-          { "opening": "window.arched", "x": 288, "y": 96, "depth": 1.35, "to": "window_room" },
-          // The ivy in front of their panes. These share the holes above: "no wall of the map is there" is expected.
-          { "opening": "window.poplar", "x": 160, "y": 96, "depth": 0.5, "to": "cross_hall" },
-          { "opening": "window.poplar", "x": 288, "y": 96, "depth": 0.5, "to": "window_room" }
+          { "opening": "window.arched", "x": 288, "y": 96, "depth": 1.35, "to": "window_room" }
         ]
       }, {
         // The stair runs inside the vestibule. Its top step is the full landing.

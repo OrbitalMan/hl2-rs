@@ -110,12 +110,23 @@ pub(crate) struct MaterialDraw<'a> {
 }
 
 /// Where a draw of a material comes among those that refract or let through what is behind them.
-pub(crate) fn insert_order(draw: &mut EntityCommands, name: &str, definition: &MaterialData) {
+pub(crate) fn insert_order(
+    draw: &mut EntityCommands,
+    name: &str,
+    definition: &MaterialData,
+    world_overlay: bool,
+) {
     use super::main_pass::RefractionOrder;
+    let decal = name.starts_with("decals/") || definition.modulate.is_decal();
     if definition.refract.is_some() {
         draw.insert(RefractionOrder::Glass);
-    } else if name.starts_with("decals/") || definition.modulate.is_decal() {
+    } else if decal && world_overlay {
         draw.insert(RefractionOrder::SurfaceOverlay);
+    } else if decal {
+        draw.insert((
+            RefractionOrder::EntityDecal,
+            bevy::render::batching::NoAutomaticBatching,
+        ));
     } else if definition.translucent && !definition.additive && !definition.unlit {
         // Instances of this material can fall on opposite sides of the transmission copy.
         draw.insert((
@@ -127,7 +138,12 @@ pub(crate) fn insert_order(draw: &mut EntityCommands, name: &str, definition: &M
 
 /// The components of any map draw that follow from its owner and material.
 pub(crate) fn insert_material_components(draw: &mut EntityCommands, cx: &MaterialDraw) {
-    insert_order(draw, cx.name, cx.definition);
+    insert_order(
+        draw,
+        cx.name,
+        cx.definition,
+        matches!(cx.owner, Owner::World),
+    );
     if matches!(cx.owner, Owner::SkyWorld)
         || cx
             .owner

@@ -38,11 +38,14 @@ use bevy::{
 };
 
 /// How a draw contributes to the refraction copy.
-#[derive(Component, Clone, Copy, ExtractComponent)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, ExtractComponent)]
 #[extract_app(RenderApp)]
 pub(crate) enum RefractionOrder {
     SurfaceOverlay,
     BlendedSurface,
+    /// A decal draw on a brush entity: sorts back-to-front with blended surfaces by distance,
+    /// and breaks distance ties in front of co-located glass on the same entity.
+    EntityDecal,
     Glass,
 }
 
@@ -115,7 +118,9 @@ struct MainPhases<'w> {
 fn draws_early(order: Option<RefractionOrder>, distance: f32, glass: Option<f32>) -> bool {
     match order {
         Some(RefractionOrder::SurfaceOverlay) => true,
-        Some(RefractionOrder::BlendedSurface) => glass.is_some_and(|z| distance < z),
+        Some(RefractionOrder::BlendedSurface | RefractionOrder::EntityDecal) => {
+            glass.is_some_and(|z| distance < z)
+        }
         _ => false,
     }
 }
@@ -129,20 +134,31 @@ struct SortInputs<'w, 's> {
     views: Query<'w, 's, &'static ExtractedView>,
 }
 
-/// Draws with a [`SortCenter`] take its view depth, then the phase is sorted back to front again.
+/// Draws with a [`SortCenter`] take its view depth, and brush-entity decals nudge slightly
+/// toward the camera so co-located glass on the same entity draws first; then the phase is
+/// sorted back to front again.
 fn resort_by_centers(
     phase: &mut bevy::render::render_phase::SortedRenderPhase<Transparent3d>,
     view: Option<&ExtractedView>,
     centers: &EntityMap<bevy::math::Vec3>,
+    orders: &EntityMap<RefractionOrder>,
 ) {
-    let Some(view) = view.filter(|_| !centers.is_empty()) else {
-        return;
-    };
-    let rangefinder = view.rangefinder3d();
+    let rangefinder = view
+        .filter(|_| !centers.is_empty())
+        .map(ExtractedView::rangefinder3d);
     let mut moved = false;
     for item in phase.items.values_mut() {
-        if let Some(center) = centers.get(&item.entity.1) {
+        if let Some(rangefinder) = &rangefinder
+            && let Some(center) = centers.get(&item.entity.1)
+        {
             item.distance = rangefinder.distance(center);
+            moved = true;
+        }
+        if matches!(
+            orders.get(&item.entity.1),
+            Some(RefractionOrder::EntityDecal)
+        ) {
+            item.distance += 1e-3;
             moved = true;
         }
     }
@@ -183,7 +199,7 @@ fn sort_refraction_background(
             continue;
         }
         let extracted = views.iter().find(|v| v.retained_view_entity == *view);
-        resort_by_centers(transparent, extracted, &center_by_entity);
+        resort_by_centers(transparent, extracted, &center_by_entity, &order_by_entity);
         let glass_depth = transmissive.get(view).and_then(|phase| {
             phase.items.values().find_map(|item| {
                 matches!(
@@ -347,6 +363,17 @@ mod tests {
         ));
         assert!(!draws_early(
             Some(RefractionOrder::BlendedSurface),
+            3.,
+            Some(2.)
+        ));
+        assert!(!draws_early(Some(RefractionOrder::EntityDecal), 1., None));
+        assert!(draws_early(
+            Some(RefractionOrder::EntityDecal),
+            1.,
+            Some(2.)
+        ));
+        assert!(!draws_early(
+            Some(RefractionOrder::EntityDecal),
             3.,
             Some(2.)
         ));

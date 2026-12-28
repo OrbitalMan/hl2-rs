@@ -41,7 +41,8 @@ pub(super) fn add_static_decals(
         if let Some((size, sorted)) = size {
             let pieces =
                 modkit_core::decals::static_decal(&world.surfaces, origin, size, 5., &material);
-            if pieces.is_empty() && !entity_decal(world, origin, size, &material) {
+            let on_entity = entity_decal(world, origin, size, &material);
+            if pieces.is_empty() && !on_entity {
                 errors.push(format!(
                     "infodecal {material} at {origin}: no surface in reach"
                 ));
@@ -83,33 +84,45 @@ fn decal_spec(vfs: &Vfs, material: &str) -> Result<(glam::Vec2, bool)> {
     Ok((glam::Vec2::new(width, height) * scale, sorted))
 }
 
-/// Where no world face is in reach, CDecal::StaticDecal's MASK_SOLID trace (5 units each way)
-/// hits a solid brush entity instead, and the decal attaches to its model in the entity's
-/// spawn frame (VectorITransform), so it moves with it: d1_trainstation_01's car keeps its
-/// trash, stains and window cracks on the func_tracktrain.
+/// CDecal::StaticDecal's MASK_SOLID trace (5 units each way) also hits solid brush entities
+/// within the decal's span, attaching pieces in each entity's spawn frame (VectorITransform) so
+/// they move or break with it: d1_trainstation_01's car keeps its trash, stains and window
+/// cracks on the func_tracktrain, and built glass panes receive map decals over their sheen.
 fn entity_decal(world: &mut World, origin: glam::Vec3, size: glam::Vec2, material: &str) -> bool {
-    let found = world.entities.iter().find_map(|e| {
-        let model = e.get("model")?.strip_prefix('*')?.parse::<usize>().ok()?;
-        let index = world.brush_models.iter().position(|m| m.id == model)?;
-        if !hl2_simulation::brush_solidity::solid(e) {
-            return None;
-        }
-        let angles =
-            modkit_core::parse_vec3(e.get("angles").unwrap_or("0 0 0")).unwrap_or_default();
-        let rotation = hl2_simulation::grab::source_angles(angles.to_array());
-        let local = rotation.inverse() * (origin - e.origin());
-        let brush = &world.brush_models[index];
-        let reach = glam::Vec3::splat(5.);
-        if local.cmplt(brush.mins - reach).any() || local.cmpgt(brush.maxs + reach).any() {
-            return None;
-        }
-        let pieces = modkit_core::decals::static_decal(&brush.surfaces, local, size, 5., material);
-        (!pieces.is_empty()).then_some((index, pieces))
-    });
-    let Some((index, pieces)) = found else {
+    let reach = glam::Vec3::splat(size.max_element() * 0.5 + 5.);
+    let hits: Vec<_> = world
+        .entities
+        .iter()
+        .filter_map(|e| {
+            let model = e.get("model")?.strip_prefix('*')?.parse::<usize>().ok()?;
+            let index = world.brush_models.iter().position(|m| m.id == model)?;
+            if !hl2_simulation::brush_solidity::solid(e) {
+                return None;
+            }
+            let angles =
+                modkit_core::parse_vec3(e.get("angles").unwrap_or("0 0 0")).unwrap_or_default();
+            let rotation = hl2_simulation::grab::source_angles(angles.to_array());
+            let local = rotation.inverse() * (origin - e.origin());
+            let brush = &world.brush_models[index];
+            if local.cmplt(brush.mins - reach).any() || local.cmpgt(brush.maxs + reach).any() {
+                return None;
+            }
+            let pieces = modkit_core::decals::entity_static_decal(
+                &brush.surfaces,
+                local,
+                size,
+                5.,
+                material,
+            );
+            (!pieces.is_empty()).then_some((index, pieces))
+        })
+        .collect();
+    if hits.is_empty() {
         return false;
-    };
-    world.brush_models[index].surfaces.extend(pieces);
+    }
+    for (index, pieces) in hits {
+        world.brush_models[index].surfaces.extend(pieces);
+    }
     true
 }
 
@@ -231,6 +244,45 @@ mod tests {
             size,
             "trash"
         ));
+    }
+
+    /// A wide infodecal centred between two unlightmapped glass panes reaches both brush entities.
+    #[test]
+    fn a_wide_decal_reaches_multiple_unlightmapped_brush_entities() {
+        let mut pane = wall();
+        pane.lightmap = None;
+        let model = |id| BrushModel {
+            id,
+            surfaces: vec![pane.clone()],
+            brushes: Vec::new(),
+            mins: glam::Vec3::ZERO,
+            maxs: glam::Vec3::new(100., 0., 100.),
+        };
+        let mut world = World {
+            brush_models: vec![model(1), model(2)],
+            ..Default::default()
+        };
+        world.entities.push(entity(&[
+            ("classname", "func_breakable"),
+            ("model", "*1"),
+            ("origin", "0 0 0"),
+        ]));
+        world.entities.push(entity(&[
+            ("classname", "func_breakable"),
+            ("model", "*2"),
+            ("origin", "120 0 0"),
+        ]));
+        assert!(entity_decal(
+            &mut world,
+            glam::Vec3::new(110., 2., 50.),
+            glam::Vec2::splat(256.),
+            "decals/ivy03"
+        ));
+        for model in &world.brush_models {
+            assert_eq!(model.surfaces.len(), 2);
+            assert_eq!(model.surfaces[1].material, "decals/ivy03");
+            assert_eq!(model.surfaces[1].lightmap, None);
+        }
     }
 
     #[test]

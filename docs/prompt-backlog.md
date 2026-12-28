@@ -61,31 +61,6 @@ this file as `backlog`, when the game runs from a checkout.
   narrow for two are claimed by one walker at a time; `map_ext status` warns of new passages too narrow to pass in.
   The player confirmed it for the backlog (2026-12-28), preferring the NPC behaviour to only avoiding tight openings.
 
-### Ivy in front of a glossy pane looks as if it were behind it
-
-- *Seen*: `d1_trainstation_02` with its extension, the two arched windows by the ivy on the square, 2026-12-28. The ivy
-  is a layer of its own (`window.poplar`) about 0.8 outside the glass, but the glass's sheen lies over its leaves.
-  A glass has one material, so gloss on the ivy pane itself made the leaves shine and left the clear part dull.
-- *Try it*: `setpos_eyes -1375 -1235 120`, `setang -8.7 44.2`.
-- *Suspected*: a guess: see-through surfaces this close are not drawn from back to front.
-- *Tried*: the ivy 0.45 and 0.85 outside the glass, and its openings listed before and after the glass: no difference.
-  A placed brush with `decals/ivy03?gloss=0` in front of the glass was drawn under the sheen too, while one with the
-  cut-out `models/props_foliage/ivy01` hid the glass behind its leaves (but is no look-alike). So the likely cure is in
-  the drawing order of blended surfaces, or a cut-out (alpha test) key for a look.
-  The map file keeps the second opening in the same hole as a workaround; each reload then reports "no wall of the map
-  is there" for openings 3 and 4 of `square_front`, though they are built.
-- *Where to look*: `glass.poplar`, `window.poplar` and `square_front` in the map file; the drawing order of glass. A
-  glass descriptor with a second, unglossy layer would replace the workaround.
-- *Asked by the player*, 2026-12-28: gloss set separately for a surface's material and for the decal or cut-out on it,
-  so one pane has glossy glass and matt ivy. The player also proposed the ivy on both faces of a separate thin,
-  invisible, non-solid brush: a see-through layer in front of the glass again, as in the placed brush under *Tried*.
-- *Wanted*, the player's words, 2026-12-28: the panes should work just like the painted windows of the same front
-  (look up from `setpos -1410.8 -1187.8 0; setang -59.9 25.3 0`), where the glass has gloss and the ivy decal on it
-  has none.
-- *Also tried*: the map's `infodecal` alone, without the ivy panes, at 4.25 and 1.55 units from the glass: it lands on
-  wall and frames, never on the built panes. So a second fix would be decals that project onto built glass, matt
-  over its sheen as on a wall.
-
 ### A map style cannot change the baked light, so night still has daylight
 
 - *Seen*: `d1_trainstation_02` with its extension, the style `night` on the square, 2026-12-28, reported by the player.

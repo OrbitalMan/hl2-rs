@@ -106,7 +106,7 @@ pub(crate) fn build_brush_draws(
             crate::visibility::PvsDraw::default(),
             DrawTriangles(triangles),
         ));
-        super::map_draw::insert_order(&mut draw, &name, definition);
+        super::map_draw::insert_order(&mut draw, &name, definition, false);
         if let Some(page) = page {
             draw.insert(page);
         }
