@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2026-12-29 - Complete `d1_trainstation_02` `night` style lighting (station hall lanterns, chandeliers, plaza lamps, stock lights, corridor windows)
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: added warm `light_spot`, fill `light`, `point_spotlight` beams, `env_sprite` glows, and `env_lightglow`
+  halos in the `night` style of `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc` for the three
+  trainstation hall wall-mounted lanterns (`light_128wallMounted001a` at `y = -2496, -2048, -1598`) and two hanging
+  ceiling chandeliers (`light_256ceilingMounted001a` at `y = -2312, -1772`), sharing `night_stock_lights` (`pattern:
+  "m"`) so they stay bright at night; committed together with the owner's uncommitted `night` style additions in
+  `d1_trainstation_02_ext.jsonc` (plaza streetlamps, stock night lights, night materials, and recessed corridor night
+  windows).
+- Why: owner requested night lighting for the station hall lanterns and ceiling lamps and asked to include all
+  uncommitted `d1_trainstation_02_ext.jsonc` changes in the commit.
+- Tested how (M1 Pro, macOS): live `map_check.py --style night --shot --plain` captures of the trainstation hall
+  (wide view and close-up), `cargo test --locked -p hl2-map-extensions`, and full workspace validation.
+- Result: live `night`-style captures show warm, unoccluded illumination on all five hall fixtures; all tests and
+  validation checks pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Draw detail grass before transmissive light cones and prune inactive switched door pairs
 
 - Agent/model: Antigravity (Gemini family). No subagents.
