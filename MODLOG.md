@@ -1,5 +1,30 @@
 # MODLOG
 
+## 2026-12-29 - Fix `env_sun` sideways-walk jitter and align `night` moon with `sky_day01_09_hdr`
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: added `frame_quads::drawn_view` in `crates/hl2-bevy/src/effects/frame_quads.rs` and used it in
+  `crates/hl2-bevy/src/effects.rs::present` so `env_sun`, `env_lightglow`, and other camera-facing effect quads
+  read the rendered `FlyCamera` `Transform` (including `TickBlend::view`, stair smoothing, view punch, and screen
+  shake, falling back to `TickBlend::view(sim.view_origin())` when headless) instead of the raw un-interpolated
+  tick `sim.view_origin()`. Previously, `FlyCamera` and `sky::present` interpolated smoothly between ticks while
+  `env_sun` placed its 100-unit overlay quad at the 66.7 Hz tick origin, causing ~1.5-degree sideways lag/twitch
+  whenever walking sideways (affecting both the daytime sun and the `night` moon); added unit test
+  `drawn_view_prefers_rendered_camera_transform`. In `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc`,
+  added `"position": [-3.3, 23.5]` to the `night` style `"sun"` so the `env_sun` moon moves to the `-x` side and
+  aligns with `sky_day01_09_hdr`'s painted moon instead of showing a second moon on the `+x` side.
+- Why: owner reported both the `night` moon and `default`/day sun lagging/twitching when walking sideways, and
+  asked to move the `night` moon to the `-x` side aligned with the skybox's painted moon.
+- Tested how (M1 Pro, macOS): `cargo test --locked -p hl2-bevy frame_quads`, rebuilt packaged `hl2-bevy` with
+  `--plugins advanced-options,debug-tools,map-extensions`, live `map_check.py --style night` captures of both the
+  `-x` painted moon (`-2525.03,-4552.85,601.56,176.41,-18.68`) and the old `+x` plaza sky
+  (`-2911.73,-1271.70,64.03,-15.16,-25.04`), and full workspace validation.
+- Result: unit tests, packaged build, live captures (single moon centered on the skybox's painted moon on `-x`,
+  duplicate moon gone on `+x`), and full validation pass.
+- Still broken or not tested: interactive sideways-walk feel in the live window is for the owner to confirm;
+  Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Fix black Combine shields over `point_spotlight` cones in `Transmissive3d`
 
 - Agent/model: Antigravity (Gemini family). No subagents.

@@ -3,13 +3,51 @@ use super::Effects;
 use crate::gameplay::Gameplay;
 use bevy::prelude::Res;
 
-pub(super) type Frame<'w> = (
+pub(super) type WorldCamera<'w, 's> = bevy::prelude::Query<
+    'w,
+    's,
+    &'static bevy::prelude::Transform,
+    (
+        bevy::prelude::With<crate::FlyCamera>,
+        bevy::prelude::Without<super::quads::QuadDraw>,
+        bevy::prelude::Without<super::GrenadeDraw>,
+    ),
+>;
+
+pub(super) type Frame<'w, 's> = (
     Option<Res<'w, crate::sky::Sky>>,
     Option<Res<'w, crate::video::GameFrame>>,
     Option<Res<'w, crate::performance::Performance>>,
     crate::tick_blend::Blend<'w>,
     Option<Res<'w, crate::rendering::actor_poses::ActorPoses>>,
+    WorldCamera<'w, 's>,
 );
+
+/// The rendered camera eye and forward direction in Source coordinates: matches `FlyCamera`
+/// (including `TickBlend::view`, stair smoothing, view punch, and screen shake) so sky-locked
+/// overlays like `env_sun` and `env_lightglow` stay locked to the view without ticking sideways.
+pub(super) fn drawn_view(
+    camera: Option<&bevy::prelude::Transform>,
+    fallback_origin: bevy::prelude::Vec3,
+    (yaw, pitch): (f32, f32),
+    blend: Option<&crate::tick_blend::TickBlend>,
+) -> (glam::Vec3, glam::Vec3) {
+    if let Some(transform) = camera {
+        let eye = crate::bevy_to_source(transform.translation);
+        let forward = crate::bevy_to_source(transform.forward().as_vec3())
+            .normalize_or(bevy::prelude::Vec3::X);
+        return (
+            glam::Vec3::from_array(eye.to_array()),
+            glam::Vec3::from_array(forward.to_array()),
+        );
+    }
+    let eye = blend.map_or(fallback_origin, |b| b.view(fallback_origin));
+    let forward = crate::source_direction(yaw, pitch);
+    (
+        glam::Vec3::from_array(eye.to_array()),
+        glam::Vec3::from_array(forward.to_array()),
+    )
+}
 
 /// A uniform 0..1 from the effects' xorshift state.
 pub(super) fn xorshift(rng: &mut u64) -> f32 {
@@ -462,4 +500,19 @@ fn proxy_area_crosses_an_occluding_edge() {
         0.
     );
     assert_eq!(calls.get(), 4);
+}
+
+#[test]
+fn drawn_view_prefers_rendered_camera_transform() {
+    use bevy::prelude::{Transform, Vec3};
+    let target_eye = Vec3::new(120., -45., 64.);
+    let target_dir = crate::source_direction(1.2, -0.3);
+    let camera = Transform::from_translation(crate::source_to_bevy(target_eye))
+        .looking_to(crate::source_to_bevy(target_dir), Vec3::Y);
+    let (eye, forward) = drawn_view(Some(&camera), Vec3::ZERO, (0., 0.), None);
+    assert!((eye - glam::Vec3::from_array(target_eye.to_array())).length() < 1e-4);
+    assert!((forward - glam::Vec3::from_array(target_dir.to_array())).length() < 1e-4);
+    let (fallback_eye, fallback_dir) = drawn_view(None, target_eye, (1.2, -0.3), None);
+    assert!((fallback_eye - glam::Vec3::from_array(target_eye.to_array())).length() < 1e-4);
+    assert!((fallback_dir - glam::Vec3::from_array(target_dir.to_array())).length() < 1e-4);
 }

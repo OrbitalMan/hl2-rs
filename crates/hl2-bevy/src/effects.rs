@@ -668,7 +668,7 @@ pub fn present(
     mut effects: ResMut<Effects>,
     game: Res<Gameplay>,
     sim: Res<Simulation>,
-    (sky, frame, performance, blend, poses): frame_quads::Frame<'_>,
+    (sky, frame, performance, blend, poses, world_camera): frame_quads::Frame<'_, '_>,
     (mut meshes, mut buffers): (
         ResMut<Assets<Mesh>>,
         ResMut<Assets<bevy::render::storage::ShaderBuffer>>,
@@ -677,8 +677,12 @@ pub fn present(
 ) {
     let _timing = crate::performance::scope(performance.as_deref(), "effects");
     let mut laps = crate::gameplay::timing::Laps::new(performance.as_deref());
-    let (yaw, pitch) = sim.view_angles();
-    let direction = glam::Vec3::from_array(crate::source_direction(yaw, pitch).to_array());
+    let (view_origin, direction) = frame_quads::drawn_view(
+        world_camera.single().ok(),
+        sim.view_origin(),
+        sim.view_angles(),
+        blend.as_deref(),
+    );
     let frametime = effects.decay_lights(game.scene.time);
     shots::shot_effects(&game, &sim.physics, &mut effects);
     effects
@@ -687,7 +691,6 @@ pub fn present(
         .glass_bursts(&game.scene.breakable_surfs);
     effects.source.env_sparks(&game.scene.env_sparks.bursts);
     laps.mark("effects_shots");
-    let view_origin = glam::Vec3::from_array(sim.view_origin().to_array());
     effects.source.frame(
         &game.projectiles,
         view_origin,
@@ -698,7 +701,7 @@ pub fn present(
     );
     laps.mark("effects_projectiles");
     frame_quads::canister_visuals(&game, &mut effects, view_origin, !sim.world_running());
-    let view = (sim.view_origin().to_array(), direction);
+    let view = (view_origin.to_array(), direction);
     frame_quads::env_beams(&game, &mut effects, view);
     laps.mark("effects_beams");
     let drawn = crate::tick_blend::drawn_time(&game, blend.as_deref());
