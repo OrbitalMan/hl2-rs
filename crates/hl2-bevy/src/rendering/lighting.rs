@@ -48,6 +48,8 @@ pub struct ModelLit {
     origins: Option<Option<hl2_simulation::lighting_origins::LightingOrigin>>,
     /// The scene's lighting_origin_changes when `origins` was resolved.
     origins_changes: u32,
+    /// `StaticLightCache::generation` when this draw's lighting was last computed.
+    lighting_gen: u64,
 }
 
 impl ModelLit {
@@ -68,7 +70,17 @@ impl ModelLit {
             illumination: None,
             origins: None,
             origins_changes: 0,
+            lighting_gen: 0,
         }
+    }
+    /// Clears cached light samples and smoothing so the draw resamples `world.lighting`
+    /// immediately (for example, after a live style swap).
+    fn invalidate_lighting(&mut self) {
+        self.last = None;
+        self.last_seen = None;
+        self.last_cell = None;
+        self.light = None;
+        self.baked = None;
     }
     /// Whether the model's interpolated light has caught up to its target.
     fn settled(&self) -> bool {
@@ -217,6 +229,8 @@ struct FrameTag {
 pub struct StaticLightCache {
     data: Option<Weak<modkit_core::lighting::LightingData>>,
     origin_changes: u32,
+    /// Incremented whenever `world.lighting` is replaced so stationary `ModelLit` draws resample.
+    generation: u64,
     cells: HashMap<[i32; 3], modkit_core::lighting::LightState>,
     boosted_cells: HashMap<[i32; 3], modkit_core::lighting::LightState>,
     entries: HashMap<(Option<usize>, bool), (glam::Vec3, modkit_core::lighting::LightState)>,
@@ -282,6 +296,9 @@ impl StaticLightCache {
             self.entries.clear();
             self.cells.clear();
             self.boosted_cells.clear();
+            if !same_data && self.data.is_some() {
+                self.generation = self.generation.wrapping_add(1);
+            }
             self.data = Some(Arc::downgrade(data));
             self.origin_changes = origin_changes;
         }
@@ -454,6 +471,10 @@ pub fn present_lighting(
     for (mut lit, material, tag, visible) in &mut draws {
         if !visible.get() && lit.last.is_some() {
             continue;
+        }
+        if lit.lighting_gen != cache.generation {
+            lit.lighting_gen = cache.generation;
+            lit.invalidate_lighting();
         }
         let assets = (&mut *materials, &mut *slots);
         let tag_val = tag.map_or(0, |t| t.value);
@@ -1628,6 +1649,111 @@ mod tests {
         assert!(
             amb < 0.05,
             "suit in the dark corridor must stay dark, got {amb}"
+        );
+    }
+
+    #[test]
+    fn replacing_world_lighting_resamples_stationary_models() {
+        use bevy::app::{App, TaskPoolPlugin, Update};
+        use bevy::asset::{AssetApp, AssetPlugin};
+        use modkit_core::lighting::{AmbientSample, LightLeaf, LightingData};
+
+        let make_lighting = |level: f32| {
+            let mut data = LightingData {
+                root: -1,
+                nodes: Vec::new(),
+                leaves: vec![LightLeaf {
+                    contents: 0,
+                    flags: 0,
+                    mins: glam::Vec3::splat(-256.),
+                    maxs: glam::Vec3::splat(256.),
+                    ambient_count: 1,
+                    ambient_first: 0,
+                    sky_faces: Vec::new(),
+                    brushes: Vec::new(),
+                }],
+                ambient: vec![AmbientSample {
+                    position: [128, 128, 128],
+                    cube: [glam::Vec3::splat(level); 6],
+                }],
+                lights: Vec::new(),
+                dynamic_minlight: 1.,
+                brushes: Vec::new(),
+                index: None,
+            };
+            data.build_index();
+            Arc::new(data)
+        };
+        let world = modkit_core::World {
+            entities: vec![modkit_core::Entity {
+                properties: vec![
+                    ("classname".into(), "npc_citizen".into()),
+                    ("origin".into(), "0 0 0".into()),
+                ],
+            }],
+            lighting: Some(make_lighting(0.8)),
+            ..Default::default()
+        };
+        let sim =
+            crate::simulation::Simulation::new(&world, glam::Vec3::Z * 64., 0., 0., false, vec![]);
+        let game = crate::gameplay::Gameplay::synthetic(world);
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<SourceMaterial>()
+            .init_resource::<crate::material_slots::MaterialSlots>()
+            .add_systems(Update, present_lighting);
+        let mut mat = crate::material_slots::test_material();
+        mat.lighting = crate::rendering::ModelLighting::fallback(false);
+        let handle = app
+            .world_mut()
+            .resource_mut::<Assets<SourceMaterial>>()
+            .add(mat);
+        app.world_mut().spawn((
+            ModelLit::new(Some(0), "npc".into(), 1., false),
+            MeshMaterial3d(handle.clone()),
+            InheritedVisibility::VISIBLE,
+        ));
+        app.insert_resource(game)
+            .insert_resource(sim)
+            .init_resource::<crate::flashlight::HostFlashlight>();
+        app.update();
+        let bright = {
+            let slots = app
+                .world()
+                .resource::<crate::material_slots::MaterialSlots>();
+            let mats = app.world().resource::<Assets<SourceMaterial>>();
+            slots
+                .draw_lighting(0, mats.get(&handle).unwrap(), handle.id())
+                .ambient[0]
+                .x
+        };
+        assert!(
+            bright > 0.5,
+            "expected bright daytime ambient, got {bright}"
+        );
+
+        // Swap world.lighting to dark night lighting without moving the NPC.
+        Arc::make_mut(
+            &mut app
+                .world_mut()
+                .resource_mut::<crate::gameplay::Gameplay>()
+                .world,
+        )
+        .lighting = Some(make_lighting(0.05));
+        app.update();
+        let dark = {
+            let slots = app
+                .world()
+                .resource::<crate::material_slots::MaterialSlots>();
+            let mats = app.world().resource::<Assets<SourceMaterial>>();
+            slots
+                .draw_lighting(0, mats.get(&handle).unwrap(), handle.id())
+                .ambient[0]
+                .x
+        };
+        assert!(
+            dark < 0.1,
+            "stationary NPC must immediately resample new night lighting, got {dark}"
         );
     }
 }

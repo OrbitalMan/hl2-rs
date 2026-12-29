@@ -247,8 +247,9 @@ impl Version {
 
 /// The static props whose look differs, by their places.
 fn relooked(old: &World, new: &World) -> BTreeSet<usize> {
+    let re_lit = old.light_tint != new.light_tint;
     let props = std::iter::zip(&old.model_instances, &new.model_instances).enumerate();
-    let differ = props.filter(|(_, (a, b))| a.look != b.look);
+    let differ = props.filter(|(_, (a, b))| (re_lit && a.entity.is_none()) || a.look != b.look);
     differ.map(|(i, _)| i).collect()
 }
 

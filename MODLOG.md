@@ -1,5 +1,27 @@
 # MODLOG
 
+## 2026-12-29 - Update static prop and NPC lighting when live-swapping map styles
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: scaled VHV baked static-prop vertex colors by `world.light_tint` (in linear space via precomputed gamma
+  multipliers) in `crates/source-assets/src/models/static_props.rs`; included static props in
+  `world_swap/build.rs::relooked` when `old.light_tint != new.light_tint` so live style swaps rebuild static-prop
+  meshes with the new style's vertex lighting; ensured `world_swap.rs` installs updated `world.lighting` /
+  `model_ambient` whenever `light_tint` changes; added a `StaticLightCache::generation` / `ModelLit::lighting_gen`
+  invalidation counter in `crates/hl2-bevy/src/rendering/lighting.rs` so stationary and off-screen NPCs and dynamic
+  models immediately resample when `world.lighting` is replaced; added unit tests in `static_props.rs` and
+  `lighting.rs`.
+- Why: owner reported that static props and stationary NPCs kept daytime illumination after live-loading the `night`
+  style in `d1_trainstation_02`.
+- Tested how (M1 Pro, macOS): `cargo test --locked -p source-assets static_props`,
+  `cargo test --locked -p hl2-bevy rendering::lighting`, `cargo test --locked -p hl2-bevy world_swap`, rebuilt
+  packaged `hl2-bevy`, verified live `day` -> `night` swap at `(-2278.67, -1094.21, 60.03)` via `map_check.py`, and
+  ran full workspace validation.
+- Result: all unit tests, live `day` -> `night` plaza capture (lamp posts, benches, trees, colonnade pillars,
+  bollards, and NPCs all updated to night lighting), packaged build, and full validation pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Complete `d1_trainstation_02` `night` style lighting (station hall lanterns, chandeliers, plaza lamps, stock lights, corridor windows)
 
 - Agent/model: Antigravity (Gemini family). No subagents.

@@ -27,14 +27,33 @@ fn baked_color_table(lighting: &crate::vhv::VertexLighting<'_>) -> Vec<Vec<[u8; 
         .collect()
 }
 
+/// Scales a gamma-space RGBA vertex color by a precomputed gamma-space tint multiplier
+/// (`linear_tint.powf(1.0 / 2.2)`).
+fn tint_gamma_color([r, g, b, a]: [u8; 4], gamma_scale: [f32; 3]) -> [u8; 4] {
+    [
+        (f32::from(r) * gamma_scale[0]).round().clamp(0., 255.) as u8,
+        (f32::from(g) * gamma_scale[1]).round().clamp(0., 255.) as u8,
+        (f32::from(b) * gamma_scale[2]).round().clamp(0., 255.) as u8,
+        a,
+    ]
+}
+
 /// Look up one baked vertex color. `source` is the (VHV record ordinal,
 /// strip-group vertex index) pair recorded by the geometry reader. Anything
 /// missing falls back to the probe light cache.
-fn baked_color(table: Option<&[Vec<[u8; 4]>]>, source: Option<(u32, u16)>) -> Option<[u8; 4]> {
+fn baked_color(
+    table: Option<&[Vec<[u8; 4]>]>,
+    source: Option<(u32, u16)>,
+    gamma_scale: Option<[f32; 3]>,
+) -> Option<[u8; 4]> {
     let (ordinal, index) = source?;
     let table = table?;
     let mesh = table.get(usize::try_from(ordinal).ok()?)?;
-    mesh.get(usize::from(index)).copied()
+    let color = mesh.get(usize::from(index)).copied()?;
+    Some(match gamma_scale {
+        Some(scale) => tint_gamma_color(color, scale),
+        None => color,
+    })
 }
 
 /// The per-model geometry and VHV lookup context for one static prop.
@@ -78,6 +97,9 @@ pub(super) fn append_static_prop_surfaces(
         .and_then(|data| crate::vhv::parse(data).ok())
         .filter(|lighting| lighting.checksum == checksum);
     let baked_colors = baked.as_ref().map(baked_color_table);
+    let gamma_scale = world
+        .light_tint
+        .map(|tint| tint.map(|c| c.max(0.).powf(1. / 2.2)));
     for surface in root {
         let material = match instance.look.is_empty() {
             true => surface.material.clone(),
@@ -107,11 +129,12 @@ pub(super) fn append_static_prop_surfaces(
                     .flex_source
                     .as_ref()
                     .and_then(|flex| flex.baked_vertices.get(vi).copied());
-                let color = baked_color(baked_colors.as_deref(), source).unwrap_or_else(|| {
-                    light
-                        .as_ref()
-                        .map_or(v.color, |state| lit_color(state, position, normal))
-                });
+                let color = baked_color(baked_colors.as_deref(), source, gamma_scale)
+                    .unwrap_or_else(|| {
+                        light
+                            .as_ref()
+                            .map_or(v.color, |state| lit_color(state, position, normal))
+                    });
                 Vertex {
                     position,
                     normal,
@@ -188,15 +211,15 @@ mod tests {
     fn baked_color_looks_up_strip_group_records() {
         let table = vec![vec![[1, 2, 3, 255], [4, 5, 6, 255]], vec![[7, 8, 9, 255]]];
         assert_eq!(
-            baked_color(Some(&table), Some((0, 0))),
+            baked_color(Some(&table), Some((0, 0)), None),
             Some([1, 2, 3, 255])
         );
         assert_eq!(
-            baked_color(Some(&table), Some((0, 1))),
+            baked_color(Some(&table), Some((0, 1)), None),
             Some([4, 5, 6, 255])
         );
         assert_eq!(
-            baked_color(Some(&table), Some((1, 0))),
+            baked_color(Some(&table), Some((1, 0)), None),
             Some([7, 8, 9, 255])
         );
     }
@@ -205,8 +228,8 @@ mod tests {
     fn baked_color_falls_back_on_missing_or_out_of_range_sources() {
         let table = vec![vec![[1, 2, 3, 255]]];
         for source in [None, Some((u32::MAX, 0)), Some((1, 0)), Some((0, 1))] {
-            assert_eq!(baked_color(Some(&table), source), None);
-            assert_eq!(baked_color(None, source), None);
+            assert_eq!(baked_color(Some(&table), source, None), None);
+            assert_eq!(baked_color(None, source, None), None);
         }
     }
 
@@ -333,6 +356,20 @@ mod tests {
         assert!(!rest.is_empty() && rest.len() < all.len());
         let mut all = all.iter();
         assert!(rest.iter().all(|v| all.any(|a| a == v)));
+    }
+
+    #[test]
+    fn baked_color_applies_light_tint_in_linear_space() {
+        let table = vec![vec![[200, 200, 200, 255]]];
+        assert_eq!(
+            super::baked_color(Some(&table), Some((0, 0)), None),
+            Some([200, 200, 200, 255])
+        );
+        // Linear tint [0.05, 0.1, 0.25] -> gamma multipliers ~[0.256, 0.351, 0.533].
+        let gamma_scale = [0.05f32, 0.1, 0.25].map(|c| c.powf(1. / 2.2));
+        let tinted = super::baked_color(Some(&table), Some((0, 0)), Some(gamma_scale)).unwrap();
+        assert!(tinted[0] < tinted[1] && tinted[1] < tinted[2] && tinted[2] < 120);
+        assert_eq!(tinted[3], 255);
     }
 
     #[test]
