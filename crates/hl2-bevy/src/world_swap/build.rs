@@ -191,6 +191,7 @@ impl Version {
         &mut self,
         input: &Input,
         (other, relooked, fresh): (&BTreeSet<usize>, &BTreeSet<usize>, &[usize]),
+        returning: &mut [(usize, Added)],
     ) {
         let world = &mut self.world;
         let props = 0..world.model_instances.len();
@@ -198,23 +199,46 @@ impl Version {
             (other.contains(i) || relooked.contains(i)) && !self.removed_props.contains(i)
         };
         world.removed_static_props = props.filter(|i| !shown(i)).collect();
-        let sky = fresh.iter().enumerate();
-        let sky = sky.filter(|(_, i)| self.entities[**i].background);
-        world.background_entities = sky.map(|(n, _)| n).collect();
+        let returning_models: Vec<usize> = returning
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, added))| added.brush.is_none())
+            .map(|(i, _)| i)
+            .collect();
+        let fresh_sky = fresh
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| self.entities[**i].background)
+            .map(|(n, _)| n);
+        let back_sky = returning_models
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| returning[**i].1.background)
+            .map(|(n, _)| fresh.len() + n);
+        world.background_entities = fresh_sky.chain(back_sky).collect();
         world.entities = fresh
             .iter()
             .map(|&i| self.entities[i].entity.clone())
+            .chain(
+                returning_models
+                    .iter()
+                    .map(|&i| returning[i].1.entity.clone()),
+            )
             .collect();
         source_assets::models::append_models_lod(world, &input.vfs, input.root_lod);
         crate::assets::envmap_select::place_probes(world);
         // What extensions add to rigs, for models that only the swap brings.
-        if !fresh.is_empty() {
+        if !fresh.is_empty() || !returning_models.is_empty() {
             let extensions = &input.versions[1];
             modkit_core::world_extension::rig_world_extensions(extensions, world, &*input.vfs);
         }
         for instance in &world.model_instances {
             if let Some(entity) = instance.entity {
-                self.entities[fresh[entity]].instance = Some(instance.clone());
+                if let Some(&slot) = fresh.get(entity) {
+                    self.entities[slot].instance = Some(instance.clone());
+                } else if let Some(&slot) = returning_models.get(entity - fresh.len()) {
+                    returning[slot].1.instance = Some(instance.clone());
+                }
             }
         }
         world.model_instances.retain(|i| i.entity.is_none());
@@ -396,7 +420,12 @@ fn own_brush_entity(world: &World, id: usize) -> Result<Added> {
         background: world.background_entities.contains(&id),
         entity,
     };
-    if added.brush.is_none() || !live_class(&added) {
+    let has_model = added.brush.is_some()
+        || added
+            .entity
+            .get("model")
+            .is_some_and(|m| !m.is_empty() && !m.starts_with('*'));
+    if !has_model || !live_class(&added) {
         bail!("a {} of the map comes back", added.entity.class());
     }
     Ok(added)
@@ -481,7 +510,7 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let own = check_base(&old.world, &new.world)?;
     let returning = own.returning.iter();
     let returning = returning.map(|&id| Ok((id, own_brush_entity(&new.world, id)?)));
-    let returning = returning.collect::<Result<Vec<_>>>()?;
+    let mut returning = returning.collect::<Result<Vec<_>>>()?;
     let retuned = retuned(input, &old.world, &new.world);
     let live = (input.pages.clone(), base.pages, input.live_pages);
     let (old_pages, pages, new_pages) = number_pages((&old.world, &new.world), live)?;
@@ -518,8 +547,8 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let fresh = lineup.kept.iter().enumerate();
     let fresh: Vec<usize> = fresh.filter(|(_, k)| k.is_none()).map(|(i, _)| i).collect();
     let relooked = relooked(&old.world, &new.world);
-    old.read_models(input, (&removed[0], &relooked, &[]));
-    new.read_models(input, (&removed[1], &relooked, &fresh));
+    old.read_models(input, (&removed[0], &relooked, &[]), &mut []);
+    new.read_models(input, (&removed[1], &relooked, &fresh), &mut returning);
     let back = returning.iter().map(|(_, added)| added.entity.clone());
     new.world.entities.extend(back);
     cancel.check()?;
@@ -710,6 +739,16 @@ mod tests {
         assert_eq!(check_base(&without, &whole).unwrap(), own(&[], &[1]));
         assert!(check_base(&whole, &world(&["a", "func_brush"])).is_err());
         assert!(own_brush_entity(&whole, 1).is_err(), "without a model");
+        let prop = World {
+            entities: vec![Entity {
+                properties: vec![
+                    ("classname".into(), "prop_dynamic".into()),
+                    ("model".into(), "models/props_c17/lamp.mdl".into()),
+                ],
+            }],
+            ..World::default()
+        };
+        assert!(own_brush_entity(&prop, 0).is_ok(), "returning prop_dynamic");
     }
 
     #[test]

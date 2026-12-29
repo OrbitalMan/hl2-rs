@@ -1,5 +1,23 @@
 # MODLOG
 
+## 2026-12-29 - Allow returning map `prop_dynamic` entities to hot-swap live
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: updated `own_brush_entity` and `Version::read_models` in `crates/hl2-bevy/src/world_swap/build.rs` so
+  returning `prop_dynamic` / `prop_dynamic_override` entities of the map (with a `.mdl` model rather than a `*N` brush
+  model) are accepted by live `world_swap`, have their studio models and `ModelInstance`s loaded alongside fresh
+  entities, and respawn cleanly when reloading back from a style that hid them (e.g. `map_ext reload night` ->
+  `map_ext reload`); added unit test coverage in `build.rs`.
+- Why: reloading back from `night` to default day triggered a full map reload (`a prop_dynamic of the map comes back`)
+  because `own_brush_entity` still required `added.brush.is_some()`.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-bevy --lib world_swap`,
+  `cargo test -p hl2-bevy --lib world_swap::owned_tests -- --ignored`, packaged `hl2-bevy` build, and full workspace
+  checks.
+- Result: unit tests, owned-install `world_swap` tests, build, and full workspace checks pass.
+- Still broken or not tested: interactive live `map_ext reload night` -> `map_ext reload` walkthrough with a removed
+  `prop_dynamic` and Windows/Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Apply style `"light"` tint to cubemap reflections and detail-prop grass
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
