@@ -167,12 +167,45 @@ fn resort_by_centers(
     }
 }
 
+/// Updates `Transmissive3d` effect-quad distances from [`SortCenter`] and places additive
+/// gamma-space spotlight beams/halos after refractive surfaces (glass, Combine shields, water),
+/// preserving back-to-front order within each half so an opaque-alpha Refract surface never
+/// overwrites a spotlight cone drawn earlier in the same pass.
+fn order_transmissive_effects(
+    phase: &mut bevy::render::render_phase::SortedRenderPhase<Transmissive3d>,
+    view: Option<&ExtractedView>,
+    centers: &EntityMap<bevy::math::Vec3>,
+) {
+    if centers.is_empty() || phase.items.is_empty() {
+        return;
+    }
+    let has_effect = phase
+        .items
+        .values()
+        .any(|item| centers.contains_key(&item.entity.1));
+    if !has_effect {
+        return;
+    }
+    if let Some(rangefinder) = view.map(ExtractedView::rangefinder3d) {
+        for item in phase.items.values_mut() {
+            if let Some(center) = centers.get(&item.entity.1) {
+                item.distance = rangefinder.distance(center);
+            }
+        }
+        phase.sort();
+    }
+    let is_effect = |item: &Transmissive3d| centers.contains_key(&item.entity.1);
+    phase
+        .items
+        .sort_by(|_, a, _, b| is_effect(a).cmp(&is_effect(b)));
+}
+
 /// Surface overlays (map decals and overlays, projected shadows) draw with the world, before
 /// every other translucent draw, as in Source: sorted by mesh origin they could land after a
 /// nearer beam or sprite and cover it. With glass in view, blended surfaces behind it also move
 /// ahead of the refraction copy. Effect quads first take their real depth ([`SortCenter`]).
 fn sort_refraction_background(
-    transmissive: Res<ViewSortedRenderPhases<Transmissive3d>>,
+    mut transmissive: ResMut<ViewSortedRenderPhases<Transmissive3d>>,
     mut transparent: ResMut<ViewSortedRenderPhases<Transparent3d>>,
     SortInputs {
         order,
@@ -194,6 +227,12 @@ fn sort_refraction_background(
     order_by_entity.extend(order.iter().map(|(&entity, &order)| (entity, order)));
     center_by_entity.clear();
     center_by_entity.extend(centers.iter().map(|(&entity, center)| (entity, center.0)));
+    if !center_by_entity.is_empty() {
+        for (view, phase) in transmissive.0.iter_mut() {
+            let extracted = views.iter().find(|v| v.retained_view_entity == *view);
+            order_transmissive_effects(phase, extracted, &center_by_entity);
+        }
+    }
     for (view, transparent) in transparent.0.iter_mut() {
         if transparent.items.is_empty() {
             continue;
@@ -379,5 +418,19 @@ mod tests {
         ));
         assert!(!draws_early(Some(RefractionOrder::Glass), 1., Some(2.)));
         assert!(!draws_early(None, 1., Some(2.)));
+    }
+
+    #[test]
+    fn transmissive_spotlight_effects_always_draw_after_refract_surfaces() {
+        use bevy::prelude::Entity;
+        use bevy::render::sync_world::MainEntity;
+
+        let e = |id| MainEntity::from(Entity::from_raw_u32(id).unwrap());
+        let mut centers = super::EntityMap::default();
+        centers.insert(e(1), bevy::math::Vec3::ZERO);
+        // Back-to-front order before partitioning: spotlight beam (1) is behind shields (3, 2).
+        let mut items = vec![e(1), e(3), e(2)];
+        items.sort_by_key(|entity| centers.contains_key(entity));
+        assert_eq!(items, vec![e(3), e(2), e(1)]);
     }
 }

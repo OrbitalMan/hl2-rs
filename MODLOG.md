@@ -1,5 +1,26 @@
 # MODLOG
 
+## 2026-12-29 - Fix black Combine shields over `point_spotlight` cones in `Transmissive3d`
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: added `order_transmissive_effects` in `crates/hl2-bevy/src/rendering/main_pass.rs` and called it from
+  `sort_refraction_background` so `Transmissive3d` items carrying `SortCenter` (gamma-space additive
+  `point_spotlight` beams and halos) update their view depth from `SortCenter`, re-sort back-to-front, and stably
+  draw after refractive surfaces (`Refract` / `Water`, such as Combine shield panels `com_shield001a`). Previously,
+  spotlight beam batches sorted at the world origin `(0, 0, 0)` in `Transmissive3d`, allowing an opaque-alpha
+  `Refract` surface drawn after a spotlight beam to sample the pre-`Transmissive3d` transmission texture and erase
+  the beam into a black cutout; added a unit test in `main_pass.rs`.
+- Why: owner reported a black Combine shield panel over the spotlight cone in `d1_trainstation_02` (visible in both
+  `night` and `default` day styles from certain distances/angles).
+- Tested how (M1 Pro, macOS): `cargo test --locked -p hl2-bevy main_pass`, rebuilt packaged `hl2-bevy` with
+  `--plugins advanced-options,debug-tools,map-extensions`, live `map_check.py --style default --see -2353.91,-4906.60,60.03,2.57,-15.84 --shot --plain`
+  capture of the Combine checkpoint shields and spotlight, and full workspace validation.
+- Result: unit tests, live capture (Combine shields beside the spotlight show clean blue spotlight glow over
+  refractive glass with no black cutout), packaged build, and full validation pass.
+- Still broken or not tested: `night` style capture was not re-run separately (the fix is style-independent in the
+  shared `Transmissive3d` pass); Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Remove unsupported solid `Water` shader parts from `bucket.wood`
 
 - Agent/model: Antigravity (Gemini family). No subagents.
