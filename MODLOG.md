@@ -1,5 +1,28 @@
 # MODLOG
 
+## 2026-12-29 - Apply style `"light"` tint to cubemap reflections and detail-prop grass
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `World::light_tint: Option<[f32; 3]>` (`crates/modkit-core/src/lib.rs`) populated by `Light::apply`
+  (`plugins/hl2-map-extensions/src/outdoors.rs`); multiplied `SourceMaterial::envmap_tint.xyz` by
+  `envmap_scale(light_tint)` at map load, runtime spawn, and reflection retuning (`draw_material.rs`, `rendering.rs`,
+  `world_materials.rs`, `runtime.rs`, `retune.rs`, `model_cache.rs`); added `@binding(3) var<uniform> tint: vec4<f32>`
+  to `crates/hl2-bevy/assets/shaders/detail.wesl` and `DetailMaterial::tint` (`detail_props.rs`) so BSP detail-prop
+  grass follows style `"light"`; updated `world_swap::install` (`crates/hl2-bevy/src/world_swap.rs`) to capture
+  `light_tint` and base lighting before `install_swap` consumes `new.world` and rescale all live `SourceMaterial`
+  reflections and `DetailMaterial` tints in-place during `map_ext reload night` <-> day; cleared both resolved entries
+  from `docs/prompt-backlog.md`.
+- Why: both remaining `docs/prompt-backlog.md` items — reflective windows/station canopy glass stayed at full daytime
+  cubemap brightness under `map_ext reload night`, and detail-prop grass kept its baked daytime yellow-gold lighting.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-map-extensions --lib light_scales`, `cargo test -p hl2-bevy --lib
+  world_swap`, `cargo test -p hl2-bevy --lib world_swap::owned_tests -- --ignored`, packaged `hl2-bevy` live
+  `map_ext reload night` <-> `map_ext reload` visual verification on `d1_trainstation_02` (station glass canopy,
+  `station_west` arched windows, plaza flower beds, and `square`/`bay` grass strip), and full workspace checks.
+- Result: unit tests, owned-install `world_swap` tests, visual captures (cubemap reflections and detail-prop grass dim
+  and tint cool blue at night and restore cleanly on return to day), and full workspace checks pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next backlog or fidelity task.
+
 ## 2026-12-29 - Allow `func_illusionary` and late water/camera/two-texture materials to hot-swap live
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

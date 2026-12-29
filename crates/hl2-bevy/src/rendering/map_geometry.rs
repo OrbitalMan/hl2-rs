@@ -252,6 +252,7 @@ mod tests {
                 missing: &image,
                 plain_materials: false,
                 cubemaps: &crate::rendering::cubemaps::ModelCubemaps::default(),
+                light_tint: None,
             },
         };
         let mut world = bevy::prelude::World::new();

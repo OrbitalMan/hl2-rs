@@ -29,6 +29,8 @@ pub struct ModelCache {
     pub plain: bool,
     /// How strongly the map has materials reflect (`World::reflections`).
     pub reflections: BTreeMap<String, f32>,
+    /// Linear baked-light tint from the active map style (`World::light_tint`).
+    pub light_tint: Option<[f32; 3]>,
     /// The map's face models by asset key: runtime faces split by their flexes too.
     pub faces: BTreeMap<String, std::sync::Arc<source_assets::flexes::FaceModel>>,
 }

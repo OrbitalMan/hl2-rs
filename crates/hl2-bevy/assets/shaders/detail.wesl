@@ -14,6 +14,8 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var atlas_sampler: sampler;
 // (maximum distance squared, fade start distance squared, unused, unused)
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<uniform> fade: vec4<f32>;
+// Linear baked-light tint (default 1, 1, 1, 1)
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var<uniform> tint: vec4<f32>;
 
 @vertex
 fn vertex(vertex: Vertex) -> VertexOutput {
@@ -43,7 +45,7 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     out.uv_b = vertex.uv_b;
     // Linear in squared distance, quantized to a byte like the CPU vertex color.
     let alpha = floor(clamp((fade.x - distance_squared) / (fade.x - fade.y), 0.0, 1.0) * 255.0) / 255.0;
-    out.color = vec4(vertex.color.rgb, vertex.color.a * alpha);
+    out.color = vec4(vertex.color.rgb * tint.rgb, vertex.color.a * alpha);
     @if(VERTEX_OUTPUT_INSTANCE_INDEX) {
         out.instance_index = vertex.instance_index;
     }

@@ -104,6 +104,7 @@ impl WorldMaterials {
             missing: &cache.missing,
             plain_materials: cache.plain,
             cubemaps,
+            light_tint: cache.light_tint,
         };
         let reflections = Envmaps {
             world: &self.uploaded.envmaps,

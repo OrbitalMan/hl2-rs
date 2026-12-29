@@ -24,6 +24,13 @@ pub(super) struct DrawImages<'a> {
     pub missing: &'a Handle<Image>,
     pub plain_materials: bool,
     pub cubemaps: &'a super::cubemaps::ModelCubemaps,
+    pub light_tint: Option<[f32; 3]>,
+}
+
+/// Multiplier applied to cubemap reflection tint from the world's `light_tint`, floored above zero
+/// so live swaps back to daylight can recover the material's original reflection strength.
+pub(crate) fn envmap_scale(light_tint: Option<[f32; 3]>) -> [f32; 3] {
+    light_tint.unwrap_or([1.; 3]).map(|c| c.max(1e-4))
 }
 
 pub(super) fn build_draw_material(
@@ -76,6 +83,10 @@ pub(super) fn build_draw_material(
         material.envmap = cube.clone();
         material.envmap_tint.w = 1.;
     }
+    let scale = envmap_scale(cx.light_tint);
+    material.envmap_tint.x *= scale[0];
+    material.envmap_tint.y *= scale[1];
+    material.envmap_tint.z *= scale[2];
     material.lightmap_bump = cx.bump_fallback.clone();
     if lit {
         material::bind_lit_textures(

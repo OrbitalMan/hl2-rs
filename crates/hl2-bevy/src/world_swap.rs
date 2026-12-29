@@ -93,6 +93,7 @@ pub(crate) struct Drawing<'w, 's> {
     images: ResMut<'w, Assets<Image>>,
     meshes: ResMut<'w, Assets<Mesh>>,
     materials: ResMut<'w, Assets<SourceMaterial>>,
+    detail_materials: ResMut<'w, Assets<crate::rendering::detail_props::DetailMaterial>>,
     outdoors: outdoors::Drawn<'w, 's>,
     strung: ropes::Strung<'w, 's>,
 }
@@ -211,6 +212,7 @@ fn install(
         images,
         meshes,
         materials,
+        detail_materials,
         outdoors,
         strung,
     } = drawing
@@ -228,7 +230,17 @@ fn install(
         audio.merge_late(std::mem::take(&mut new.audio), &mut game.scene.lipsync);
     }
     let first_page = game.world.lightmaps.len();
+    let light_tint = new.world.light_tint;
+    let base_lighting = (!new.base_pages_changed.is_empty())
+        .then(|| (new.world.lighting.clone(), new.world.model_ambient.clone()));
     let (mut swapped, follow) = game.install_swap(&mut new, extended, &mut host.sim.physics)?;
+    apply_light_tint(
+        cache,
+        std::sync::Arc::make_mut(&mut game.world),
+        materials,
+        detail_materials,
+        light_tint,
+    );
     let retuned = retune(cache, &new.retuned);
     swapped.reflections = retuned.len();
     game.follow_reflections(retuned);
@@ -241,7 +253,7 @@ fn install(
         strung.replace(ropes, poses, sampling);
     }
     pages.append(&game.world.lightmaps[first_page..], images);
-    if !new.base_pages_changed.is_empty() {
+    if let Some((lighting, model_ambient)) = base_lighting {
         let world = std::sync::Arc::make_mut(&mut game.world);
         for (index, page) in new.base_pages_changed.drain(..) {
             if let Some(slot) = world.lightmaps.get_mut(index) {
@@ -249,22 +261,12 @@ fn install(
                 pages.replace(index, &page, images);
             }
         }
-        world.lighting = new.world.lighting.clone();
-        world.ambient_volumes = new.world.ambient_volumes.clone();
-        for (id, ambient) in &new.world.model_ambient {
-            if let Some(slot) = world.model_ambient.get_mut(id) {
-                *slot = ambient.clone();
+        world.lighting = lighting;
+        for (id, ambient) in model_ambient {
+            if let Some(slot) = world.model_ambient.get_mut(&id) {
+                *slot = ambient;
             }
         }
-        let base_pages = new.base_pages;
-        world.lightmap_styles.retain(|s| s.page >= base_pages);
-        world.lightmap_styles.extend(
-            new.world
-                .lightmap_styles
-                .iter()
-                .filter(|s| s.page < base_pages)
-                .cloned(),
-        );
     }
     pages.forget(&follow.unused_pages);
     for (index, layer) in follow.layers {
@@ -274,6 +276,36 @@ fn install(
         sources.adopt(source, surface, definition, (None, Some(layer)));
     }
     Ok(swapped)
+}
+
+/// Updates `world.light_tint`, `cache.light_tint`, cubemap reflection tints, and detail-prop
+/// grass tint when a live swap changes the style's light tint.
+fn apply_light_tint(
+    cache: &mut ModelCache,
+    world: &mut World,
+    materials: &mut Assets<SourceMaterial>,
+    detail_materials: &mut Assets<crate::rendering::detail_props::DetailMaterial>,
+    next: Option<[f32; 3]>,
+) {
+    let old = crate::rendering::envmap_scale(cache.light_tint);
+    let new = crate::rendering::envmap_scale(next);
+    cache.light_tint = next;
+    world.light_tint = next;
+    if old != new {
+        let ratio = std::array::from_fn::<f32, 3, _>(|i| new[i] / old[i]);
+        for (_, material) in materials.iter_mut() {
+            material.envmap_tint.x *= ratio[0];
+            material.envmap_tint.y *= ratio[1];
+            material.envmap_tint.z *= ratio[2];
+        }
+    }
+    let detail_rgb = next.unwrap_or([1.; 3]);
+    let tint = bevy::math::Vec4::new(detail_rgb[0], detail_rgb[1], detail_rgb[2], 1.);
+    for (_, material) in detail_materials.iter_mut() {
+        if material.tint != tint {
+            material.tint = tint;
+        }
+    }
 }
 
 /// Gives the materials in play their new reflection, whatever the case of their names; tells
@@ -330,6 +362,71 @@ mod tests {
         assert!(
             retune(&mut cache, &new).is_empty(),
             "nothing left to change"
+        );
+    }
+
+    #[test]
+    fn apply_light_tint_scales_reflections_and_detail_props_across_round_trip() {
+        let mut cache = ModelCache::default();
+        let mut world = World::default();
+        let mut materials = Assets::<SourceMaterial>::default();
+        let mut detail_materials =
+            Assets::<crate::rendering::detail_props::DetailMaterial>::default();
+        let mat_handle = materials.add(SourceMaterial {
+            envmap_tint: bevy::math::Vec4::new(0.8, 0.6, 0.4, 1.0),
+            ..Default::default()
+        });
+        let detail_handle =
+            detail_materials.add(crate::rendering::detail_props::DetailMaterial::for_test());
+
+        let night = [0.25, 0.5, 0.75];
+        apply_light_tint(
+            &mut cache,
+            &mut world,
+            &mut materials,
+            &mut detail_materials,
+            Some(night),
+        );
+        assert_eq!(cache.light_tint, Some(night));
+        assert_eq!(world.light_tint, Some(night));
+        let tinted = materials.get(&mat_handle).unwrap().envmap_tint;
+        assert!((tinted.x - 0.2).abs() < 1e-5);
+        assert!((tinted.y - 0.3).abs() < 1e-5);
+        assert!((tinted.z - 0.3).abs() < 1e-5);
+        assert_eq!(tinted.w, 1.0);
+        assert_eq!(
+            detail_materials.get(&detail_handle).unwrap().tint,
+            bevy::math::Vec4::new(0.25, 0.5, 0.75, 1.0)
+        );
+
+        // Zero brightness followed by daylight restores the original envmap_tint.
+        apply_light_tint(
+            &mut cache,
+            &mut world,
+            &mut materials,
+            &mut detail_materials,
+            Some([0., 0., 0.]),
+        );
+        assert_eq!(
+            detail_materials.get(&detail_handle).unwrap().tint,
+            bevy::math::Vec4::new(0., 0., 0., 1.)
+        );
+        apply_light_tint(
+            &mut cache,
+            &mut world,
+            &mut materials,
+            &mut detail_materials,
+            None,
+        );
+        assert_eq!(cache.light_tint, None);
+        assert_eq!(world.light_tint, None);
+        let restored = materials.get(&mat_handle).unwrap().envmap_tint;
+        assert!((restored.x - 0.8).abs() < 1e-3, "{restored:?}");
+        assert!((restored.y - 0.6).abs() < 1e-3, "{restored:?}");
+        assert!((restored.z - 0.4).abs() < 1e-3, "{restored:?}");
+        assert_eq!(
+            detail_materials.get(&detail_handle).unwrap().tint,
+            bevy::math::Vec4::ONE
         );
     }
 }

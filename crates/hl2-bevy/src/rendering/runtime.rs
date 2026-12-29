@@ -519,6 +519,10 @@ pub(crate) fn draw_material(
         (&cache.white, &cache.black_cube, &cache.flashlight),
     );
     material.lightmap_bump = cache.white_bump_array.clone();
+    let scale = super::draw_material::envmap_scale(cache.light_tint);
+    material.envmap_tint.x *= scale[0];
+    material.envmap_tint.y *= scale[1];
+    material.envmap_tint.z *= scale[2];
     if let Some((base, second)) = cache.two_textures(definition) {
         let frames = (&base[..], &second[..]);
         super::draw_material::bind_two_textures(&mut material, definition, frames, modulation);

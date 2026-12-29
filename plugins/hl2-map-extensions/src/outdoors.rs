@@ -537,6 +537,11 @@ impl Light {
                 }
             }
         }
+        let next = match world.light_tint {
+            Some(prev) => (Vec3::from_array(prev) * scale).to_array(),
+            None => scale.to_array(),
+        };
+        world.light_tint = Some(next);
         1
     }
 }

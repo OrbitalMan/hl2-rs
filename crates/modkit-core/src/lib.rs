@@ -251,6 +251,10 @@ pub struct World {
     /// Map-specific strength of environment reflections by lower-case material path.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub reflections: std::collections::BTreeMap<String, f32>,
+    /// Linear baked-light tint applied by a map style (`None` = `[1, 1, 1]`), used to scale
+    /// cubemap reflections and detail-prop grass alongside baked lightmaps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_tint: Option<[f32; 3]>,
     /// Cubemap probe origin keyed by index into `World::surfaces`.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub surface_cubemap_probes: std::collections::BTreeMap<usize, Vec3>,

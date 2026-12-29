@@ -21,6 +21,7 @@ pub(crate) mod breakable_surf;
 mod brush_draws;
 pub(crate) use brush_draws::{BakedLight, brush_model, build_brush_draws, refresh_brush_draws};
 mod draw_material;
+pub(crate) use draw_material::envmap_scale;
 mod world_materials;
 pub(crate) use world_materials::WorldMaterials;
 mod cpu_skin;
@@ -547,6 +548,7 @@ pub fn spawn_map_filtered(
             missing: &missing,
             plain_materials,
             cubemaps: &cubes,
+            light_tint: loaded.world.light_tint,
         },
     };
     mesh_build::resolve_draws(
@@ -598,6 +600,7 @@ pub fn spawn_map_filtered(
         white_bump_array: bump_fallback,
         plain: plain_materials,
         reflections: loaded.world.reflections.clone(),
+        light_tint: loaded.world.light_tint,
         faces: loaded.flexes.clone(),
     });
     let sampling = (filtering, nearest);

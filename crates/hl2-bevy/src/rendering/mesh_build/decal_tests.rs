@@ -76,6 +76,7 @@ fn canal_graffiti_keeps_placement_order_from_every_view_direction() {
             missing: &image,
             plain_materials: false,
             cubemaps: &crate::rendering::cubemaps::ModelCubemaps::default(),
+            light_tint: None,
         },
     };
     let mut materials = Assets::default();

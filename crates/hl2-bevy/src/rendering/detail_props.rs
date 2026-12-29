@@ -143,6 +143,19 @@ pub(crate) struct DetailMaterial {
     /// (maximum distance squared, fade start distance squared, unused, unused).
     #[uniform(2)]
     fade: Vec4,
+    /// Linear baked-light tint applied to all detail sprites (default `[1, 1, 1, 1]`).
+    #[uniform(3)]
+    pub(crate) tint: Vec4,
+}
+#[cfg(test)]
+impl DetailMaterial {
+    pub(crate) fn for_test() -> Self {
+        Self {
+            texture: Handle::default(),
+            fade: Vec4::ZERO,
+            tint: Vec4::ONE,
+        }
+    }
 }
 impl Material for DetailMaterial {
     fn vertex_shader() -> ShaderRef {
@@ -371,6 +384,10 @@ pub(crate) fn install(
     commands.queue(move |world: &mut bevy::ecs::world::World| {
         let image = super::material::mip_image_filtered(&prepared.atlas, filtering);
         let texture = world.resource_mut::<Assets<Image>>().add(image);
+        let light_tint = world
+            .get_resource::<crate::gameplay::Gameplay>()
+            .and_then(|g| g.world.light_tint)
+            .unwrap_or([1.; 3]);
         let material = world
             .resource_mut::<Assets<DetailMaterial>>()
             .add(DetailMaterial {
@@ -381,6 +398,7 @@ pub(crate) fn install(
                     0.,
                     0.,
                 ),
+                tint: Vec4::new(light_tint[0], light_tint[1], light_tint[2], 1.),
             });
         for batch in prepared.batches {
             let mesh = world.resource_mut::<Assets<Mesh>>().add(batch.mesh);

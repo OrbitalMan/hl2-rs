@@ -133,6 +133,7 @@ fn resolve_test_geometry(
             missing: white,
             plain_materials,
             cubemaps: cubes,
+            light_tint: None,
         },
     };
     let mut mat_assets = Assets::<SourceMaterial>::default();

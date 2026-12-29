@@ -72,7 +72,7 @@ pub(crate) fn retune_draws(
                 && retuned.contains_key(crack)
             {
                 let handle = glass.cracked_material(&draw.material.0);
-                handle.inspect(|handle| tint(&mut materials, handle, definition));
+                handle.inspect(|handle| tint(&mut materials, handle, definition, cache.light_tint));
             }
             if glass.is_cracked() {
                 continue;
@@ -81,7 +81,12 @@ pub(crate) fn retune_draws(
         let (Some(definition), Some(&toggled)) = (own, retuned.get(draw.name.as_str())) else {
             continue;
         };
-        tint(&mut materials, &draw.material.0, definition);
+        tint(
+            &mut materials,
+            &draw.material.0,
+            definition,
+            cache.light_tint,
+        );
         // World faces that toggle are on other draws from this frame on.
         if !toggled || draw.world {
             continue;
@@ -137,8 +142,10 @@ fn tint(
     materials: &mut Assets<SourceMaterial>,
     handle: &Handle<SourceMaterial>,
     definition: &MaterialData,
+    light_tint: Option<[f32; 3]>,
 ) {
-    let tint = Vec3::from_array(definition.envmap_tint);
+    let scale = Vec3::from_array(super::draw_material::envmap_scale(light_tint));
+    let tint = Vec3::from_array(definition.envmap_tint) * scale;
     let differs = |m: &SourceMaterial| m.envmap_tint.truncate() != tint;
     if materials.get(handle).is_some_and(differs)
         && let Some(mut material) = materials.get_mut(handle)

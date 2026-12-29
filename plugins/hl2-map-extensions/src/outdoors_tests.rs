@@ -416,4 +416,9 @@ fn light_scales_daylight_and_keeps_switched_lamps_bright() {
     let ma = &world.model_ambient[&0];
     assert!(ma.cube[0].x < 1e-4 && (ma.cube[0].y - 0.5).abs() < 1e-4);
     assert_eq!(ma.styles[0].1[0], glam::Vec3::splat(2.));
+    let tint = world.light_tint.expect("light_tint set");
+    assert!(
+        tint[0] < 1e-4 && (tint[1] - 0.5).abs() < 1e-4 && (tint[2] - 0.5).abs() < 1e-4,
+        "{tint:?}"
+    );
 }
