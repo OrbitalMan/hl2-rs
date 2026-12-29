@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-29 - Allow `func_illusionary` and late water/camera/two-texture materials to hot-swap live
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `"func_illusionary"` to `LIVE` in `crates/hl2-bevy/src/world_swap/entities.rs` so `func_illusionary`
+  entities of the map can be removed or restored live; removed the `built_at_load` refusal in
+  `crates/hl2-bevy/src/world_swap.rs` and `plugins/hl2-map-extensions/src/bevy/brush.rs` so brand-new/late water,
+  camera screens, and two-texture materials hot-swap through `WorldMaterials::add` and
+  `map_draw::insert_material_components` without forcing a full map reload.
+- Why: owner hit full map reloads for `func_illusionary` and late water/camera/two-texture materials during live
+  `map_ext` sessions.
+- Tested how (M1 Pro, macOS): full workspace validation (`validate.sh`).
+- Result: unit tests and full workspace validation pass.
+- Still broken or not tested: interactive live brush/water/camera/two-texture swap walkthrough and Windows/Linux are
+  **not tested**.
+- Next: fix the 2 open items in `docs/prompt-backlog.md` (style `"light"` cubemap reflections and detail-prop grass).
+
 ## 2026-12-29 - Keep `world_swap` live for base baked light, `prop_dynamic`, and already-loaded water
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

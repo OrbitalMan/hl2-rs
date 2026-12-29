@@ -217,11 +217,6 @@ fn install(
     else {
         return Err("the map is not drawn yet".into());
     };
-    if let Some(material) = built_at_load(&new, cache) {
-        return Err(format!(
-            "{material} is water, a camera screen or a moving two-layer effect"
-        ));
-    }
     let game = &mut *host.game;
     let loaded = std::mem::take(&mut new.materials);
     cache.reflections = new.world.reflections.clone();
@@ -305,31 +300,6 @@ fn retune(
         Some((name, toggled))
     });
     toggled.collect()
-}
-
-/// A material of the changed faces that is drawn only through what the load builds with the map.
-/// Water materials already loaded on the map (`cache.definitions`) can hot-swap in place.
-fn built_at_load(new: &Prepared, cache: &ModelCache) -> Option<String> {
-    let built = |material: &&str| {
-        if let Some(definition) = cache.definitions.get(*material) {
-            return definition.two_texture.is_some() || definition.camera;
-        }
-        new.materials.get(*material).is_some_and(|m| {
-            m.material.water.is_some() || m.material.two_texture.is_some() || m.material.camera
-        })
-    };
-    // One that stays is drawn as it is.
-    let entities = std::iter::zip(&new.entities, &new.lineup.kept);
-    let entities = entities.filter(|(_, kept)| kept.is_none()).map(|(e, _)| e);
-    let entities = entities.chain(new.returning.iter().map(|(_, added)| added));
-    let models = entities.filter_map(|e| e.brush.as_ref());
-    let faces = new.added.iter().map(|faces| &faces.surface);
-    let faces = faces.chain(new.overlays.iter().map(|(_, overlay)| overlay));
-    let faces = faces.chain(models.flat_map(|m| &m.surfaces));
-    let shown = faces.map(|s| s.material.as_str());
-    let painted = new.repainted.values().flatten().map(String::as_str);
-    let mut shown = shown.chain(new.removed.materials()).chain(painted);
-    shown.find(built).map(str::to_owned)
 }
 
 #[cfg(test)]

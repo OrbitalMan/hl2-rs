@@ -22,6 +22,7 @@ const LIVE: &[&str] = &[
     "func_button",
     "func_door",
     "func_door_rotating",
+    "func_illusionary",
     "func_useableladder",
     "info_ladder_dismount",
     "info_node_hint",

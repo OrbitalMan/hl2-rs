@@ -310,10 +310,9 @@ fn live_edit(
     edit: &Edit,
     vfs: Option<&Vfs>,
 ) -> Option<Result<Vec<String>, String>> {
-    let reloads = |m: &&str| vfs.is_some_and(|vfs| built_at_load(vfs, m));
     let game = context.gameplay.as_deref_mut()?;
     let live = hl2_map_edit::edit::takes_live(&game.world, edit);
-    if !live || edit.materials().iter().any(reloads) {
+    if !live {
         return None;
     }
     let physics = &mut context.simulation.physics;

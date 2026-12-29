@@ -41,12 +41,6 @@ impl Triangles {
         self.0.values().flat_map(HashMap::values).sum()
     }
 
-    /// The materials of the triangles in the set.
-    pub(crate) fn materials(&self) -> impl Iterator<Item = &str> {
-        let shown = self.0.iter().filter(|(_, own)| !own.is_empty());
-        shown.map(|((material, ..), _)| material.as_str())
-    }
-
     /// Takes the triangles of `surface` out of the set, one for one. Returns the surface with
     /// the triangles the set did not have, or `None` when it had none of them.
     pub(crate) fn take(&mut self, surface: &Surface) -> Option<Surface> {
