@@ -35,6 +35,26 @@ pub(super) fn meets_clip(context: &PairFilterContext) -> bool {
 }
 
 impl Physics {
+    /// Adds the weight of a car's wheels where they hang: (place in the body's space, kg). A real
+    /// wheel is a body of its own, and its weight low down keeps the car upright in a bend.
+    pub fn add_wheels(&mut self, id: usize, wheels: impl Iterator<Item = (Vec3, f32)>) {
+        let handle = self.dynamic.get(&id).copied();
+        let Some(body) = handle.and_then(|handle| self.bodies.get_mut(handle)) else {
+            return;
+        };
+        let own = body.mass_properties().local_mprops;
+        let sum = wheels.fold(own, |sum, (at, mass)| {
+            sum + MassProperties::new(vector(at), mass, Vec3::ZERO)
+        });
+        // They stay on the ground when the body rolls on its springs: no part of how it turns.
+        let turning = own.principal_inertia() * (sum.mass() / own.mass());
+        let frame = own.principal_inertia_local_frame;
+        let loaded =
+            MassProperties::with_principal_inertia_frame(sum.local_com, sum.mass(), turning, frame);
+        body.set_additional_mass_properties(loaded, true);
+        body.recompute_mass_properties_from_colliders(&self.colliders);
+    }
+
     /// Gives a vehicle's body the script's mass and center of mass (`ParseVehicleScript`) and
     /// its controller's own gravity, m/s². False while the body does not exist.
     pub fn set_up_vehicle(&mut self, id: usize, script: &VehicleBody, gravity: f32) -> bool {

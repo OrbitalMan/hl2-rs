@@ -21,9 +21,22 @@ pub(super) struct PlayerUpdateCtx<'a, 'w, 's> {
     pub scene_time: f64,
     /// Entity states: a patch or ambient SourceEntityName follows its entity's origin.
     pub states: &'a [hl2_simulation::entities::State],
+    pub gibs: &'a hl2_simulation::gibs::Gibs,
     pub listener: glam::Vec3,
     pub paused: bool,
     pub commands: &'a mut Commands<'w, 's>,
+}
+
+impl PlayerUpdateCtx<'_, '_, '_> {
+    /// Where an emitter is now, for the patch that moves with it (CSoundPatch follows its entity).
+    fn emitter_at(&self, emitter: u64) -> Option<glam::Vec3> {
+        let id = usize::try_from(emitter).ok()?;
+        if let Some(state) = self.states.get(id) {
+            return (!state.killed).then(|| state.origin + glam::Vec3::Z * 64.);
+        }
+        let mut gibs = self.gibs.active.iter();
+        gibs.find(|gib| gib.entity() == id).map(|gib| gib.position)
+    }
 }
 
 #[derive(Clone)]
@@ -40,6 +53,17 @@ struct Wave {
     trace_key: String,
     preset: Option<u16>,
     follows: Option<(usize, glam::Vec3)>,
+}
+
+/// The mixer's class of a sound's source.
+fn mix_class(request: &SoundRequest, ambient: Option<usize>) -> &'static str {
+    if request.actor.is_some() {
+        "NPC"
+    } else if request.origin.is_none() && ambient.is_none() && !request.ui {
+        "Player"
+    } else {
+        ""
+    }
 }
 
 /// Where a sound is now that began at `origin` (walking speakers and `SourceEntityName`).
@@ -419,7 +443,7 @@ impl Audio {
         };
         let statics = ambient.is_some() || soundscape.is_some() || channel == channels::CHAN_STATIC;
         let claim = self.claim(commands, request, statics, channel)?;
-        let mix_class = request_mix_class(request, ambient);
+        let mix_class = mix_class(request, ambient);
         let (gains, room_send, fold_mono) = self.start_gains(
             volume,
             &MixParams {
@@ -452,6 +476,7 @@ impl Audio {
                 .and_then(|id| self.ambient.get(&id)?.source_entity)
                 .map(|id| (id, glam::Vec3::ZERO))
         });
+        let key = request.emitter.map(|e| (e, request.name.clone()));
         let player = commands
             .spawn((
                 crate::campaign::MapOwned,
@@ -471,12 +496,15 @@ impl Audio {
                     soundlevel,
                     music,
                     ui: request.ui,
-                    emitter: request.emitter.map(|e| (e, request.name.clone())),
-                    is_patch: request.patch.is_some(),
+                    emitter: key.clone(),
+                    patch: request.patch.is_some(),
                 },
                 voice,
             ))
             .id();
+        if let Some(key) = key {
+            self.emitters.add(player, key);
+        }
         self.record(claim, player);
         self.requested += 1;
         Some(player)
@@ -524,7 +552,7 @@ impl Audio {
         let claim = self.claim(commands, request, false, channels::CHAN_VOICE)?;
         let pcm = mixer::Pcm::parse(wav.into())?;
         let soundlevel = spatial.map_or(0., |s| s.1);
-        let mix_class = request_mix_class(request, None);
+        let mix_class = mix_class(request, None);
         let (gains, room_send, fold_mono) = self.start_gains(
             volume,
             &MixParams {
@@ -564,7 +592,7 @@ impl Audio {
                     music: false,
                     ui: request.ui,
                     emitter: None,
-                    is_patch: false,
+                    patch: false,
                 },
                 self.mixer.play(pcm, start),
             ))
@@ -660,6 +688,11 @@ impl Audio {
         }
     }
 
+    /// The sounds and scripts that could not be loaded, with the reason.
+    pub(crate) fn errors(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.library.errors
+    }
+
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({"ready":self.ready,"preparation_ms":self.preparation_ms,"preloaded_waves":self.waves.len(),"preloaded_bytes":self.bytes,"referenced_cues":self.cues,
             "speaker_plays":self.speaker_plays,"requested":self.requested,"started_sinks":self.started,"failed_requests":self.failed,"capacity_rejections":self.capacity_rejections,
@@ -675,16 +708,6 @@ impl Audio {
     }
 }
 
-fn request_mix_class(request: &SoundRequest, ambient: Option<usize>) -> &'static str {
-    if request.actor.is_some() {
-        "NPC"
-    } else if request.origin.is_none() && ambient.is_none() && !request.ui {
-        "Player"
-    } else {
-        ""
-    }
-}
-
 pub(super) fn update_player(
     entity: Entity,
     player: &SoundPlayer,
@@ -692,44 +715,28 @@ pub(super) fn update_player(
     audio: &mut Audio,
     ctx: &mut PlayerUpdateCtx<'_, '_, '_>,
 ) {
-    // CSoundPatch: the envelope drives volume and pitch (scene time, so pause holds).
-    let mut patched = false;
-    if let Some(envelope) = player
-        .emitter
-        .as_ref()
-        .and_then(|key| audio.patches.get_mut(key))
-    {
-        let (volume, pitch) = envelope.sample(ctx.scene_time);
-        if envelope.stopped {
+    // CSoundPatch: the envelope drives volume and pitch (scene time, so pause holds), and the
+    // sound ends with it (including any orphaned patch without an envelope or emitter key).
+    if player.patch {
+        let sample = player.emitter.as_ref().and_then(|key| {
+            let envelope = audio.patches.get_mut(key)?;
+            let sample = envelope.sample(ctx.scene_time);
+            (!envelope.stopped).then_some((key.0, sample))
+        });
+        let Some((emitter, (volume, pitch))) = sample else {
             if let Some(key) = &player.emitter {
                 audio.patches.remove(key);
             }
             ctx.commands.entity(entity).try_despawn();
             return;
-        }
-        // An entity's patch moves with it (CSoundPatch follows its entity's origin).
-        let spatial = player.spatial.map(|(origin, soundlevel)| {
-            let followed = player
-                .emitter
-                .as_ref()
-                .filter(|(emitter, _)| *emitter < 1 << 40)
-                .and_then(|(emitter, _)| ctx.states.get(*emitter as usize))
-                .filter(|s| !s.killed)
-                .map_or(origin, |s| {
-                    glam::Vec3::from_array(s.origin.to_array()) + glam::Vec3::Z * 64.
-                });
-            (followed, soundlevel)
-        });
+        };
+        let spatial = (player.spatial)
+            .map(|(origin, soundlevel)| (ctx.emitter_at(emitter).unwrap_or(origin), soundlevel));
         if let Some(sink) = sink {
             audio.apply_mix(sink, volume, spatial, player, ctx.listener);
             sink.set_speed(super::wav::playback_speed(pitch));
         }
-        patched = true;
-    } else if player.is_patch {
-        ctx.commands.entity(entity).try_despawn();
-        return;
-    }
-    if !patched && let Some(sink) = sink {
+    } else if let Some(sink) = sink {
         let ambient_override = player
             .ambient
             .and_then(|id| audio.ambient_overrides.get(&id).copied());
@@ -808,15 +815,19 @@ mod tests {
 
     #[test]
     fn same_frame_patch_play_and_destroy_leaves_no_orphan_player() {
-        use super::super::{Audio, SoundPlayer, handle_emitter_request};
+        use super::super::{Audio, SoundPlayer, emitters::Heard};
         use bevy::ecs::system::RunSystemOnce;
         use bevy::prelude::{Commands, ResMut};
         use hl2_simulation::sounds::{PatchOp, SoundRequest, entity_emitter};
 
         let mut app = patch_test_app();
         let play_and_destroy = |mut commands: Commands, mut audio: ResMut<Audio>| {
-            let mut emitted = Vec::new();
             let mut captions = Vec::new();
+            let heard = Heard {
+                time: 1.0,
+                paused: false,
+                player: glam::Vec3::ZERO,
+            };
             let play = SoundRequest::patch(
                 "scrape.wav",
                 entity_emitter(42),
@@ -826,24 +837,8 @@ mod tests {
                 },
             );
             let destroy = SoundRequest::patch("scrape.wav", entity_emitter(42), PatchOp::Destroy);
-            assert!(handle_emitter_request(
-                &mut commands,
-                &mut audio,
-                &play,
-                &mut emitted,
-                &mut captions,
-                (1.0, false, glam::Vec3::ZERO),
-            ));
-            assert_eq!(emitted.len(), 1);
-            assert!(handle_emitter_request(
-                &mut commands,
-                &mut audio,
-                &destroy,
-                &mut emitted,
-                &mut captions,
-                (1.0, false, glam::Vec3::ZERO),
-            ));
-            assert!(emitted.is_empty());
+            assert!(audio.emitter_request(&mut commands, &play, heard, &mut captions));
+            assert!(audio.emitter_request(&mut commands, &destroy, heard, &mut captions));
         };
         app.world_mut().run_system_once(play_and_destroy).unwrap();
         assert_eq!(
@@ -859,7 +854,7 @@ mod tests {
 
     #[test]
     fn orphaned_patch_player_is_despawned_by_update_player() {
-        use super::super::{Audio, SoundPlayer, handle_emitter_request};
+        use super::super::{Audio, SoundPlayer, emitters::Heard};
         use super::{PlayerUpdateCtx, update_player};
         use bevy::ecs::system::RunSystemOnce;
         use bevy::prelude::{Commands, Entity, Query, ResMut};
@@ -867,8 +862,12 @@ mod tests {
 
         let mut app = patch_test_app();
         let spawn_orphan = |mut commands: Commands, mut audio: ResMut<Audio>| {
-            let mut emitted = Vec::new();
             let mut captions = Vec::new();
+            let heard = Heard {
+                time: 2.0,
+                paused: false,
+                player: glam::Vec3::ZERO,
+            };
             let play = SoundRequest::patch(
                 "scrape.wav",
                 entity_emitter(99),
@@ -877,31 +876,26 @@ mod tests {
                     pitch: 100.,
                 },
             );
-            handle_emitter_request(
-                &mut commands,
-                &mut audio,
-                &play,
-                &mut emitted,
-                &mut captions,
-                (2.0, false, glam::Vec3::ZERO),
-            );
+            audio.emitter_request(&mut commands, &play, heard, &mut captions);
             audio.patches.clear();
         };
         app.world_mut().run_system_once(spawn_orphan).unwrap();
-        assert_eq!(
-            app.world_mut()
-                .query::<&SoundPlayer>()
-                .iter(app.world())
-                .count(),
-            1
-        );
+        // Also clear `emitter` on a second patch player to verify keyless patch orphans despawn.
+        let mut keyless = app
+            .world_mut()
+            .query::<&mut SoundPlayer>()
+            .single_mut(app.world_mut())
+            .unwrap();
+        keyless.emitter = None;
         let sweep = |mut commands: Commands,
                      mut audio: ResMut<Audio>,
                      players: Query<(Entity, &SoundPlayer)>| {
             let states = Vec::new();
+            let gibs = hl2_simulation::gibs::Gibs::default();
             let mut ctx = PlayerUpdateCtx {
                 scene_time: 2.1,
                 states: &states,
+                gibs: &gibs,
                 listener: glam::Vec3::ZERO,
                 paused: false,
                 commands: &mut commands,
@@ -917,7 +911,7 @@ mod tests {
                 .iter(app.world())
                 .count(),
             0,
-            "update_player must despawn a patch SoundPlayer whose envelope is gone"
+            "update_player must despawn a patch SoundPlayer whose envelope or emitter is gone"
         );
     }
 }

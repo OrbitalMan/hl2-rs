@@ -223,8 +223,6 @@ impl Objectives {
         if let Some(map) = plan.map_to_load(current_map).map(str::to_owned) {
             let line = format!("objectives: loading map {map} for \"{}\"", plan.title());
             self.awaiting_map = Some((map.clone(), plan));
-            // The plan before it goes with its map, and not with this one's `on_end`.
-            self.runner.clear();
             for effect in ui.source.execute(&format!("map {map}")) {
                 ui.source.defer(effect);
             }
@@ -310,7 +308,15 @@ impl Objectives {
         }
         self.transition_map = None;
         self.runner.clear();
-        self.ending.run(ui);
+        let awaiting_incoming = incoming_gameplay_map.is_some_and(|map| {
+            self.awaiting_map
+                .as_ref()
+                .is_some_and(|(expected, _)| expected.eq_ignore_ascii_case(map))
+        });
+        if !awaiting_incoming {
+            self.awaiting_map = None;
+            self.ending.run(ui);
+        }
         self.recent.clear();
         self.finished_at = None;
         ui.source

@@ -3,7 +3,7 @@
 The project's first priority (owner, 2026-12-24): play the campaign level by level, from
 d1_trainstation_01 on, in this build and in the installed retail game, compare what happens, and
 fix what differs until both are the same. Every session and every agent that plays a map follows
-these rules. STATUS.md says which maps are done and which one is next.
+these rules. [Maps](#maps) says what is still open on each map.
 
 ## Rules (owner, 2026-12-24 and 2026-12-25)
 
@@ -24,9 +24,96 @@ these rules. STATUS.md says which maps are done and which one is next.
 - **Compare everything:** entity events with their times, each character's animations, places and
   headings, sounds, health and rounds at the end of a stretch, and pictures. Look at pictures of
   every map: events can match while a floor is magenta.
-- **Fix before moving on.** What stops the player comes first, then what differs, then the next map.
+- **Look at what is there, not only at events** (owner, 2026-12-28). Events in retail's order do not show that somebody
+  stands with crossed arms, that a poster is gone or that nothing flies past. For each map list its NPCs, animals,
+  vehicles, posters and animated props from the map file, and look at every one of them in both games: is it there, what
+  does it do, what comes along over the level change. A map is finished only after that.
+- **Read the `Unimplemented entity input:` lines** of every run. Each names something the map asked for and our build
+  did not do: `npc_maker.missing-template` stood there for every NPC that no maker made. Explain each line or fix it
+  before the map counts as finished. Since 2026-12-29 a run fails by itself for a line that
+  `test-inputs/expected/gaps/<map>.json` does not name, and `GROUP=walks` walks every route that way before a merge
+  ([validation.md](validation.md), Running the checks). An entry needs its reason: what retail does there.
+- **Fix before moving on.** What stops the player comes first, then what differs, then the next map. No map is begun
+  while an earlier one has a known gap, from d1_trainstation_01 on: each has to be 1:1 with the installed game (owner,
+  2026-12-28). The gaps stand under [Maps](#maps). What should wait is named to the owner first, and he decides.
 - **Keep little.** For each map and game: a short video, the key pictures and the notes, in the
   ignored `artifacts/`. Delete your own raw frames, demos and decoded logs after the comparison.
+
+## Maps
+
+What is still open on each map, as of 2026-12-29. A map is finished when nothing is left under it, and no further map
+is begun before that. A gap goes in here the moment it is found and leaves only after a look at both games. **Check
+again** means: found before PR #5 was merged on 2026-12-27 and not looked at since; it may be fixed. What a
+map asks for in vain stands with its reason in `test-inputs/expected/gaps/<map>.json`.
+
+No map is finished today.
+
+**Every map**
+
+- Nobody has yet looked at every character, animal, vehicle, poster and animated prop beside retail.
+- Shots at dead bodies: since the merge of PR #5 a body was drawn between two ticks with its hip alone, so limbs that
+  lay still jumped with every tick. Its bones are blended with it now; not compared with retail yet.
+- People blink since 2026-12-29; how often and how far beside retail was not looked at.
+- `func_areaportal` Open and Close and `logic_autosave` Save do nothing: say of each whether a player can notice.
+- Check again: an NPC takes up its idle 0.1 to 0.2 s late after a script; a used prop door starts at once, in retail
+  0.2 s after its handle; a Combine camera's eye glows about seven times too weakly; blood marks are about 1.2 times too
+  large; a pushed barrel falls 20 units behind the native one in four seconds, a rolled grenade lies 36 units off.
+- Never compared: gestures, captions, fades and shakes.
+
+**d1_trainstation_01**
+
+- Barney's helmet: two faults fixed, compared with retail on 2026-12-29: the same.
+- The flight of `trainstation_scanner_1` and the police of `cop_spawner_1` were never looked at.
+- What the passengers say and do on Use was never compared.
+- The cop who points his gun at the player (`AI_AIM`) is built, not compared.
+- Check again: Kleiner stands 4 units too high on Barney's screen until he walks; the corridor behind Barney's door is
+  very bright.
+
+**d1_trainstation_02**
+
+- People who meet at the plaza bench walk around each other now (replay `test_manhacks`); not watched beside retail.
+  Two who stand hull to hull from the start still do not get past each other: neither does Source's own rule, by the SDK.
+- The entrance doors' wood shone too much; changed on 2026-12-28, the views are not compared again.
+- What the people in the food line say and do on Use was never compared.
+- Check again: the strider and the dropship over the city are missing; the trash can lands half as far, and in the sun it
+  is dark green instead of brown.
+
+**d1_trainstation_03**
+
+- The second half of the raid was never compared.
+- Check again: the armoured car in the street does not drive; `fleeing_citizen_1` stops at (-3904, -4476) and cowers,
+  retail's runs on to (-4002, -4135); kicked furniture and cans are silent.
+
+**d1_trainstation_04**
+
+- The two armoured cars drive to their second place at the times of retail's event log (path corners 2, 4 and 7 at 5.9, 13.6 and 17.1 s after the start; retail 6.0, 13.2 and 16.1); until 2026-12-29 the second one tipped over in the last bend. Their drive was **not watched** side by side.
+- Check again: the ride in the lift, whose shells no longer collide.
+
+**d1_trainstation_05**
+
+- Lamarr's jump that starts the failure was not seen in the packaged game yet.
+- The beach with the crows and the Ichthyosaur is there again, but not compared with retail.
+- Never compared: the picture over the view in the teleporter, its lightning, the trails round Alyx, the displays of the
+  eye scanner and of the small teleporter.
+- Check again: Barney pushes the player aside, retail's player stays where he is; Alyx stops for good when the player
+  stands in her way (retail not known).
+
+**d1_trainstation_06**
+
+- Whether Kleiner comes along from the lab: by the map files he cannot in retail; not walked there yet.
+- A sprint over the level change: fixed, checked by a unit test only.
+- The scraping of broken boards ends now; not compared with retail.
+- Check again: the pallet in the first wagon lies flat, in retail it leans; the scanners in the sky.
+
+**d1_canals_01** (begun, waits for the maps above)
+
+- Police change between standing, aiming, crouching and cover without the transition animations.
+- `barrelpush_cop3` and `ledgejump_cop1` find the player less often than in retail; `barrelpush_cop1_assault_rp` reports
+  an arrival that retail does not.
+- The supplies at (760, -6196, 520) and (686, -3390, 257) were not reached.
+- The fights of its four squads and the flocks at the citadel were never compared.
+
+**d1_canals_01a** (begun, waits for the maps above): the route does not reach the exit yet.
 
 ## Our build
 

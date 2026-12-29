@@ -607,7 +607,7 @@ six minutes. The plan borrows a map file of its own,
 `plugins/hl2-map-extensions/demo/maps/d1_trainstation_02_ext.jsonc`, loads Station 02 as a fresh game and tells a
 story in ten steps with what that file builds: lamps, paint for the dark, water and other looks of the map.
 Dying starts the step again with what it needs. `objectives stop`, another plan, another map or the end puts back
-the map files that were in use and `sv_cheats`. `--route test-inputs/routes/demo_campaign.json` plays it by itself.
+the map files that were in use and `sv_cheats`. `--route plugins/hl2-map-extensions/demo/route.json` plays it by itself.
 
 **Station manhack challenge.** With `hl2-debug` and the repository as the working directory,
 enter `objectives load cfg/manhack_trilogy.json` anywhere: from the main menu, on any map or

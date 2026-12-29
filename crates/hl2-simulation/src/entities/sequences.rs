@@ -233,6 +233,15 @@ impl Scene {
             .unwrap_or("ACT_IDLE");
         Some(activity.to_owned())
     }
+    /// Whether the actor's loaded rig has the sequence `name`, or one for the activity. An actor
+    /// without a rig is asked nothing.
+    pub fn actor_plays(&self, world: &World, id: usize, name: &str) -> bool {
+        (world.model_instances.iter())
+            .find(|i| i.entity == Some(id))
+            .and_then(|i| world.rigs.get(&i.asset_key()))
+            .is_none_or(|rig| rig.lookup_sequence(name, None, |_| 0).is_some())
+    }
+
     /// HaveSequenceForActivity on the actor's loaded rig.
     pub fn actor_has_activity(&self, world: &World, id: usize, activity: &str) -> bool {
         world
@@ -350,12 +359,16 @@ impl Scene {
         if named && number(e, "spawnflags", 0.) as u32 & 16 == 0 {
             return;
         }
-        let input = if named {
-            "MoveToPosition"
-        } else {
-            "BeginSequence"
-        };
-        self.queue_script_input(id, input, 1.);
+        // Its actor waits on the mark for BeginSequence (m_bWaitForBeginSequence), unless that
+        // comes before this think does.
+        self.states[id].script_wait = named;
+        self.queue_script_input(id, SCRIPT_THINK, 1.);
+    }
+
+    /// SetNextThink: a script has one think. Whatever starts, moves or cancels it replaces the
+    /// one that waits, from its spawn or from a search without an actor.
+    fn forget_script_think(&mut self, id: usize) {
+        (self.queue).retain(|p| p.caller != id || p.input != SCRIPT_THINK);
     }
 
     /// MoveToPosition: the actor goes to the mark and idles there (m_iszIdle) until
@@ -364,6 +377,7 @@ impl Scene {
         if self.script_over(world, id) {
             return;
         }
+        self.forget_script_think(id);
         self.states[id].script_wait = true;
         self.start_script(world, id);
     }
@@ -373,6 +387,7 @@ impl Scene {
         if self.script_over(world, id) {
             return;
         }
+        self.forget_script_think(id);
         if std::mem::take(&mut self.states[id].script_wait) {
             if self.states[id].script_move.is_some() {
                 return;
@@ -624,6 +639,7 @@ impl Scene {
 
     pub(super) fn end_sequence(&mut self, world: &World, id: usize, cancel: bool) {
         if cancel {
+            self.forget_script_think(id);
             for state in &mut self.states {
                 if state.script_post_idle == Some(id) {
                     state.script_post_idle = None;

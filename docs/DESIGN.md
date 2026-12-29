@@ -683,13 +683,23 @@ from success and retain local output wiring. Verify activation, moving targets,
 wait and retrieval, cancellation and output order with simulation tests and
 a packaged City 17 route. Keep decision intervals unchanged for O33.
 
-## Campaign companion and prop transfer (2026-12-17)
+## What crosses a level change (2026-12-17, rule of 2026-12-28)
 
-1. Snapshot live unparented companions and physics props only on a gameplay changelevel. Filter by the landmark PVS and the union of its named transition brushes. Require a positive volume test if visibility data is unavailable.
-2. Resolve the destination landmark on the map worker. Apply the same offset as the player before model and collision preparation. Reuse compatible global or returning authored identities and preserve destination wiring. Rebuild local references and restore health, equipment, squad and body motion. Discard the snapshot on failure or cancellation.
-3. Check positive and negative membership, missing landmarks, duplicate prevention on return, direct loads and a packaged crossing. Keep general save/restore, arbitrary parent graphs, native comparison and O49 performance measurements separate.
+1. Take a snapshot only on a gameplay changelevel. As in the SDK (`game/server/triggers.cpp`, `game/shared/saverestore.cpp`),
+   every entity that is no brush crosses when it is in the landmark's PVS and what it hangs from in the end touches a
+   `trigger_transition` with the landmark's name; without such a volume the PVS alone decides. Points, logic, makers,
+   sprites and beams stay. Without visibility data a volume has to say yes.
+2. Resolve the destination landmark on the map worker and move everything by the player's offset before models and
+   collision are prepared. Only an entity with a `globalname` merges with one of the next map; every other one is added
+   beside what is there, except one that comes back to the map it was made on. What would stand in something solid is
+   left out. Health, equipment, squad, body motion, animation, open doors and parents go along
+   (`entities/arrivals.rs`). Discard the snapshot on failure or cancellation.
+3. Not carried yet: `prop_ragdoll` (mattresses), `env_fire`, physics constraints. Followers outside the volume are not
+   teleported along. General save and restore is a separate matter.
 
-A returning entity reuses its original map slot when the class and Hammer ID agree. A matching global needs a compatible destination. A uniquely named Barney or Alyx can reuse the destination actor and its local outputs. Release a returning point-template child independently so a new-game loadout stays dormant. The City 17 round trip exposed this distinction. See [validation](validation.md#campaign-entity-transfer-2026-12-17).
+The maps rely on it: a citizen (`citizen_DoorBracer`) and the door he holds shut (`door_bracerProp`) stand in
+`d1_trainstation_03`, and the scripts that move them in `d1_trainstation_04`. A merge by name, tried on 2026-12-27, loses
+both. See [validation](validation.md#campaign-entity-transfer-2026-12-17).
 
 ## NPC scripting state (2026-12-17)
 
@@ -3860,7 +3870,7 @@ to a place with the view on something, use it, wait for an event of the map. The
 the movement keys a person would, strafes while it looks at something else, eases the view like a
 hand on a mouse (230 degrees/s and 1500 degrees/s^2 at most) and never teleports or snaps.
 `--play-log FILE` writes one JSON object per tick: the player, the camera, and each NPC whose
-animation, place or heading changed. `--speed N` runs the fixed step N times as fast; the results
+animation, place or heading changed or who left the map (`left`). `--speed N` runs the fixed step N times as fast; the results
 are the same. The retail side is driven from outside by the same walker over the game's own
 console and recorded as a demo, whose entity data gives sequence, cycle, position and heading per
 tick. Both logs share one clock after a constant offset (retail time = ours + 0.97 s). Neither
@@ -4463,6 +4473,19 @@ Found by reading for d1_canals_01a, where the gallery could not work. Rules from
 - **Mounted guns ask for the combine cannon's sound** only on a map that has one: Half-Life 2 has no such script, and every packaged check failed on it.
 
 Unit tests for each rule in the crate that owns it.
+
+14z-z46. The Combine gunship flies past (2026-12-28)
+
+d1_trainstation_04 sends two over the roofs; 18 stand in 12 maps. Rules from the Source SDK (`server/hl2/npc_combinegunship.cpp`, `cbasehelicopter.cpp`, `client/hl2/c_rotorwash.cpp`).
+
+- `ai/gunship.rs`: along its `path_track`s with the flight model of its class, the turn of its fins and rotor, its three sounds. `ai/runtime/helicopters/gunships.rs` gives it the world and shares `Stage`, `carry`, `place` and `blow_away` with the hunter-chopper and the dropship. No gun, no enemy, no damage yet: `Wing::others` drops hits on it.
+- The wash of every rotor pushes a prop at the point where it lands (ApplyForceOffset), 64 units above the ground, so that light things tumble; and it raises a ring of dust with each think (`EffectKind::RotorDust`), the fainter the higher the rotor. Rings on water are missing.
+- Validation: unit tests with a track and a floor; the flyover from one spot in both games.
+
+14z-z47. What a map's entities make (2026-12-28)
+
+- A map loads only the NPCs it needs. `ai::spawn::append_required_pool` keeps a hidden copy of each class that stands in it, that an entity makes (`makes`: `npc_maker`, a cop's manhacks, `env_headcrabcanister`), and that these turn into (torsos, crabs). Whoever adds an entity that makes NPCs adds it to `makes`.
+- A maker without its class reports `npc_maker.missing-template` at the end of the run's log.
 
 ## Paused: private decompilation coverage (passes01-14 record)
 

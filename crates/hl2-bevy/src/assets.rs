@@ -1,4 +1,5 @@
 //! Read owned Source assets before constructing the Bevy app; no system performs file I/O.
+mod base_texture;
 mod blend;
 mod clouds;
 pub(crate) mod cubemaps;
@@ -36,7 +37,7 @@ use source_assets::{
     bsp::Bsp,
     keyvalues::{self, Entry, Value},
     sky::UvTransform,
-    vmt_vars::{direct_properties, material_properties},
+    vmt_vars::{direct_properties, shader_properties},
     vpk::{self, Vfs},
     vtf::{self, GpuImage, Image},
 };
@@ -405,7 +406,7 @@ pub(super) fn definition(vfs: &Vfs, name: &str, depth: usize, hdr: bool) -> Resu
         });
     }
     if !root.key.eq_ignore_ascii_case("patch") {
-        let mut properties = material_properties(root.children(), hdr);
+        let mut properties = shader_properties(root, hdr);
         // Terrain materials can name the DX9 transition shader or its
         // LightmappedGeneric base for the paired bump and reflection keys.
         let blocks: &[&str] = if root.key.eq_ignore_ascii_case("WorldVertexTransition") {
@@ -511,8 +512,8 @@ pub(super) fn metadata(definition: &Definition) -> Result<MaterialData> {
 }
 
 /// Envmap parameters with SDK lightmappedgeneric_dx9_helper.cpp defaults. Contrast and
-/// saturation are float3 in the shader (one value fills all channels); the tint is used as
-/// authored (not gamma-converted).
+/// saturation are float3 in the shader (one value fills all channels); the tint is as the
+/// material's shader uses it.
 pub(super) fn envmap_parameters(
     definition: &Definition,
     material: &mut MaterialData,
@@ -526,7 +527,7 @@ pub(super) fn envmap_parameters(
     material.diffuse_bump = blend::diffuse_bump(definition)?;
     material.ssbump = material.diffuse_bump && scalar(p, "$ssbump", 0.)? != 0.;
     material.terrain_ssbump = blend::dual_normal(definition) && scalar(p, "$ssbump", 0.)? != 0.;
-    material.envmap_tint = vector("$envmaptint", 1.)?;
+    material.envmap_tint = envmap_select::shader_tint(definition, vector("$envmaptint", 1.)?);
     material.envmap_contrast = vector("$envmapcontrast", 0.)?;
     material.envmap_saturation = vector("$envmapsaturation", 1.)?;
     material.fresnel_reflection = scalar(p, "$fresnelreflection", 1.)?;
@@ -776,12 +777,8 @@ pub(crate) fn load_material(
     }
     material.water = water::Water::parse(&definition);
     let image = (|| -> Result<(String, Arc<GpuImage>)> {
-        let base = definition
-            .properties
-            .get(refract::base_for(&definition, &mut material))
-            .or_else(|| definition.properties.get("$refracttinttexture"))
-            .context("VMT has no supported base texture")?;
-        let path = asset_path(base, ".vtf")?;
+        let key = refract::base_for(&definition, &mut material);
+        let path = base_texture::path(&definition, key)?;
         let image = cached_texture(cache, decoded_bytes, &path, (picmip, allow_bc), || {
             vfs.read(&path)?
                 .with_context(|| format!("VTF absent: {path}"))

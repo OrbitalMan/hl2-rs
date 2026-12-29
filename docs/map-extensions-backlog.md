@@ -10,7 +10,7 @@ Short paths: `ext/` is `plugins/hl2-map-extensions/src/`, `kit/` is `plugins/hl2
 
 `objectives load cfg/demo_campaign.json` plays a short story made with a map file of its own (done 2026-12-28):
 docs/non-retail-features.md, "Demo". It must keep working when the format changes; its unit tests are
-`demo_tests.rs`, its play is `test-inputs/routes/demo_campaign.json`.
+`demo_tests.rs`, its play is `plugins/hl2-map-extensions/demo/route.json`.
 
 ## Who owns what
 

@@ -23,6 +23,8 @@ fn walk(
             share: 1.,
             accel: accel.of(ideal),
             arrival_distance,
+            obstruction: None,
+            aside: None,
             body: 0.,
             arrival: None,
         };
@@ -95,6 +97,8 @@ fn an_arrival_distance_slows_to_a_walk_there() {
         share: 1.,
         accel: 100.,
         arrival_distance: 48.,
+        obstruction: None,
+        aside: None,
         body: 0.,
         arrival: None,
     };
@@ -125,6 +129,8 @@ fn a_walk_slows_for_its_goal_from_its_braking_distance_on() {
             share: 1.,
             accel: 100.,
             arrival_distance: 0.,
+            obstruction: None,
+            aside: None,
             body: 0.,
             arrival: None,
         };
@@ -149,6 +155,8 @@ fn the_time_left_is_what_the_walk_then_takes() {
             share: 1.,
             accel: 100.,
             arrival_distance: 0.,
+            obstruction: None,
+            aside: None,
             body: 0.,
             arrival: None,
         };
@@ -246,4 +254,33 @@ fn a_blended_motor_keeps_travel_speed_when_facing_sideways() {
     let sideways = travel(90.);
     assert!(forward > 30., "{forward}");
     assert!((sideways - forward).abs() < 0.01, "{sideways} vs {forward}");
+}
+
+#[test]
+fn a_step_to_the_side_keeps_its_speed() {
+    let speed_after = |aside: Option<Vec2>| {
+        let plan = Plan {
+            feet: Vec3::ZERO,
+            heading: Vec2::Y,
+            speed: 80.,
+            waypoints: &[Vec3::new(300., 0., 0.)],
+            ideal: 80.,
+            share: 1.,
+            accel: 130.,
+            arrival_distance: 0.,
+            obstruction: Some(22.),
+            aside,
+            body: 0.,
+            arrival: None,
+        };
+        step(&plan, 0.015).speed
+    };
+    // The citizen led away in d1_trainstation_01: around the door's frame at a right angle.
+    assert!(
+        speed_after(Some(Vec2::Y)) > 40.,
+        "{:?}",
+        speed_after(Some(Vec2::Y))
+    );
+    // A turn at once towards the waypoint costs him all of it.
+    assert!(speed_after(None) < 5., "{:?}", speed_after(None));
 }

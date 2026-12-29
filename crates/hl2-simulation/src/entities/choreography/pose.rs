@@ -2,8 +2,15 @@
 use super::super::{SequenceFade, STUDIO_SNAP};
 use super::{BTreeMap, Scene, World};
 impl Scene {
+    /// Flex controller values a renderer applies: scene/expression controllers, the lids of a
+    /// blink and the visemes of any line the actor is speaking (C_BaseFlex::SetupWeights).
     pub fn actor_flex_values(&self, id: usize) -> BTreeMap<String, f32> {
         let mut values = self.flex_controllers.get(&id).cloned().unwrap_or_default();
+        let lids = self.look_targets.blinks.lids(id, self.time);
+        if lids > 0. {
+            let blink = values.entry("blink".to_owned()).or_insert(0.);
+            *blink = (*blink + lids).clamp(0., 1.);
+        }
         for (name, add) in self.lipsync.visemes(id, self.time) {
             *values.entry(name).or_insert(0.) += add;
         }
@@ -250,6 +257,7 @@ impl Scene {
         }
         self.parts.helicopters.pose(id, rig, &mut params);
         self.parts.dropships.pose(id, rig, &mut params);
+        self.parts.gunships.pose(id, rig, &mut params);
         if let Some(gun) = self.parts.guns.get(&id) {
             gun.apply(rig, &mut params);
         }
@@ -299,6 +307,9 @@ impl Scene {
             hash = (self.parts.helicopters.pose_values(id).into_iter()).fold(hash, mix);
         }
         if let Some(values) = self.parts.dropships.pose_values(id) {
+            hash = values.into_iter().fold(hash, mix);
+        }
+        if let Some(values) = self.parts.gunships.pose_values(id) {
             hash = values.into_iter().fold(hash, mix);
         }
         if let Some(gun) = self.parts.guns.get(&id) {

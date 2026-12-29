@@ -39,9 +39,13 @@ pub(super) fn add_static_decals(
                     }
                 });
         if let Some((size, sorted)) = size {
+            let struck = struck_entity(world, origin);
+            if struck.is_some_and(|id| attach(world, id, origin, (size, &material))) {
+                continue;
+            }
             let pieces =
-                modkit_core::decals::static_decal(&world.surfaces, origin, size, 5., &material);
-            let on_entity = entity_decal(world, origin, size, &material);
+                modkit_core::decals::static_decal(&world.surfaces, origin, size, REACH, &material);
+            let on_entity = entity_decal_ext(world, origin, size, &material, !pieces.is_empty());
             if pieces.is_empty() && !on_entity {
                 errors.push(format!(
                     "infodecal {material} at {origin}: no surface in reach"
@@ -84,36 +88,113 @@ fn decal_spec(vfs: &Vfs, material: &str) -> Result<(glam::Vec2, bool)> {
     Ok((glam::Vec2::new(width, height) * scale, sorted))
 }
 
-/// CDecal::StaticDecal's MASK_SOLID trace (5 units each way) also hits solid brush entities
-/// within the decal's span, attaching pieces in each entity's spawn frame (VectorITransform) so
-/// they move or break with it: d1_trainstation_01's car keeps its trash, stains and window
-/// cracks on the func_tracktrain, and built glass panes receive map decals over their sheen.
+/// How far CDecal::StaticDecal looks from the decal's place on every axis.
+const REACH: f32 = 5.;
+
+/// A point of the map in the frame a brush entity's model has where it spawns
+/// (VectorITransform).
+fn in_model(e: &modkit_core::Entity, point: glam::Vec3) -> glam::Vec3 {
+    let angles = modkit_core::parse_vec3(e.get("angles").unwrap_or("0 0 0")).unwrap_or_default();
+    let rotation = hl2_simulation::grab::source_angles(angles.to_array());
+    rotation.inverse() * (point - e.origin())
+}
+
+/// The model of a solid brush entity that comes within `reach` of a decal, by its index.
+fn model_within(world: &World, entity: usize, origin: glam::Vec3, reach: f32) -> Option<usize> {
+    let e = &world.entities[entity];
+    let id = e.get("model")?.strip_prefix('*')?.parse::<usize>().ok()?;
+    let index = world.brush_models.iter().position(|m| m.id == id)?;
+    let (model, local) = (&world.brush_models[index], in_model(e, origin));
+    let reach = glam::Vec3::splat(reach);
+    let near = local.cmpge(model.mins - reach).all() && local.cmple(model.maxs + reach).all();
+    (near && hl2_simulation::brush_solidity::solid(e)).then_some(index)
+}
+
+/// The model of a solid brush entity that comes within `REACH` of a decal, by its index.
+fn model_in_reach(world: &World, entity: usize, origin: glam::Vec3) -> Option<usize> {
+    model_within(world, entity, origin, REACH)
+}
+
+/// CDecal::StaticDecal gives a decal to what its MASK_SOLID line through the decal's place
+/// hits first. The brush entity that line hits before the world, if it does: Breen's poster of
+/// d1_trainstation_04 belongs to the secret door, though the wall around it is flush with it.
+fn struck_entity(world: &World, origin: glam::Vec3) -> Option<usize> {
+    let ends = [
+        origin - glam::Vec3::splat(REACH),
+        origin + glam::Vec3::splat(REACH),
+    ];
+    let hit = |brushes: &[modkit_core::Brush], [start, end]: [glam::Vec3; 2]| {
+        let (point, solid) = (glam::Vec3::ZERO, hl2_simulation::npc_probe::SOLID_MASK);
+        let trace = modkit_core::trace_brushes(brushes, start, end, point, point, solid);
+        if trace.start_solid {
+            0.
+        } else {
+            trace.fraction
+        }
+    };
+    let (entity, at) = (0..world.entities.len())
+        .filter_map(|id| {
+            let model = &world.brush_models[model_in_reach(world, id, origin)?];
+            let line = ends.map(|end| in_model(&world.entities[id], end));
+            Some((id, hit(&model.brushes, line)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    (at < 1. && at < hit(&world.brushes, ends)).then_some(entity)
+}
+
+/// Puts a decal on the model of a solid brush entity, in the entity's spawn frame, so it moves
+/// with it: d1_trainstation_01's car keeps its trash, stains and window cracks on the
+/// func_tracktrain. False when no face of it is in reach.
+fn attach(
+    world: &mut World,
+    entity: usize,
+    origin: glam::Vec3,
+    (size, material): (glam::Vec2, &str),
+) -> bool {
+    let Some(index) = model_in_reach(world, entity, origin) else {
+        return false;
+    };
+    let local = in_model(&world.entities[entity], origin);
+    let surfaces = &mut world.brush_models[index].surfaces;
+    let pieces = modkit_core::decals::entity_static_decal(surfaces, local, size, REACH, material);
+    let any = !pieces.is_empty();
+    surfaces.extend(pieces);
+    any
+}
+
+/// Where neither the line nor a world face takes a decal: solid brush entities within the
+/// decal's span (d1_trainstation_01's car, or a wide decal spanning built glass panes).
+#[cfg(test)]
 fn entity_decal(world: &mut World, origin: glam::Vec3, size: glam::Vec2, material: &str) -> bool {
-    let reach = glam::Vec3::splat(size.max_element() * 0.5 + 5.);
-    let hits: Vec<_> = world
-        .entities
-        .iter()
-        .filter_map(|e| {
-            let model = e.get("model")?.strip_prefix('*')?.parse::<usize>().ok()?;
-            let index = world.brush_models.iter().position(|m| m.id == model)?;
-            if !hl2_simulation::brush_solidity::solid(e) {
-                return None;
-            }
-            let angles =
-                modkit_core::parse_vec3(e.get("angles").unwrap_or("0 0 0")).unwrap_or_default();
-            let rotation = hl2_simulation::grab::source_angles(angles.to_array());
-            let local = rotation.inverse() * (origin - e.origin());
-            let brush = &world.brush_models[index];
-            if local.cmplt(brush.mins - reach).any() || local.cmpgt(brush.maxs + reach).any() {
-                return None;
-            }
-            let pieces = modkit_core::decals::entity_static_decal(
-                &brush.surfaces,
-                local,
-                size,
-                5.,
-                material,
-            );
+    entity_decal_ext(world, origin, size, material, false)
+}
+
+/// Projects onto solid brush entities within the decal's span. When `unlightmapped_only` is true
+/// (a world face already took the decal), only ambient-lit faces without a lightmap (built glass
+/// panes) receive spanning pieces so world decals never bleed onto flush lightmapped doors.
+fn entity_decal_ext(
+    world: &mut World,
+    origin: glam::Vec3,
+    size: glam::Vec2,
+    material: &str,
+    unlightmapped_only: bool,
+) -> bool {
+    let span = size.max_element() * 0.5 + REACH;
+    let hits: Vec<_> = (0..world.entities.len())
+        .filter_map(|id| {
+            let index = model_within(world, id, origin, span)?;
+            let local = in_model(&world.entities[id], origin);
+            let surfaces = &world.brush_models[index].surfaces;
+            let pieces = if unlightmapped_only {
+                let glass: Vec<_> = surfaces
+                    .iter()
+                    .filter(|s| s.lightmap.is_none())
+                    .cloned()
+                    .collect();
+                modkit_core::decals::entity_static_decal(&glass, local, size, REACH, material)
+            } else {
+                modkit_core::decals::entity_static_decal(surfaces, local, size, REACH, material)
+            };
             (!pieces.is_empty()).then_some((index, pieces))
         })
         .collect();
@@ -283,6 +364,117 @@ mod tests {
             assert_eq!(model.surfaces[1].material, "decals/ivy03");
             assert_eq!(model.surfaces[1].lightmap, None);
         }
+    }
+
+    /// A world-wall decal spans onto adjacent unlightmapped built glass panes, while never
+    /// bleeding onto an adjacent lightmapped flush door.
+    #[test]
+    fn a_wall_decal_spans_onto_unlightmapped_glass_but_not_a_flush_door() {
+        let mut pane = wall();
+        pane.lightmap = None;
+        let mut world = World {
+            surfaces: vec![wall()],
+            brush_models: vec![
+                BrushModel {
+                    id: 1,
+                    surfaces: vec![pane],
+                    brushes: Vec::new(),
+                    mins: glam::Vec3::ZERO,
+                    maxs: glam::Vec3::new(100., 0., 100.),
+                },
+                BrushModel {
+                    id: 2,
+                    surfaces: vec![wall()],
+                    brushes: Vec::new(),
+                    mins: glam::Vec3::ZERO,
+                    maxs: glam::Vec3::new(100., 0., 100.),
+                },
+            ],
+            ..Default::default()
+        };
+        world.entities.push(entity(&[
+            ("classname", "func_breakable"),
+            ("model", "*1"),
+            ("origin", "100 0 0"),
+        ]));
+        world.entities.push(entity(&[
+            ("classname", "func_door"),
+            ("model", "*2"),
+            ("origin", "-100 0 0"),
+        ]));
+        assert!(entity_decal_ext(
+            &mut world,
+            glam::Vec3::new(50., 2., 50.),
+            glam::Vec2::splat(256.),
+            "decals/ivy03",
+            true,
+        ));
+        assert_eq!(
+            world.brush_models[0].surfaces.len(),
+            2,
+            "unlightmapped glass pane must receive spanning world decal"
+        );
+        assert_eq!(
+            world.brush_models[1].surfaces.len(),
+            1,
+            "lightmapped flush door must not receive world-wall bleed"
+        );
+    }
+
+    /// The secret door of d1_trainstation_04: the wall beside it lies in the same plane.
+    #[test]
+    fn a_decal_goes_to_the_door_its_line_hits_and_not_to_the_wall_flush_with_it() {
+        let solid = |min, max| modkit_core::Brush::cuboid(min, max, 1);
+        let mut world = World {
+            surfaces: vec![wall()],
+            brushes: vec![solid(
+                glam::Vec3::new(0., 0., 0.),
+                glam::Vec3::new(100., 8., 100.),
+            )],
+            brush_models: vec![BrushModel {
+                id: 1,
+                surfaces: vec![wall()],
+                brushes: vec![solid(glam::Vec3::ZERO, glam::Vec3::new(100., 4., 100.))],
+                mins: glam::Vec3::ZERO,
+                maxs: glam::Vec3::new(100., 4., 100.),
+            }],
+            ..Default::default()
+        };
+        world.entities.push(entity(&[
+            ("classname", "func_door"),
+            ("model", "*1"),
+            ("origin", "100 0 0"),
+        ]));
+        let at = |x| glam::Vec3::new(x, 0., 50.);
+        assert_eq!(struck_entity(&world, at(110.)), Some(0));
+        assert_eq!(struck_entity(&world, at(80.)), None);
+        assert!(attach(
+            &mut world,
+            0,
+            at(110.),
+            (glam::Vec2::splat(40.), "poster")
+        ));
+        assert_eq!(world.brush_models[0].surfaces.len(), 2);
+    }
+
+    #[test]
+    #[ignore = "requires an owned installed Half-Life 2 copy"]
+    fn owned_breens_poster_hangs_on_the_secret_door() {
+        let root = source_assets::install::discover().unwrap();
+        let config = hl2_ui::config::Config::default();
+        let canvas = source_ui::canvas::Canvas::default();
+        let map = "d1_trainstation_04";
+        let loaded =
+            crate::assets::load_with_config(&root, "hl2", map, canvas, true, &config).unwrap();
+        let world = &loaded.world;
+        let door = (world.entities.iter())
+            .find(|e| e.get("targetname") == Some("secret_door"))
+            .unwrap();
+        let id: usize = door.get("model").unwrap()[1..].parse().unwrap();
+        let model = world.brush_models.iter().find(|m| m.id == id).unwrap();
+        let poster = |s: &Surface| s.material == "decals/decal_posterbreen";
+        assert!(model.surfaces.iter().any(poster));
+        assert!(!world.surfaces.iter().any(poster));
     }
 
     #[test]

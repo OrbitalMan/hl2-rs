@@ -11,9 +11,8 @@
 //! tick's distance is read off the script. Retail server.dll carries the same three `ai_path_*`
 //! cvars (their defaults, 1, are assumed). Slopes and stairs lower the ideal speed (`slopes`).
 //! The body turns ahead of the path's corners (`turns`).
-//! Not modeled: the slowdown at an obstruction the direct trace meets, the companions' doubled
-//! acceleration when stepping out of the player's way, and the idle layer the motor blends in
-//! by 1 - speed/ideal (ours slows the move's cycle instead).
+//! Not modeled: the companions' doubled acceleration when stepping out of the player's way, and
+//! the idle layer the motor blends in by 1 - speed/ideal (ours slows the move's cycle instead).
 use super::{Actor, Goal, GoalBlockReason, GoalKey};
 use crate::npc_probe::{NpcCollisionWorld, Query};
 use glam::{Vec2, Vec3};
@@ -65,8 +64,9 @@ impl Accel {
 pub(super) const MOVE_INTERVAL: f32 = 0.1;
 /// Added to a turn's dot before it scales the ideal speed.
 const TURN_DOT_BIAS: f32 = 0.2;
-/// The speed of a slowdown point.
+/// The speed of a slowdown point, and how far behind an obstruction ahead it lies.
 const SLOWDOWN_SPEED: f32 = 1.;
+const PAST_OBSTRUCTION: f32 = 16.;
 /// Accelerations below this are treated as none (a still actor).
 const MIN_ACCEL: f32 = 0.001;
 
@@ -74,6 +74,8 @@ const MIN_ACCEL: f32 = 0.001;
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Motor {
     speed: f32,
+    /// The speed it would like to go at.
+    pub(super) ideal: f32,
     /// The direction of the last ground step, whichever way the actor faces.
     pub(super) heading: Vec2,
     /// Seconds the rest of the walk takes (GetTimeToNavGoal).
@@ -86,6 +88,11 @@ pub(super) struct Motor {
     /// from there to the goal (CAI_Navigator::SetGoal).
     asked_at: Vec2,
     slope: slopes::Slope,
+}
+impl Motor {
+    pub fn velocity(&self) -> Vec2 {
+        self.heading * self.speed
+    }
 }
 
 /// A move's state as the motor sees it.
@@ -102,6 +109,10 @@ pub(super) struct Plan<'a> {
     pub accel: f32,
     /// Distance short of the goal where the move ends (0: at the goal).
     pub arrival_distance: f32,
+    /// How far it is to what stands in the way.
+    pub obstruction: Option<f32>,
+    /// Where it steps when that is not at the waypoint.
+    pub aside: Option<Vec2>,
     /// The body's yaw now.
     pub body: f32,
     /// The yaw to arrive with (None: the last leg's).
@@ -235,6 +246,7 @@ pub(super) fn motion_time<W: NpcCollisionWorld>(
         .x;
     let forward = cycle * actor.scale * actor.playback_rate / duration;
     let ideal = forward * ratio;
+    goal.motor.ideal = ideal;
     if !ideal.is_finite() || ideal <= 0. || dt <= 0. {
         return Ok(full);
     }
@@ -243,6 +255,7 @@ pub(super) fn motion_time<W: NpcCollisionWorld>(
         let legs = std::iter::once(&goal.feet).chain(waypoints).zip(waypoints);
         let path: f32 = legs.map(|(a, b)| a.truncate().distance(b.truncate())).sum();
         goal.motor.time_left = Some(path / ideal);
+        goal.motor.speed = ideal;
         return Ok(full * ratio);
     };
     slopes::tick(world, actor, goal, query, (ideal, dt));
@@ -257,6 +270,8 @@ pub(super) fn motion_time<W: NpcCollisionWorld>(
         share: goal.motor.slope.share(),
         accel: rule.of(ideal),
         arrival_distance: goal.request.event_distance,
+        obstruction: goal.sidestep.distance(goal.feet),
+        aside: goal.sidestep.direction(),
         body: goal.yaw,
         arrival: arrival_yaw(goal, waypoints),
     };
@@ -283,6 +298,9 @@ pub(super) fn step(plan: &Plan, dt: f32) -> Step {
         };
     }
     let slowing = plan.speed.powi(2) > 2. * plan.accel * total;
+    if let Some(distance) = plan.obstruction {
+        insert_slowdown(&mut nodes, distance + PAST_OBSTRUCTION);
+    }
     if plan.arrival_distance > 0. {
         insert_slowdown(&mut nodes, total - plan.arrival_distance);
     }
@@ -334,8 +352,9 @@ fn waypoint_nodes(plan: &Plan) -> Vec<Node> {
     let Some(first) = plan.waypoints.first().map(|w| w.truncate()) else {
         return nodes;
     };
-    let ahead =
-        (first - here).normalize_or_zero() * (plan.ideal * MOVE_INTERVAL).min(here.distance(first));
+    // The step itself comes first (ai_path_adjust_speed_on_immediate_turns).
+    let to = (plan.aside).unwrap_or_else(|| (first - here).normalize_or_zero());
+    let ahead = to * (plan.ideal * MOVE_INTERVAL).min(here.distance(first));
     let points: Vec<Vec2> = std::iter::once(here + ahead)
         .chain(plan.waypoints.iter().map(|w| w.truncate()))
         .collect();

@@ -39,6 +39,8 @@
 !/test-inputs/expected/*.json
 !/test-inputs/expected/windows/
 !/test-inputs/expected/windows/*.json
+!/test-inputs/expected/gaps/
+!/test-inputs/expected/gaps/*.json
 !/test-inputs/performance-research/*.json
 !/test-inputs/objectives/*.json
 !/test-inputs/routes/
@@ -65,6 +67,7 @@
 !/plugins/*/entities/*.jsonc
 !/plugins/*/game-tests/*/*_ext.jsonc
 !/plugins/*/demo/maps/*_ext.jsonc
+!/plugins/*/demo/route.json
 !/plugins/*/game-tests/*/steps.txt
 !/crates/**/Cargo.toml
 !/crates/**/src/**/*.rs

@@ -1225,7 +1225,7 @@ impl Inventory {
         // func_breakable_surf windows take theirs first (breakable_surf).
         scene.breakable_surf_damage(&mut events);
         crate::breakables::finish(world, scene, physics);
-        for damage in scene.parts.dropships.passed_on(events) {
+        for damage in scene.parts.passed_on(events) {
             if !damage.amount.is_finite() || damage.amount < 0. {
                 continue;
             }
@@ -1324,7 +1324,7 @@ impl Inventory {
                         let origin = scene.states[id].origin;
                         hits::flame_out(scene, id, origin, true);
                         self.kills += 1;
-                        scene.fire(id, "OnDeath", usize::MAX);
+                        scene.fire(id, "OnDeath", damage.attacker.activator());
                         scene.record_npc_death(id, damage.attacker);
                         hits::npc_death_force(scene, id, &damage);
                         hits::remove_killed(scene, entity, id);

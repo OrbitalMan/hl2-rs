@@ -258,6 +258,11 @@ fn standalone_plan_loads_its_map_and_arms_once_the_map_finishes_loading() {
     let _ = ui.source.tick(0.);
     objectives.map_unloaded(&mut ui, Some("d1_trainstation_02"));
     assert_eq!(objectives.runner.phase(), Phase::Idle);
+    assert!(
+        output(&ui).contains("objectives: cleared (the map was unloaded)"),
+        "{}",
+        output(&ui)
+    );
     objectives.map_loaded(&mut ui, &mut sim, "d1_trainstation_02", true);
     assert_eq!(objectives.runner.phase(), Phase::Armed);
 

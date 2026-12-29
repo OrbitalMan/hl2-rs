@@ -1,8 +1,53 @@
 # STATUS
 
+`main`'s sessions 88 to 90 (`e820a170`) are merged into the map extension branch (2026-12-29). On an Apple M1 Pro all
+113 packaged checks (70 gameplay replays, 34 UI replays, and nine full-map walks) and the map-extension game tests pass
+with no replay outcome changed; maxed-Retina (3456x2168, 4x MSAA, HDR) frame times are `6.31 -> 6.43 ms` on the
+`d1_trainstation_02` static spawn, `9.79 -> 9.89 ms` on `mixed-crowd.json`, and `4.24 -> 5.07 ms` over the
+`d1_trainstation_04` roofs where `<shader>_DX9` bump maps/reflections, `npc_maker` crows/cops, both armoured cars, and
+the gunships now draw. The demo plan's automated route moved to `plugins/hl2-map-extensions/demo/route.json` so
+`test-inputs/routes/` holds only campaign map walks. Windows at run time and Linux are **not tested**. See MODLOG
+"Merge `main` sessions 88 to 90 (`e820a170`) into the map extension branch".
+
+Every replay and every walk through a map fails by itself (2026-12-29, owner's decision) when its log names something the
+map asks for in vain that `test-inputs/expected/gaps/<map>.json` does not explain. The walks are a group of the replays
+(`GROUP=walks`, nine maps, 10 minutes); they also fail for what did not load, a dead player, no level change, and
+whoever walks 8 seconds long on one spot. The build of before the makers' fix fails and names them. See MODLOG
+2026-12-29 and docs/validation.md "Walks".
+
+What the check found is answered: people blink, a scene's cop aims, citizens stay away from the cops' posts, birds keep
+to the places that are switched on, wounds and deaths name who did it, the last level's scripts, materials and solids that
+were missing load. People walk around each other as Source has them do it: nobody is stuck any more at the plaza bench of
+`d1_trainstation_02` (`test_manhacks`). The second armoured car of `d1_trainstation_04` no longer tips over. A dead body
+is drawn whole between two ticks, the likely cause of the owner's odd shots at bodies: **not seen** in the packaged game.
+Barney's 24 health in `d3_c17_09` (`campaign_squad`) are right: that map wounds him itself.
+All 70 gameplay replays, 34 UI replays and nine walks pass (`JOBS=1 python scripts/checks/replays.py`, 25 minutes on a
+Ryzen 7 3700X). Four outcomes were recorded anew, each explained in MODLOG.
+
+146 materials get the bump map, reflection or tint that stands in their shader's DirectX 9 block; before, floors and
+walls of the station had none (`cargo test --locked -p source-assets --lib vmt_vars`). Compared with
+retail in a corridor of 01 and in seven views of 02, 04, 05 and 06.
+
+Floors, walls and roofs with bump-lit light maps are as bright as retail's (`cargo test --locked -p source-assets --lib
+lighting`); before, they were up to 44 % too dark in the sun. Measured on the roof of 04 only.
+
+Barney's helmet looks like retail's all the way to the control room. Open on the six station maps, in this order: models
+lit by lamps that are switched off (133 lamps in 23 maps have a switch that models ignore; seen on the frame of
+Kleiner's teleporter on 05, blue in ours, black in retail), the citizen led away on 01 who steps aside in front of the
+door (retail's does not), a shot body beside retail, Kleiner over the level change from 05 to 06 in retail, and
+then every actor, vehicle, poster and animated prop looked at in both games.
+
+The station maps have their actors back (2026-12-28, from the owner's playtest). Since the merge of PR #5 nothing was
+made that only a maker names: 111 `npc_maker`s in 18 campaign maps, cops' manhacks, crabs in canisters. That gives the
+crows, Kleiner at the window and later Ravenholm's zombies back. Also: Lamarr and the Ichthyosaur, Breen's poster, both
+armoured cars and the gunships of `d1_trainstation_04`, the two men of the cafeteria, blood on bodies; NPCs, doors and
+props cross level changes, and the picture stands still with the LOADING box meanwhile. A sprint ends after a level
+change, and broken wood stops scraping. Run `cargo test --locked -p hl2-simulation --lib -- ai::spawn gunship wash`. See
+MODLOG 2026-12-28.
+
 There is a demo to play (2026-12-28): `objectives load cfg/demo_campaign.json`, about three to six minutes on
 `d1_trainstation_02`, made with a map file of its own; the normal station comes back as it ends or is left. Play it by script
-with `bin/hl2-bevy --map d1_trainstation_02 --background --mute --no-setup --route test-inputs/routes/demo_campaign.json
+with `bin/hl2-bevy --map d1_trainstation_02 --background --mute --no-setup --route plugins/hl2-map-extensions/demo/route.json
 +objectives load cfg/demo_campaign.json`, and run `cargo test --locked -p hl2-map-extensions --lib demo_`. How hard the raid
 is for a person, its sound and Windows are **not tested**. See MODLOG 'A demo that is played: "Here, Lamarr"'.
 
@@ -89,8 +134,8 @@ memory".
 
 `d1_trainstation_03` can be walked to its exit again (2026-12-27): the woman who looks out of the kitchen on the
 first floor lets the player in. `Deactivate` of a busy goal lets everybody go whom the goal names, also when it never
-was active; since the day before such a goal ignored it. Five maps have goals like that, and only this one was walked
-after the fix: `d1_trainstation_06`, `d1_canals_07`, `d1_canals_08` and `ep1_c17_02b` are **not tested**. Run
+was active; since the day before such a goal ignored it. Five maps have goals like that; this one and
+`d1_trainstation_06` were walked after the fix, `d1_canals_07`, `d1_canals_08` and `ep1_c17_02b` are **not tested**. Run
 `cargo test --locked -p hl2-simulation --lib goal_members` and
 `bin/hl2-bevy --mute --map d1_trainstation_03 --route test-inputs/routes/d1_trainstation_03.json --speed 6`. See
 MODLOG "The woman at the kitchen door lets the player in again".
@@ -6245,6 +6290,14 @@ Claude Code desktop, `claude-opus-5-5`. No subagents. New branch `wip/session35-
 - Tests: hl2-simulation 371 (new: settle timing and impact reset; a landed ragdoll rests and an impact wakes it, a forced sleep holds), strict Clippy and fmt clean; hl2-bevy: only the two known release-only should_panic image tests fail (PR #2's, since session 32). Owned suite (HL2_ROOT, --ignored): 63 pass, 0 fail (artifacts/s35/owned-suite.log). Regression artifacts/s35-regression: movement 26/26, weapons 17/17, attention 26/26; finals vs s34-regression: Breen slate 9 px (max 5), the rest identical.
 
 ### Open bugs and issues for future branches (consolidated 2026-10-28, owner request)
+
+Session 88 (MODLOG 2026-12-27):
+- `d1_canals_01a`: a `trigger_multiple` whose parent is a moving `func_tracktrain` (`massacre_machinegun_killtrigger`, at
+  24.9 s, filter `filter_massacre_cop1`) kills two fleeing citizens in retail and never fires in ours. Which part is
+  missing (the moving trigger or its filter) is **not tested**.
+- `env_microphone` never sends `OnHeardSound`; in retail the microphone beside the gunners of `d1_canals_01a` hears the
+  player's shots and wakes them (62.3 s).
+- `d1_canals_01a` is not walked to its exit yet, and the retail walk ends in the gallery: MODLOG has the details.
 
 Session 87 (details in "Current session 87"):
 - Damage that the player's squad does fires no OnDamagedByPlayerSquad; a dropship has no blocker in front of its exit.

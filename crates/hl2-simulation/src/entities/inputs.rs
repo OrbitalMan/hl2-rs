@@ -144,6 +144,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("npc_combine_camera", env::combine_camera),
     ("npc_helicopter", aircraft::helicopter),
     ("npc_combinedropship", aircraft::dropship),
+    (crate::ai::gunship::CLASS, aircraft::gunship),
     ("point_spotlight", env::point_spotlight),
     ("env_shake", env::shake),
     ("script_intro", env::script_intro),
@@ -183,6 +184,9 @@ const HANDLERS: &[(&str, Handler)] = &[
         scene.vehicle_input(d.world, d.id, d.input, d.value != 0.)
     }),
     (crate::apc::CLASS, |scene, d| {
+        scene.car_input(d.world, d.id, (d.input, &d.pending.parameter))
+    }),
+    (crate::vehicles::JEEP, |scene, d| {
         scene.car_input(d.world, d.id, (d.input, &d.pending.parameter))
     }),
     ("npc_vehicledriver", |scene, d| {

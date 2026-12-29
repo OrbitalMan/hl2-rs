@@ -35,6 +35,7 @@ mod loading;
 mod loading_owned_tests;
 #[cfg(test)]
 mod new_game_owned_tests;
+mod not_loaded;
 
 type ResultSlot = assets::work::Work<assets::LoadedMap>;
 struct Job {
@@ -307,8 +308,10 @@ pub fn poll(
     let moved = (&sim.physics, eye - previous_eye);
     loading::carry_state(&job.request, &mut loaded, &mut game, moved);
     loaded.gameplay.consume_attacks();
+    let not_loaded = not_loaded::of(&campaign.metadata, audio.0.map(crate::audio::Audio::errors));
     campaign.history.push(serde_json::json!({"from":game.world.name,"to":loaded.world.name,"direct":job.request.direct,"landmark":job.request.landmark,
-        "arrivals":arrival_report(&loaded),"previous_eye":previous_eye.to_array(),"arrival_eye":eye.to_array(),"inventory":loaded.gameplay.inventory,"previous_time":game.scene.time}));
+        "arrivals":arrival_report(&loaded),"previous_eye":previous_eye.to_array(),"arrival_eye":eye.to_array(),"inventory":loaded.gameplay.inventory,"previous_time":game.scene.time,
+        "not_loaded":not_loaded}));
     loading::record_loaded(&mut campaign, &loaded, &job);
     ui.exec_vfs = Some(loaded.vfs.clone());
     for entity in &old_draws {
@@ -367,6 +370,8 @@ fn carry_player_state(next: &mut gameplay::Gameplay, game: &mut gameplay::Gamepl
     next.player_damage = std::mem::take(&mut game.player_damage);
     next.player_damage
         .rebase_clock(game.scene.time, next.scene.time);
+    // His pace belongs to the suit's power: a sprint that nobody ends would drain it for good.
+    next.body = std::mem::take(&mut game.body).carried();
     next.suit = std::mem::take(&mut game.suit);
     next.suit.rebase_clock(game.scene.time, next.scene.time);
     next.scene.flashlight = std::mem::take(&mut game.scene.flashlight);
@@ -1025,7 +1030,110 @@ mod tests {
 #[cfg(test)]
 mod flashlight_tests {
     use super::*;
-    use hl2_simulation::flashlight::Context;
+    use hl2_simulation::{flashlight::Context, physics::Physics, suit_power::SPRINT_START};
+    use modkit_core::movement::{Input, Player, TICK};
+
+    /// Somebody in the suit who runs over a field.
+    struct Runner {
+        game: gameplay::Gameplay,
+        physics: Physics,
+        player: Player,
+    }
+
+    impl Runner {
+        fn new(time: f64) -> Self {
+            let mut game = gameplay::Gameplay::synthetic(Default::default());
+            game.scene.time = time;
+            game.inventory.suit = true;
+            let mut player = Player::new(glam::Vec3::Z * 64.);
+            player.velocity = glam::Vec3::X * 200.;
+            Self {
+                game,
+                physics: Physics::new(&Default::default()),
+                player,
+            }
+        }
+
+        /// So many ticks with the sprint key up or down; whether he sprints after them.
+        fn run(&mut self, ticks: usize, sprint: bool) -> bool {
+            let mut sprints = false;
+            for _ in 0..ticks {
+                let context = Context {
+                    suit: true,
+                    now: self.game.scene.time,
+                    ..Default::default()
+                };
+                (self.game.scene.flashlight).step(0, true, Some(TICK), context);
+                let input = Input {
+                    sprint,
+                    ..Default::default()
+                };
+                sprints = (self.game)
+                    .before_move(input, &self.player, &self.physics, true)
+                    .sprint;
+                self.game.scene.time += f64::from(TICK);
+            }
+            sprints
+        }
+
+        fn power(&mut self) -> f32 {
+            self.game.scene.flashlight.power().unwrap().power
+        }
+
+        fn starts_heard(&self) -> usize {
+            let sounds = self.game.scene.sounds.iter();
+            sounds.filter(|sound| sound.name == SPRINT_START).count()
+        }
+    }
+
+    #[test]
+    fn a_sprint_goes_on_over_a_level_change_and_ends_with_the_key() {
+        // Ticks for which the key stays down on the new map; 0: it came up while that loaded.
+        for held in [0, 10] {
+            let mut old = Runner::new(100.);
+            assert!(!old.run(1, false) && old.run(200, true));
+            assert_eq!(old.starts_heard(), 1);
+            let before = old.power();
+            assert!((60. ..65.).contains(&before), "{before}");
+
+            let mut next = Runner::new(0.);
+            carry_player_state(&mut next.game, &mut old.game);
+            if held > 0 {
+                assert!(next.run(held, true), "the held key sprints on");
+            }
+            assert!(!next.run(1, false), "and ends it when it comes up");
+            assert_eq!(next.starts_heard(), 0, "no second start");
+            // What the way and the end of the sprint cost, no more.
+            let left = next.power();
+            let spent = before - left;
+            let expected = 12.5 * TICK * held as f32 + 1.25;
+            assert!((spent - expected).abs() < 0.4, "{held}: {spent}");
+
+            // Half a second later it fills again, 12.5 a second.
+            next.run((0.4 / TICK) as usize, false);
+            assert_eq!(next.power(), left);
+            next.run((2.1 / TICK) as usize, false);
+            let filled = next.power() - left;
+            assert!((24. ..27.).contains(&filled), "{held}: {filled}");
+            // A fresh press starts a fresh sprint.
+            assert!(next.run(1, true));
+            assert_eq!(next.starts_heard(), 1);
+        }
+    }
+
+    #[test]
+    fn power_that_ran_out_before_the_change_comes_back_after_it() {
+        let mut old = Runner::new(100.);
+        old.run(1, false);
+        assert!(!old.run((9. / TICK) as usize, true), "eight seconds");
+        let mut next = Runner::new(0.);
+        carry_player_state(&mut next.game, &mut old.game);
+        // The key is still down: that starts nothing, and nothing is spent.
+        assert!(!next.run((2. / TICK) as usize, true));
+        assert!(next.power() > 20., "{}", next.power());
+        next.run(1, false);
+        assert!(next.run(1, true), "a fresh press");
+    }
 
     #[test]
     fn campaign_carries_flashlight_permissions_power_and_rebases_the_clock() {

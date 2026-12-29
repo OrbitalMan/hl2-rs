@@ -1,5 +1,61 @@
 # MODLOG
 
+## 2026-12-29 - Merge `main` sessions 88 to 90 (`e820a170`) into the map extension branch
+
+- Agent/model: Antigravity, Gemini Carbon (Medium). No subagents.
+- Changed:
+  - Merged `main` at `e820a170` (29 commits: sessions 88, 89, and 90), bringing landmark PVS + `trigger_transition`
+    entity transfer and held-frame `LOADING` disc across level changes, sprinting carried across level changes,
+    preloaded hidden templates for `npc_maker` / cop manhacks / canister headcrabs / `generic_actor` (Lamarr),
+    `npc_combinegunship` flight paths / rotor wash / shadows, `prop_vehicle_jeep` static cars and lowered wheel centers
+    of mass, `CAI_LocalNavigator` 36-arc direct-probe sidestepping (`npc/sidestep.rs`), character blinking (`blinks.rs`),
+    `AI_AIM` / `AI_HOLSTER` / `AI_UNHOLSTER`, `HasAnimForActBusy`, `info_node_air_hint` `EnableHint`/`DisableHint`,
+    `trigger_hurt` / `point_hurt` / `SetHealth` self-attacker attribution, skinned blood/bullet marks on bodies,
+    interpolated ragdoll bone poses (`TickBlend::body`), bone-attached child placement on the drawn skeleton,
+    `<shader>_HDR_DX9` / `<shader>_DX9` VMT fallback blocks (`vmt_vars::shader_properties`), `LinearToBumpedLightmap`
+    directional lightmap balancing (`lighting::balanced`), gamma-to-linear `$envmaptint` on non-phong models, and
+    automatic gap/walk verification (`scripts/checks/gaps.py`, `scripts/checks/walks.py`).
+  - Ownership resolutions:
+    - Audio emitters & physics scrapes: `main`'s `audio/emitters.rs` (`Emitters`, `Audio::emitter_request`,
+      `SoundPlayer::patch`, script `ScrapeCue` volume/pitch, and gib emitter tracking) wins, folding in this branch's
+      `!alive(event.entity)` guard in `ScrapeTracker::update` and keyless `player.patch` orphan despawn in
+      `audio/playback.rs::update_player`; dropped duplicate `handle_emitter_request` and `request_mix_class` while
+      retaining both `playback.rs` orphan-patch unit tests against `Audio::emitter_request` and `update_player`.
+    - Static map decals (`assets/static_decals.rs`): `main`'s 5-unit `CDecal::StaticDecal` line trace (`struck_entity`
+      + `attach`, keeping Breen's poster on `secret_door` off the flush wall) wins first, folding in
+      `entity_static_decal` for ambient-lit unlightmapped brush entities and spanning world-wall decals onto adjacent
+      unlightmapped glass panes (`unlightmapped_only = !pieces.is_empty()`) without bleeding onto flush lightmapped
+      doors (`a_wall_decal_spans_onto_unlightmapped_glass_but_not_a_flush_door`).
+    - Act-busy goals (`ai/runtime/actbusy_host.rs`, `goal_inputs.rs`, `tests/busy_spots.rs`): composed both sides'
+      rules (`!busy.hint_unreachable` cooldown on regular and exit hints + `HasAnimForActBusy` rig filter + queue
+      routing through `busy_goal_input` into `force_this_npc`), updated `beside_a_post` with a supporting floor and
+      registered locomotion, and added `leaving_via_goal_input_skips_cooled_down_exit_hint`.
+    - NPC passing: kept `main`'s `CAI_LocalNavigator` `npc/sidestep.rs` for moving evasion alongside this branch's
+      narrow-passage `COND_GIVE_WAY` fallback after 0.6 s of hard `GoalBlockReason::Collision`.
+  - Moved the optional demo route from `test-inputs/routes/demo_campaign.json` to
+    `plugins/hl2-map-extensions/demo/route.json` so core `test-inputs/routes/` holds only campaign map walks, and
+    kept the previous finished/stopped objectives session until `Objectives::map_unloaded` clears it (preserving an
+    incoming `awaiting_map`'s `ending`) so `objectives_rerun` logs the unload clear as expected.
+- Why: owner requested fetching, pulling, and merging `main` (`e820a170`) under the retail-fidelity merge rules.
+- Tested how (Apple M1 Pro, macOS): targeted unit tests across `hl2-bevy`, `hl2-simulation`, `source-assets`,
+  `hl2-debug`, and `hl2-map-extensions`, 88 owned-file (`--ignored`) tests (`source-assets`, `static_decals`,
+  `owned_apc_stays`), maxed-Retina (3456x2168, 4x MSAA, HDR, uncapped, two alternating A-B-B-A runs per side after
+  warmup) frame-time comparison on `d1_trainstation_02` static spawn, `d1_trainstation_04` roofs, and
+  `mixed-crowd.json`, all 113 packaged replay and campaign-walk checks (70 gameplay, 34 UI, 9 map walks),
+  `d1_trainstation_04` street capture, `hl2-map-extensions` live `game-tests/`, Windows cross-target Clippy check,
+  and full workspace validation.
+- Result: all 113 packaged checks and walks pass with zero changed replay outcomes; architecture baseline tightened
+  with zero growth. Maxed-Retina frame times (before `2e239510` -> merged): `d1_trainstation_02` static spawn
+  `6.31 -> 6.43 ms` (+0.12 ms), `mixed-crowd.json` `9.79 -> 9.89 ms` (+0.10 ms; `PostUpdate 5.71 -> 5.63 ms`,
+  `fixed_simulation 4.03 -> 4.20 ms`), and `d1_trainstation_04` roof view `4.24 -> 5.07 ms` (+0.83 ms, attributable
+  to the newly enabled `<shader>_DX9` bump/reflection shaders on 146 materials plus the restored `npc_maker` actors,
+  two armoured cars, and gunships: `instances_loaded 293 -> 297`, `gpu_skinned_meshes 131 -> 139`).
+- Still broken or not tested: Windows at run time and Linux are **not tested**; items noted as open on `d1_trainstation`
+  in `STATUS.md` (switched-off map lamps on models, citizen sidestep on `01`, ragdoll shots beside retail) remain as in
+  `main`.
+- Plugin rules read: yes; exceptions: none.
+- Next: await owner direction on the next backlog or campaign-playtest task.
+
 ## 2026-12-29 - Disable depth test for `kRenderWorldGlow` (`rendermode 9`) `env_sprite` glows
 
 - Agent/model: Antigravity (Gemini family). No subagents.
@@ -608,7 +664,7 @@
   `d1_trainstation_02` picking a cellar chair), `self.hint` was never released and `self.forced` bypassed `next_search`,
   causing an infinite `SCHED_ACTBUSY_START_BUSYING` -> `SCHED_FAIL` loop every tick (7500+ schedule changes).
 - Tested how (M1 Pro, macOS): `cargo test -p hl2-simulation actbusy` (25 passed), 600-frame headless `d1_trainstation_02`
-  run checking `bevy-report.json` (max `schedule_changes` 19 across all NPCs, no spin), and full workspace validation.
+  run checking the run report (max `schedule_changes` 19 across all NPCs, no spin), and full workspace validation.
 - Result: unreachable hints are unlocked, skipped for 30 s so another reachable seat can be picked, and forced searches
   back off cleanly instead of spinning.
 - Still broken or not tested: Windows and Linux are **not tested**.
@@ -1220,6 +1276,273 @@
 - Still broken or not tested: Windows and Linux, and the flashlight shadow of a face that moves, are **not tested** (the replay of that shadow has a masked Metrocop). The other measures of O49 were not run (see its row).
 - Plugin rules read: yes; exceptions: none.
 - Next: O49, the texture upload after the install (80 to 93 ms, traced), then Bevy's own pipelines.
+
+## 2026-12-29 - Surfaces with a bump map are as bright as retail's
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed: the three directional light maps of a bump-lit surface are scaled, texel by texel and colour by colour, so
+  that their mean is the flat light map (`source-assets/src/lighting.rs` `balanced`; Source SDK
+  `utils/vrad/lightmap.cpp` LinearToBumpedLightmap). Until now they were used as the map stores them.
+- Why: on the roofs of `d1_trainstation_04` planks, metal and tiles were darker than in retail while the bricks beside
+  them were right. The dark ones are lit through three light maps, and light from the front gives each of these only
+  1/sqrt(3) of what the surface gets. It concerns every floor, wall and roof of the game with such light maps.
+- Tested how: `cargo test --locked -p source-assets --lib lighting`; five views of 02, 04 and 06 in both games.
+- Result: light of planks, metal in the sun and tiles against retail: 0.58, 0.56, 0.64 before, 0.99, 1.00, 1.00 now;
+  bricks 0.98 as before.
+- Still broken or not tested: where several light styles meet on one surface each is balanced by itself. Other maps were
+  **not looked at**. The work is done when a map loads; its loading time was **not measured**.
+- Next: models lit by lamps that are switched off.
+
+## 2026-12-29 - Walls and floors get the bump maps and reflections of their DirectX 9 block
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed: a material takes the fallback block of its shader for DirectX 9, `<shader>_HDR_DX9` under HDR and else
+  `<shader>_DX9` (`vmt_vars::shader_properties`); until now only terrain and water did.
+- Why: a bright, smooth spot on the floor of the dark corridor before Barney's room in `d1_trainstation_01`, where
+  retail's reflection is broken into speckles. The floor's bump map and the mask of its reflection stand in that block.
+  146 of the game's 5,292 materials have one: 86 surfaces of the maps had no bump map, 46 no reflection, 18 models
+  (the train tracks) another tint.
+- Tested how: `cargo test --locked -p source-assets --lib vmt_vars`; the corridor recorded in both builds beside retail;
+  all walks (what does not load fails them); picture checks.
+- Result: the floor of the corridor looks like retail's.
+  Seven views of `d1_trainstation_02`, `_04`, `_05` and `_06` on such surfaces
+  were compared too: on 06 a smooth white patch on the concrete floor is gone, as in retail; the others hardly change.
+- Still broken or not tested: the materials that only later maps use were **not looked at**. The same views showed that
+  models are lit by lamps that are switched off: the frame of Kleiner's teleporter on 05 is blue in ours and black in
+  retail, where it lights up when the lamp is switched on. The switch (light style) of a map's lamp is read but never used for models; 133 lamps in 23 maps have one.
+  Not fixed yet. The roof of 04 was darker than retail's: fixed the same day (see above). Where a material has both blocks, that HDR's comes first follows from its name.
+  Frame time standing on the plaza of `d1_trainstation_02` (RTX 3070, Ryzen 7 3700X, 1920x1080, three builds in turn):
+  5.80 ms before this session, 5.85 ms before this change, 5.75 ms with it; one single frame of 39 ms in one run of the
+  newest build was not looked into.
+- Next: views of the other station maps beside retail.
+
+## 2026-12-29 - Barney's helmet beside retail
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed: nothing in the code.
+- Why: the owner saw the helmet yellowish and asked for the comparison.
+- Tested how: our walk with Barney to the control room of `d1_trainstation_01`, a picture every 2 s, beside a recording of
+  retail over the same way.
+- Result: the same in both games: yellowish under the lamp of the first corridor, a pale mask in the dark one, taken off
+  in the control room with the back of the helmet staying on.
+- Still broken or not tested: the comparison showed a smooth bright spot on the corridor's floor, fixed the same day (see
+  above).
+- Next: a shot body beside retail.
+
+## 2026-12-29 - The second armoured car of d1_trainstation_04 no longer tips over
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed: the weight of a car's wheels lies where the wheels hang (`Physics::add_wheels`), no longer at the middle of
+  the body, so the car stands lower on the road.
+- Why: retail's second car passes the end of its path 17.2 s after it is sent off (event log of an earlier retail run),
+  ours tipped over in the last bend 16 s after the start and lay at the roadside, trying to drive on, until the level
+  change. The wheels are 400 of its 1,200 kg: it tipped at 0.88 g and met 0.89 g there.
+- Tested how: `cargo test --locked -p hl2-simulation --lib wheels_weigh` and, over the installed map,
+  `cargo test --locked -p hl2-simulation --lib owned_apc_stays -- --ignored`; the events of both cars beside retail's.
+- Result: the car stays upright through the bend and comes to the end of its path. The wheels only lower the centre of mass:
+  a first version also slowed the body's roll on its springs, and a parked car trembled for seconds (macOS CI found it).
+- Still broken or not tested: the cars start 1.5 s later than retail's reach full speed; not watched side by side.
+- Next: the picture of the street in both games.
+
+## 2026-12-29 - A dead body is drawn whole between two ticks
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed: the bones of a body are blended between two ticks together with its place (`TickBlend::body`), and nothing is
+  blended in the tick in which somebody becomes a body.
+- Why: the owner saw odd shots at dead bodies since the merge of PR #5. That merge draws frames between ticks, with the
+  hip blended and the limbs taken from the newer tick: limbs that lay still jumped 66 times a second while a shot moved
+  the hip. The physics did not change: ten shots at one body push it by the same 2 to 3 units in a build of before the
+  merge and in this one.
+- Tested how: `cargo test --locked -p hl2-bevy --lib tick_blend`.
+- Result: a limb that lies still stays in place while the hip moves, at every point between two ticks.
+- Still broken or not tested: **not seen** in the packaged game (unattended captures draw exactly one frame per tick, so
+  they cannot show it), not compared with retail. Cost: one copy of the bones per tick, only while a body moves.
+- Next: the owner's eye, or a recording of the window at more than 66 frames a second.
+
+## 2026-12-29 - People walk around each other the way Source has them do it
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed: a walker looks ahead as far as it goes in a second and, when something stands there, to the front and the
+  sides, and takes the direction with the least against it (`npc/sidestep.rs`; Source SDK `ai_planesolver.cpp`,
+  `ai_localnavigator.cpp`). The old way around 13 or 39 units to one side stays for what is met all the same.
+- Why: people who met face to face beside a bench of `d1_trainstation_02` stepped and stopped for good
+  (`test_manhacks`): one side was the bench, the other needed 43 units.
+- Tested how: `cargo test --locked -p hl2-simulation --lib sidestep`; `ONLY=test_manhacks` of the replays; all walks.
+- Result: `test_manhacks` passes. Four replays have new outcomes: in `soundscapes` a passer-by ends his way before the
+  third label and the map makes the next one ten seconds later, which the check allows now; in `barrier-hum` a passer-by
+  goes through the gate in which the test player stands and moves him aside, as `ShouldPlayerAvoid` has it, so the
+  fixture puts the player back on the line for his second visit; in `door-inputs` one event comes later. In
+  `pistol-breaks-bottle-skin4` a flying shard, whose spin is random, no longer breaks a second bottle.
+  The new check found one fault of this change before it was merged: the citizen led away in `d1_trainstation_01` crept
+  sideways for 18 s, because the speed plan took the way to the waypoint for his step (now the step itself, as
+  `ai_path_adjust_speed_on_immediate_turns` has it).
+- Still broken or not tested: that citizen makes a step of 30 units to the side in front of the door, which costs him
+  1.5 s; retail's walks through behind the policeman (159 units in his first 2.8 s). Two people who stand hull to hull from the start do not get past each other; by the SDK
+  Source's do not either (all directions in front weigh the same). Not watched beside retail.
+- Next: walkers watched beside retail. The plaza's frame time did not change (5.80 ms before, 5.75 ms now).
+
+## 2026-12-29 - What the new check found: people blink, cops aim, smaller gaps closed
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed:
+  - Characters blink (`blinks.rs`): every 1.5 to 4.5 s, sooner when their eyes turn to something else, and when a scene
+    says so (`AI_BLINK`, 13 of the scenes on the way). Before, nobody in the game ever blinked.
+  - `AI_AIM` points an actor's gun (the cop who waves the player to the luggage), `AI_HOLSTER` and `AI_UNHOLSTER` ask
+    nothing of somebody without a weapon.
+  - An act-busy goal sends nobody to a spot his model has no animation for (HasAnimForActBusy): citizens of
+    `d1_trainstation_02` stood at the police's posts.
+  - `info_node_air_hint` takes EnableHint and DisableHint, and birds fly to a place only while it is switched on.
+  - A trigger_hurt, a point_hurt and the map's SetHealth are the attacker themselves, which damage filters ask for, and
+    OnDeath names the killer (`!activator`): `d3_c17_09`'s own Barney is wounded on his roof, and the dying citizens of
+    `d1_canals_01a` cry out. The 5 health that Barney lost in `campaign_squad` are this map's own `barney_pointhurt`
+    (Damage 5, at the start of the map): 24 is right.
+  - A camera with a path but no speed anywhere stands still (`viewcontrol_final` of `d1_trainstation_01`).
+  - Materials without `$basetexture` are black under `$envmap` and white otherwise, as Source's shaders draw them,
+    instead of the error texture; `.phy` files with more than one solid, a newer checksum or a broken text part load;
+    the lamp in Kleiner's lab with an empty coarse level is drawn.
+  - Sounds of flares, sparks and brush doors load before they are played.
+- Why: each stood in a log as asked for in vain, or as not loaded.
+- Tested how: `cargo test --locked -p source-assets -p hl2-simulation -p hl2-bevy --lib`; the walks and replays; ten
+  decals without a surface: three of the places looked at in both games, neither draws one.
+- Result: no unlisted line is left on the way from `d1_trainstation_01` to `d1_canals_01a`. What cannot be answered
+  stands with its reason in `test-inputs/expected/gaps`.
+- Still broken or not tested: blinking, the aiming cop and the lamp are **not compared** with retail yet.
+- Next: look at them beside retail with every actor of the six station maps.
+
+## 2026-12-29 - A run fails by itself when a map asks for something this build does not do
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 90. No subagents.
+- Changed: the game names the map in every `Unimplemented entity input:` line and says more of them: a scene's order that
+  nobody carries out, who or what a scene misses, a maker without a template, a character without a model. Every replay
+  and walk reads the lines; one that `test-inputs/expected/gaps/<map>.json` does not name fails it (`scripts/checks/gaps.py`).
+  Walks are a group of the replays (`GROUP=walks`, `scripts/checks/walks.py`): every route of `test-inputs/routes`, at
+  sixteen times the speed; they also fail for textures, models, sounds, sprites and characters that did not load, for a
+  dead player, when the next level does not come, and for whoever walks eight seconds long within 16 units (the play log names
+  who `left` for that). `PACKAGE=<folder>` checks a build that is there already.
+- Why: `npc_maker.missing-template` stood in every log while 111 makers made nobody, and nobody read it (owner,
+  2026-12-28). The walks were a private script with a list of maps in which `d1_trainstation_04` was missing.
+- Tested how: `python -m unittest discover -s scripts/checks` (14 tests with made-up logs and reports in `test_gaps.py`).
+  The proof: `PACKAGE=<build of before the maker fix> ONLY=walk_d1_trainstation_05` has to fail, the newest build to pass.
+- Result: the old build fails and names `d1_trainstation_05: npc_maker.missing-template`; the newest one reaches the exit without a line.
+- Still broken or not tested: the walks need the installed game, so CI runs only the tests with made-up logs (Windows, macOS, Linux); a
+  line that a list explains stays open until somebody works on it.
+- Next: the canals' own open points, once the station maps are done.
+
+## 2026-12-28 - Replays after the owner's playtest fixes: two outcomes recorded, two open
+
+- Agent/model: Claude Code, claude-opus-5-6
+- Changed: expected outcomes of `door-inputs` and `tictactoe-use-spins-block`.
+- Why: a script that has begun is no longer begun again by its own think from the spawn, so one
+  `scripted_sequence.BeginSequence()` fewer is delivered on `d1_trainstation_02`. The event logs of both builds differ
+  in that line only.
+- Tested how: packaged build of 5a8e2867: 70 gameplay and 34 UI replays, the regression pictures beside those of
+  2026-12-27.
+- Result: 66 gameplay replays pass, the two above pass with their new outcomes; all 34 UI replays pass; the pictures show
+  the same scenes. The strict check of `partition-weapons-final` ends before its script, as on 2026-12-27.
+- Still broken or not tested: `test_manhacks` fails: two people meet face to face beside a bench of the plaza, one wants
+  the seat the other stands on, a third stands behind, and all of them step and stop for good. It is the fault of the
+  citizen at the plaza bench: the steering finds no way past when both sides need more than 39 units or are blocked.
+  `campaign_squad` fails: Barney loses 5 health within 0.4 s of arriving in `d3_c17_09`, since loose things cross level
+  changes; what hits him is **not known** (nobody shoots, nothing lies within 140 units).
+- Next: both faults, before this branch goes to main. A first version of the steering is on `wip/sidestep-20261228`.
+
+## 2026-12-28 - NPCs that only a maker names exist again; the gunships, cars and poster of station 04; Lamarr
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 89. No subagents.
+- Changed: a map keeps a hidden copy of every NPC class that its entities make, not only of those that stand in it: an
+  `npc_maker`'s, the manhacks on a cop's belt, the crabs in a canister. `generic_actor` counts as an NPC template
+  (Lamarr). `npc_combinegunship` flies its paths with its sounds, its wash and its shadow. The wash of every rotor pushes
+  props where it lands instead of in their middle and raises C_RotorWashEmitter's dust. `prop_vehicle_jeep` is loaded
+  and drawn (the two armoured cars of `d1_trainstation_04`). A decal goes to what its line hits first, so Breen's poster
+  hangs on the secret door again.
+- Why: the owner missed all of these. Since the merge of PR #5 maps load only the NPCs they need, and the list left out
+  what is made later: 111 `npc_maker`s in 18 campaign maps made nothing. The end of every run's log said so
+  (`npc_maker.missing-template`); nobody had read it.
+- Tested how (Windows 11, Ryzen 7 3700X, RTX 3070): SDK `cbasehelicopter.cpp`, `npc_combinegunship.cpp`,
+  `c_rotorwash.cpp`, `world.cpp`, `monstermaker.cpp`; unit tests (`ai::spawn`, `gunship`, `wash`, `static_decals`,
+  `npc_makers`); stills of the poster and both cars beside retail; the flyover from one spot in both games; packaged
+  views of the beach and of the laboratory's window.
+- Result: ten crows fly up from Lamarr on the beach, Kleiner stands at his console behind the window, and the
+  Ichthyosaur rises out of the water and bites. The poster and both cars stand where retail has them. Both gunships pass
+  over the roofs; the shadow crosses the same wall as in retail and two pots tumble over the roof (one in retail). The dust
+  is too faint to be seen from that spot in either game.
+- Still broken or not tested: the gunship has no gun and no enemy, and nothing hurts it. The cars' drive to their second
+  place was not looked at. The player's buggy is drawn on the coast now but cannot be entered. The Ichthyosaur only does what
+  the map's script orders. The makers of the other 16 maps are **not tested** in play.
+- Plugin rules read: yes; exceptions: none.
+- Next: the maps with makers in play, Ravenholm (`d1_town_01` to `_05`) first: 77 of the 111 stand there.
+
+## 2026-12-28 - NPCs, doors and props cross level changes; the picture stands still while the next map loads
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 89. No subagents.
+- Changed: every entity that is no brush crosses a level change when the landmark sees it and it touches the landmark's
+  `trigger_transition`; only a `globalname` merges it with one of the next map. Animation, open doors and parents go
+  along. This replaces the merge by name of PR #5. While the next map loads, the last picture stands with its HUD and the installed LOADING box in its middle; the
+  chapter picture and the progress window are for loads from the menu and the console.
+- Why: the owner saw Alyx vanish from `d1_trainstation_04` to `_05`, and the door that a citizen holds shut missing in
+  `_04`. The merge by name of 2026-12-27 lost them. His retail picture shows the box.
+- Tested how (Windows 11, Ryzen 7 3700X, RTX 3070): SDK `triggers.cpp` and `saverestore.cpp`; unit tests
+  (`campaign`, `held_picture`, `loading_disc`, `level_change`); packaged walks over `_03` to `_04`, `_04` to `_05` and
+  `_05` to `_06` at `--speed 5`, the window recorded every 0.12 s; the box beside the owner's retail picture.
+- Result: Alyx walks on in `_05`; the citizen strains at his door in `_04`. The box has retail's place, size and
+  word. No black picture and no loading bar came between the maps. Kleiner does not cross into `_06`: his window
+  room is out of the landmark's sight and solid rock in `_06`, so by the map files he cannot in retail either.
+- Still broken or not tested: ragdolls, `env_fire` and constraints do not cross; followers outside the volume are not
+  fetched. The walks were not repeated in the retail game. `d1_canals` and later level changes are **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: the same look at every later level change of the campaign.
+
+## 2026-12-28 - Cafeteria men, marks on bodies, Barney's helmet, reflections
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 89. No subagents.
+- Changed: a chain of scripted sequences finds its next link at the map's first think, so the two men of the station's
+  cafeteria sit and pace. Blood and bullet marks follow the joints of the body they are on. What hangs from an actor's
+  bone takes the pose that is drawn, not the one of the last tick. The tint of a reflection on a model is converted
+  from gamma as in the SDK's shader.
+- Why: faults the owner found after PR #5. The marks came with its new effect shader; the cafeteria was ours.
+- Tested how: unit tests (`next_script`, `parenting`, `actor_poses`, `effects::material`, `envmap`); packaged walk of
+  `d1_trainstation_01`; the marks on a metrocop in the builds from before PR #5, before and after the fix.
+- Result: both men do what their scripts say. Marks are visible again.
+- Still broken or not tested: the helmet and the lenses were **not compared** with the retail recording. Shots at dead
+  bodies (the owner: "wonkier") are not looked into; a fixture is ready.
+- Plugin rules read: yes; exceptions: none.
+- Next: Barney beside the retail recording, then shots at bodies in the build from before PR #5 and today's.
+
+## 2026-12-28 - A sprint survives a level change; scrapes of broken pieces end
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 89. No subagents.
+- Changed: the player's pace goes over a level change with him and ends when he lets go of the key. The scrape of a
+  broken piece ends when the piece rests or is gone, and plays at its script's own volume.
+- Why: two of the owner's reports: auxiliary power that drains for good after `d1_trainstation_05` to `_06`, and wood
+  that scrapes on forever.
+- Tested how: unit tests that failed before (`transfer`, `scrape`); a packaged walk through `d1_trainstation_06` with
+  its audio events; a packaged walk from `d1_trainstation_05` into `_06` with sprint in its last steps.
+- Result: 92 scrapes began in the walk through `_06`, and all 92 ended. Seventeen seconds after the change into `_06` the
+  suit has full power and nothing draws on it.
+- Still broken or not tested: the walker did not run fast enough at the trigger to count as sprinting, so only the unit
+  test covers a sprint over the change. **Not compared** with retail. About twenty other callers of looping sounds may
+  ignore their script's volume (`WallHealth.LoopingContinueCharge` does).
+- Plugin rules read: yes; exceptions: none.
+- Next: a fixture that holds sprint over the trigger, then the citizen at the plaza bench.
+
+## 2026-12-27 - The playtest walker looks straight up; d1_canals_01a walked past the pit of barnacles
+
+- Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`), session 88. No subagents.
+- Changed: the walker of the routes turns his view up and down to 89 degrees (it was 70). The route of
+  `d1_canals_01a` opens a supply crate for rounds, waits for the burning barrels below the bridge, goes down the
+  slime crouched, shoots the two barnacles above him in short bursts and passes between the others.
+- Why: the barnacles over the pit hang nearly straight above the only place from which they can be hit.
+- Tested how (Windows 11, Ryzen 7 3700X, RTX 3070): eighteen more walks through `d1_canals_01a` at `--speed 6`, the
+  last ones with a build of this change; two walks of its first part in the retail game.
+- Result: the best walk reaches step 206 of 226. There he lets the burning barrels blow up that roll at him, and stands at the edge of the last canal with 92 health, held up by a corner; the route has a way around that corner now, which no walk has reached yet. In retail both walks ended at the machine gun of the
+  gallery: the recorded gun fired 1,618 rounds in one of them and no cop died, so nothing after 70 s could be compared.
+  Up to 68 s both games send the same 117 kinds of outputs; two are missing in ours in every walk: the moving trigger
+  `massacre_machinegun_killtrigger` never kills the two fleeing citizens, and `env_microphone` has no `OnHeardSound`.
+- Still broken or not tested: the exit of `d1_canals_01a`. About one walk in four dies earlier, in fights that differ from
+  run to run. Why the retail gun hits nobody is not known; it is taken for a fault of the retail walker, **not tested**.
+  Clippy, the replays and CI have not been run on this change to the walker.
+- Plugin rules read: yes; exceptions: none.
+- Next: those two outputs, the last canal and the exit, then the gallery in the retail game.
 
 ## 2026-12-27 - Thread priority on Windows measured; d1_canals_01a walked to its barnacle hall
 
