@@ -63,6 +63,7 @@ impl Effects {
             shell_shot_serial: 0,
             shells_ejected: 0,
             shell_draws: 0,
+            extra_beams: Vec::new(),
         }
     }
 }

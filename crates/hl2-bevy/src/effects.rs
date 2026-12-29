@@ -234,8 +234,15 @@ pub struct Effects {
     pose_mismatches: usize,
     observed_decals: usize,
     observed_grenades: usize,
+    /// Additional volumetric spotlight beams submitted by the host or extensions for the current
+    /// frame (rendered with the same cone and glare sprites as map/scanner spotlights).
+    extra_beams: Vec<hl2_simulation::ai::scanner::spotlight::Beam>,
 }
 impl Effects {
+    /// Replaces the current frame's extra volumetric spotlight beams.
+    pub fn set_extra_beams(&mut self, beams: Vec<hl2_simulation::ai::scanner::spotlight::Beam>) {
+        self.extra_beams = beams;
+    }
     /// A loaded decal material (impact textures) by name.
     pub(crate) fn decal_material(&self, name: &str) -> Option<Handle<EffectMaterial>> {
         self.materials.get(name).cloned()

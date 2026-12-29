@@ -30,6 +30,7 @@ pub struct Senses<'w, 's> {
     players: Query<'w, 's, (Entity, &'static mut SoundPlayer)>,
     log: Res<'w, SoundLog>,
     game: Option<ResMut<'w, Gameplay>>,
+    effects: Option<ResMut<'w, hl2_bevy::Effects>>,
 }
 
 enum Wish {
@@ -194,6 +195,10 @@ impl State {
         let lit: BTreeMap<String, Pose> = lit.collect();
         let commands = &mut senses.commands;
         self.abilities.beams.show(commands, &lit, (sim, ui));
+        if let Some(effects) = senses.effects.as_deref_mut() {
+            let beams = self.volumetric_beams(sim);
+            effects.set_extra_beams(beams);
+        }
         if self.abilities.sequences.is_none() {
             // They are all of one model.
             let mut drones = self.roster.drones.iter();
@@ -219,6 +224,58 @@ impl State {
             self.abilities.log.get_or_insert_with(|| (**log).clone());
         }
         lines
+    }
+
+    /// Volumetric glare and light cone beams for visible lit drones, omitted whenever drone
+    /// vision (`drone watch`, `drone picture`) or the player-view veil is active.
+    fn volumetric_beams(
+        &self,
+        sim: &Simulation,
+    ) -> Vec<hl2_simulation::ai::scanner::spotlight::Beam> {
+        if self.veil > 0 || self.pictures.busy() || sim.background_level {
+            return Vec::new();
+        }
+        let eye = Vec3::from_array(sim.view_origin().to_array());
+        let watched = self.roster.watched().map(|d| d.name.as_str());
+        let mut out = Vec::new();
+        for drone in &self.roster.drones {
+            if !drone.flashlight || watched == Some(drone.name.as_str()) {
+                continue;
+            }
+            let origin = drone.body.pose.origin + drone.body.bob();
+            if origin.distance(eye) < super::IN_THE_FACE {
+                continue;
+            }
+            let (start, forward) = match self.light_poses.get(&drone.name) {
+                Some(&(local_pos, local_rot)) => {
+                    let rot = drone.body.pose.rotation();
+                    let fwd = (rot * local_rot) * Vec3::X;
+                    (origin + rot * local_pos, fwd)
+                }
+                None => {
+                    let fwd = drone.body.pose.forward();
+                    (origin + fwd * 12.5, fwd)
+                }
+            };
+            const REACH: f32 = hl2_simulation::ai::scanner::spotlight::DEFAULT_REACH;
+            let end = sim
+                .physics
+                .impact_ray(start, forward, REACH)
+                .map_or(start + forward * REACH, |hit| hit.position);
+            let width = 32. * (start.distance(end) / REACH).clamp(0.25, 1.);
+            out.push(hl2_simulation::ai::scanner::spotlight::Beam {
+                entity: usize::MAX,
+                start,
+                end,
+                width,
+                end_width: width,
+                color: [255; 3],
+                intensity: 24.,
+                halo_size: 32.,
+                halo_hdr: 0.75,
+            });
+        }
+        out
     }
 
     /// `None` while the sounds are not there yet.

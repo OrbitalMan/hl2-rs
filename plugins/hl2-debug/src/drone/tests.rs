@@ -450,7 +450,23 @@ fn portal_core_tail_eye_and_color_orders_parse() {
     assert_eq!(order_of("eye claude off"), Order::Eye(Eye::Off));
     assert_eq!(
         order_of("eye claude 0 255 255"),
-        Order::Eye(Eye::Color([0., 1., 1.]))
+        Order::Eye(Eye::Color([0., 1., 1., 1.]))
+    );
+    assert_eq!(
+        order_of("eye claude 0 255 255 0.5"),
+        Order::Eye(Eye::Color([0., 1., 1., 0.5]))
+    );
+    assert_eq!(order_of("eye claude size 1.5"), Order::EyeSize(1.5));
+    assert_eq!(order_of("eye_size claude default"), Order::EyeSize(1.0));
+    assert_eq!(order_of("glow_color claude off"), Order::GlowColor(None));
+    let Order::GlowColor(Some(glow)) = order_of("glow claude 255 0 0 0.5") else {
+        panic!("glow_color");
+    };
+    assert!((glow[0] - 0.5).abs() < 1e-4 && glow[1] < 1e-4 && glow[2] < 1e-4);
+    assert_eq!(order_of("debug_light claude"), Order::DebugLight);
+    assert_eq!(
+        parse(&["debug_light".into(), "clear".into()]).unwrap(),
+        Command::DebugLightClear
     );
     assert_eq!(order_of("color claude theme"), Order::Color(None));
     assert_eq!(
@@ -470,6 +486,7 @@ fn portal_core_tail_eye_and_color_orders_parse() {
             && (subtle[2] - 0.5).abs() < 0.01,
         "{subtle:?}"
     );
-    assert_eq!(Eye::Theme.color(Theme::Agy), Some(Theme::Agy.eye()));
+    let [r, g, b] = Theme::Agy.eye();
+    assert_eq!(Eye::Theme.color(Theme::Agy), Some([r, g, b, 1.]));
     assert_eq!(Eye::Off.color(Theme::Agy), None);
 }

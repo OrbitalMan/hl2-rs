@@ -1,5 +1,26 @@
 # MODLOG
 
+## 2026-12-29 - Add drone `debug_light`, flashlight glare/cone, `glow_color`, centered RGBA/sized eye, and default animations
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `LooseModels::attachment_pose` and `LooseModel::glow_tint` (`crates/hl2-bevy/src/loose_models.rs`,
+  `moving.rs`) for animated attachment tracking and `$selfillum`-masked glow tinting; added `Effects::set_extra_beams`
+  and re-exported `Effects` (`crates/hl2-bevy/src/effects.rs`, `initial.rs`, `shots.rs`, `lib.rs`); wired
+  `drone debug_light <name|clear>` with pinned ray display, retail City Scanner volumetric flashlight cone and glare
+  halo on the `"light"` attachment (omitted during `drone watch`, `drone picture`, and player-view veil so it never
+  obstructs drone vision), centered front-lens eye dot on the `"eyes"` attachment with RGBA brightness and
+  `eye size` / `eye_size` radius scaling, `drone glow_color` / `drone glow` (`$selfillum` mask tinting), and automatic
+  default `idle` animation switching to `inspect1` whenever the flashlight is on (`plugins/hl2-debug/src/drone.rs`,
+  `drone/tests.rs`, `overlay.rs`, `bevy/drones.rs`, `bevy/drones/abilities.rs`, `prompt/commands.md`).
+- Why: owner requested `drone debug_light`, retail-style flashlight glare/cone invisible to drone vision, fixed eye
+  alignment with RGBA intensity and size, `$selfillum` `glow_color`, and default `idle`/`inspect1` animations.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --lib portal_core`, `cargo test -p hl2-bevy --lib loose_models`,
+  live `d1_trainstation_02` capture verifying `drone debug_light`, flashlight glare + `inspect1`, `glow_color`, and
+  centered eye placement, packaged `hl2-bevy` build, and full workspace checks.
+- Result: unit tests, live capture, build, and full workspace checks pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Allow returning map `prop_dynamic` entities to hot-swap live
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

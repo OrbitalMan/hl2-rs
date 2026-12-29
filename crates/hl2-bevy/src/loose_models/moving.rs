@@ -174,6 +174,18 @@ impl Moving {
         Some((translation, rotation))
     }
 
+    /// The current animated pose `(position, rotation)` of `attachment` in model space.
+    pub(super) fn attachment_pose(
+        &self,
+        bones: &Bones,
+        name: &str,
+    ) -> Option<(glam::Vec3, glam::Quat)> {
+        let attachment = self.rig.attachment(name)?;
+        let matrix = self.rig.attachment_matrix(&bones.last_pose, attachment)?;
+        let (_, rotation, translation) = matrix.to_scale_rotation_translation();
+        Some((translation, rotation))
+    }
+
     /// Marks every bone named in `hidden` (case-insensitive) and all of its descendants.
     fn hidden_mask(&self, hidden: &[String]) -> Vec<bool> {
         let mut mask: Vec<bool> = self

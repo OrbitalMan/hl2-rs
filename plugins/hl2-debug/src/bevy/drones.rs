@@ -48,8 +48,12 @@ struct State {
     silhouette: Option<Silhouette>,
     silhouette_core: Option<Silhouette>,
     contours: BTreeMap<String, Contour>,
-    /// Live animated `Scanner.Eye` bone pose in model space, per drone.
+    /// Live animated `"eyes"` attachment (front lens) pose in model space.
     eye_poses: BTreeMap<String, (Vec3, glam::Quat)>,
+    /// Live animated `"light"` attachment (top lamp) pose in model space, for flashlight cone/glare.
+    light_poses: BTreeMap<String, (Vec3, glam::Quat)>,
+    /// Pinned `drone debug_light` ray probe, cleared with `drone debug_light clear` or map change.
+    light_probe: Option<crate::geometry::light::LightProbe>,
     /// Frames the drones have been out of sight for a picture of the player's view.
     veil: u8,
     /// Seconds the drones have been there, for what moves on the screen.
@@ -163,32 +167,20 @@ fn fly(
     });
     let eye = Vec3::from_array(sim.view_origin().to_array());
     for drone in &state.roster.drones {
-        let body = &drone.body;
-        let playing = drone.sequence.as_ref().map(|(sequence, seconds)| Playing {
-            sequence: sequence.clone(),
-            seconds: *seconds,
-        });
-        let model = LooseModel {
-            model: MODEL.to_owned(),
-            origin: body.pose.origin + body.bob(),
-            rotation: body.pose.rotation(),
-            tint: drone.color.unwrap_or_else(|| drone.theme.tint()),
-            // From inside it would cover the view.
-            visible: state.veil == 0
-                && watched.as_ref() != Some(&drone.name)
-                && body.pose.origin.distance(eye) >= IN_THE_FACE
-                && !sim.background_level,
-            playing,
-            hidden_bones: if drone.tail {
-                Vec::new()
-            } else {
-                vec!["Scanner.Tail".to_owned()]
-            },
-        };
+        let visible = state.veil == 0
+            && watched.as_ref() != Some(&drone.name)
+            && drone.body.pose.origin.distance(eye) >= IN_THE_FACE
+            && !sim.background_level;
         let key = model_name(&drone.name);
-        models.show(&key, model);
-        if let Some(eye_pose) = models.bone_pose(&key, "Scanner.Eye") {
+        models.show(&key, loose_model(drone, visible, state.clock));
+        if let Some(eye_pose) = models
+            .attachment_pose(&key, "eyes")
+            .or_else(|| models.bone_pose(&key, "Scanner.Eye"))
+        {
             state.eye_poses.insert(drone.name.clone(), eye_pose);
+        }
+        if let Some(light_pose) = models.attachment_pose(&key, "light") {
+            state.light_poses.insert(drone.name.clone(), light_pose);
         }
         if state.silhouette.is_none() {
             let triangles = models.triangles(&key);
@@ -204,6 +196,38 @@ fn fly(
     let told = state.use_abilities(&mut senses, (&sim, &console), &models);
     for line in state.pictures.step(&mut views).into_iter().chain(told) {
         console.source.log(line);
+    }
+}
+
+fn loose_model(drone: &drone::Drone, visible: bool, clock: f64) -> LooseModel {
+    let body = &drone.body;
+    let playing = drone
+        .sequence
+        .as_ref()
+        .map(|(sequence, seconds)| Playing {
+            sequence: sequence.clone(),
+            seconds: *seconds,
+        })
+        .or_else(|| {
+            let seq = if drone.flashlight { "inspect1" } else { "idle" };
+            Some(Playing {
+                sequence: seq.to_owned(),
+                seconds: clock as f32,
+            })
+        });
+    LooseModel {
+        model: MODEL.to_owned(),
+        origin: body.pose.origin + body.bob(),
+        rotation: body.pose.rotation(),
+        tint: drone.color.unwrap_or_else(|| drone.theme.tint()),
+        glow_tint: drone.glow_color,
+        visible,
+        playing,
+        hidden_bones: if drone.tail {
+            Vec::new()
+        } else {
+            vec!["Scanner.Tail".to_owned()]
+        },
     }
 }
 
@@ -231,6 +255,7 @@ impl State {
             self.abilities.forget(name);
             self.contours.remove(name);
             self.eye_poses.remove(name);
+            self.light_poses.remove(name);
             self.answers.retain(|(drone, _), _| drone != name);
         }
         gone
@@ -263,6 +288,10 @@ impl State {
             Command::WatchOff => {
                 self.roster.watch(None);
                 format!("{PREFIX} watch off")
+            }
+            Command::DebugLightClear => {
+                self.light_probe = None;
+                format!("{PREFIX} debug_light cleared")
             }
             Command::Order(name, Order::Picture { quality, force }) if name == drone::PLAYER => {
                 self.picture((&name, quality), (sim, game), player(sim), force)?
@@ -316,7 +345,30 @@ impl State {
             Order::Keep(keep) => drone.temporary = !keep,
             Order::Tail(tail) => drone.tail = tail,
             Order::Eye(eye) => drone.eye = eye,
+            Order::EyeSize(size) => drone.eye_size = size,
             Order::Color(color) => drone.color = color,
+            Order::GlowColor(glow) => drone.glow_color = glow,
+            Order::DebugLight => {
+                let Some(probe) = crate::geometry::light::probe(
+                    &game.world,
+                    &game.scene.states,
+                    pose.origin,
+                    pose.forward(),
+                ) else {
+                    return Ok(drone::told(
+                        "debug_light",
+                        json!({"name": name, "hit": false}),
+                    ));
+                };
+                let told = json!({
+                    "name": name,
+                    "hit": true,
+                    "point": probe.hit.to_array(),
+                    "lines": probe.lines,
+                });
+                self.light_probe = Some(probe);
+                return Ok(drone::told("debug_light", told));
+            }
             Order::Pos => {}
             Order::Watch => {
                 self.roster.watch(Some(&name));
@@ -509,7 +561,10 @@ impl RuntimeExtension for Drones {
     fn present_under_ui(&mut self, context: &mut Context<'_>, hud: &mut Hud) {
         let mut state = self.hangar.state();
         let state = &mut *state;
-        if state.roster.drones.is_empty() || state.veil > 0 || context.simulation.background_level {
+        if (state.roster.drones.is_empty() && state.light_probe.is_none())
+            || state.veil > 0
+            || context.simulation.background_level
+        {
             return;
         }
         let (Some(ui), Some(view)) = (context.console.as_deref(), hud.world_view()) else {
@@ -518,6 +573,10 @@ impl RuntimeExtension for Drones {
         let size = [hud.source.canvas.width(), hud.source.canvas.height()];
         let camera = geometry::camera(view, size.map(|v| v as u32));
         let painter = crate::painter(&ui.source);
+        if let Some(probe) = &state.light_probe {
+            let (lines, labels) = crate::geometry::light::project(probe, &camera);
+            painter.draw_light_probe(&lines, &labels);
+        }
         // A camera of the map goes before a drone's.
         let shown = self.view.is_some() && context.simulation.view_control == self.view;
         let watched = (state.roster.watched().filter(|_| shown)).map(|d| d.name.as_str());
@@ -545,11 +604,16 @@ impl RuntimeExtension for Drones {
             }
             let wall = || (context.simulation.physics).impact_ray(camera.origin, along, away);
             let lost = away > PLAIN_SIGHT || wall().is_some();
-            if !lost && let Some(eye_rgb) = drone.eye.color(drone.theme) {
+            if !lost && let Some(eye_rgba) = drone.eye.color(drone.theme) {
                 let (eye_pos, eye_forward) = match state.eye_poses.get(&drone.name) {
                     Some(&(local_pos, local_rot)) => {
-                        let fwd = (body.pose.rotation() * local_rot) * Vec3::X;
-                        (origin + body.pose.rotation() * local_pos + fwd * 4.0, fwd)
+                        let rot = body.pose.rotation() * local_rot;
+                        let fwd = rot * Vec3::X;
+                        let up = rot * Vec3::Z;
+                        (
+                            origin + body.pose.rotation() * local_pos + fwd * 1.5 - up * 2.0,
+                            fwd,
+                        )
                     }
                     None => {
                         let fwd = body.pose.rotation() * Vec3::X;
@@ -566,8 +630,8 @@ impl RuntimeExtension for Drones {
                     } else {
                         1.0
                     };
-                    let radius = (280. / away).clamp(2.5, 16.) * painter.scale;
-                    painter.draw_core_eye(eye_at, radius, eye_rgb, pulse);
+                    let radius = (280. / away).clamp(2.5, 16.) * drone.eye_size * painter.scale;
+                    painter.draw_core_eye(eye_at, radius, eye_rgba, pulse);
                 }
             }
             let silhouette = match drone.tail {
@@ -596,6 +660,7 @@ impl RuntimeExtension for Drones {
         state.answers.clear();
         state.pictures.forget_all();
         state.abilities.map_changed();
+        state.light_probe = None;
         state.survey = Survey::default();
     }
 

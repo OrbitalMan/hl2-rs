@@ -37,6 +37,8 @@ pub struct LooseModel {
     pub rotation: glam::Quat,
     /// Linear; above 1 brightens.
     pub tint: [f32; 3],
+    /// Optional linear tint override for `$selfillum`-masked glow areas.
+    pub glow_tint: Option<[f32; 3]>,
     pub visible: bool,
     /// The sequence it is in; `None` for how it stands otherwise.
     pub playing: Option<Playing>,
@@ -109,6 +111,23 @@ impl LooseModels {
         };
         moving.bone_pose(bones, bone)
     }
+    /// The current animated pose `(position, rotation)` of `attachment` in model space for `name`.
+    pub fn attachment_pose(
+        &self,
+        name: &str,
+        attachment: &str,
+    ) -> Option<(glam::Vec3, glam::Quat)> {
+        let shown = self.shown.get(name)?;
+        let bones = shown.bones.as_ref()?;
+        let Parts::Ready {
+            moving: Some(moving),
+            ..
+        } = self.parts.get(&shown.model)?
+        else {
+            return None;
+        };
+        moving.attachment_pose(bones, attachment)
+    }
     /// The sequences the model of `name` can play by itself, in its own order, once it is read.
     pub fn sequences(&self, name: &str) -> Option<&[Sequence]> {
         match self.parts.get(&self.wanted.get(name)?.model)? {
@@ -129,11 +148,14 @@ pub type Triangles = Arc<[[glam::Vec3; 3]]>;
 struct Shown {
     model: String,
     draws: Draws,
+    /// Original `$selfillumtint` per draw material, so `glow_tint: None` restores it.
+    base_self_illum: Vec<Vec3>,
     /// Of a model in a sequence.
     bones: Option<Bones>,
     /// Where it was lit last.
     lit: Option<glam::Vec3>,
     tint: [f32; 3],
+    glow_tint: Option<[f32; 3]>,
 }
 
 type Slot = Arc<Mutex<Option<Result<Loaded, String>>>>;
@@ -269,14 +291,24 @@ fn present(
             };
             let skeleton = bones.as_ref().map(|bones| &bones.skeleton);
             let draws = spawn(&mut commands, (ready, skeleton), &mut materials, transform);
+            let base_self_illum = draws
+                .iter()
+                .map(|(_, mat)| {
+                    materials
+                        .get(mat)
+                        .map_or(Vec3::ONE, |m| m.self_illum.truncate())
+                })
+                .collect();
             shown.insert(
                 name.clone(),
                 Shown {
                     model: wanted.model.clone(),
                     draws,
+                    base_self_illum,
                     bones,
                     lit: None,
                     tint: wanted.tint,
+                    glow_tint: wanted.glow_tint,
                 },
             );
         }
@@ -305,27 +337,40 @@ fn present(
             }
         }
         let moved = (shown.lit).is_none_or(|at| at.distance_squared(wanted.origin) >= 1.);
-        if moved || shown.tint != wanted.tint {
-            (shown.lit, shown.tint) = (Some(wanted.origin), wanted.tint);
-            paint_shown(&shown.draws, wanted, &game, &mut materials);
+        if moved || shown.tint != wanted.tint || shown.glow_tint != wanted.glow_tint {
+            shown.lit = Some(wanted.origin);
+            shown.tint = wanted.tint;
+            shown.glow_tint = wanted.glow_tint;
+            paint_shown(shown, wanted, &game, &mut materials);
         }
     }
 }
 
 fn paint_shown(
-    draws: &Draws,
+    shown: &Shown,
     wanted: &LooseModel,
     game: &Gameplay,
     materials: &mut Assets<SourceMaterial>,
 ) {
     let light = (game.world.lighting.as_deref())
         .map(|l| rendering::ModelLighting::from_state(&l.state_at(wanted.origin), false));
-    for (_, material) in draws {
+    for ((_, material), &base_glow) in shown.draws.iter().zip(&shown.base_self_illum) {
         if let Some(mut material) = materials.get_mut(material) {
             if let Some(light) = &light {
                 material.lighting = *light;
             }
             material.tint = Vec3::from_array(wanted.tint).extend(material.tint.w);
+            if material.self_illum.w > 0.5 {
+                let glow = match wanted.glow_tint {
+                    Some([r, g, b]) => Vec3::new(
+                        r / wanted.tint[0].max(0.05),
+                        g / wanted.tint[1].max(0.05),
+                        b / wanted.tint[2].max(0.05),
+                    ),
+                    None => base_glow,
+                };
+                material.self_illum = glow.extend(material.self_illum.w);
+            }
         }
     }
 }
@@ -477,6 +522,7 @@ mod tests {
             origin: glam::Vec3::X * x,
             rotation: glam::Quat::IDENTITY,
             tint: [1.; 3],
+            glow_tint: None,
             visible: true,
             playing: None,
             hidden_bones: Vec::new(),
