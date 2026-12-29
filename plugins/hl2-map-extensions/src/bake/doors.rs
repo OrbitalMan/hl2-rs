@@ -155,14 +155,21 @@ impl Numbers {
 impl Lit {
     /// Door paths that can contribute even when there are no new faces. A look
     /// crossing two doors also sees the first door open with the second shut.
-    fn paths(&self) -> Vec<Open> {
+    fn paths(&self, of: u16) -> Vec<Open> {
         let mut paths = Vec::new();
         let mut note = |open: Open| {
             if !paths.contains(&open) {
                 paths.push(open);
             }
         };
-        self.through.iter().for_each(|(open, _)| note(*open));
+        if of == 0 {
+            self.through.iter().for_each(|(open, _)| note(*open));
+        } else {
+            self.switched
+                .iter()
+                .filter(|(k, _)| k.of == of && k.open != Open::NO)
+                .for_each(|(k, _)| note(k.open));
+        }
         for crossing in &self.crossings {
             let past = crossing.doors.into_iter().flatten();
             let past = past.fold(Open::NO, |all, door| {
@@ -170,14 +177,16 @@ impl Lit {
                 note(path);
                 path
             });
-            for (known, _) in crossing.hits.iter().flat_map(|hit| &hit.known) {
-                note(*known);
-                for (a, b) in past
-                    .doors()
-                    .flat_map(|a| known.doors().map(move |b| (a, b)))
-                {
-                    let both = Open::NO.with(a).and_then(|open| open.with(b));
-                    both.filter(|_| a != b).into_iter().for_each(&mut note);
+            if of == 0 {
+                for (known, _) in crossing.hits.iter().flat_map(|hit| &hit.known) {
+                    note(*known);
+                    for (a, b) in past
+                        .doors()
+                        .flat_map(|a| known.doors().map(move |b| (a, b)))
+                    {
+                        let both = Open::NO.with(a).and_then(|open| open.with(b));
+                        both.filter(|_| a != b).into_iter().for_each(&mut note);
+                    }
                 }
             }
         }
@@ -255,6 +264,16 @@ impl Solved {
 
 impl Gather<'_> {
     pub(super) fn solved(&self, lit: &[Lit], shines: &[Option<f32>], shut: Vec<Vec3>) -> Solved {
+        self.solved_of(lit, shines, shut, 0)
+    }
+
+    pub(super) fn solved_of(
+        &self,
+        lit: &[Lit],
+        shines: &[Option<f32>],
+        shut: Vec<Vec3>,
+        of: u16,
+    ) -> Solved {
         let count = self.scene.doors() as u16;
         let mut solved = Solved {
             shut,
@@ -263,13 +282,14 @@ impl Gather<'_> {
         };
         for door in 0..count {
             let open = Open([Some(door), None]);
-            let (light, _) = self.more_everywhere(lit, shines, (&solved, open), NONE);
+            let (light, _) = self.more_everywhere(lit, shines, (&solved, open, of), NONE);
             solved.open.push((open, light));
         }
         for a in 0..count {
             for b in a + 1..count {
                 let open = Open([Some(a), Some(b)]);
-                let (light, most) = self.more_everywhere(lit, shines, (&solved, open), PAIR_SHOWS);
+                let (light, most) =
+                    self.more_everywhere(lit, shines, (&solved, open, of), PAIR_SHOWS);
                 let follow = most > PAIR_SHOWS;
                 if !follow && most > NONE {
                     solved.faint.push(open);
@@ -288,7 +308,7 @@ impl Gather<'_> {
         &self,
         lit: &[Lit],
         shines: &[Option<f32>],
-        (solved, open): (&Solved, Open),
+        (solved, open, of): (&Solved, Open, u16),
         enough: f32,
     ) -> (Vec<Vec3>, f32) {
         let parts = solved.parts(open);
@@ -299,7 +319,7 @@ impl Gather<'_> {
         let all: Vec<_> = lit.iter().zip(shines).collect();
         let takes = |own: Option<f32>| 1. - own.unwrap_or(0.).min(1.);
         let first = in_parallel(&all, |(lit, own)| {
-            self.enters(lit, &up, (&parts, open))[0] * takes(**own)
+            self.enters(lit, &up, (&parts, open, of))[0] * takes(**own)
         });
         let most = first
             .iter()
@@ -331,10 +351,20 @@ impl Gather<'_> {
         &self,
         lit: &Lit,
         weights: &Weights,
-        (parts, open): (&[(Open, &[Vec3])], Open),
+        (parts, open, of): (&[(Open, &[Vec3])], Open, u16),
     ) -> Texel {
-        let straight = lit.through.iter().find(|(o, _)| *o == open);
-        let mut sum = straight.map_or_else(Texel::default, |(_, light)| *light);
+        let mut sum = if of == 0 {
+            lit.through
+                .iter()
+                .find(|(o, _)| *o == open)
+                .map_or_else(Texel::default, |(_, light)| *light)
+        } else {
+            let key = Key { of, open };
+            lit.switched
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map_or_else(Texel::default, |(_, light)| *light)
+        };
         for crossing in lit
             .crossings
             .iter()
@@ -342,13 +372,17 @@ impl Gather<'_> {
         {
             let with = |state: Open| {
                 let hit = crossing.hit(state);
-                let known = hit.known.iter().filter(|(o, _)| o.within(state));
-                let known = known.map(|(_, light)| *light).sum::<Vec3>();
                 let parts = parts.iter().filter(|(o, _)| o.within(state));
                 let new = hit.open.map_or(Vec3::ZERO, |(texel, reflects)| {
                     parts.map(|(_, light)| light[texel as usize]).sum::<Vec3>() * reflects
                 });
-                hit.light + known + new
+                if of == 0 {
+                    let known = hit.known.iter().filter(|(o, _)| o.within(state));
+                    let known = known.map(|(_, light)| *light).sum::<Vec3>();
+                    hit.light + known + new
+                } else {
+                    new
+                }
             };
             // More than with each of them alone, which counts what there is with none twice.
             let fewer = open.doors().map(|door| {
@@ -360,8 +394,10 @@ impl Gather<'_> {
                 more += with(Open::NO);
             }
             // The plain look has this of the closed door already.
-            let shut = crossing.hits[0].known.iter().filter(|(o, _)| *o == open);
-            more -= shut.map(|(_, light)| *light).sum::<Vec3>();
+            if of == 0 {
+                let shut = crossing.hits[0].known.iter().filter(|(o, _)| *o == open);
+                more -= shut.map(|(_, light)| *light).sum::<Vec3>();
+            }
             add(
                 &mut sum,
                 more,
@@ -380,19 +416,31 @@ impl Gather<'_> {
         solved: &Solved,
         shut: &Texel,
     ) -> Parts {
+        self.through_of(lit, normals, solved, shut, 0)
+    }
+
+    /// The layers of light of style `of` that a texel has through doors, over its closed light.
+    pub(super) fn through_of(
+        &self,
+        lit: &Lit,
+        normals: &Normals,
+        solved: &Solved,
+        shut: &Texel,
+        of: u16,
+    ) -> Parts {
         if solved.open.is_empty() {
             return Parts::new();
         }
         let weights = self.weights(normals);
         let mut raw = Vec::<(Open, Texel)>::new();
-        let paths = lit.paths();
+        let paths = lit.paths(of);
         for (open, own) in &solved.open {
             if own.is_empty() && !paths.contains(open) {
                 continue;
             }
             let parts = solved.parts(*open);
             // `own` counts in what is seen through the doors, and in what is seen anyway.
-            let mut light = self.enters(lit, &weights, (&parts, *open));
+            let mut light = self.enters(lit, &weights, (&parts, *open, of));
             if !own.is_empty() {
                 for (look, handed) in handed_on(lit, own, *open, false) {
                     add(&mut light, handed, &weights, self.looks[usize::from(look)]);
@@ -415,7 +463,7 @@ impl Gather<'_> {
             if open.count() == 2 {
                 light = plus(light, &whole(Open::NO), 1.);
             }
-            (Key { of: 0, open: *open }, light)
+            (Key { of, open: *open }, light)
         };
         raw.iter().map(layer).collect()
     }
@@ -451,4 +499,222 @@ fn passed(lit: &Lit, light: &[Vec3], open: Open) -> Vec3 {
     handed_on(lit, light, open, true)
         .map(|(_, light)| light)
         .sum()
+}
+
+/// A rotating door leaf's open pose(s), for relighting its faces when it swings open.
+pub(super) struct RotatingLeaf {
+    pub(super) door: u16,
+    origin: Vec3,
+    /// One rotation for one-way doors, two (+angle, -angle) for two-way doors.
+    rotations: [Option<glam::Quat>; 2],
+    bounds: crate::geometry::Aabb,
+}
+
+impl RotatingLeaf {
+    /// All rotating door leaves in `world` that close off light.
+    pub(super) fn all(world: &World) -> Vec<Self> {
+        let doors = Doors::of(&world.entities);
+        let mut leaves = Vec::new();
+        for e in &world.entities {
+            if e.class() != "func_door_rotating" {
+                continue;
+            }
+            let Some(door) = doors.number(e) else {
+                continue;
+            };
+            let Some(model) = e
+                .get("model")
+                .and_then(|m| m.strip_prefix('*'))
+                .and_then(|m| m.parse::<usize>().ok())
+                .and_then(|id| world.brush_models.iter().find(|b| b.id == id))
+            else {
+                continue;
+            };
+            let origin = e.origin();
+            let bounds = crate::geometry::Aabb {
+                min: model.mins + origin,
+                max: model.maxs + origin,
+            }
+            .expanded(0.2);
+            let flags = e
+                .get("spawnflags")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(0);
+            let distance = e
+                .get("distance")
+                .and_then(|s| s.parse::<f32>().ok())
+                .unwrap_or(90.)
+                .to_radians();
+            let angle = distance * if flags & 2 != 0 { -1. } else { 1. };
+            let axis = if flags & 64 != 0 {
+                Vec3::X
+            } else if flags & 128 != 0 {
+                Vec3::Y
+            } else {
+                Vec3::Z
+            };
+            let primary = glam::Quat::from_axis_angle(axis, angle);
+            let other = (e.get("opens_away") == Some("1"))
+                .then(|| glam::Quat::from_axis_angle(axis, -angle));
+            leaves.push(Self {
+                door,
+                origin,
+                rotations: [Some(primary), other],
+                bounds,
+            });
+        }
+        leaves
+    }
+
+    pub(super) fn contains_surface(&self, surface: &modkit_core::Surface) -> bool {
+        !surface.vertices.is_empty()
+            && surface.vertices.iter().all(|v| {
+                v.position.cmpge(self.bounds.min).all() && v.position.cmple(self.bounds.max).all()
+            })
+    }
+}
+
+impl Gather<'_> {
+    /// Adds open-pose lighting deltas for every texel belonging to a rotating door leaf so its
+    /// faces smoothly adopt the lighting of the room they swing into when open.
+    pub(super) fn apply_open_leaves(
+        &self,
+        world: &World,
+        texels: &[(u32, u16, u16)],
+        closed_steady: &[Texel],
+        (solved, bounced): (&Solved, &[(u16, Solved)]),
+        through: &mut [Parts],
+    ) {
+        let leaves = RotatingLeaf::all(world);
+        if leaves.is_empty() {
+            return;
+        }
+        let slot_leaf: Vec<Option<usize>> = self
+            .slots
+            .iter()
+            .map(|slot| {
+                let surface = &world.surfaces[slot.surface];
+                leaves
+                    .iter()
+                    .position(|leaf| leaf.contains_surface(surface))
+            })
+            .collect();
+        let leaf_texels: Vec<(usize, usize, u16, u16, usize)> = texels
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, &(n, i, j))| {
+                let leaf = slot_leaf[n as usize]?;
+                Some((idx, n as usize, i, j, leaf))
+            })
+            .collect();
+        if leaf_texels.is_empty() {
+            return;
+        }
+        let updates = in_parallel(&leaf_texels, |&(idx, n, i, j, leaf_idx)| {
+            let deltas = self.open_leaf_deltas(
+                &leaves[leaf_idx],
+                &self.slots[n],
+                (usize::from(i), usize::from(j)),
+                (closed_steady[idx], &through[idx]),
+                (solved, bounced),
+            );
+            (idx, deltas)
+        });
+        for (idx, deltas) in updates {
+            let parts = &mut through[idx];
+            for (key, delta) in deltas {
+                match parts.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, existing)) => *existing = delta,
+                    None => parts.push((key, delta)),
+                }
+            }
+        }
+    }
+
+    fn open_leaf_deltas(
+        &self,
+        leaf: &RotatingLeaf,
+        slot: &super::page::Slot,
+        at: (usize, usize),
+        (closed_steady, closed_parts): (Texel, &Parts),
+        (solved, bounced): (&Solved, &[(u16, Solved)]),
+    ) -> Parts {
+        let open_key = Open([Some(leaf.door), None]);
+        let mut steady_sum = Texel::default();
+        let mut switched_sum: BTreeMap<u16, Texel> = BTreeMap::new();
+        let mut count = 0u32;
+        for rot in leaf.rotations.into_iter().flatten() {
+            let points = self.open(|by| {
+                let p = slot.point(at, by);
+                leaf.origin + rot * (p - leaf.origin)
+            });
+            if points.is_empty() {
+                continue;
+            }
+            let normals = slot.normals.map(|v| rot * v);
+            let mut lit = self.gather(&points, &normals);
+            let mut steady = self.finish(&lit, &normals, &solved.shut);
+            for (k, more) in self.through(&lit, &normals, solved, &steady) {
+                if k.of == 0 && k.open == open_key {
+                    steady = plus(steady, &more, 1.);
+                }
+            }
+            steady_sum = plus(steady_sum, &steady, 1.);
+            lit.switched = self.switched(&points, &normals);
+            let mut parts = lit.switched.clone();
+            self.bounced_switched(&lit, &normals, bounced, &mut parts);
+            for (k, val) in parts {
+                if k.of >= crate::circuits::FIRST_STYLE
+                    && (k.open == Open::NO || k.open == open_key)
+                {
+                    let entry = switched_sum.entry(k.of).or_default();
+                    *entry = plus(*entry, &val, 1.);
+                }
+            }
+            count += 1;
+        }
+        if count == 0 {
+            return Vec::new();
+        }
+        let inv = 1. / count as f32;
+        let open_steady = steady_sum.map(|v| v * inv);
+        let mut deltas = Vec::new();
+        let steady_delta = plus(open_steady, &closed_steady, -1.);
+        if steady_delta[0].abs().max_element() > NONE {
+            deltas.push((
+                Key {
+                    of: 0,
+                    open: open_key,
+                },
+                steady_delta,
+            ));
+        }
+        let mut styles: Vec<u16> = switched_sum.keys().copied().collect();
+        for (k, _) in closed_parts {
+            if k.of >= crate::circuits::FIRST_STYLE && k.open == Open::NO && !styles.contains(&k.of)
+            {
+                styles.push(k.of);
+            }
+        }
+        for style in styles {
+            let open_val = switched_sum
+                .get(&style)
+                .map_or_else(Texel::default, |t| t.map(|v| v * inv));
+            let closed_val = closed_parts
+                .iter()
+                .find(|(k, _)| k.of == style && k.open == Open::NO)
+                .map_or_else(Texel::default, |(_, t)| *t);
+            let delta = plus(open_val, &closed_val, -1.);
+            if delta[0].abs().max_element() > NONE {
+                deltas.push((
+                    Key {
+                        of: style,
+                        open: open_key,
+                    },
+                    delta,
+                ));
+            }
+        }
+        deltas
+    }
 }

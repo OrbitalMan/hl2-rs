@@ -7,9 +7,10 @@ use crate::{
     gameplay::Gameplay,
     intro_view::IntroCamera,
     monitors::MonitorCamera,
-    rendering::water::{WaterBody, WaterSurface},
+    rendering::water::{WaterBody, WaterSurface, in_frustum},
     sky::SkyCamera,
 };
+use bevy::camera::primitives::Frustum;
 use bevy::ecs::{
     query::{With, Without},
     system::{Query, Res},
@@ -27,6 +28,7 @@ type FlyCameraQuery<'w, 's> = Query<
         &'static Transform,
         &'static mut DistanceFog,
         &'static mut Projection,
+        Option<&'static Frustum>,
     ),
     With<FlyCamera>,
 >;
@@ -107,14 +109,23 @@ pub(crate) fn fog_eq(a: &DistanceFog, b: &DistanceFog) -> bool {
 fn nearest_above_water(
     eye_source: glam::Vec3,
     surfaces: impl Iterator<Item = WaterSurface>,
+    mut seen: impl FnMut(&WaterSurface) -> bool,
 ) -> Option<WaterSurface> {
-    surfaces
-        .filter(|s| s.spec.above_water && s.spec.fog_enable && s.max.z < eye_source.z)
-        .min_by(|a, b| {
-            let da = eye_source.clamp(a.min, a.max).distance_squared(eye_source);
-            let db = eye_source.clamp(b.min, b.max).distance_squared(eye_source);
-            da.total_cmp(&db)
-        })
+    let mut visible: Option<(f32, WaterSurface)> = None;
+    let mut fallback: Option<(f32, WaterSurface)> = None;
+    for s in surfaces.filter(|s| s.spec.above_water && s.spec.fog_enable && s.max.z < eye_source.z)
+    {
+        let dist = eye_source.clamp(s.min, s.max).distance_squared(eye_source);
+        let slot = if seen(&s) {
+            &mut visible
+        } else {
+            &mut fallback
+        };
+        if slot.is_none_or(|(best, _)| dist < best) {
+            *slot = Some((dist, s));
+        }
+    }
+    visible.or(fallback).map(|(_, s)| s)
 }
 
 fn resolve_fly_fog(
@@ -188,7 +199,7 @@ pub(crate) fn present(
         IntroFogQuery,
     ),
 ) {
-    let Ok((fly_transform, fly_fog, mut fly_projection)) = fly.single_mut() else {
+    let Ok((fly_transform, fly_fog, mut fly_projection, fly_frustum)) = fly.single_mut() else {
         return;
     };
     let forward_source = bevy_to_source(fly_transform.forward().as_vec3());
@@ -220,7 +231,14 @@ pub(crate) fn present(
     }
     let liquid = volume.filter(|(water, _)| fog_enable && water.fog_enable);
     let above_water = (fog_enable && liquid.is_none())
-        .then(|| nearest_above_water(eye_source, water_surfaces.iter().copied()))
+        .then(|| {
+            nearest_above_water(eye_source, water_surfaces.iter().copied(), |s| {
+                fly_frustum.is_none_or(|f| in_frustum(f, s.min, s.max))
+                    && layers.as_deref().is_none_or(|sky| {
+                        sky.bounds_in_pvs(eye_source, s.min, s.max).unwrap_or(true)
+                    })
+            })
+        })
         .flatten();
     let desired = resolve_fly_fog(world_fog.as_ref(), liquid, above_water);
     sync_fog(fly_fog, desired);
@@ -378,7 +396,9 @@ mod tests {
         let above = resolve_fly_fog(
             None,
             None,
-            nearest_above_water(glam::Vec3::new(0., 0., 32.), [surface].into_iter()),
+            nearest_above_water(glam::Vec3::new(0., 0., 32.), [surface].into_iter(), |_| {
+                true
+            }),
         );
         let encoded = above.directional_light_color.to_linear();
         assert_eq!(
@@ -394,8 +414,30 @@ mod tests {
             ..surface
         };
         assert!(
-            nearest_above_water(glam::Vec3::new(0., 0., 32.), [disabled_surface].into_iter())
-                .is_none()
+            nearest_above_water(
+                glam::Vec3::new(0., 0., 32.),
+                [disabled_surface].into_iter(),
+                |_| true,
+            )
+            .is_none()
         );
+
+        let closer_hidden = WaterSurface {
+            spec,
+            min: glam::Vec3::new(-10., -10., -120.),
+            max: glam::Vec3::new(10., 10., -120.),
+        };
+        let farther_visible = WaterSurface {
+            spec,
+            min: glam::Vec3::new(200., -10., -104.),
+            max: glam::Vec3::new(300., 10., -104.),
+        };
+        let picked = nearest_above_water(
+            glam::Vec3::new(0., 0., 32.),
+            [closer_hidden, farther_visible].into_iter(),
+            |s| s.min.x > 100.,
+        )
+        .unwrap();
+        assert_eq!(picked.max.z, -104.);
     }
 }

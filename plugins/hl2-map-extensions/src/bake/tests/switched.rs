@@ -163,6 +163,57 @@ fn whether_a_circuit_starts_lit_does_not_change_its_light() {
 }
 
 #[test]
+fn switched_light_bounces_onto_faces_turned_away_from_the_lamp() {
+    let mut world = World::default();
+    let reflects = Vec3::splat(0.8);
+    world.reflectivity.insert("a/wall".into(), reflects);
+    // Large reflector wall at x = 64..80 and a narrower occluder wall at x = 16..32.
+    // The switched lamp at x = -32 lights the -x face at x = 64 around the occluder, while the
+    // +x face at x = 32 faces away from the lamp and can only receive bounced switched light.
+    solid(&mut world, [64., -128., 0.], [80., 128., 128.], "a/wall");
+    solid(&mut world, [16., -64., 0.], [32., 64., 128.], "a/wall");
+    world.surfaces.push(quad(
+        "a/wall",
+        Facing { axis: 0, sign: -1. },
+        64.,
+        Rect {
+            min: Vec2::new(-128., 0.),
+            max: Vec2::new(128., 128.),
+        },
+        64.,
+    ));
+    world.surfaces.push(quad(
+        "a/wall",
+        Facing { axis: 0, sign: 1. },
+        32.,
+        Rect {
+            min: Vec2::new(-64., 0.),
+            max: Vec2::new(64., 128.),
+        },
+        64.,
+    ));
+    world.entities.push(on(FIRST_STYLE, [-32., 0., 64.]));
+    let mut before = Before::new(&world, true);
+    before.count = (0, 0);
+    light(&mut world, &models(), (&before, &Cache::default(), 0));
+    let away = &world.surfaces[1];
+    let page = away.lightmap.expect("baked lightmap");
+    let bounced = world
+        .lightmap_styles
+        .iter()
+        .filter(|r| r.page == page)
+        .flat_map(|r| r.styles.iter())
+        .filter(|(style, _)| *style == FIRST_STYLE)
+        .flat_map(|(_, samples)| samples.iter())
+        .map(|rgb| rgb[0])
+        .fold(0.0f32, f32::max);
+    assert!(
+        bounced > 0.01,
+        "expected bounced switched light on away-facing wall, got {bounced}"
+    );
+}
+
+#[test]
 fn what_is_a_switch_does_not_change_the_light() {
     let source = |own: &str| {
         super::super::source(&format!(

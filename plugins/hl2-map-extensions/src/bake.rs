@@ -299,7 +299,12 @@ fn solve(world: &World, models: &dyn ModelShapes, slots: &[Slot], before: &Befor
         .map(|(texel, &(n, ..))| gather.finish(texel, &slots[n as usize].normals, &plain))
         .collect();
     let solved = gather.solved(&lit, &shines, plain);
-    let through = gather.layers(&lit, &texels, &solved);
+    let bounced: Vec<(u16, Solved)> = layers::settle_switched(&lit, &shines, &gather.switched)
+        .into_iter()
+        .map(|(style, shut)| (style, gather.solved_of(&lit, &shines, shut, style)))
+        .collect();
+    let mut through = gather.layers(&lit, &texels, &solved, &bounced);
+    gather.apply_open_leaves(world, &texels, &light, (&solved, &bounced), &mut through);
     for slot in slots {
         let buried = |n: usize| lit[slot.first + n].buried;
         let texels = &mut light[slot.first..][..slot.texels()];
@@ -326,26 +331,15 @@ fn solve(world: &World, models: &dyn ModelShapes, slots: &[Slot], before: &Befor
         &gather,
         (&plain, &solved, &mut numbers),
     );
-    let models = world.entities[before.count.1..]
-        .iter()
-        .enumerate()
-        .filter_map(|(i, e)| {
-            // Of what moves with another only a handle: it keeps the light of its closed leaf.
-            if !matches!(
-                e.class(),
-                "prop_dynamic" | "prop_dynamic_override" | crate::format::MODEL_DOOR
-            ) || (e.get("parentname").is_some() && e.get(crate::model_part::KEY).is_none())
-                || e.get("lightingorigin").is_some()
-            {
-                return None;
-            }
-            let light = gather.model(e, (&plain, &solved), &mut numbers);
-            light.map(|light| (i, light))
-        })
-        .collect::<Vec<(usize, ModelAmbient)>>();
+    let models = solve_models(
+        &world.entities[before.count.1..],
+        &gather,
+        (&plain, &solved, &bounced),
+        &mut numbers,
+    );
     let volumes = gather.volumes(
         &world.ambient_volumes[before.volumes..],
-        (&plain, &solved),
+        (&plain, &solved, &bounced),
         &mut numbers,
     );
     let mut baked = Baked {
@@ -360,6 +354,31 @@ fn solve(world: &World, models: &dyn ModelShapes, slots: &[Slot], before: &Befor
     baked.passages = numbers.passages(|style| baked.uses(style));
     baked.faint = numbers.faint(&solved.faint, |style| baked.uses(style));
     baked
+}
+
+fn solve_models(
+    entities: &[modkit_core::Entity],
+    gather: &Gather<'_>,
+    from: (&[Vec3], &Solved, &[(u16, Solved)]),
+    numbers: &mut Numbers,
+) -> Vec<(usize, ModelAmbient)> {
+    entities
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| {
+            // Of what moves with another only a handle: it keeps the light of its closed leaf.
+            if !matches!(
+                e.class(),
+                "prop_dynamic" | "prop_dynamic_override" | crate::format::MODEL_DOOR
+            ) || (e.get("parentname").is_some() && e.get(crate::model_part::KEY).is_none())
+                || e.get("lightingorigin").is_some()
+            {
+                return None;
+            }
+            let light = gather.model(e, from, numbers);
+            light.map(|light| (i, light))
+        })
+        .collect()
 }
 
 /// Runs `work` on every item on all cores; the results keep the items' order.
@@ -429,7 +448,7 @@ impl Gather<'_> {
     fn model(
         &self,
         e: &modkit_core::Entity,
-        from: (&[Vec3], &Solved),
+        from: (&[Vec3], &Solved, &[(u16, Solved)]),
         numbers: &mut Numbers,
     ) -> Option<ModelAmbient> {
         if e.class() == crate::format::MODEL_DOOR {
@@ -530,7 +549,11 @@ impl Gather<'_> {
     /// A fixture pivot can sit on a wall or the floor. Sample just clear of
     /// that surface, using the same shadow and bounce paths as the room. The layers of light
     /// through doors are by the sides of the cube.
-    fn ambient(&self, origin: Vec3, from: (&[Vec3], &Solved)) -> Option<([Vec3; 6], [Parts; 6])> {
+    fn ambient(
+        &self,
+        origin: Vec3,
+        from: (&[Vec3], &Solved, &[(u16, Solved)]),
+    ) -> Option<([Vec3; 6], [Parts; 6])> {
         let mut point = origin;
         for axis in CUBE_AXES {
             if self.scene.buried(origin + axis) {
@@ -546,17 +569,19 @@ impl Gather<'_> {
     fn cube(
         &self,
         point: impl Fn(Vec3) -> Vec3,
-        (plain, solved): (&[Vec3], &Solved),
+        (plain, solved, bounced): (&[Vec3], &Solved, &[(u16, Solved)]),
     ) -> ([Vec3; 6], [Parts; 6]) {
         let mut layers: [Parts; 6] = Default::default();
         let mut cube = [Vec3::ZERO; 6];
         for ((axis, cube), layers) in CUBE_AXES.into_iter().zip(&mut cube).zip(&mut layers) {
             let normals = [axis; 4];
             let points = [point(axis)];
-            let lit = self.gather(&points, &normals);
+            let mut lit = self.gather(&points, &normals);
+            lit.switched = self.switched(&points, &normals);
             let light = self.finish(&lit, &normals, plain);
             *layers = self.through(&lit, &normals, solved, &light);
-            layers.extend(self.switched(&points, &normals));
+            layers.extend(lit.switched.iter().cloned());
+            self.bounced_switched(&lit, &normals, bounced, layers);
             *cube = light[0];
         }
         (cube, layers)
@@ -660,15 +685,30 @@ impl Gather<'_> {
     }
 
     /// The layers of every new texel: of switched lamps, and of all light through doors.
-    fn layers(&self, lit: &[Lit], texels: &[(u32, u16, u16)], solved: &Solved) -> Vec<Parts> {
+    fn layers(
+        &self,
+        lit: &[Lit],
+        texels: &[(u32, u16, u16)],
+        solved: &Solved,
+        bounced: &[(u16, Solved)],
+    ) -> Vec<Parts> {
         let all: Vec<_> = lit.iter().zip(texels).collect();
         in_parallel(&all, |(lit, (n, ..))| {
-            self.layers_of(lit, &self.slots[*n as usize].normals, solved)
+            self.layers_of(lit, &self.slots[*n as usize].normals, solved, bounced)
         })
     }
 
-    fn layers_of(&self, lit: &Lit, normals: &Normals, solved: &Solved) -> Parts {
+    fn layers_of(
+        &self,
+        lit: &Lit,
+        normals: &Normals,
+        solved: &Solved,
+        bounced: &[(u16, Solved)],
+    ) -> Parts {
         let mut parts = lit.switched.clone();
+        if !lit.buried {
+            self.bounced_switched(lit, normals, bounced, &mut parts);
+        }
         if !solved.open.is_empty() && !lit.buried {
             let shut = self.whole(lit, normals, &solved.shut);
             parts.extend(self.through(lit, normals, solved, &shut));

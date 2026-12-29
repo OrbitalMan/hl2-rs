@@ -1,5 +1,27 @@
 # MODLOG
 
+## 2026-12-29 - Fix water depth-plane pop, switched-circuit bounced light, and open-door leaf lighting
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: updated `nearest_above_water` in `crates/hl2-bevy/src/fog.rs` (and re-exported `in_frustum` in
+  `crates/hl2-bevy/src/rendering/water.rs`) to prefer water surfaces visible in the camera frustum and PVS before
+  falling back to the nearest unseen surface, preventing sudden water reflection/depth-fade pops when approaching a
+  pool; added radiosity bounce for switched circuit lights (both closed and through open doors) in
+  `plugins/hl2-map-extensions/src/bake/{layers.rs,doors.rs,volumes.rs}` and `bake.rs` so faces turned away from
+  switched lamps (such as doorway cutout jambs and lintels) receive indirect light; added open-pose lightmap delta
+  layers for `func_door_rotating` leaves (`apply_open_leaves` in `bake/doors.rs`) so swinging doors smoothly adopt
+  the lighting of the room they open into while respecting switched circuits; added unit tests in `fog.rs` and
+  `bake/tests/switched.rs`.
+- Why: owner reported sudden water reflection changes when approaching the cellar pool, dark doors, and a dark
+  right-side doorway cutout in `d1_trainstation_02`.
+- Tested how (M1 Pro, macOS): `cargo test --locked -p hl2-bevy fog`, `cargo test --locked -p hl2-map-extensions`,
+  rebuilt packaged `hl2-bevy` with `advanced-options,debug-tools,map-extensions`, verified all five views in-game via
+  headless `d1_trainstation_02` captures, and ran full workspace validation (architecture guardrails, plugin
+  selections, 4002 workspace tests, 232 Python tests, strict Clippy, formatting, and isolation check).
+- Result: all unit tests, live captures across all five views, packaged build, and full validation pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Add drone `debug_light`, flashlight glare/cone, `glow_color`, centered RGBA/sized eye, and default animations
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

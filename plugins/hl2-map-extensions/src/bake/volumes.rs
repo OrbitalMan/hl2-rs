@@ -16,7 +16,7 @@ impl Gather<'_> {
     pub(super) fn volumes(
         &self,
         volumes: &[AmbientVolume],
-        from: (&[Vec3], &Solved),
+        from: (&[Vec3], &Solved, &[(u16, Solved)]),
         numbers: &mut Numbers,
     ) -> Vec<Vec<(Vec3, ModelAmbient)>> {
         let samples = volumes.iter().map(|volume| {

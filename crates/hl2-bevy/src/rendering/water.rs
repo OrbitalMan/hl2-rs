@@ -28,7 +28,9 @@ pub(crate) mod overlay;
 mod reflection;
 mod window;
 pub(crate) use moving::WaterBody;
-pub(crate) use reflection::{REFLECT_WORLD_LAYER, WATER_LAYER, WaterReflection, WaterSurface};
+pub(crate) use reflection::{
+    REFLECT_WORLD_LAYER, WATER_LAYER, WaterReflection, WaterSurface, in_frustum,
+};
 
 #[derive(Clone, Debug, ShaderType)]
 struct Params {
