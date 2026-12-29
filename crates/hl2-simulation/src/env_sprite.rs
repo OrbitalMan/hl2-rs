@@ -80,8 +80,8 @@ fn drawn_scale(scale: f32) -> f32 {
 fn sprite_material(e: &Entity) -> Option<(String, u8, DrawVariant)> {
     let mode = number(e, "rendermode", 0.) as u8;
     let variant = match mode {
-        GLOW => DrawVariant::Glow,
-        ADD | WORLD_GLOW => DrawVariant::DepthTested,
+        GLOW | WORLD_GLOW => DrawVariant::Glow,
+        ADD => DrawVariant::DepthTested,
         _ => return None,
     };
     let name = material_name(e.get("model")?);
@@ -460,6 +460,10 @@ mod tests {
             entities: vec![sprite],
             ..Default::default()
         };
+        assert_eq!(
+            map_materials(&world).collect::<Vec<_>>(),
+            vec![("sprites/glow1".into(), DrawVariant::Glow)]
+        );
         let mut sprites = EnvSprites::default();
         sprites.spawn(&world);
         assert!(sprites.input(0, "color", "255 0 51"));

@@ -1,5 +1,25 @@
 # MODLOG
 
+## 2026-12-29 - Disable depth test for `kRenderWorldGlow` (`rendermode 9`) `env_sprite` glows
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: mapped `WORLD_GLOW` (`kRenderWorldGlow`, `rendermode 9`) to `DrawVariant::Glow` (no depth test) instead
+  of `DrawVariant::DepthTested` in `crates/hl2-simulation/src/env_sprite.rs::sprite_material`, matching Source SDK
+  `materialsystem/stdshaders/sprite_dx9.cpp` and `sprite.cpp` where both `kRenderGlow` and `kRenderWorldGlow`
+  disable depth testing and rely on `GlowProxySize` occlusion queries. Previously, `kRenderWorldGlow` lamp halos
+  (such as ceiling dome lamps and wall fluorescent tubes) were depth-tested and sliced into adjacent ceilings and
+  walls with razor-sharp straight cutoffs; added a `map_materials` assertion for `rendermode 9` in
+  `env_sprite::tests::color_and_scale_change_in_play`.
+- Why: owner reported abrupt straight-line halo cutoffs at ceiling and wall lamps in `d1_trainstation_02`.
+- Tested how (M1 Pro, macOS): `cargo test --locked -p hl2-simulation env_sprite`, rebuilt packaged `hl2-bevy` with
+  `--plugins advanced-options,debug-tools,map-extensions`, live `map_check.py` captures of both the ceiling dome
+  lamp (`-3284.43,-1965.35,128.03,-116.35,-26.44`) and wall fluorescent tube
+  (`-5192.36,-4184.04,64.03,-112.12,-18.35`), and full workspace validation.
+- Result: unit tests, packaged build, live captures (smooth radial halos on both lamps with no ceiling/wall
+  clipping), and full validation pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Fix `env_sun` sideways-walk jitter and align `night` moon with `sky_day01_09_hdr`
 
 - Agent/model: Antigravity (Gemini family). No subagents.
