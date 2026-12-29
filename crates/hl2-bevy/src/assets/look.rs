@@ -55,10 +55,17 @@ pub(crate) fn apply(name: &str, material: &mut MaterialData, errors: &mut Vec<St
         }
         if let Some(glow) = own.glow {
             // One that is never lit shines all over: what the look leaves out falls on it.
+            // Materials with `$basealphaenvmapmask` carry a gloss/glass mask in `1 - base_alpha`,
+            // so their glow lights the glass panes without washing out matte metal frames.
             material.unlit = false;
+            let mode = if material.base_alpha_envmap_mask {
+                Mode::GlossMask
+            } else {
+                Mode::Whole
+            };
             material.self_illum = (glow > 0.).then_some(SelfIllum {
                 tint: [glow; 3],
-                mode: Mode::Whole,
+                mode,
                 fresnel: None,
             });
         }
@@ -156,6 +163,19 @@ mod tests {
             with("a/sign?gloss=1", lit.clone()).0.self_illum,
             lit.self_illum
         );
+    }
+
+    #[test]
+    fn a_glow_on_a_base_alpha_envmap_mask_material_uses_gloss_mask() {
+        let lantern = MaterialData {
+            base_alpha_envmap_mask: true,
+            ..Default::default()
+        };
+        let glow = with("a/lantern?glow=1.25", lantern)
+            .0
+            .self_illum
+            .expect("glow");
+        assert_eq!((glow.tint, glow.mode), ([1.25; 3], Mode::GlossMask));
     }
 
     #[test]

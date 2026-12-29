@@ -214,7 +214,10 @@ impl Light {
                     0. | 1. => edge,
                     e => edge.powf(e),
                 };
-                falloff.at(distance) * facing * edge
+                // Standard spotlights (_cone <= 90°, outer >= 0) apply Lambert cosine (`facing`);
+                // wide-angle lanterns (_cone > 90°, outer < 0) emit omnidirectionally within their cone.
+                let angular = if *outer < 0. { edge } else { facing * edge };
+                falloff.at(distance) * angular
             }
         };
         let color = self.color * strength;
@@ -318,5 +321,45 @@ mod tests {
             let steps = (1..200).map(|d| falloff.at(d as f32 * none / 100.));
             assert!(steps.is_sorted_by(|a, b| a >= b), "{half} {none}");
         }
+    }
+
+    #[test]
+    fn wide_spot_lights_above_horizontal_and_spares_the_ceiling() {
+        let spot = |inner: f32, outer: f32| Light {
+            origin: Vec3::ZERO,
+            normal: -Vec3::Z,
+            color: Vec3::splat(1000.),
+            radius: 0.,
+            shape: Shape::Spot {
+                falloff: Falloff::between(100., 400.),
+                inner: inner.to_radians().cos(),
+                outer: outer.to_radians().cos(),
+                exponent: 1.,
+            },
+            added: true,
+            style: 0,
+        };
+        let at_angle = |deg: f32| {
+            let r = deg.to_radians();
+            Vec3::new(r.sin(), 0., -r.cos()) * 50.
+        };
+        let lantern = spot(115., 145.);
+        let down = lantern
+            .arrive(at_angle(0.), (0., 0.))
+            .expect("downward lit");
+        let side = lantern
+            .arrive(at_angle(90.), (0., 0.))
+            .expect("horizontal lit");
+        let upper = lantern
+            .arrive(at_angle(120.), (0., 0.))
+            .expect("120 deg lit");
+        assert!((side.color.x - down.color.x).abs() < 1e-3);
+        assert!(upper.color.x > 0. && upper.color.x < down.color.x);
+        assert!(lantern.arrive(at_angle(160.), (0., 0.)).is_none());
+
+        let narrow = spot(50., 70.);
+        let narrow_down = narrow.arrive(at_angle(0.), (0., 0.)).expect("narrow down");
+        let narrow_45 = narrow.arrive(at_angle(45.), (0., 0.)).expect("narrow 45");
+        assert!(narrow_45.color.x < narrow_down.color.x * 0.8);
     }
 }

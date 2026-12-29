@@ -18,6 +18,9 @@ pub enum Mode {
     EnvmapMaskAlpha = 3,
     /// All of it, up to the tint of 1 (a look's `glow`).
     Whole = 4,
+    /// Glossy regions (`1 - base_alpha`) of a `$basealphaenvmapmask` material (a look's `glow`
+    /// on fixtures whose glass panes are glossy and frames are matte).
+    GlossMask = 5,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

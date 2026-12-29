@@ -261,9 +261,14 @@ fn envmap_specular(mesh: VertexOutput, base_alpha: f32, layer: f32) -> vec3<f32>
 // diffuse = lerp(diffuse, tint * albedo, mask), the mask from self_illum.w: 1 base alpha, 2 the
 // $selfillummask RGB, both times the Fresnel ramp of the vertex normal facing the eye when
 // aux_params.w (its brightness) is set; 3 the envmap mask alpha x 8, which keeps glowing past 1;
-// 4 the whole surface, as much as its tint up to 1.
+// 4 the whole surface, as much as its tint up to 1; 5 glossy regions (1 - base_alpha) of a
+// $basealphaenvmapmask material so fixture glass glows without lighting matte metal frames.
 fn self_illumination(mesh: VertexOutput, rgb: vec3<f32>, glow: vec3<f32>, base_alpha: f32) -> vec3<f32> {
     let mode = material.self_illum.w;
+    if mode > 4.5 {
+        let mask = smoothstep(0.14, 0.30, 1.0 - base_alpha);
+        return mix(rgb, glow, mask);
+    }
     if mode > 3.5 {
         return max(0.0, 1.0 - material.self_illum.x) * rgb + glow;
     }

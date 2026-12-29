@@ -1,5 +1,30 @@
 # MODLOG
 
+## 2026-12-29 - Self-illuminated lantern glass panes and 290-degree light cones in `d1_trainstation_02` `night` style
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: added `SelfIllum` `Mode::GlossMask` in `crates/hl2-bevy/src/assets/self_illum.rs`,
+  `crates/hl2-bevy/src/assets/look.rs`, and `crates/hl2-bevy/assets/shaders/source.wesl` so `glow` on a
+  `$basealphaenvmapmask` material masks self-illumination by `smoothstep(0.14, 0.30, 1.0 - base_alpha)`, lighting
+  glossy glass panes while leaving matte metal frames dark; updated `Shape::Spot` in
+  `plugins/hl2-map-extensions/src/bake/lights.rs` so wide-angle spotlights (`_cone > 90°`) emit omnidirectionally
+  within their cone without cosine-rejecting rays above horizontal; updated the five trainstation hall fixtures
+  (three `light_128wallMounted001a` lanterns and two `light_256ceilingMounted001a` chandeliers) in
+  `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc`'s `night` style to use `look_static_props`
+  self-illumination (`tint: [255, 224, 168]`, `glow: 1.25`) instead of glare sprites/spotlights, and widened their
+  `light_spot` cones to `_inner_cone: 115` / `_cone: 145` (290° total) so they illuminate the walls, departure
+  boards, benches, and floor while keeping the ceiling dark; added unit tests in `look.rs` and `bake/lights.rs`.
+- Why: owner asked to replace glare on the hall wall lanterns and big hanging chandeliers with self-illuminated
+  glass panes and widen their light cones to 280°+ so they illuminate everything except the ceiling.
+- Tested how (M1 Pro, macOS): `cargo test --locked -p hl2-map-extensions bake`,
+  `cargo test --locked -p hl2-bevy assets::look`, rebuilt packaged `hl2-bevy` with plugins, verified `night`-style
+  captures of the hall at `(-3887.53, -1555.61, 128.03)` and `(-3750, -2520, 160)` via `map_check.py`, and ran full
+  workspace validation.
+- Result: unit tests, live `night`-style captures (glass panes glow warmly while iron brackets/rings stay dark;
+  290° cones illuminate the hall while leaving the vaulted ceiling dark), packaged build, and full validation pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Update static prop and NPC lighting when live-swapping map styles
 
 - Agent/model: Antigravity (Gemini family). No subagents.
