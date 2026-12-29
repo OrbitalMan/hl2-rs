@@ -11,7 +11,7 @@ use bevy::prelude::{App, IntoScheduleConfigs, Real, Res, ResMut, Resource, Time,
 use glam::{Vec2, Vec3};
 use hl2_bevy::canvas_renderer::Hud;
 use hl2_bevy::extensions::{Context, Input, RuntimeExtension};
-use hl2_bevy::loose_models::{LooseModel, LooseModels, Playing, SurfaceFinish};
+use hl2_bevy::loose_models::{LooseModel, LooseModels, Playing};
 use hl2_bevy::point_view::PointViews;
 use hl2_bevy::{gameplay::Gameplay, simulation::Simulation, ui_host::Console};
 use hl2_simulation::view_control::View;
@@ -44,9 +44,12 @@ struct State {
     abilities: abilities::Abilities,
     /// The last answer of each drone to a question, and whether it was said to be unchanged.
     answers: BTreeMap<(String, String), (u64, bool)>,
-    /// The body's contour, once its model is read.
+    /// The body's contour (full and tailless), once its model is read.
     silhouette: Option<Silhouette>,
+    silhouette_core: Option<Silhouette>,
     contours: BTreeMap<String, Contour>,
+    /// Live animated `Scanner.Eye` bone pose in model space, per drone.
+    eye_poses: BTreeMap<String, (Vec3, glam::Quat)>,
     /// Frames the drones have been out of sight for a picture of the player's view.
     veil: u8,
     /// Seconds the drones have been there, for what moves on the screen.
@@ -169,9 +172,7 @@ fn fly(
             model: MODEL.to_owned(),
             origin: body.pose.origin + body.bob(),
             rotation: body.pose.rotation(),
-            tint: drone
-                .color
-                .unwrap_or_else(|| drone.finish.default_tint(drone.theme)),
+            tint: drone.color.unwrap_or_else(|| drone.theme.tint()),
             // From inside it would cover the view.
             visible: state.veil == 0
                 && watched.as_ref() != Some(&drone.name)
@@ -183,12 +184,20 @@ fn fly(
             } else {
                 vec!["Scanner.Tail".to_owned()]
             },
-            finish: surface_finish(drone.finish),
         };
-        models.show(&model_name(&drone.name), model);
+        let key = model_name(&drone.name);
+        models.show(&key, model);
+        if let Some(eye_pose) = models.bone_pose(&key, "Scanner.Eye") {
+            state.eye_poses.insert(drone.name.clone(), eye_pose);
+        }
         if state.silhouette.is_none() {
-            let triangles = models.triangles(&model_name(&drone.name));
+            let triangles = models.triangles(&key);
             state.silhouette = triangles.map(|t| Silhouette::new(t));
+        }
+        if state.silhouette_core.is_none() {
+            let tail = ["Scanner.Tail".to_owned()];
+            let triangles = models.triangles_without(&key, &tail);
+            state.silhouette_core = triangles.as_ref().map(|t| Silhouette::new(t));
         }
         state.shown.insert(drone.name.clone());
     }
@@ -214,48 +223,6 @@ fn model_name(drone: &str) -> String {
     format!("{PREFIX} {drone}")
 }
 
-fn surface_finish(finish: drone::Finish) -> Option<SurfaceFinish> {
-    use drone::Finish;
-    Some(match finish {
-        Finish::Scanner => return None,
-        Finish::Enamel => SurfaceFinish {
-            smooth_base: true,
-            clear_normal: true,
-            gloss: 0.35,
-            fresnel: 0.85,
-            material: None,
-        },
-        Finish::Chrome => SurfaceFinish {
-            smooth_base: true,
-            clear_normal: true,
-            gloss: 1.1,
-            fresnel: 0.15,
-            material: None,
-        },
-        Finish::Metal => SurfaceFinish {
-            smooth_base: true,
-            clear_normal: false,
-            gloss: 0.55,
-            fresnel: 0.35,
-            material: None,
-        },
-        Finish::Matte => SurfaceFinish {
-            smooth_base: true,
-            clear_normal: true,
-            gloss: 0.0,
-            fresnel: 0.0,
-            material: None,
-        },
-        Finish::Wood => SurfaceFinish {
-            smooth_base: false,
-            clear_normal: true,
-            gloss: 0.12,
-            fresnel: 0.7,
-            material: Some("wood/woodwall009a".to_owned()),
-        },
-    })
-}
-
 impl State {
     fn remove(&mut self, which: impl Fn(&drone::Drone) -> bool) -> Vec<String> {
         let gone = self.roster.remove(which);
@@ -263,6 +230,7 @@ impl State {
             self.pictures.forget(name);
             self.abilities.forget(name);
             self.contours.remove(name);
+            self.eye_poses.remove(name);
             self.answers.retain(|(drone, _), _| drone != name);
         }
         gone
@@ -349,7 +317,6 @@ impl State {
             Order::Tail(tail) => drone.tail = tail,
             Order::Eye(eye) => drone.eye = eye,
             Order::Color(color) => drone.color = color,
-            Order::Finish(finish) => drone.finish = finish,
             Order::Pos => {}
             Order::Watch => {
                 self.roster.watch(Some(&name));
@@ -579,10 +546,18 @@ impl RuntimeExtension for Drones {
             let wall = || (context.simulation.physics).impact_ray(camera.origin, along, away);
             let lost = away > PLAIN_SIGHT || wall().is_some();
             if !lost && let Some(eye_rgb) = drone.eye.color(drone.theme) {
-                let forward = body.pose.rotation() * Vec3::X;
-                let eye_pos = origin + forward * 12.5;
+                let (eye_pos, eye_forward) = match state.eye_poses.get(&drone.name) {
+                    Some(&(local_pos, local_rot)) => {
+                        let fwd = (body.pose.rotation() * local_rot) * Vec3::X;
+                        (origin + body.pose.rotation() * local_pos + fwd * 4.0, fwd)
+                    }
+                    None => {
+                        let fwd = body.pose.rotation() * Vec3::X;
+                        (origin + fwd * 12.5, fwd)
+                    }
+                };
                 let to_cam = (camera.origin - eye_pos).normalize_or_zero();
-                if forward.dot(to_cam) > 0.15
+                if eye_forward.dot(to_cam) > 0.15
                     && let Some(eye_at) = camera.project(eye_pos)
                 {
                     let active = status.is_some() || state.abilities.speaking(&drone.name);
@@ -595,7 +570,11 @@ impl RuntimeExtension for Drones {
                     painter.draw_core_eye(eye_at, radius, eye_rgb, pulse);
                 }
             }
-            if let (true, Some(silhouette)) = (lost, &mut state.silhouette) {
+            let silhouette = match drone.tail {
+                true => &mut state.silhouette,
+                false => &mut state.silhouette_core,
+            };
+            if let (true, Some(silhouette)) = (lost, silhouette) {
                 let known = state.contours.entry(drone.name.clone()).or_default();
                 let place = (origin, body.pose.rotation());
                 let contour = silhouette.seen(&camera, place, known);

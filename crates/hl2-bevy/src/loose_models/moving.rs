@@ -28,6 +28,8 @@ pub(super) struct Moving {
     pub(super) sequences: Vec<Sequence>,
     meshes: Vec<(String, Mesh)>,
     parts: Vec<ModelPart>,
+    /// Unposed triangles with each vertex's primary bone index, for filtering hidden-bone outlines.
+    skinned_triangles: Vec<([glam::Vec3; 3], [Option<u8>; 3])>,
 }
 
 /// The bones of one model.
@@ -37,6 +39,7 @@ pub(super) struct Bones {
     posed: Option<Playing>,
     hidden: Vec<String>,
     initialized: bool,
+    last_pose: Vec<glam::Mat4>,
 }
 
 fn seconds(clip: &Clip) -> f32 {
@@ -70,6 +73,24 @@ impl Moving {
             return Ok(None);
         }
         let surfaces = source_assets::models::read_model_lod(vfs, model, 0, root_lod)?;
+        let skinned_triangles: Vec<([glam::Vec3; 3], [Option<u8>; 3])> = surfaces
+            .iter()
+            .flat_map(|surface| {
+                let (corners, _) = surface.indices.as_chunks::<3>();
+                corners.iter().map(move |ends| {
+                    let positions = ends
+                        .each_ref()
+                        .map(|i| surface.vertices[*i as usize].position);
+                    let bones = ends.each_ref().map(|i| {
+                        surface.vertices[*i as usize]
+                            .skin
+                            .as_ref()
+                            .and_then(|s| s.bones.first().copied())
+                    });
+                    (positions, bones)
+                })
+            })
+            .collect();
         let skins: Vec<Vec<_>> = surfaces
             .iter()
             .map(|s| s.vertices.iter().map(|v| (v.position, v.skin.clone())))
@@ -88,6 +109,7 @@ impl Moving {
             rig,
             meshes,
             parts: Vec::new(),
+            skinned_triangles,
         }))
     }
 
@@ -119,7 +141,37 @@ impl Moving {
             posed: None,
             hidden: Vec::new(),
             initialized: false,
+            last_pose: Vec::new(),
         }
+    }
+
+    /// Triangles excluding any vertex weighted to a bone in `hidden` (or its descendants).
+    pub(super) fn triangles_without(&self, hidden: &[String]) -> super::Triangles {
+        let mask = self.hidden_mask(hidden);
+        let kept: Vec<[glam::Vec3; 3]> = self
+            .skinned_triangles
+            .iter()
+            .filter(|(_, bones)| {
+                !bones
+                    .iter()
+                    .flatten()
+                    .any(|&b| mask.get(usize::from(b)) == Some(&true))
+            })
+            .map(|(tri, _)| *tri)
+            .collect();
+        std::sync::Arc::from(kept)
+    }
+
+    /// The current animated pose `(position, rotation)` of `bone` in model space.
+    pub(super) fn bone_pose(&self, bones: &Bones, name: &str) -> Option<(glam::Vec3, glam::Quat)> {
+        let idx = self
+            .rig
+            .bones
+            .iter()
+            .position(|b| b.name.eq_ignore_ascii_case(name))?;
+        let matrix = *bones.last_pose.get(idx)?;
+        let (_, rotation, translation) = matrix.to_scale_rotation_translation();
+        Some((translation, rotation))
     }
 
     /// Marks every bone named in `hidden` (case-insensitive) and all of its descendants.
@@ -181,6 +233,7 @@ impl Moving {
         bones.posed = target;
         bones.hidden = hidden.to_vec();
         bones.initialized = true;
+        bones.last_pose = pose.clone();
         Some(pose)
     }
 
@@ -285,6 +338,7 @@ mod tests {
             rig,
             meshes: Vec::new(),
             parts: Vec::new(),
+            skinned_triangles: Vec::new(),
         }
     }
 
@@ -312,6 +366,7 @@ mod tests {
             posed: None,
             hidden: Vec::new(),
             initialized: false,
+            last_pose: Vec::new(),
         };
         let mut pose = |sequence: &str, seconds: f32| {
             let playing = Playing {

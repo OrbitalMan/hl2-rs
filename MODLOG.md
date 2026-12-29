@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-29 - Remove flat drone finishes, track `Scanner.Eye` bone for eye glow, and fix tailless silhouette
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: removed flat-white `SurfaceFinish` / `drone finish` (`crates/hl2-bevy/src/loose_models.rs`,
+  `plugins/hl2-debug/src/drone.rs`, `bevy/drones.rs`, `drone/tests.rs`, `prompt/commands.md`) so drones use the
+  crisp, glowing stock scanner material (with tailless Portal-core silhouette, RGBA `drone color`, and `drone eye`);
+  added `LooseModels::bone_pose` and `LooseModels::triangles_without` (`crates/hl2-bevy/src/loose_models.rs`,
+  `moving.rs`) so the eye glow tracks the live animated `Scanner.Eye` bone during `inspect1`/`idle`/`flare` and the
+  silhouette outline excludes `Scanner.Tail` triangles when `tail` is off.
+- Why: owner reported flat finishes looked monotonous compared to the stock scanner's glowing core/top light,
+  noticed the eye glow stayed fixed during scanner animations, and asked to fix the hidden-tail silhouette outline.
+- Tested how (M1 Pro, macOS): full workspace validation (`validate.sh`).
+- Result: unit tests and full workspace validation pass.
+- Still broken or not tested: in-game animated eye/silhouette check and Windows/Linux are **not tested**.
+- Next: fix the 3 live `world_swap` reload fallbacks (water/two-layer materials, `prop_dynamic`, and baked light).
+
 ## 2026-12-28 - Support RGBA tint strength and `off` in `drone color`
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

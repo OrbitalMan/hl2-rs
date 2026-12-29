@@ -85,16 +85,6 @@ impl Theme {
             Self::Opencode => [0.96, 0.97, 1.0],
         }
     }
-
-    /// Its signature default surface finish.
-    pub const fn default_finish(self) -> Finish {
-        match self {
-            Self::Claude => Finish::Wood,
-            Self::Agy => Finish::Enamel,
-            Self::Codex => Finish::Matte,
-            Self::Opencode => Finish::Chrome,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -109,63 +99,6 @@ impl Quality {
         match self {
             Self::Low => "low",
             Self::Full => "full",
-        }
-    }
-}
-
-/// Pristine surface finish for a drone's shell.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Finish {
-    /// Glossy pearl-white ceramic (EVE / Apple / Aperture vibe).
-    #[default]
-    Enamel,
-    /// Mirror-polished chrome / silver.
-    Chrome,
-    /// Anodized metal keeping subtle panel lines.
-    Metal,
-    /// Clean soft-touch matte shell.
-    Matte,
-    /// Warm satin wood (`wood/woodwall009a`).
-    Wood,
-    /// Original HL2 city scanner textures.
-    Scanner,
-}
-
-impl Finish {
-    fn parse(word: &str) -> Option<Self> {
-        match word.to_ascii_lowercase().as_str() {
-            "enamel" | "white" | "eva" | "eve" | "apple" => Some(Self::Enamel),
-            "chrome" | "silver" => Some(Self::Chrome),
-            "metal" | "aluminum" | "aluminium" => Some(Self::Metal),
-            "matte" | "ceramic" | "plastic" => Some(Self::Matte),
-            "wood" => Some(Self::Wood),
-            "scanner" | "default" | "original" => Some(Self::Scanner),
-            _ => None,
-        }
-    }
-
-    /// Default linear shell tint when no custom `drone color` override is set.
-    pub fn default_tint(self, theme: Theme) -> [f32; 3] {
-        match self {
-            Self::Enamel => [0.58, 0.60, 0.64],
-            Self::Chrome => match theme {
-                Theme::Opencode => [0.05, 0.05, 0.07],
-                _ => [0.20, 0.22, 0.26],
-            },
-            Self::Metal => {
-                let [r, g, b] = theme.label();
-                [r * 0.55 + 0.08, g * 0.55 + 0.08, b * 0.55 + 0.08]
-            }
-            Self::Matte => match theme {
-                Theme::Codex => [0.50, 0.52, 0.55],
-                _ => {
-                    let [r, g, b] = theme.label();
-                    [r * 0.65, g * 0.65, b * 0.65]
-                }
-            },
-            Self::Wood => [1.0, 1.0, 1.0],
-            Self::Scanner => theme.tint(),
         }
     }
 }
@@ -214,8 +147,6 @@ pub enum Order {
     Eye(Eye),
     /// Overrides the shell tint (`None` resets to the agent's theme).
     Color(Option<[f32; 3]>),
-    /// Sets the shell's surface finish (`enamel`, `chrome`, `metal`, `matte`, `wood`, `scanner`).
-    Finish(Finish),
     Pos,
     Map(f32),
     Npc(f32),
@@ -262,7 +193,6 @@ const VERBS: &[&str] = &[
     "tail",
     "eye",
     "color",
-    "finish",
     "pos",
     "map",
     "npc",
@@ -279,7 +209,7 @@ const VERBS: &[&str] = &[
 pub const fn spec<C: Host>() -> Spec<C> {
     Spec {
         name: COMMAND,
-        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | tail <name> <0|1> | eye <name> <r g b|theme|off> | color <name> <r g b [a]|theme|off> | finish <name> <enamel|chrome|metal|matte|wood|scanner> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
+        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | tail <name> <0|1> | eye <name> <r g b|theme|off> | color <name> <r g b [a]|theme|off> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
         args: &[
             Arg::Values(VERBS),
             Arg::Free,
@@ -361,7 +291,6 @@ fn usage(verb: &str) -> String {
         "tail" => "tail <name> <0|1>",
         "eye" => "eye <name> <r g b | theme | off>",
         "color" => "color <name> <r g b [a] | theme | off>",
-        "finish" => "finish <name> <enamel|chrome|metal|matte|wood|scanner>",
         "status" => "status <name> [text]",
         "listen" => {
             "listen [name|player] [radius] [seconds], or listen [name|player] recent [radius]"
@@ -440,7 +369,6 @@ fn order(verb: &str, rest: &[String]) -> Option<Order> {
         ("color", [_, _, _]) | ("color", [_, _, _, _]) => {
             Order::Color(Some(parse_rgba_tint(rest)?))
         }
-        ("finish", [word]) => Order::Finish(Finish::parse(word)?),
         ("pos", []) => Order::Pos,
         ("watch", []) => Order::Watch,
         ("status", words) => Order::Status(short_status(&words.join(" "))),
@@ -607,10 +535,8 @@ pub struct Drone {
     pub tail: bool,
     /// Glowing eye mode on the front lens.
     pub eye: Eye,
-    /// Optional custom linear shell tint (`None` uses `finish.default_tint(theme)`).
+    /// Optional custom linear shell tint (`None` uses `theme.tint()`).
     pub color: Option<[f32; 3]>,
-    /// Surface finish of the shell.
-    pub finish: Finish,
     /// Made for one request: it goes when that ends.
     pub temporary: bool,
 }
@@ -700,7 +626,6 @@ impl Roster {
                 tail: false,
                 eye: Eye::Theme,
                 color: None,
-                finish: theme.default_finish(),
                 temporary,
             }),
         }
@@ -893,8 +818,8 @@ pub fn place(drone: &Drone) -> serde_json::Value {
     serde_json::json!({
         "name": drone.name, "agent": drone.theme, "origin": origin.to_array().map(tenth),
         "pitch": tenth(pitch), "yaw": tenth(yaw), "following": drone.follow,
-        "keep_clear": drone.keep_clear, "tail": drone.tail, "finish": drone.finish,
-        "temporary": drone.temporary, "flashlight": drone.flashlight,
+        "keep_clear": drone.keep_clear, "tail": drone.tail, "temporary": drone.temporary,
+        "flashlight": drone.flashlight,
     })
 }
 
