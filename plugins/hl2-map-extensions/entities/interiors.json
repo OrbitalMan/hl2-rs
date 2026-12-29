@@ -70,14 +70,7 @@
       {"min": [-7.5, -5.5, 10], "max": [-7.25, -3.5, 11.2], "material": "metal/metalpipe009a"},
       {"min": [-8, -1.2, 13], "max": [-6.75, 1.2, 18], "material": "wood/woodwall009a", "texture": {"repeat": 48}},
       {"min": [6.75, -1.2, 13], "max": [8, 1.2, 18], "material": "wood/woodwall009a", "texture": {"repeat": 48}},
-      {"min": [-8.4, -0.7, 15.5], "max": [8.4, 0.7, 17], "material": "wood/woodbeam002a", "texture": {"repeat": 64}},
-      {"min": [-6.75, -3.5, 10], "max": [6.75, 3.5, 10.5], "material": "nature/water_canals_water_clear", "texture": {"repeat": 64}},
-      {"min": [-5.75, 3.5, 10], "max": [5.75, 4.75, 10.5], "material": "nature/water_canals_water_clear", "texture": {"repeat": 64}},
-      {"min": [-4.75, 4.75, 10], "max": [4.75, 5.75, 10.5], "material": "nature/water_canals_water_clear", "texture": {"repeat": 64}},
-      {"min": [-3.5, 5.75, 10], "max": [3.5, 6.75, 10.5], "material": "nature/water_canals_water_clear", "texture": {"repeat": 64}},
-      {"min": [-5.75, -4.75, 10], "max": [5.75, -3.5, 10.5], "material": "nature/water_canals_water_clear", "texture": {"repeat": 64}},
-      {"min": [-4.75, -5.75, 10], "max": [4.75, -4.75, 10.5], "material": "nature/water_canals_water_clear", "texture": {"repeat": 64}},
-      {"min": [-3.5, -6.75, 10], "max": [3.5, -5.75, 10.5], "material": "nature/water_canals_water_clear", "texture": {"repeat": 64}}
+      {"min": [-8.4, -0.7, 15.5], "max": [8.4, 0.7, 17], "material": "wood/woodbeam002a", "texture": {"repeat": 64}}
     ]},
     {"id": "ceiling.plaster.worn", "use": "panel", "material": "plaster/plasterceiling003a"},
     {"id": "chair", "use": "prop", "model": "models/props_interiors/furniture_chair03a.mdl", "offset": [0, 20, 12], "seats": [{"offset": [0, 0, 42]}]},

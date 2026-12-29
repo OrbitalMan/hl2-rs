@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2026-12-29 - Remove unsupported solid `Water` shader parts from `bucket.wood`
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: removed the 7 solid fixture box `parts` using `nature/water_canals_water_clear` (`z = 10..10.5`) from the
+  `bucket.wood` descriptor in `plugins/hl2-map-extensions/entities/interiors.json`. Retail Source does not support
+  `Water` shader surfaces on solid props/fixture parts (water must be a `CONTENTS_WATER` world volume with a single
+  planar reflection height per PVS), which caused the bucket water to behave as solid (taking bullet decals) and
+  glitch to white-ish across `night`/`default` style swaps.
+- Why: owner reported white-ish solid water inside the sauna bucket in `night` style persisting across style swaps
+  and asked to fix or remove it if retail does not support water inside a prop.
+- Tested how (M1 Pro, macOS): live `map_check.py --see -3488.05,-1207.76,-15.97,122.58,64.61 --shot --plain`
+  capture of the sauna bucket, and full workspace validation.
+- Result: wooden bucket renders cleanly without the broken water slab; full validation passes.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Fix black stock doors (`station_entrance`, `noexit`) and dynamic models in `night` style
 
 - Agent/model: Antigravity (Gemini family). No subagents.
