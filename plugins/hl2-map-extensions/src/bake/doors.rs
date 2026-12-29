@@ -280,13 +280,20 @@ impl Gather<'_> {
             open: Vec::new(),
             faint: Vec::new(),
         };
+        let mut active = vec![false; usize::from(count)];
         for door in 0..count {
             let open = Open([Some(door), None]);
-            let (light, _) = self.more_everywhere(lit, shines, (&solved, open, of), NONE);
-            solved.open.push((open, light));
+            let (light, most) = self.more_everywhere(lit, shines, (&solved, open, of), NONE);
+            active[usize::from(door)] = most > NONE;
+            solved
+                .open
+                .push((open, if most > NONE { light } else { Vec::new() }));
         }
         for a in 0..count {
             for b in a + 1..count {
+                if !active[usize::from(a)] && !active[usize::from(b)] {
+                    continue;
+                }
                 let open = Open([Some(a), Some(b)]);
                 let (light, most) =
                     self.more_everywhere(lit, shines, (&solved, open, of), PAIR_SHOWS);

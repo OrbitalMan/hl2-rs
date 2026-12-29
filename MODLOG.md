@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2026-12-29 - Draw detail grass before transmissive light cones and prune inactive switched door pairs
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: added `RefractionOrder::SurfaceOverlay` to `DetailBatch` in `crates/hl2-bevy/src/rendering/detail_props.rs`
+  so detail grass sprites draw in the early translucent pass before `Transmissive3d` (`point_spotlight` volumetric
+  cones, glass, and water) and appear in `view_transmission_texture`, preventing dark night grass behind light cones
+  from overwriting the cones as black silhouettes; pruned inactive door pairs in `Gather::solved_of`
+  (`plugins/hl2-map-extensions/src/bake/doors.rs`) to avoid redundant door-pair passes for switched lights that reach
+  no doors.
+- Why: owner reported black grass silhouettes behind volumetric light cones in the `d1_trainstation_02` `night` style.
+- Tested how (M1 Pro, macOS): `cargo test --locked -p hl2-bevy detail_props`, rebuilt packaged `hl2-bevy`, verified the
+  `d1_trainstation_02` `night` style view at `(-4249, -341, 0)` in-game via `map_check.py --style night --shot --plain`,
+  and ran full workspace validation.
+- Result: unit tests, live `night`-style capture, packaged build, and full validation pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Fix water depth-plane pop, switched-circuit bounced light, and open-door leaf lighting
 
 - Agent/model: Antigravity (Gemini family). No subagents.

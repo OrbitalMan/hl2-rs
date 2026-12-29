@@ -405,6 +405,7 @@ pub(crate) fn install(
             world.spawn((
                 crate::campaign::MapOwned,
                 DetailBatch,
+                super::main_pass::RefractionOrder::SurfaceOverlay,
                 Mesh3d(mesh),
                 MeshMaterial3d(material.clone()),
                 Transform::from_translation(batch.centre),
