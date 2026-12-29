@@ -384,6 +384,24 @@ fn light_scales_daylight_and_keeps_switched_lamps_bright() {
         cube: [glam::Vec3::ONE; 6],
         position: [128; 3],
     });
+    lighting.brushes.push(modkit_core::Brush {
+        planes: Vec::new(),
+        contents: 0x1,
+    });
+    lighting.brushes.push(modkit_core::Brush {
+        planes: Vec::new(),
+        contents: 0x800_0080,
+    });
+    lighting.leaves.push(modkit_core::lighting::LightLeaf {
+        contents: 0,
+        flags: 0,
+        mins: glam::Vec3::ZERO,
+        maxs: glam::Vec3::ONE,
+        ambient_count: 0,
+        ambient_first: 0,
+        sky_faces: Vec::new(),
+        brushes: vec![0, 1],
+    });
     world.lighting = Some(std::sync::Arc::new(lighting));
     world.model_ambient.insert(
         0,
@@ -413,6 +431,7 @@ fn light_scales_daylight_and_keeps_switched_lamps_bright() {
     assert!(lighting.lights[0].intensity.x < 1e-4);
     assert_eq!(lighting.lights[1].intensity, glam::Vec3::new(3., 2., 1.));
     assert!((lighting.ambient[0].cube[0].y - 0.5).abs() < 1e-4);
+    assert_eq!(lighting.leaves[0].brushes, vec![0]);
     let ma = &world.model_ambient[&0];
     assert!(ma.cube[0].x < 1e-4 && (ma.cube[0].y - 0.5).abs() < 1e-4);
     assert_eq!(ma.styles[0].1[0], glam::Vec3::splat(2.));

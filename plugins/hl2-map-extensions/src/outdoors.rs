@@ -524,6 +524,19 @@ impl Light {
                     *face *= scale;
                 }
             }
+            // Non-solid `tools/toolsblocklight` brushes (`CONTENTS_OPAQUE` without `CONTENTS_SOLID`
+            // or `CONTENTS_MOVEABLE`) sit 1 unit in front of recessed stock doors to stop daytime
+            // sunlight during BSP compile; under dimmed night ambient they block moonlight and
+            // added entrance lights from reaching the door's exterior face.
+            const SOLID_OR_MOVEABLE: u32 = 0x1 | 0x4000;
+            let brushes = &lighting.brushes;
+            for leaf in &mut lighting.leaves {
+                leaf.brushes.retain(|&id| {
+                    brushes
+                        .get(id as usize)
+                        .is_none_or(|b| b.contents & SOLID_OR_MOVEABLE != 0)
+                });
+            }
         }
         for ambient in world.model_ambient.values_mut() {
             for face in &mut ambient.cube {

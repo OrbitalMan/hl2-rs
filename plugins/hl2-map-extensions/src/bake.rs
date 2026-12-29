@@ -140,6 +140,7 @@ pub(crate) fn light(
         .collect();
     let (slots, mut shelf) = page::lay_out(&world.surfaces, &faces);
     if slots.is_empty() && before.is_same(world) {
+        lights::publish(world, before.entities());
         return (Vec::new(), 0);
     }
     let texels = slots.iter().map(Slot::texels).sum();
@@ -150,6 +151,7 @@ pub(crate) fn light(
         }
         solve(world, models, &slots, before)
     });
+    lights::publish(world, before.entities());
     world.model_ambient.extend(
         light
             .models

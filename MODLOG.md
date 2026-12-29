@@ -1,5 +1,31 @@
 # MODLOG
 
+## 2026-12-29 - Fix black stock doors (`station_entrance`, `noexit`) and dynamic models in `night` style
+
+- Agent/model: Antigravity (Gemini family). No subagents.
+- Changed: published always-on added `light` / `light_spot` entities (skipping switchable `_circuit`/`_lamp` lights,
+  initially dark lights, and duplicates within 24 units of existing BSP `Point`/`Spot` lights, with non-negative
+  attenuation for `source.wesl`) into `world.lighting.lights` and rebuilt `LightingIndex` in
+  `plugins/hl2-map-extensions/src/bake/lights.rs` and `bake.rs` so stock dynamic doors, NPCs, props, and viewmodels
+  receive direct light from map-extension and style lights; filtered non-solid `tools/toolsblocklight` brushes
+  (`CONTENTS_OPAQUE` without `CONTENTS_SOLID` or `CONTENTS_MOVEABLE`) out of `lighting.leaves` in dimmed styles in
+  `plugins/hl2-map-extensions/src/outdoors.rs` so recessed stock doors like `station_entrance` (1 unit behind a
+  `toolsblocklight` brush) receive exterior moonlight and entrance light while keeping interior vestibule lighting;
+  updated `crates/hl2-bevy/src/world_swap.rs` to swap `world.lighting` whenever `lighting.lights` changes on live
+  reload; tuned the `d1_trainstation_02_ext.jsonc` `night` hall chandelier/lantern positions and strengths (`z = 302`
+  below the chandelier fixture, `280` / `300`) and added a soft colonnade entrance `light_spot` above
+  `station_entrance`; added unit tests in `bake/lights.rs` and `outdoors_tests.rs`.
+- Why: owner reported pitch-black double doors (`station_entrance` under the colonnade, and `noexit` + Metrocop in
+  the station hall) in `d1_trainstation_02`'s `night` style.
+- Tested how (M1 Pro, macOS): `cargo test --locked -p hl2-map-extensions bake::lights`,
+  `cargo test --locked -p hl2-map-extensions outdoors`, rebuilt packaged `hl2-bevy` with plugins, verified
+  `night`-style captures of `station_entrance` (both exterior and interior) and `noexit` + Metrocop via
+  `map_check.py`, and ran full workspace validation.
+- Result: unit tests, live `night`-style captures (both sides of `station_entrance`, `noexit`, and the Metrocop all
+  naturally lit), packaged build, and full validation pass.
+- Still broken or not tested: Windows and Linux are **not tested**.
+- Next: await owner direction on the next task.
+
 ## 2026-12-29 - Self-illuminated lantern glass panes and 290-degree light cones in `d1_trainstation_02` `night` style
 
 - Agent/model: Antigravity (Gemini family). No subagents.

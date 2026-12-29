@@ -170,6 +170,47 @@ impl Light {
         matches!(self.shape, Shape::Sun { .. })
     }
 
+    /// Converts an added point or spot light into a `WorldLight` for dynamic model lighting.
+    fn to_world_light(&self) -> Option<WorldLight> {
+        let safe_terms = |falloff: &Falloff| {
+            if falloff.terms[2] < 0. || falloff.fade.is_some() {
+                // `source.wesl` has no cap/fade; clamp to a monotonic non-negative falloff.
+                [falloff.terms[0].max(1e-3), falloff.terms[1].max(0.), 0.]
+            } else {
+                falloff.terms
+            }
+        };
+        let (kind, attenuation, stopdot, stopdot2, exponent) = match &self.shape {
+            Shape::Point(falloff) => (EmitType::Point, safe_terms(falloff), 0., 0., 0.),
+            Shape::Spot {
+                falloff,
+                inner,
+                outer,
+                exponent,
+            } => (
+                EmitType::Spot,
+                safe_terms(falloff),
+                *inner,
+                *outer,
+                *exponent,
+            ),
+            Shape::Sun { .. } | Shape::Area => return None,
+        };
+        Some(WorldLight {
+            origin: self.origin,
+            intensity: self.color,
+            normal: self.normal,
+            kind,
+            style: i32::from(self.style),
+            stopdot,
+            stopdot2,
+            exponent,
+            radius: self.radius,
+            attenuation,
+            flags: 0,
+        })
+    }
+
     /// The most light it gives at `p`, on a face turned to it with nothing in the way.
     pub(super) fn brightest(&self, p: Vec3) -> f32 {
         let arrives = self.arrive(p, (0., 0.));
@@ -301,6 +342,49 @@ pub(super) fn switched(world: &World, added: usize) -> Vec<Light> {
     lights
 }
 
+/// Appends always-on `light` and `light_spot` entities added from `added` on to
+/// `world.lighting.lights` so stock dynamic props, doors, NPCs, and viewmodels receive direct
+/// light from map-extension and style lights. Switchable circuit/lamp lights are skipped because
+/// `LightingData::state_at` treats all world lights as always on.
+pub(super) fn publish(world: &mut World, added: usize) {
+    let extra: Vec<WorldLight> = world.entities[added..]
+        .iter()
+        .filter(|e| {
+            circuits::is_light(e)
+                && e.get(circuits::KEY).is_none()
+                && e.get(circuits::LAMP).is_none()
+                && e.get("spawnflags")
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .is_none_or(|f| f & 1 == 0)
+                && e.get("pattern").is_none_or(|p| p.trim() != "a")
+        })
+        .filter_map(|e| Light::of_entity(e)?.to_world_light())
+        .collect();
+    if extra.is_empty() {
+        return;
+    }
+    let Some(lighting) = &mut world.lighting else {
+        return;
+    };
+    let lighting = std::sync::Arc::make_mut(lighting);
+    // Skip lights that duplicate an existing BSP Point/Spot light (e.g. night re-bakes of stock
+    // indoor lamps whose world lights were not dimmed by `outdoors`).
+    const DUP_SQ: f32 = 24. * 24.;
+    let existing = lighting.lights.len();
+    for light in extra {
+        let dup = lighting.lights[..existing].iter().any(|old| {
+            matches!(old.kind, EmitType::Point | EmitType::Spot)
+                && old.origin.distance_squared(light.origin) < DUP_SQ
+        });
+        if !dup {
+            lighting.lights.push(light);
+        }
+    }
+    if lighting.lights.len() > existing {
+        lighting.build_index();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,5 +445,50 @@ mod tests {
         let narrow_down = narrow.arrive(at_angle(0.), (0., 0.)).expect("narrow down");
         let narrow_45 = narrow.arrive(at_angle(45.), (0., 0.)).expect("narrow 45");
         assert!(narrow_45.color.x < narrow_down.color.x * 0.8);
+    }
+
+    #[test]
+    fn publish_adds_always_on_lights_to_world_lighting_and_skips_circuits() {
+        let mut world = World {
+            lighting: Some(std::sync::Arc::new(
+                modkit_core::lighting::LightingData::default(),
+            )),
+            ..Default::default()
+        };
+        let make = |props: &[(&str, &str)]| Entity {
+            properties: props
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        };
+        world.entities.push(make(&[
+            ("classname", "light_spot"),
+            ("origin", "10 20 30"),
+            ("angles", "90 0 0"),
+            ("targetname", "night_stock_lights"),
+            ("pattern", "m"),
+            ("_light", "255 210 140 1200"),
+            ("_inner_cone", "115"),
+            ("_cone", "145"),
+            ("_fifty_percent_distance", "300"),
+            ("_zero_percent_distance", "700"),
+        ]));
+        world.entities.push(make(&[
+            ("classname", "light"),
+            ("origin", "40 50 60"),
+            ("_circuit", "hall"),
+            ("_light", "255 255 255 200"),
+            ("_fifty_percent_distance", "100"),
+        ]));
+        publish(&mut world, 0);
+        let lighting = world.lighting.as_ref().unwrap();
+        assert_eq!(lighting.lights.len(), 1);
+        assert_eq!(lighting.lights[0].kind, EmitType::Spot);
+        assert_eq!(lighting.lights[0].origin, Vec3::new(10., 20., 30.));
+        assert!(lighting.lights[0].stopdot2 < 0.);
+        assert!(lighting.index.is_some());
+        // Calling publish again skips lights that duplicate existing BSP/published Point/Spot lights.
+        publish(&mut world, 0);
+        assert_eq!(world.lighting.as_ref().unwrap().lights.len(), 1);
     }
 }

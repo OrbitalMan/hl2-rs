@@ -231,7 +231,11 @@ fn install(
     }
     let first_page = game.world.lightmaps.len();
     let light_tint = new.world.light_tint;
-    let base_lighting = (!new.base_pages_changed.is_empty() || light_tint != game.world.light_tint)
+    let lights_changed = new.world.lighting.as_ref().map(|l| &l.lights)
+        != game.world.lighting.as_ref().map(|l| &l.lights);
+    let base_lighting = (!new.base_pages_changed.is_empty()
+        || light_tint != game.world.light_tint
+        || lights_changed)
         .then(|| (new.world.lighting.clone(), new.world.model_ambient.clone()));
     let (mut swapped, follow) = game.install_swap(&mut new, extended, &mut host.sim.physics)?;
     apply_light_tint(

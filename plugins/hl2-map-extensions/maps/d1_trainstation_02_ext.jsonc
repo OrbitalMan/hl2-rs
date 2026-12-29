@@ -920,27 +920,32 @@
         // Trainstation hall wall-mounted lanterns (light_128wallMounted001a at y = -2496, -2048, -1598):
         // Wide 290-degree cone (_cone 145) illuminates walls, boards, and floor while keeping the ceiling dark.
         { "op": "add", "class": "light_spot", "origin": [-4003, -2496, 228], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 1200", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 300", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "340", "_zero_percent_distance": "820" } },
         { "op": "add", "class": "light_spot", "origin": [-4003, -2048, 228], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 1200", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 300", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "340", "_zero_percent_distance": "820" } },
         { "op": "add", "class": "light_spot", "origin": [-4003, -1598, 228], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 1200", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 300", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "340", "_zero_percent_distance": "820" } },
         // Trainstation hall ceiling chandeliers (light_256ceilingMounted001a at y = -2312, -1772):
-        // Wide 290-degree cone (_cone 145) illuminates the whole hall except the ceiling.
-        { "op": "add", "class": "light_spot", "origin": [-3808, -2312, 318], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 214 150 2400", "pattern": "m",
+        // Placed at z = 302 (just below the fixture) with a 290-degree cone (_cone 145).
+        { "op": "add", "class": "light_spot", "origin": [-3808, -2312, 302], "angles": [90, 0, 0],
+          "keys": { "targetname": "night_stock_lights", "_light": "255 214 150 280", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "460", "_zero_percent_distance": "1080" } },
-        { "op": "add", "class": "light_spot", "origin": [-3808, -1772, 318], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 214 150 2400", "pattern": "m",
+        { "op": "add", "class": "light_spot", "origin": [-3808, -1772, 302], "angles": [90, 0, 0],
+          "keys": { "targetname": "night_stock_lights", "_light": "255 214 150 280", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
-                    "_fifty_percent_distance": "460", "_zero_percent_distance": "1080" } }
+                    "_fifty_percent_distance": "460", "_zero_percent_distance": "1080" } },
+        // Soft colonnade entrance light above the main station double doors (station_entrance):
+        { "op": "add", "class": "light_spot", "origin": [-3120, -2048, 224], "angles": [62, 180, 0],
+          "keys": { "targetname": "night_stock_lights", "_light": "255 224 180 110", "pattern": "m",
+                    "pitch": "-62", "_inner_cone": "40", "_cone": "75", "_exponent": "1.3",
+                    "_fifty_percent_distance": "220", "_zero_percent_distance": "480" } }
       ],
       "brushes": [
         // Opaque pitch-dark night backing behind the two high corridor windows (hides the skybox/rooms behind).
