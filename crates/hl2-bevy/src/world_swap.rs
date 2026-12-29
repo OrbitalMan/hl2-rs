@@ -246,6 +246,31 @@ fn install(
         strung.replace(ropes, poses, sampling);
     }
     pages.append(&game.world.lightmaps[first_page..], images);
+    if !new.base_pages_changed.is_empty() {
+        let world = std::sync::Arc::make_mut(&mut game.world);
+        for (index, page) in new.base_pages_changed.drain(..) {
+            if let Some(slot) = world.lightmaps.get_mut(index) {
+                *slot = page.clone();
+                pages.replace(index, &page, images);
+            }
+        }
+        world.lighting = new.world.lighting.clone();
+        world.ambient_volumes = new.world.ambient_volumes.clone();
+        for (id, ambient) in &new.world.model_ambient {
+            if let Some(slot) = world.model_ambient.get_mut(id) {
+                *slot = ambient.clone();
+            }
+        }
+        let base_pages = new.base_pages;
+        world.lightmap_styles.retain(|s| s.page >= base_pages);
+        world.lightmap_styles.extend(
+            new.world
+                .lightmap_styles
+                .iter()
+                .filter(|s| s.page < base_pages)
+                .cloned(),
+        );
+    }
     pages.forget(&follow.unused_pages);
     for (index, layer) in follow.layers {
         let surface = &game.world.surfaces[index];
@@ -283,11 +308,15 @@ fn retune(
 }
 
 /// A material of the changed faces that is drawn only through what the load builds with the map.
+/// Water materials already loaded on the map (`cache.definitions`) can hot-swap in place.
 fn built_at_load(new: &Prepared, cache: &ModelCache) -> Option<String> {
     let built = |material: &&str| {
-        let late = new.materials.get(*material).map(|m| &m.material);
-        let definition = cache.definitions.get(*material).or(late);
-        definition.is_some_and(|d| d.water.is_some() || d.two_texture.is_some() || d.camera)
+        if let Some(definition) = cache.definitions.get(*material) {
+            return definition.two_texture.is_some() || definition.camera;
+        }
+        new.materials.get(*material).is_some_and(|m| {
+            m.material.water.is_some() || m.material.two_texture.is_some() || m.material.camera
+        })
     };
     // One that stays is drawn as it is.
     let entities = std::iter::zip(&new.entities, &new.lineup.kept);

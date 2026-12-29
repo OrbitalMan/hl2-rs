@@ -135,6 +135,27 @@ impl LightmapPages {
         }
     }
 
+    /// Replaces an existing page's GPU lightmap (and bump sub-pages, if any) in place.
+    pub(crate) fn replace(
+        &mut self,
+        index: usize,
+        page: &modkit_core::Lightmap,
+        images: &mut Assets<Image>,
+    ) {
+        if let Some(handle) = self.handles.get(index)
+            && let Some(mut slot) = images.get_mut(handle)
+        {
+            *slot = image(page);
+            self.fresh.insert(index);
+        }
+        if let Some(Some(handle)) = self.bump_handles.get(index)
+            && let Some(bump) = page.bump.as_deref()
+            && let Some(mut slot) = images.get_mut(handle)
+        {
+            *slot = bump_image(page.width, page.height, bump);
+        }
+    }
+
     /// Lets go of pages no face shows; their numbers stay taken.
     pub(crate) fn forget(&mut self, pages: &[usize]) {
         for &page in pages {

@@ -1,5 +1,23 @@
 # MODLOG
 
+## 2026-12-29 - Keep `world_swap` live for base baked light, `prop_dynamic`, and already-loaded water
+
+- Agent/model: Antigravity, Gemini Neon (Medium). No subagents.
+- Changed: added `LightmapPages::replace` (`crates/hl2-bevy/src/rendering/lightstyles.rs`) and
+  `Prepared::base_pages_changed` (`crates/hl2-bevy/src/world_swap/build.rs`, `world_swap.rs`) so switching styles
+  that alter baked light (`map_ext reload night` <-> day) updates GPU lightmap textures, `world.lighting`,
+  `ambient_volumes`, `model_ambient`, and base `lightmap_styles` live in-place without reloading the map; allowed
+  `prop_dynamic` / `prop_dynamic_override` of the map to go or come back live in `check_base` / `own_brush_entity`;
+  updated `built_at_load` in `world_swap.rs` so water materials already loaded on the map hot-swap in-place instead
+  of forcing a full reload.
+- Why: owner hit full map reloads during live `map_ext` sessions for already-loaded water, `prop_dynamic` toggles,
+  and day/night baked light changes.
+- Tested how (M1 Pro, macOS): `cargo test -p hl2-bevy world_swap` and full workspace validation (`validate.sh`).
+- Result: unit tests and full workspace validation pass.
+- Still broken or not tested: live interactive `map_ext reload night` / `prop_dynamic` / water swap walkthrough and
+  Windows/Linux are **not tested**.
+- Next: research the stock `combine_scanner` material/masks if custom multi-part drone finishes are revisited later.
+
 ## 2026-12-29 - Remove flat drone finishes, track `Scanner.Eye` bone for eye glow, and fix tailless silhouette
 
 - Agent/model: Antigravity, Gemini Neon (Medium). No subagents.

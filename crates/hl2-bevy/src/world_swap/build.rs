@@ -83,6 +83,8 @@ pub(crate) struct Prepared {
     /// The live number of each page the extensions add now; the new ones follow the last.
     pub(crate) pages: Vec<usize>,
     pub(crate) new_pages: Vec<Lightmap>,
+    /// Base lightmap pages whose baked light changed (e.g. switching day/night styles).
+    pub(crate) base_pages_changed: Vec<(usize, Lightmap)>,
     /// Classes of the entities before, to check the live ones by.
     pub(crate) before: Vec<String>,
     pub(crate) entities: Vec<Added>,
@@ -288,9 +290,10 @@ fn check_base(old: &World, new: &World) -> Result<OwnChanges> {
             }
             _ => bail!("the map's own entities change"),
         };
-        // Only a brush entity is taken off the running map, or put on it, whole.
+        // Brush entities and prop_dynamic entities of the map can be taken off or put back live.
         let npc_goes = after.class() == "info_null" && before.class().starts_with("npc_");
-        if !npc_goes && !live_brush_class(whole.class()) {
+        let prop_dynamic = matches!(whole.class(), "prop_dynamic" | "prop_dynamic_override");
+        if !npc_goes && !prop_dynamic && !live_brush_class(whole.class()) {
             bail!("a {} of the map goes or comes back", whole.class());
         }
         let name = whole.get("targetname").filter(|name| !name.is_empty());
@@ -378,10 +381,18 @@ fn own_brush_entity(world: &World, id: usize) -> Result<Added> {
     let mut brush = model.cloned();
     // Wound back, as those of the extensions.
     crate::assets::render_winding(brush.iter_mut().flat_map(|m| &mut m.surfaces));
+    let instance = match brush.is_none() {
+        true => world
+            .model_instances
+            .iter()
+            .find(|i| i.entity == Some(id))
+            .cloned(),
+        false => None,
+    };
     let added = Added {
         ambient: world.model_ambient.get(&id).cloned(),
         brush,
-        instance: None,
+        instance,
         background: world.background_entities.contains(&id),
         entity,
     };
@@ -463,9 +474,10 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let mut old = Version::new(decoded.clone(), input, &input.versions[0], &base)?;
     let mut new = Version::new(decoded, input, &input.versions[1], &base)?;
     cancel.check()?;
-    if (0..base.pages).any(|i| !same_page((&old.world, i), (&new.world, i))) {
-        bail!("the map's own baked light changed");
-    }
+    let base_pages_changed: Vec<(usize, Lightmap)> = (0..base.pages)
+        .filter(|&i| !same_page((&old.world, i), (&new.world, i)))
+        .map(|i| (i, new.world.lightmaps[i].clone()))
+        .collect();
     let own = check_base(&old.world, &new.world)?;
     let returning = own.returning.iter();
     let returning = returning.map(|&id| Ok((id, own_brush_entity(&new.world, id)?)));
@@ -531,6 +543,7 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
         base_entities: base.entities,
         pages,
         new_pages,
+        base_pages_changed,
         before,
         entities: new.entities,
         lineup,
