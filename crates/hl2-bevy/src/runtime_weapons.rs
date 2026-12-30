@@ -239,18 +239,26 @@ pub(crate) fn load_world_weapon_models(
     let Ok(defs) = hl2_simulation::npc_weapons::definitions(vfs) else {
         return Vec::new();
     };
-    let weapon_models: Vec<String> = defs
+    let needed: Vec<String> = defs
         .into_iter()
         .filter(|(class, _)| weapon_classes.contains(&class.to_ascii_lowercase()))
         .map(|(_, d)| d.world_model)
         .filter(|m| !m.is_empty())
-        .filter(|m| !existing_models.contains(&format!("{}#0", m.to_lowercase())))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    for failure in source_assets::models::append_rigs(world, vfs, &weapon_models) {
+    // The rig of every needed weapon, even one whose surfaces are already in: a weapon
+    // lying on the map loads its model with the idle only, and an NPC holding that weapon
+    // (spawned late, like the demo raid's pistol cops) then never plays its fire sequence
+    // and never shoots. append_rigs keeps a rig that already plays everything.
+    for failure in source_assets::models::append_rigs(world, vfs, &needed) {
         world.warnings.push(failure);
     }
+    // Surfaces and physics only for models the world does not have yet.
+    let weapon_models: Vec<String> = needed
+        .into_iter()
+        .filter(|m| !existing_models.contains(&format!("{}#0", m.to_lowercase())))
+        .collect();
     for model in &weapon_models {
         let key = format!("{}#0", model.to_lowercase());
         if let std::collections::btree_map::Entry::Vacant(entry) = world.model_assets.entry(key) {
@@ -1127,6 +1135,53 @@ mod tests {
             app.world().resource::<Gameplay>().inventory.active,
             "weapon_crowbar",
             "streaming the remaining weapons must keep crowbar equipped"
+        );
+    }
+
+    #[test]
+    #[ignore = "requires owned HL2 installation"]
+    fn a_late_pistol_cop_gets_its_shot_even_when_a_pistol_lies_on_the_map() {
+        // The demo's raid (steps 7-8): the map file places a pistol pickup, so the pistol's
+        // surfaces are in with an idle-only rig; a metropolice spawned late with the pistol
+        // then aimed and gestured but never fired, because its fire sequence was never
+        // loaded. The surfaces being known must not skip the rig.
+        let root = source_assets::install::discover().expect("owned install");
+        let vfs = source_assets::vpk::Vfs::mount(&root).expect("mount owned content");
+        let placed = [("classname", "weapon_pistol"), ("origin", "0 0 0")];
+        let mut world = World {
+            entities: vec![modkit_core::Entity {
+                properties: placed.map(|(k, v)| (k.into(), v.into())).into(),
+            }],
+            ..Default::default()
+        };
+        source_assets::models::append_models(&mut world, &vfs);
+        let model = "models/weapons/w_pistol.mdl";
+        let key = format!("{model}#0");
+        assert_eq!(
+            world.rigs[&key].sequences.len(),
+            1,
+            "lying there it is idle"
+        );
+        assert!(world.model_assets.contains_key(&key));
+        let existing: BTreeSet<String> = [key.clone()].into();
+        let needed: BTreeSet<String> = ["weapon_pistol".to_owned()].into();
+        let loaded = load_world_weapon_models(&mut world, &vfs, &needed, 0, &existing);
+        assert!(
+            loaded.is_empty(),
+            "the surfaces were already in: {loaded:?}"
+        );
+        let rig = &world.rigs[&key];
+        let shot = rig
+            .sequences
+            .iter()
+            .find(|s| s.activity == "ACT_RANGE_ATTACK_PISTOL")
+            .expect("the pistol's fire sequence loads with its rig");
+        assert!(
+            rig.clips[&shot.name]
+                .events
+                .iter()
+                .any(|e| e.id == hl2_simulation::npc_weapons::EVENT_WEAPON_PISTOL_FIRE),
+            "the fire event rides the loaded clip"
         );
     }
 }

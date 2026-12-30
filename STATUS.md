@@ -1,5 +1,15 @@
 # STATUS
 
+The demo raid's metrocops shoot now (2026-12-30, steps 7-8 of `cfg/demo_campaign.json`): they aimed
+and gestured with a full clip but fired 0 shots, because the pistol pickup the demo file places
+loaded `w_pistol` idle-only, the late `spawn_at` weapon load skipped its rig (surfaces already
+known), and merging a fuller rig kept only its clips, not its sequences. Now the rig loads for
+every needed NPC weapon and merges with its sequences; in a focused repro the two raid cops fire
+44 shots (24 hits) where they fired 0, and the full demo route completes with all five raid cops
+firing. Run `cargo test --locked -p modkit-core --lib merge_model_tables` and, with the installed
+game, `cargo test --locked -p hl2-bevy --lib a_late_pistol_cop -- --ignored`. Playing the raid by
+hand and Windows are **not tested**. See MODLOG "The demo raid's metrocops fire their pistols".
+
 `main`'s sessions 88 to 90 (`e820a170`) are merged into the map extension branch (2026-12-29). On an Apple M1 Pro all
 113 packaged checks (70 gameplay replays, 34 UI replays, and nine full-map walks) and the map-extension game tests pass
 with no replay outcome changed; maxed-Retina (3456x2168, 4x MSAA, HDR) frame times are `6.31 -> 6.43 ms` on the

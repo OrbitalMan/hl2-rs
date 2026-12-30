@@ -1,5 +1,50 @@
 # MODLOG
 
+## 2026-12-30 - The demo raid's metrocops fire their pistols (steps 7-8)
+
+- Agent/model: OpenCode, `opencode/muse-ember-1.1-free`. No subagents.
+- Changed:
+  - `load_world_weapon_models` (`crates/hl2-bevy/src/runtime_weapons.rs`): load the rig of every
+    needed NPC weapon even when its surfaces are already in the world; surfaces and physics still
+    load only for models not yet present, and the returned list is unchanged.
+  - `World::merge_model_tables` (`crates/modkit-core/src/lib.rs`): a rig already present also takes
+    the incoming rig's sequences (`merge_sequence_metadata`) and activities, not only its clips.
+  - Tests: the owned regression `a_late_pistol_cop_gets_its_shot_even_when_a_pistol_lies_on_the_map`
+    (`hl2-bevy`, ignored without the install) and the extended
+    `merge_model_tables_gives_a_rig_that_is_in_the_clips_it_lacks`.
+  - Kept the owner's uncommitted `cfg/demo_campaign.json` edits with this fix (the raid `Wake`s,
+    `ent_fire breen kill` on start, no `map_ext return` on end) and allowlisted `breen` in
+    `the_demo_plan_names_only_what_its_map_file_has` (the station map's own entity, not one of
+    the demo file's): with only those edits in the tree, that test failed the full validation.
+- Why: demo steps 7-8 spawn pistol metrocops with `spawn_at`. The demo map file places a pistol
+  pickup, whose `w_pistol` rig loads idle-only at map load, and no map NPC carries the pistol, so
+  map load never upgrades it. The late spawn's weapon load then skipped the rig because the
+  pistol's surfaces were already known, so `Weapon_SetActivity` fell back to the idle sequence and
+  the 3014 fire event never arrived: the cops played `ACT_RANGE_ATTACK1` with a full clip (18) and
+  0 shots. Not ammo: the clip was full. The map-load twin of this was fixed earlier in
+  `append_rigs`; the late path filtered the rig out, and the rig merge dropped its sequences.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p modkit-core --lib merge_model_tables`
+  (2 passed); `-p hl2-bevy --lib runtime_weapons` (2 passed, 2 ignored) and the new owned test
+  with `-- --ignored` (1 passed); `-p source-assets --lib a_placed_gun_still_has_the_animations_npcs_fire_it_with -- --ignored`
+  (1 passed); strict Clippy on both crates, `cargo fmt`, and the architecture check pass. Packaged
+  (rebuilt binary, `NO_BUILD=1` replays): `spawn_at`, `trace-bleed-cop-wall`, `player-hurt` and
+  `test_manhacks` pass. A focused raid repro (borrowed demo file, two `spawn_at` pistol cops, the
+  player standing in the loft 18 s) before: both cops `SCHED_RANGE_ATTACK1`/`ACT_RANGE_ATTACK1`,
+  weapon sequence `idle`, 0 shots, clip 18, player at 100 health; after: 44 shots, 24 bullet hits
+  on the player, clips spent to 4 and 6 through a reload, player at 28 health. The full demo route
+  after: 10/10 steps complete; the raid cops fire 4 and 9 shots and the `raid_more` cops 11, 3 and
+  2 (29 total, 16 bullet hits on the player), where the same five cops fired 0 before. Full
+  validation passes (4070 tests, 246 Python tests); its first run failed only the demo-plan test
+  on the kept cfg edits above, which the `breen` allowlist answers.
+- Result: steps 7 and 8 shoot back. The late spawn's worker load measured 34 -> 38 ms in single
+  before/after runs (**not** a benchmark); surfaces and physics loads are unchanged, and the rig
+  load runs on the existing precache worker, never in a frame system.
+- Still broken or not tested: Windows at run time and playing the demo raid by hand are
+  **not tested** (scripted route and repro only). A weapon given to an NPC by name at runtime
+  (`ent_fire ... GiveWeapon`) on a map where only its pickup loaded is unchanged and **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: play steps 7-8 by hand once; then the station's open items in `STATUS.md`.
+
 ## 2026-12-29 - Merge `main` sessions 88 to 90 (`e820a170`) into the map extension branch
 
 - Agent/model: Antigravity, Gemini Carbon (Medium). No subagents.

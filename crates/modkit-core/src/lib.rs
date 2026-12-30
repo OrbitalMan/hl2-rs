@@ -705,11 +705,16 @@ impl World {
         merge(&mut self.model_lods, loaded.model_lods);
         merge(&mut self.model_collision, loaded.model_collision);
         merge(&mut self.model_surfaceprops, loaded.model_surfaceprops);
-        // A rig that is in takes the clips it lacks: an extension adds some only once asked.
+        // A rig that is in takes the clips and sequences it lacks: an extension adds
+        // some only once asked, and a fuller rig (an NPC weapon's, loaded late over the
+        // idle-only rig of the same weapon lying on the map) brings its sequences too,
+        // without which its clips are never looked up.
         for (key, rig) in loaded.rigs {
             match self.rigs.entry(key) {
                 std::collections::btree_map::Entry::Occupied(mut had) => {
                     merge(&mut had.get_mut().clips, rig.clips);
+                    had.get_mut().activities.extend(rig.activities);
+                    had.get_mut().merge_sequence_metadata(rig.sequences);
                 }
                 std::collections::btree_map::Entry::Vacant(free) => {
                     free.insert(rig);
@@ -1102,13 +1107,28 @@ mod tests {
             ..Default::default()
         };
         let mut base = World::default();
-        base.rigs.insert("m".into(), rig(&["idle"]));
+        let mut held = rig(&["idle"]);
+        held.sequences
+            .push(crate::animation::Sequence::new("idle", "ACT_VM_IDLE", 1, 0));
+        held.activities.insert("ACT_VM_IDLE".into());
+        base.rigs.insert("m".into(), held);
         let mut incoming = World::default();
-        incoming.rigs.insert("m".into(), rig(&["press"]));
+        let mut fuller = rig(&["press"]);
+        fuller.sequences.push(crate::animation::Sequence::new(
+            "press",
+            "ACT_VM_PRIMARY_ATTACK",
+            1,
+            1,
+        ));
+        fuller.activities.insert("ACT_VM_PRIMARY_ATTACK".into());
+        incoming.rigs.insert("m".into(), fuller);
         base.merge_model_tables(incoming);
-        assert!(["idle", "press"]
-            .iter()
-            .all(|n| base.rigs["m"].clips.contains_key(*n)));
+        let rig = &base.rigs["m"];
+        assert!(["idle", "press"].iter().all(|n| rig.clips.contains_key(*n)));
+        // The fuller rig's sequences and activities come with its clips: lookups by
+        // activity (an NPC weapon's fire sequence) find its clip only through them.
+        assert!(rig.sequences.iter().any(|s| s.name == "press"));
+        assert!(rig.activities.contains("ACT_VM_PRIMARY_ATTACK"));
     }
     #[test]
     fn merge_model_tables_adds_ragdolls_and_body_parts_without_overwriting() {

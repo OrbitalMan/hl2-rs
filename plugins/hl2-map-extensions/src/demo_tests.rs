@@ -94,8 +94,10 @@ fn fired(plan: &str) -> Vec<&str> {
 #[test]
 fn the_demo_plan_names_only_what_its_map_file_has() {
     MapExtensions::parse(crate::DESCRIPTORS, &[DEMO]).unwrap();
-    // Made by the plan itself, or named after the buildings and fixtures of the file.
+    // Made by the plan itself, named after the buildings and fixtures of the file, or the
+    // station map's own Breen (killed on start so his breencast stays out of the opening).
     let made = [
+        "breen",
         "demo_barney_loft",
         "demo_raid",
         "demo_raid*",

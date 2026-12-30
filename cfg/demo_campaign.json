@@ -9,11 +9,9 @@
   "on_load": [
     "map_ext borrow plugins/hl2-map-extensions/demo/maps/d1_trainstation_02_ext.jsonc"
   ],
-  "on_end": [
-    "map_ext return"
-  ],
   "on_start": [
     "sv_cheats 1",
+    "ent_fire breen kill",
     "setpos -2700 -868 1",
     "setang 0 180 0"
   ],
@@ -208,6 +206,7 @@
         "ent_fire demo_vo_here PlaySound \"\" 4.5",
         "ent_fire demo_breach Explode \"\" 7",
         "ent_fire loft_door_0_0 Kill \"\" 7",
+        "ent_fire demo_raid Wake \"\" 7.5",
         "ent_fire demo_raid UpdateEnemyMemory !player 7.5",
         "ent_fire demo_raid UpdateEnemyMemory !player 12",
         "ent_fire demo_raid UpdateEnemyMemory !player 20",
@@ -265,6 +264,7 @@
         "give item_healthkit",
         "ent_fire demo_snd_flood StopSound",
         "spawn_at npc_metropolice targetname demo_raid_more additionalequipment weapon_pistol pos -3230 -840 322 pos -3180 -840 322 pos -3130 -840 322",
+        "ent_fire demo_raid_more Wake \"\" 1",
         "ent_fire demo_raid_more UpdateEnemyMemory !player 1",
         "ent_fire demo_raid_more UpdateEnemyMemory !player 3",
         "ent_fire demo_raid_more UpdateEnemyMemory !player 6",
