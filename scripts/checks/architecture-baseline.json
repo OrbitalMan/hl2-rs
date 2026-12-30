@@ -119,7 +119,6 @@
   "crates/hl2-simulation/src/ai/runtime.rs": 2079,
   "crates/hl2-simulation/src/gameplay.rs": 2222,
   "crates/hl2-simulation/src/physics.rs": 1920,
-  "crates/hl2-simulation/src/sounds.rs": 1003,
   "crates/hl2-ui/src/gameui/options.rs": 2519,
   "crates/source-ui/src/widgets.rs": 2176
  },
@@ -247,9 +246,6 @@
   "crates/source-assets/src/flexes.rs::run_rules": [
    143
   ],
-  "crates/source-assets/src/models.rs::append_models_lod": [
-   159
-  ],
   "crates/source-assets/src/phy.rs::read_solid": [
    160
   ],
@@ -265,20 +261,20 @@
  },
  "min_tests": {
   "hl2-advanced-options": 63,
-  "hl2-bevy": 590,
+  "hl2-bevy": 628,
   "hl2-debug": 241,
   "hl2-map-edit": 42,
   "hl2-map-extensions": 357,
-  "hl2-simulation": 1864,
-  "hl2-ui": 405,
-  "modkit-core": 132,
-  "source-assets": 208,
-  "source-ui": 173
+  "hl2-simulation": 2066,
+  "hl2-ui": 407,
+  "modkit-core": 143,
+  "source-assets": 211,
+  "source-ui": 174
  },
  "test_files": {
   "crates/hl2-simulation/src/ai/runtime/tests.rs": 2117,
   "crates/hl2-ui/src/console/tests.rs": 4458,
-  "crates/hl2-ui/src/gameui/options/tests.rs": 2839
+  "crates/hl2-ui/src/gameui/options/tests.rs": 2765
  },
  "untested_modules": [
   "crates/hl2-simulation/src/npc_acttables.rs",

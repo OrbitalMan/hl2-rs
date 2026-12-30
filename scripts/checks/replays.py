@@ -37,6 +37,7 @@ Environment (no arguments, so the command line never changes):
   JOBS=4                   run 4 checks at once, longest first (without JOBS: one game per 3 CPU
                            cores and per 4 GB of memory beyond 4 GB, three on a 10-core 16 GB Mac)
   TIMESCALE=16             gameplay replays run their ticks this many times faster (1 = real time)
+                           test_manhacks defaults to 8 unless TIMESCALE is set
   UI_TIMESCALE=4           other launches run unpaced and this many times faster, except checks
                            marked real_time (1 = real time)
   WINDOWED=1               also run the windowed checks of this platform
@@ -93,9 +94,9 @@ LAUNCHES: list[dict] = []
 GAPS = gaps.Seen(OUT / "gaps.json")
 
 
-def timescale() -> str:
+def timescale(default: str = "16") -> str:
     """How many times faster gameplay replays run their ticks."""
-    return os.environ.get("TIMESCALE", "16")
+    return os.environ.get("TIMESCALE", default)
 
 
 def config_file() -> Path:
@@ -1632,7 +1633,7 @@ def check_hud_aspect():
 
 STATION_01 = ("bevy-activity-idle", "bevy-attention", "bevy-audio-scenes", "bevy-security-scene",
               "bevy-gestures-timeline",
-              "bevy-monitors-kleiner-scene", "bevy-luggage-shove", "bevy-pen-barney-leads")
+              "bevy-monitors-kleiner-scene", "bevy-luggage-shove", "bevy-pen-barney-leads", "bevy-led-away")
 STATION_02 = ("bevy-barrier-hum", "bevy-bugbait", "bevy-carry-bottle-shove",
               "bevy-crate-drop-rest", "bevy-crate-on-box-stack", "bevy-crossbow", "bevy-crowbar-surfaces",
               "bevy-door-inputs", "bevy-effect-ball",
@@ -1855,14 +1856,93 @@ def check_objectives_rerun():
     expect("the rerun's tasks start over", sum(t["state"] == "completed" for t in objectives["tasks"]), 0)
 
 
+def manhack_timing(run: Run) -> str:
+    """Keep the objective clock and the sampled scene clock separate across the map reload."""
+    render = run.report["render"]
+    objectives = render["simulation"].get("debug_objectives") or {}
+    entries = (objectives.get("timeline") or {}).get("entries") or []
+    samples = run.samples()
+
+    def stamp(counter, seconds):
+        elapsed = f"{seconds:.3f}" if isinstance(seconds, (int, float)) else "?"
+        return f"{counter}/{elapsed}"
+
+    def sample(label):
+        row = samples.get(label, {})
+        return f"{label}={stamp(row.get('host_tick', '?'), (row.get('gameplay') or {}).get('time'))}"
+
+    wanted = {("trash_talk", "unlock"), ("lure", "complete"), ("defeat", "complete")}
+    events = [f"{e['id']}.{e['event']}={stamp(e.get('frame', '?'), e.get('active_s'))}" for e in entries
+              if (e.get("id"), e.get("event")) in wanted]
+    labels = ("ready", "cleared", "rebel_engagement", "finale")
+    return (f"render frames={render.get('frames', '?')}, objective frame/active_s: {' '.join(events) or '?'}\n"
+            f"sample host_tick/scene_s: {' '.join(map(sample, labels))}")
+
+
+def check_manhack_hover(cleared: dict) -> None:
+    fallback = [e for e in cleared["npc_spawns"] if e.get("request", {}).get("name") == "mh_trash_fallback"]
+    expect("two fallback manhacks spawned when Trash Talk opened", len(fallback), 2)
+    actors = cleared["ai"]["actors"]
+    details, hovering = [], []
+    for spawn in fallback:
+        entity = spawn.get("entity")
+        actor = actors.get(str(entity)) or {}
+        npc = actor.get("npc") or {}
+        start = (spawn.get("placement") or {}).get("origin") or []
+        now = actor.get("origin") or []
+        distance = math.dist(start, [-3706, -916, 84]) if len(start) == 3 else None
+        measured = distance is not None and len(now) == 3
+        hovering.append(npc.get("activity") == "ACT_FLY" and measured
+                        and now[2] > start[2] + 10 and distance > 140)
+        rise = f"{now[2] - start[2]:.2f}" if measured else "?"
+        bin_distance = f"{distance:.2f}" if distance is not None else "?"
+        details.append(f"{entity} {npc.get('schedule')} {npc.get('activity')} rise={rise} bin={bin_distance}")
+    holds("both fallback manhacks have room to hover away from the bin",
+          all(hovering), ", ".join(details))
+
+
+def check_manhack_seats(squad: list, engagement: dict, finale: dict) -> dict:
+    played = {animation["entity"]: animation for animation in finale["animations"]}
+    ready, seated, hints, details = [], [], set(), []
+    for rebel in squad:
+        actor = finale["ai"]["actors"].get(str(rebel)) or {}
+        humanoid = (actor.get("class") or {}).get("Humanoid") or {}
+        busy = humanoid.get("actbusy") or {}
+        hint = (busy.get("hint") or {}).get("entity")
+        clip = played.get(rebel, {})
+        start = (engagement["actors"].get(str(rebel)) or {}).get("origin") or []
+        origin = actor.get("origin") or []
+        moved = math.dist(origin, start) if len(origin) == len(start) == 3 else None
+        ready.append(actor.get("weapon", "?") is None and busy.get("enabled"))
+        hints.add(hint)
+        seated.append(busy.get("busy") and hint is not None and clip.get("clip_loaded") and clip.get("origin")
+                      and (clip.get("animation") or "").lower().startswith("d1_t02_plaza_sit")
+                      and moved is not None and moved > 24)
+        distance = f"{moved:.1f}" if moved is not None else "?"
+        details.append(f"{rebel} {(actor.get('npc') or {}).get('schedule')} weapon={actor.get('weapon', '?')} "
+                       f"enabled={busy.get('enabled')} busy={busy.get('busy')} "
+                       f"hint={hint} forced={busy.get('forced')} forced_hint={busy.get('forced_hint')} moved={distance} "
+                       f"clip={clip.get('animation')} loaded={clip.get('clip_loaded')}")
+    detail = ", ".join(details)
+    holds("the rebels put away their weapons and get act-busy goals", all(ready), squad if all(ready) else detail)
+    holds("both rebels walk to distinct authored seats and play the sitting sequence",
+          all(seated) and len(hints) == 2, detail)
+    return {rebel: played[rebel]["origin"] for rebel in squad}
+
+
 def check_test_manhacks():
     """objectives load cfg/manhack_trilogy.json reloads d1_trainstation_02, arms once loaded,
     sets up the player (mortal, suit, crowbar, .357 6+6, full armor) and 10 manhacks in on_start,
     awards reserve SMG ammo alongside the SMG, and strips weapons/ammo/suit + restores invulnerability on completion."""
     script = REPO / "test-inputs/bevy-test-manhacks.json"
+    # Objectives dispatch commands across frames. At 16x the same package gave the
+    # actors 96 or 129 ticks before the hover check, with different outcomes.
+    speed = timescale(default="8")
+    print(f"test_manhacks timescale={speed}")
     run = game("test_manhacks", "--map", "d1_trainstation_02", "--movement-script", str(script),
-               "--timescale", timescale())
+               "--timescale", speed)
     check_report(run, json.loads(script.read_text(encoding="utf-8")), "d1_trainstation_02")
+    print(manhack_timing(run))
     output = run.console()["output"]
     holds("manhack_trilogy loaded and armed without console errors",
           any(line.startswith("objectives: The Manhack Trilogy · ") for line in output)
@@ -1888,14 +1968,7 @@ def check_test_manhacks():
           and any("crowbar — Kill a manhack with the crowbar" in line for line in output),
           output)
     cleared = run.sample("cleared")["gameplay"]
-    fallback = [e for e in cleared["npc_spawns"] if e.get("request", {}).get("name") == "mh_trash_fallback"]
-    expect("two fallback manhacks spawned when Trash Talk opened", len(fallback), 2)
-    actors = cleared["ai"]["actors"]
-    holds("both fallback manhacks have room to hover away from the bin",
-          all(str(e["entity"]) in actors
-              and actors[str(e["entity"])]["npc"]["activity"] == "ACT_FLY"
-              and actors[str(e["entity"])]["origin"][2] > e["placement"]["origin"][2] + 10
-              and math.dist(e["placement"]["origin"], [-3706, -916, 84]) > 140 for e in fallback), fallback)
+    check_manhack_hover(cleared)
     objectives = run.report["render"]["simulation"]["debug_objectives"]
     states = {t["id"]: t["state"] for t in objectives["tasks"]}
     # Commanded NPC damage clears the courtyard and spawns the gibs: "all" completes and the
@@ -1934,20 +2007,7 @@ def check_test_manhacks():
     expect("two rebels came", len(squad), 2)
     holds("the boss died from the attributed rebel hit", (finale["npc_health"].get(str(boss)) or 0) <= 0,
           finale["npc_health"].get(str(boss)))
-    post_fight = [finale["ai"]["actors"][str(rebel)] for rebel in squad]
-    holds("the rebels put away their weapons and get act-busy goals",
-          all(actor["weapon"] is None and actor["class"]["Humanoid"]["actbusy"]["enabled"]
-              for actor in post_fight), squad)
-    seating = [actor["class"]["Humanoid"]["actbusy"] for actor in post_fight]
-    played = {animation["entity"]: animation for animation in finale["animations"]}
-    holds("both rebels walk to distinct authored seats and play the sitting sequence",
-          all(busy["busy"] and busy["hint"] is not None
-              and played[rebel]["clip_loaded"]
-              and played[rebel]["animation"].lower().startswith("d1_t02_plaza_sit")
-              and math.dist(actor["origin"], engagement["actors"][str(rebel)]["origin"]) > 24
-              for actor, rebel, busy in zip(post_fight, squad, seating))
-          and len({busy["hint"]["entity"] for busy in seating}) == 2, seating)
-    check_manhack_rebel_departure(run, {rebel: played[rebel]["origin"] for rebel in squad})
+    check_manhack_rebel_departure(run, check_manhack_seats(squad, engagement, finale))
     holds("the finale's captions ran",
           all(any(line == f"caption: <clr:255,160,40>{text}" for line in output)
               for text in ("Two gibs, one manhack. Somehow, the manhack returned.", "The rebels know its weakness.",
@@ -2118,6 +2178,19 @@ def check_pallet_gibs_fade(run: Run) -> None:
     holds("every gib out of view is gone by the end (debris never piles up)", not lingering, lingering)
 
 
+def check_bottle_breaks(run: Run) -> None:
+    """One pistol shot breaks the bottle it is aimed at, and the second goes into the shelf. The
+    pieces fly among three more bottles, and which of those they break differs between builds."""
+    samples = run.samples()
+    broken = {label: {e["entity"] for e in s["gameplay"]["entities"] if e["killed"]} for label, s in samples.items()}
+    before, shot = broken["look"], broken["shot1"]
+    expect("the first shot breaks the bottle aimed at", shot - before, {samples["look"]["ray_entity"]})
+    expect("the second shot breaks nothing", broken["later"], broken["after1"])
+    holds("its pieces break at most the bottles beside it", len(broken["later"] - before) <= 4)
+    made = samples["later"]["gameplay"]["gibs"]["spawned"]
+    expect("every broken bottle leaves three pieces", made, 3 * len(broken["later"] - before))
+
+
 def check_door_inputs(run: Run) -> None:
     """Linked doors open away from the player and close again, by OpenAwayFrom and then by hand."""
     doors_swing_away(run, "", 0)
@@ -2194,6 +2267,15 @@ def check_pen_barney_leads(run: Run) -> None:
     barney = next(a for a in animations if a.get("targetname") == "barney")["origin"]
     off = ((barney[0] + 4030) ** 2 + (barney[1] + 520) ** 2) ** 0.5
     holds("Barney stands on mark_barney_02", off <= 1, f"{off:.1f} units away")
+
+
+def check_led_away(run: Run) -> None:
+    """d1_trainstation_01's baggage hall: a cop leads customs_takeaway_citizen away through a door.
+    The two set out side by side, and the citizen turns round the post beside the door, 2.2 s from his
+    first step; he once stepped aside before the open door and stayed there."""
+    animations = run.sample("through")["gameplay"]["animations"]
+    x, y, _ = next(a for a in animations if a.get("targetname") == "customs_takeaway_citizen")["origin"]
+    holds("the citizen is through the door behind the cop", x > -4070 and -545 < y < -505, (x, y))
 
 
 def frozen_final(run: Run) -> None:
@@ -2321,6 +2403,8 @@ UNSTABLE = {
     # gib rules are checked instead (check_pallet_gibs_fade, gibs_add_up).
     "bevy-monitors-kleiner-scene": {"gibs.removed"},
     "bevy-pallet-gibs-fade": {"hits", "ray", "gibs.removed"},
+    # Its pieces break one, two or three of the bottles beside it (check_bottle_breaks).
+    "bevy-pistol-breaks-bottle-skin4": {"hits", "kills", "gibs.spawned"},
     "bevy-pallet-launched-into-wall": {"hits", "ray"},
 }
 FEET_TOLERANCE = 1.0  # units
@@ -2526,12 +2610,14 @@ GAMEPLAY_CHECKS: dict[str, Callable[[Run], None]] = {
     "bevy-security-scene": check_security_scene,
     "bevy-use-deny": check_use_deny,
     "bevy-pallet-gibs-fade": check_pallet_gibs_fade,
+    "bevy-pistol-breaks-bottle-skin4": check_bottle_breaks,
     "bevy-movement": check_movement,
     "bevy-entities-weapons": check_entities_weapons,
     "bevy-door-inputs": check_door_inputs,
     "bevy-luggage-shove": check_luggage_shove,
     "bevy-airboat": check_airboat,
     "bevy-pen-barney-leads": check_pen_barney_leads,
+    "bevy-led-away": check_led_away,
     "bevy-attention": check_attention,
     "bevy-effect-grenade": check_effect_grenade,
     "bevy-effect-ball": check_effect_ball,
@@ -2612,9 +2698,13 @@ def gameplay_check(fixture: str) -> Callable[[], None]:
 def walk_check(map_: str) -> Callable[[], None]:
     def run() -> None:
         name, wrong = f"walk_{map_}", []
-        traces = ("--io-trace", str(OUT / f"{name}.io.txt"), "--play-log", str(OUT / f"{name}.play.jsonl"))
+        io, play = OUT / f"{name}.io.txt", OUT / f"{name}.play.jsonl"
+        # A previous walk can have the same number of ticks. Require both files from this launch.
+        for stale in (io, play):
+            stale.unlink(missing_ok=True)
         try:
-            result = game(name, "--map", map_, "--route", f"test-inputs/routes/{map_}.json", *traces,
+            result = game(name, "--map", map_, "--route", f"test-inputs/routes/{map_}.json",
+                          "--io-trace", str(io), "--play-log", str(play),
                           "--width", "1280", "--height", "720", "--timescale", timescale(), timeout=900)
         except Unanswered as error:
             result, wrong = error.run, [str(error)]
@@ -2628,8 +2718,14 @@ def walk_check(map_: str) -> Callable[[], None]:
             wrong += ends
         for kind, found in walks.not_loaded(result.report).items():
             wrong += [f"{kind} not loaded: {what}" for what in new_gaps(kind, found)]
-        with (OUT / f"{name}.play.jsonl").open(encoding="utf-8") as play_log:
-            treads = walks.treading(play_log)
+        for trace in (io, play):
+            if not trace.is_file():
+                raise Failure(f"missing {trace.name}")
+        last_tick = result.report["render"]["simulation"]["host_tick"]
+        if type(last_tick) is not int or last_tick <= 0:
+            raise Failure(f"{name}: invalid final host tick {last_tick!r}")
+        with play.open(encoding="utf-8") as play_log:
+            treads = walks.treading(play_log, last_tick=last_tick)
         for where, people in treads.items():
             for who, how in people.items():
                 print(f"Treads on the spot: {where}: {who} {how}")

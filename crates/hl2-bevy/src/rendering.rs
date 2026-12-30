@@ -59,6 +59,7 @@ pub(crate) mod render_fx;
 pub(crate) use render_fx::present_render_fx;
 mod render_color;
 pub(crate) use render_color::adopt_render_colors;
+pub(crate) mod gamma_layer;
 pub(crate) mod main_pass;
 pub(crate) mod ropes;
 pub(crate) mod runtime;
@@ -181,8 +182,6 @@ pub struct SourceMaterial {
     #[texture(23)]
     #[sampler(24)]
     pub(crate) phong_exponent: Handle<Image>,
-    // The source fragment shader owns these buffers. Reserving them in the vertex stage
-    // consumes Metal slots needed by skinned morph prepasses.
     /// Every eye's iris projection rows ([`crate::eyes::EYE_ROWS`]).
     #[storage(20, read_only, visibility(fragment))]
     pub(crate) eye_rows: Handle<bevy::render::storage::ShaderBuffer>,
@@ -190,7 +189,10 @@ pub struct SourceMaterial {
     #[storage(21, read_only, visibility(fragment))]
     pub(crate) material_rows: Handle<bevy::render::storage::ShaderBuffer>,
     /// Per-entity model lighting rows ([`crate::material_slots`]).
-    #[storage(22, read_only, visibility(fragment))]
+    /// Metal needs the vertex buffer slots for skinned morph prepasses with motion vectors.
+    /// Elsewhere the plain model vertex shader also reads this buffer.
+    #[cfg_attr(target_os = "macos", storage(22, read_only, visibility(fragment)))]
+    #[cfg_attr(not(target_os = "macos"), storage(22, read_only))]
     pub(crate) light_rows: Handle<bevy::render::storage::ShaderBuffer>,
     pub(crate) decal_order: usize,
     pub(crate) alpha: AlphaMode,
@@ -297,6 +299,11 @@ pub(crate) struct Batch {
     pub(crate) cell: Option<[i32; 3]>,
 }
 impl Batch {
+    /// Whether it has static props with lamps that something switches: their vertices name these
+    /// (`modkit_core::lighting::PropLamps`) where other surfaces have light map coordinates.
+    fn has_lamps(&self) -> bool {
+        self.light_uvs.iter().any(|[_, count]| *count > 0.)
+    }
     fn reserve_for(&mut self, surface: &Surface) {
         let verts = surface.vertices.len();
         self.positions.reserve(verts);

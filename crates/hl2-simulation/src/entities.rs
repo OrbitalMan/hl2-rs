@@ -48,10 +48,12 @@ mod parts;
 mod riding;
 pub use parenting::Parent;
 pub mod pushers;
+pub mod saves;
 pub mod screen_overlay;
 pub(crate) mod script_search;
 mod sequences;
 pub(crate) use sequences::custom_move_walks;
+pub use sequences::sequence_finish;
 mod map_start;
 pub use map_start::MapLoad;
 mod startup;
@@ -940,6 +942,11 @@ impl Scene {
         self.tick_chargers(world);
         self.think_hurt_points(world);
         self.think_litter(world);
+        self.deliver_due(world, player_feet);
+        inputs::light_lamps(self, world);
+    }
+    /// Delivers the queued inputs whose time has come.
+    fn deliver_due(&mut self, world: &World, player_feet: Vec3) {
         for _ in 0..2048 {
             let Some(index) = self
                 .queue
@@ -978,22 +985,6 @@ pub(crate) fn glob(pattern: &str, value: &str) -> bool {
         None => pattern.eq_ignore_ascii_case(value),
     }
 }
-/// Seconds after its start when CBaseAnimating::StudioFrameAdvanceInternal marks a
-/// sequence finished (m_bSequenceFinished, read by IsActivityFinished): at its end, or
-/// for a non-looping sequence once the cycle passes GetLastVisibleCycle (one minus
-/// fadeouttime times the cycle rate), i.e. fadeouttime (0.2 s on the HL2 shoot/reload
-/// sequences) before the end; a sequence shorter than its fade-out finishes at the first frame advance. Native
-/// NPCs therefore restart 0.1-0.28 s shoot sequences every think (0.1 s), not once
-/// they play through.
-pub fn sequence_finish(clip: &modkit_core::animation::Clip) -> f64 {
-    let duration = clip.duration().max(0.015);
-    if clip.looping {
-        f64::from(duration)
-    } else {
-        f64::from((duration - clip.layer.fade_out).max(0.001))
-    }
-}
-
 #[cfg(test)]
 mod name_match_tests;
 #[cfg(test)]

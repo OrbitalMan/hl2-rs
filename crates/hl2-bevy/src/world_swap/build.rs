@@ -190,6 +190,7 @@ impl Version {
     fn read_models(
         &mut self,
         input: &Input,
+        bsp: &Bsp,
         (other, relooked, fresh): (&BTreeSet<usize>, &BTreeSet<usize>, &[usize]),
         returning: &mut [(usize, Added)],
     ) {
@@ -225,7 +226,7 @@ impl Version {
                     .map(|&i| returning[i].1.entity.clone()),
             )
             .collect();
-        source_assets::models::append_models_lod(world, &input.vfs, input.root_lod);
+        source_assets::models::append_map_models(world, &input.vfs, input.root_lod, Some(bsp));
         crate::assets::envmap_select::place_probes(world);
         // What extensions add to rigs, for models that only the swap brings.
         if !fresh.is_empty() || !returning_models.is_empty() {
@@ -493,8 +494,9 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let map = &input.name.1;
     let bytes = input.vfs.read(&format!("maps/{map}.bsp"))?;
     let bytes = bytes.with_context(|| format!("maps/{map}.bsp not found"))?;
-    let decoded = Bsp::parse_with(&bytes, input.quality.1)?.world(map)?;
+    let bsp = Bsp::parse_with(&bytes, input.quality.1)?;
     drop(bytes);
+    let decoded = bsp.world(map)?;
     cancel.check()?;
     let base = Base {
         entities: decoded.entities.len(),
@@ -544,18 +546,10 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let before = before.collect();
     // Only its faces are compared from here on.
     old.world.brush_side_materials.clear();
-    let removed = [&new.removed_props, &old.removed_props].map(Clone::clone);
-    let fresh = lineup.kept.iter().enumerate();
-    let fresh: Vec<usize> = fresh.filter(|(_, k)| k.is_none()).map(|(i, _)| i).collect();
-    let relooked = relooked(&old.world, &new.world);
-    old.read_models(input, (&removed[0], &relooked, &[]), &mut []);
-    new.read_models(input, (&removed[1], &relooked, &fresh), &mut returning);
-    let back = returning.iter().map(|(_, added)| added.entity.clone());
-    new.world.entities.extend(back);
+    read_both_models(&mut old, &mut new, input, &bsp, &lineup, &mut returning);
+    drop(bsp);
     cancel.check()?;
-    let layered = old.layered.iter().map(|(surface, _)| surface);
-    let mut left = Triangles::of(old.world.surfaces.iter().chain(layered));
-    let added = new_faces(&mut new, &mut left);
+    let (left, added) = new_faces(&old, &mut new);
     let overlays = new_overlays(&input.overlays, &std::mem::take(&mut new.world.overlays));
     let gibs = finish_models(&mut new.world, &input.vfs, input.root_lod);
     let painted = own.repainted.values().flatten();
@@ -590,8 +584,36 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     })
 }
 
-/// The faces only the new version has; `left` keeps those only the old one had.
-fn new_faces(new: &mut Version, left: &mut Triangles) -> Vec<NewFaces> {
+/// Reads both versions' models for the swap, and puts the returning entities back
+/// among the new version's entities. The caller drops `bsp` right after.
+fn read_both_models(
+    old: &mut Version,
+    new: &mut Version,
+    input: &Input,
+    bsp: &Bsp,
+    lineup: &Lineup,
+    returning: &mut [(usize, Added)],
+) {
+    let removed = [&new.removed_props, &old.removed_props].map(Clone::clone);
+    let fresh: Vec<usize> = lineup
+        .kept
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| k.is_none())
+        .map(|(i, _)| i)
+        .collect();
+    let relooked = relooked(&old.world, &new.world);
+    old.read_models(input, bsp, (&removed[0], &relooked, &[]), &mut []);
+    new.read_models(input, bsp, (&removed[1], &relooked, &fresh), returning);
+    let back = returning.iter().map(|(_, added)| added.entity.clone());
+    new.world.entities.extend(back);
+}
+
+/// Faces to remove and add, including triangles that merely change layer.
+fn new_faces(old: &Version, new: &mut Version) -> (Triangles, Vec<NewFaces>) {
+    let plain = old.world.surfaces.iter().map(|s| (s, None));
+    let layered = old.layered.iter().map(|(s, layer)| (s, Some(*layer)));
+    let mut left = Triangles::of_layers(plain.chain(layered));
     let probes = std::mem::take(&mut new.world.surface_cubemap_probes);
     let surfaces = std::mem::take(&mut new.world.surfaces).into_iter();
     let surfaces = surfaces.enumerate().map(|(i, surface)| NewFaces {
@@ -607,14 +629,14 @@ fn new_faces(new: &mut Version, left: &mut Triangles) -> Vec<NewFaces> {
     });
     let mut added = Vec::new();
     for mut faces in surfaces.chain(layered) {
-        if let Some(rest) = left.take(&faces.surface) {
+        if let Some(rest) = left.take_layer(&faces.surface, faces.layer) {
             faces.surface = rest;
         }
         if !faces.surface.indices.is_empty() {
             added.push(faces);
         }
     }
-    added
+    (left, added)
 }
 
 /// What makes the `live` overlays those of the `new` version, which may list them otherwise.
@@ -686,6 +708,55 @@ fn load_audio(input: &Input, world: &World) -> PreparedLateAudio {
 mod tests {
     use super::*;
     use modkit_core::StyledLightmap;
+
+    #[test]
+    fn unchanged_triangles_move_when_their_layer_changes() {
+        use crate::world_swap::triangles::tests::faces;
+        use bevy::{math::Vec3, shape::Aabb3d};
+
+        let layer = |order, size| DecalLayer {
+            bounds: Aabb3d::from_min_max(Vec3::ZERO, Vec3::splat(size)),
+            order,
+        };
+        let mark = || faces("paper", Some(0), &[0.]);
+        let version = |placement| {
+            let mut world = World::default();
+            let mut layered = Vec::new();
+            if let Some(draw) = placement {
+                layered.push((mark(), draw));
+            } else {
+                world.surfaces.push(mark());
+            }
+            Version {
+                world,
+                layered,
+                entities: Vec::new(),
+                removed_props: BTreeSet::new(),
+            }
+        };
+        let original = Some(layer(1, 16.));
+        for (before, after) in [
+            (None, original),
+            (original, None),
+            (original, Some(layer(2, 16.))),
+            (original, Some(layer(1, 32.))),
+        ] {
+            let (mut removed, added) = new_faces(&version(before), &mut version(after));
+            assert_eq!(added.len(), 1);
+            assert_eq!(added[0].layer, after);
+            assert!(removed.take_layer(&mark(), after).is_none());
+            assert!(
+                removed
+                    .take_layer(&mark(), before)
+                    .unwrap()
+                    .indices
+                    .is_empty()
+            );
+        }
+        let (removed, added) = new_faces(&version(original), &mut version(original));
+        assert_eq!(removed.count(), 0);
+        assert!(added.is_empty());
+    }
 
     #[test]
     fn a_page_whose_switched_light_alone_changes_is_a_new_one() {

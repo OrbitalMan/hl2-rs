@@ -1,5 +1,7 @@
 # STATUS
 
+`main` past `e820a170` to `ac0d5d48` (152 commits) is merged into the map extension branch (2026-12-30): gamma-space glows with glow-depth occlusion, models lit by the map's lamps, brush-glass fragments and hand-throw inertia, layered decals at the shared four-unit cutoff, atomic delayed-input restore, and the isolated antlion/hopper/monk/sniper/strider/turret/Dog decision modules join the extension, drone, demo and live-swap work. All 114 packaged replay and walk checks and the 13 map-extension game-test suites pass with no replay outcome changed; full validation passes (4327 tests). At maxed Retina on an M1 Pro the static spawn went `5.91 -> 7.05 ms` and `mixed-crowd.json` `11.49 -> 12.27 ms`, the rise in `render_graph` from the gamma-layer glow pass (fixed simulation unchanged on the static spawn); tracked as O57. The six physics-impact commits past `ac0d5d48` on their own session branch stay unmerged (their `ep1_citadel_00` walk fails there) and are noted in `docs/retail-differences.md`. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `e820a170` (`ac0d5d48`)".
+
 The demo raid's metrocops shoot now (2026-12-30, steps 7-8 of `cfg/demo_campaign.json`): they aimed
 and gestured with a full clip but fired 0 shots, because the pistol pickup the demo file places
 loaded `w_pistol` idle-only, the late `spawn_at` weapon load skipped its rig (surfaces already
@@ -18,6 +20,211 @@ with no replay outcome changed; maxed-Retina (3456x2168, 4x MSAA, HDR) frame tim
 the gunships now draw. The demo plan's automated route moved to `plugins/hl2-map-extensions/demo/route.json` so
 `test-inputs/routes/` holds only campaign map walks. Windows at run time and Linux are **not tested**. See MODLOG
 "Merge `main` sessions 88 to 90 (`e820a170`) into the map extension branch".
+
+## Session 93
+
+On Windows the `barrier-hum` replay differs from e820a170 only in the two recorded positions
+after a passer-by meets the player. Only `walk-out` exceeded the 1.0 allowance. Both visits
+still play the sound and the final position matches exactly. Reproduce with
+`ONLY=barrier-hum JOBS=1 python3 scripts/checks/replays.py` on the current package.
+The first input to change the passer-by's route remains unisolated. No campaign gap closed.
+
+`ONLY=test_manhacks JOBS=1` produced two results on the same fbffb28c Windows package.
+The isolated run failed the hover check at 3700. Both actors were flying, 6.08 units
+above spawn instead of 27.98 in the passing run. Both reached different seats by 5160
+in both reports. A third run at 8 times speed passed. The first recorded poses of
+the two flying actors preceded tick 3700 by 129, 96 and 159 ticks respectively.
+On 8fcda181 at 16 times speed the first logged pose preceded the same sample by
+99 ticks. Both actors rose only 3.48 units and the check failed. The report still
+showed distinct seats. At 8 times speed on the same package the first pose preceded
+the sample by 168 ticks and the rise was 30.62 units. Both 11,860-tick traces were
+complete. This check defaults to 8. With both optional logs off the default passed
+with a rise of 31.82 units and two distinct seats. Use `TIMESCALE=16` to investigate
+the faster run. Read the actual speed in `test_manhacks.log`. The top-level speed
+in `timings.json` is the suite default. The earlier seat failure remains open.
+
+The first logged poses at 16 and 8 times speed were 69 ticks apart on 8fcda181.
+Counting back from the scripted skip using the objective timeline puts the unlock
+near ticks 3547 and 3505. From those estimates to the first recorded poses took
+54 and 27 ticks. That is consistent with another frame before dispatch. It does
+not identify the exact spawn tick or show that speed explains every failed run.
+
+The station comparison frames come from separate capture batches. The archived reports
+lack matching samples for the 15 views reviewed. See `docs/playtests.md` for the
+unresolved observations and the separate television throw test. No new retail walk.
+
+All six archived station walk logs ended mid-record and five skipped a host tick at
+a map change. The new walk reader rejects each of them. On the first 80 ticks of
+`bevy-door-inputs.json`, the earlier package left 74 complete rows and lost the
+last door inputs. The 8fcda181 package logged all 80 rows and both inputs at 1.20 s.
+All six station routes reached their next maps alive with 89,146 complete rows.
+On 06 the player ended with 98 HP as in the older walk. On 03 step 22 started
+listening 15.56 s after the event. The wait still times out. See `docs/playtests.md`.
+
+The 05 sprint controls used full routes. One released the key on arrival. The
+other sent 35 forward and sprint commands across the transition, six ticks in 05
+and 29 in 06. Both the requested key and suit device stayed active in every one
+of those ticks. AUX recovered to 100 after release. Physical input during loading
+and the native comparison are **not tested**. Arrival lists give no reason for
+excluding an object. Ragdolls, fire, constraints and distant followers remain open.
+
+On Windows the local Git snapshot test
+failed in two temporary directories. Restoring a mocked environment discarded empty
+inherited Git settings for child processes. Reusing the snapshot's Git helper
+fixed this. All non-skipped tests passed again with the original environment.
+
+The Windows 8fcda181 release build staged the package before Windows PowerShell
+failed to resolve `Get-FileHash`. Completing the manifest under PowerShell 7
+and comparing the executable and all 20 assets with their build inputs succeeded.
+The six standard walks and two sprint runs on that package account for 160,239
+ticks. Each has one complete play row. Only the play log has this check. A fresh
+I/O trace alone cannot establish that every event was written.
+
+On Windows the host tests passed (570, with 73 ignored), including both exit
+checks. Strict host Clippy, formatting, architecture and replay coordinates passed.
+Bevy reported no ambiguity when initializing the five host `FixedUpdate`
+systems with play logging. This test excludes `RunFixedMainLoop`, `PostUpdate`
+and frame-driven plugin work. It does not prove replay determinism.
+
+## Previous checks
+
+**Session 94** (2026-12-29). Windows owned-install baseline `fbffb28c`, using
+`cargo test --locked -p <crate> -- --ignored`. Assets passed 86/86, UI 29/30, simulation 123/124.
+The installed mouse page enables two more controls off macOS. A temporary collision dump depended
+on private input. Both repaired tests passed on `9af1884c` without changing gameplay. The focused
+installed tests also passed for two coast thumpers, scripted group goals, the binocular material
+and all three teleporter overlays. The UI toolkit passed 174 tests.
+Map extensions passed 9/9. The debug plugin passed 1/1 with an unused Bevy-only helper warning.
+The first installed host build was stopped during dependency compilation under memory pressure.
+The second failed before testing with E0463 for `bevy_tasks` while compiling `bevy_ecs` in a mixed
+dependency cache. Using a separate clean target, 72 of 73 host tests passed. The sprite test
+expects a depth-tested material for three cases that only have glow variants. Session 92
+reported a passing installed check for the corrected mixed-mode fixture on its branch.
+Total across six packages before repairs was 320/323. The full suites have not been repeated.
+The first combined regular build stopped before tests with E0460 for `vmdl` and `cgmath`
+in another mixed cache. The combined retry used a separate consistent target. Through `5af80d50`
+the five changed packages passed all 3,342 regular tests (234 ignored), then ten focused
+installed tests in the same binaries. Formatting, strict all-target Clippy and architecture passed.
+The first regular test run through `3b8b0999` passed 1,972 simulation
+and 407 UI tests. Named patches already inherit the script channel. Raw train, engine, message
+and launcher channels and missile sound cleanup have passing simulation tests (DESIGN 14z-z70).
+Antlion and hopper decisions now have isolated modules (14z-z71 and z72). Both still need runtime
+integration. Named shadow input dispatch passed its test. No new map is cleared.
+Monk, turret, strider and sniper decisions also remain isolated. Existing wheel, dropship and
+gunship implementations supersede the earlier drafts. Scripted runs now check hint groups after
+a failed name lookup. Safe zones and thumper decisions have no live callers. Binocular overlays
+can now load a Modulate texture. At a fixed eye on `d2_coast_03` the packaged game and retail
+both showed the scanlines and cleared them on request. The package is brighter. Test the order
+relative to exposure and bloom, the actual zoom and the camera exit separately.
+Dog and antlion maker decisions are isolated. A wet crowbar swing now requests a splash on either
+a hit or a miss. The host mixer tests, swing tests and staged save tests passed.
+DESIGN 14z-z79 sets out save and restore. Common entity state and delayed I/O can be staged together.
+Staging must preserve all slots since SetParent can pick a deleted namesake. It rejects malformed
+global keys before installing them.
+The staged scene now arms the saved-game reason for surviving logic autos. No installed campaign
+auto has an `OnLoadGame` connection. Recurring and spent `OnMapSpawn` actions still matter.
+Autosave, first player touch and reload decisions have no live callers. No save command, slot,
+map load or UI is enabled.
+Release code `cbd37e0a` passed audio-scenes, entities-weapons, crowbar-surfaces and the packaged
+Station 03, 04 and 05 walk checks. Station 03 still gave up on the break-in after nine seconds
+at step 22. Known gaps include autosave, portal inputs and scene targets. No map is cleared here.
+At eye (3608, 1576, −437) looking down 45 degrees on `d1_canals_06`, a missed crowbar swing
+produced a splash in the package and retail. A dry miss 20 units higher in the package had no
+splash or splash cue. The first one-frame retail input produced no visible swing. A six-frame
+press did. The package spray has a much brighter center and more visible straight edges.
+Revision `9ef283e9` adds the missing fade to the eight spray particles. It uses forward depth
+from 16 to 64 units and leaves the ripple and streaks alone (DESIGN 14z-z77f).
+The same five packages passed 3,343 regular tests (234 ignored) and ten focused installed
+checks. Formatting, architecture and strict all-target Clippy passed. A combined Windows
+package repeated the wet miss with identical inputs. The later upper spray was more transparent
+but the first sample was brighter. The center still washes out. The airboat replay passed
+with zero expected outcome differences. On Station 05, check the moving
+`viewcontrol_ickycam` during `splash_icky` separately. The camera starts 0.4 seconds earlier.
+
+**Session 98, 2026-12-29, first throw verified.** `9f859903` passed 25 focused tests and two
+installed tests on Windows, including the flat landing correction. Combined release
+`ADE48C685F7A46EC` broke the apartment pane with the first throw and no break command.
+The positions matched `DB00E1269D09DCEA` through the two contact steps. At 450 ms after
+attack the old TV center was 14.9 units inside the window and the new one 21.5 units outside.
+The new TV settled outside at Y −5213.07, Z 8.50. The pane emitted six translucent shards.
+Reproduce with the side view first and the throw below. See
+`owned_apartment_tv_first_throw_breaks_the_pane`. The two games still differ in spin,
+shard paths and the active monitor picture. Broader play, other platforms and the isolated
+performance cost are **not tested** here.
+
+**Session 98, 2026-12-29, first throw follow-up.** Release `DB00E1269D09DCEA` on the simulation
+in `f2653fcf` kept the apartment window intact. In `d1_trainstation_03`, face the first-floor TV from
+eye (-4432, -4896, 320.5), yaw -90, pitch 19.5. Pick it up, lift to pitch -6, back away for 16 ticks,
+wait 30 ticks and throw. Check the first hit and the opposite corner in the next 15 ms. The native
+TV struck the same pane three times. Its spin went from 72 to 1101, 1165 and 281 degrees/s and
+the normal impulses were 32.49, 14.96 and 66.24 N·s. The first changed its victim's mass to 2 kg.
+The isolated reconstruction without predictive contacts first touched one tick later than the
+release. It dealt 10 damage and lost the next event while the contact pair remained active.
+Starting beside the set at eye (-4474, -4920, 320.5) enables predictive contacts. The instrumented
+candidate then matched the packaged positions within 0.0013 units through tick 535. Spin changed
+from 90 to 653 then 235 degrees/s. The window broke and the TV passed through. A flat box exposed
+an extra response in the first version. Recheck the single-corner restriction.
+Do not treat a later scripted break, a resting pair or the impulse cached on a separating point
+as evidence of another strike. Check `owned_apartment_tv_first_throw_breaks_the_pane` and the
+unforced packaged throw before accepting the change.
+
+**Session 92, 2026-12-29.** Main reached `fbffb28c` after both platform jobs passed on `dad164a0`
+and session 93 explained the small avoidance difference in barrier-hum. The combined Windows preview
+`B76E4915C4688C88` passed nine selected gameplay replays. Two expected panics were missing in
+that profile with debug assertions off. Release `C86100C41C799F4D` passed 13 selected gameplay
+replays and the 03 walk. Recorded views improved on the 04 and 06 doors, 05 blast frame and water,
+06 posters, 01 foreground and core and all four 03 window views. The moving yellow bars and fixed
+white reveals are separate. At (-4320,-4952,341) the sill now reads 237/232/209 versus 235/229/204.
+The lintel is still dim. Reflected light alone barely changed the sill. The hard light boundary alone
+left two windows dark. The first build ran out of memory. The retry compiled but failed during
+package metadata generation. Camera glows were absent at (-3294,-181,91) after the first change.
+After excluding collision-only grates from the glow test, release `DB00E1269D09DCEA`
+showed the green lens at two station views. The third view remains inconclusive. The smaller
+flare beneath the core remained missing after near clipping. From (-11870,-10850,-826) a
+wall panel hidden by the view's visibility set still blocked the glow. A new check uses the
+effect eye for moving brushes. Release `ADE48C685F7A46EC` showed the flare at Y −10854,
+−10852 and −10850 and hid it at −10848 and −10846, as in the installed game. The same build
+replaced overlapping marks on station 02 plaster in both controlled patterns. Blood still looks
+too dark. Check the dark notch on the far screen of 01 and the sloping panel in 05. A shot in 02
+showed intermediate poses between ticks in the release build. It did not establish a matching
+physical response. The held TV is now at the measured height. Three throws from matching positions
+in the installed game broke the pane despite very different rotations. After the rebound on
+`DB00E1269D09DCEA`, the first throw on `ADE48C685F7A46EC` broke the pane and the TV landed
+outside. The broadcast and debris motion still differ. No station is clear.
+
+**Session 97 (2026-12-29).** The black cord on the first apartment TV in `d1_trainstation_03`
+showed bright triangular patches on `fbffb28c`. With the shader from `f7676727`, they disappeared
+in controlled packaged captures at eye (-4455, -4933, 301), pitch 13 down, yaw -78 through -74.5.
+At eye (-4474, -4920, 320.5), pitch 25 down, yaw -58, FOV 75 the cord was dark in both retail
+and the corrected view. The camera, textures and wind were checked separately. For the larger
+comparison see MODLOG. Pending combined tests, strict Clippy, replays and timing. This does not
+verify that the cord detaches when the TV moves or that the map plays through.
+
+**Session 98 (2026-12-29), apartment TV.** In `d1_trainstation_03` stand at feet
+(-4432, -4896, 256), yaw -90, looking down 19.5 degrees. Use `prop_flr1tv4_body`, lift to 6 degrees
+above horizontal, back up for 16 ticks, let go of movement for 30 ticks and press primary attack.
+The release eye was (-4432, -4844.90, 320.03) in both games. Retail removed the cord and the TV
+shattered `window_flr1rm3_2_breakable`. In the earlier Windows package the cord stayed visible
+after Kill and the set bounced onto the table. Only a later explicit Break removed the pane.
+One shorter retreat failed to break it in retail too. A recording with no executed movement was
+rejected. These are controlled comparisons. The combined Windows preview `fa27d0d41f7ad9ba`
+includes the cord fix through `64e36f85`. Initial frames were missing scenery. With a 4.95 s
+lead-in, the cord was present before Use and gone after Kill. Both preview throws hit the same pane
+for 10 of 15 health. The throw records precede a truncated final log row. An isolated physics
+test varied initial spin from 0 to 3.2 degrees/s and changed the result from 20 damage to 10.
+The later fixed-glass mass change in `d6237b85` is **not tested** in a package. Only one collision
+with the pane was reported. Compare angular velocity and successive contact impulses before
+adjusting the throw. An ordinary playthrough remains **not tested** here.
+
+**Session 99 · Apartment window glass (2026-12-29, work in progress).** In a controlled
+`d1_trainstation_03` throw from eye (-4432, -4896, 320), pitch 19.5, yaw -90, the retail TV broke
+`window_flr1rm3_2_breakable` and the bars switched to body 1. In the baseline Rust run the TV
+rebounded. Forcing `ent_fire window_flr1rm3_2_breakable Break` produced black pieces. All six
+still had alpha 255 after 5.78 seconds. The pane is a single brush. Check the bars and falling
+pieces independently. Changes through `6879cdfe` address loose glass after a break only. Build,
+tests, timing and paired pictures of this change **not tested**. Repeat the throw, record the
+break source, check reflections and transparency immediately, then fade at +4 s and removal
+by +5.6 s. Keep a forced break separate from a successful throw. See DESIGN 14z-z99.
 
 Every replay and every walk through a map fails by itself (2026-12-29, owner's decision) when its log names something the
 map asks for in vain that `test-inputs/expected/gaps/<map>.json` does not explain. The walks are a group of the replays
@@ -41,11 +248,32 @@ retail in a corridor of 01 and in seven views of 02, 04, 05 and 06.
 Floors, walls and roofs with bump-lit light maps are as bright as retail's (`cargo test --locked -p source-assets --lib
 lighting`); before, they were up to 44 % too dark in the sun. Measured on the roof of 04 only.
 
-Barney's helmet looks like retail's all the way to the control room. Open on the six station maps, in this order: models
-lit by lamps that are switched off (133 lamps in 23 maps have a switch that models ignore; seen on the frame of
-Kleiner's teleporter on 05, blue in ours, black in retail), the citizen led away on 01 who steps aside in front of the
-door (retail's does not), a shot body beside retail, Kleiner over the level change from 05 to 06 in retail, and
-then every actor, vehicle, poster and animated prop looked at in both games.
+Barney's helmet looks like retail's all the way to the control room.
+
+Models follow the lamps that a map switches, also the static ones: Kleiner's teleporter on 05 is black until its lamp is
+on (`cargo test --locked -p modkit-core -p hl2-bevy --lib -- lighting lamps`). The citizen who is led away on 01 walks
+through the door behind the cop (replay `led-away`). In the opening the train's rails are chrome, and the ball of light
+in the teleporter is hidden by the machine as in retail. All of 2026-12-29, see MODLOG.
+
+The beams of the opening's teleporter are as bright as retail's, and lamps have their halos: sprites and beams add to the
+picture's display values, and a lamp's housing no longer cuts its halo away (`cargo test --locked -p hl2-bevy --lib --
+sprite_modes main_pass`, `cargo test --locked -p hl2-simulation --lib -- env_sprite env_beam`). In retail Kleiner does not
+come along from 05 to 06 (seen: he is listed on 05, nobody of that name on 06).
+
+Open on the six station maps, found by photographing their actors, posters, lamps and props in both games:
+- 03: sunlit window reveals are grey (retail: bright yellow) with dashed stripes along the frames; a bottle is missing on a
+  table; a citizen sits who walks about in retail; a door beside the man who braces it is not where retail has it.
+- 05: a glow lays a grey haze over Breen's office; the frame of the blast window is too bright; the teleporter's rings stand
+  high instead of low; the crow in the desert is missing.
+- 04 and 06: a lamp's light ends in a sharp edge across a door that retail shades evenly (the SDK lights models without a
+  bump map per vertex, ours per pixel). 06: posters that overlap lie in another order.
+- 01: the security cameras' green glow is missing; ivy on a far wall that retail does not draw (perhaps the fade distances of
+  static props, not proven).
+- Surfaces a few units before the eye are drawn that retail does not draw (the SDK's near plane is at 7 units).
+- A shot body was not compared with retail yet.
+- `barrier-hum` fails by a tenth of a unit since the walkers go through doorways like retail's; cause not proven.
+`test_manhacks` failed once in a
+batch and passed alone on the same build, so something in a replay still depends on how busy the computer is.
 
 The station maps have their actors back (2026-12-28, from the owner's playtest). Since the merge of PR #5 nothing was
 made that only a maker names: 111 `npc_maker`s in 18 campaign maps, cops' manhacks, crabs in canisters. That gives the

@@ -91,17 +91,26 @@ fn lit_by_maps(definition: &Definition) -> bool {
         .any(|shader| definition.shader.eq_ignore_ascii_case(shader))
 }
 
+/// Shaders that load the cube their material names, all in the same way (Source SDK
+/// `materialsystem/stdshaders/*_dx9_helper.cpp`, LoadCubeMap): the world's, models' and those
+/// of unlit surfaces, water, refracting glass and fake rooms.
+fn loads_a_cube(definition: &Definition) -> bool {
+    lit_by_maps(definition)
+        || ["vertexlitgeneric", "unlitgeneric", "water"]
+            .iter()
+            .any(|shader| definition.shader.eq_ignore_ascii_case(shader))
+        || super::refract::is_refract(definition)
+        || window_imposter(definition)
+}
+
 /// The plain, preferred and fallback paths of a material's own `$envmap` cube (HDR prefers
-/// the `.hdr.vtf` variant); `None` for `env_cubemap` and shaders without a baked cube.
+/// the `.hdr.vtf` variant and takes the plain one without it, as MaterialSystem.dll
+/// 0x10065a60 does); `None` for `env_cubemap` and shaders that load none.
 pub(super) fn envmap_candidates(
     definition: &Definition,
     hdr: bool,
 ) -> Result<Option<(String, String, String)>> {
-    if !lit_by_maps(definition)
-        && !definition.shader.eq_ignore_ascii_case("water")
-        && !super::refract::is_refract(definition)
-        && !window_imposter(definition)
-    {
+    if !loads_a_cube(definition) {
         return Ok(None);
     }
     let Some(name) = definition.properties.get("$envmap") else {
@@ -142,7 +151,12 @@ pub(crate) fn shader_flags(material: &super::MaterialData) -> f32 {
 
 /// Unpatched brush materials can request the same nearby sample as studio models.
 pub(super) fn reflects_sample(definition: &Definition) -> bool {
-    (definition.shader.eq_ignore_ascii_case("vertexlitgeneric")
+    // Unlit model glass with no base draws only its reflection over black.
+    let unlit_model = definition.shader.eq_ignore_ascii_case("unlitgeneric")
+        && !definition.properties.contains_key("$basetexture")
+        && super::scalar(&definition.properties, "$model", 0.).is_ok_and(|v| v != 0.);
+    (unlit_model
+        || definition.shader.eq_ignore_ascii_case("vertexlitgeneric")
         || lit_by_maps(definition)
         || definition.shader.eq_ignore_ascii_case("water")
         || super::refract::is_refract(definition))
@@ -217,6 +231,53 @@ mod tests {
             "LightmappedGeneric",
             "maps/test/c1_2_3"
         )));
+    }
+
+    #[test]
+    fn reflection_only_unlit_models_request_the_map_sample() {
+        let mut shard = material("UnlitGeneric", "env_cubemap");
+        assert!(!reflects_sample(&shard));
+        shard.properties.insert("$model".into(), "1".into());
+        assert!(reflects_sample(&shard));
+        shard.properties.insert("$basetexture".into(), "a/b".into());
+        assert!(!reflects_sample(&shard));
+    }
+
+    #[test]
+    #[ignore = "requires owned HL2 installation"]
+    fn owned_glass_shards_request_a_sample_over_black() {
+        let root = source_assets::install::discover().unwrap();
+        let vfs = source_assets::vpk::Vfs::mount(&root).unwrap();
+        for i in 1..=6 {
+            let path = format!("models/gibs/glass_shard{i:02}.mdl");
+            let parts = crate::effects::read_effect_model_lod(&vfs, &path, 0, 0).unwrap();
+            assert!(!parts.is_empty());
+            for surface in parts {
+                let def = super::super::definition(&vfs, &surface.material, 0, true).unwrap();
+                assert!(reflects_sample(&def), "{}", surface.material);
+                assert_eq!(
+                    super::super::base_texture::path(&def, "$basetexture").unwrap(),
+                    "materials/vgui/black.vtf"
+                );
+            }
+        }
+    }
+
+    /// The hand rails, seats and racks of the first train, and the puddle in Kleiner's lab.
+    #[test]
+    fn models_and_unlit_surfaces_load_the_cube_they_name() {
+        let cube = "materials/environment maps/train_01";
+        for shader in ["VertexLitGeneric", "UnlitGeneric", "LightmappedGeneric"] {
+            let rails = material(shader, "Environment Maps\\train_01");
+            let (plain, preferred, fallback) = envmap_candidates(&rails, true).unwrap().unwrap();
+            assert_eq!((&plain, &fallback), (&format!("{cube}.vtf"), &plain));
+            assert_eq!(preferred, format!("{cube}.hdr.vtf"));
+            assert!(!reflects_sample(&rails), "not the one nearby");
+            let nearby = material(shader, "env_cubemap");
+            assert!(envmap_candidates(&nearby, true).unwrap().is_none());
+        }
+        let sprite = material("Sprite", "environment maps/train_01");
+        assert!(envmap_candidates(&sprite, true).unwrap().is_none());
     }
 
     #[test]

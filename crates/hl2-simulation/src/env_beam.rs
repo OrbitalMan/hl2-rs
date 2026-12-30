@@ -9,8 +9,8 @@
 //! NoiseAmplitude x length / 100 units, 0.25 segments a unit (+3) above amplitude 0.5, the
 //! texture tiles once a 100 units and scrolls TextureScroll lengths a second, the full width is
 //! twice BoltWidth (SF_BEAM_TAPEROUT narrows it to 0 at the end) and the color is rendercolor
-//! x renderamt. Not modeled: rings, strikes without LightningEnd (random area or point), sparks,
-//! decals, shade in/out, the sprite's frame animation and the HDR color scale.
+//! x renderamt x HDRColorScale. Not modeled: rings, strikes without LightningEnd (random area or
+//! point), sparks, decals, shade in/out and the sprite's frame animation.
 use crate::entities::{named, number};
 use crate::projectile_visuals::Quad;
 use glam::Vec3;
@@ -41,6 +41,8 @@ struct Spec {
     speed: f32,
     rgb: [f32; 3],
     alpha: u8,
+    /// HDRColorScale: the shader multiplies the color by it.
+    hdr: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +84,7 @@ fn spec(world: &World, e: &Entity) -> Spec {
         speed: number(e, "TextureScroll", 35.).clamp(0., 100.),
         rgb: rgb.clamp(Vec3::ZERO, Vec3::splat(255.)).to_array(),
         alpha,
+        hdr: number(e, "HDRColorScale", 1.).max(0.),
     }
 }
 
@@ -147,6 +150,15 @@ impl EnvBeams {
         true
     }
 
+    /// Removing the emitter ends its continuous beam and cancels future strikes.
+    /// A temporary strike already sent to the client keeps its original lifetime.
+    pub(crate) fn remove(&mut self, id: usize) {
+        if let Some(beam) = self.beams.get_mut(&id) {
+            beam.active = false;
+            beam.next_strike = None;
+        }
+    }
+
     /// StrikeThink: striking beams strike when due.
     pub fn think(&mut self, time: f64) {
         for beam in self.beams.values_mut() {
@@ -198,8 +210,8 @@ impl EnvBeams {
                 noise(&mut values, 1., random);
             }
             let rgb = render_fx.color(id).map_or(s.rgb, |c| c.rgb.map(f32::from));
-            let color =
-                rgb.map(|c| (c * (f32::from(fx_alpha) / 255.)).round().clamp(0., 255.) as u8);
+            let brightness = s.hdr * f32::from(fx_alpha) / 255.;
+            let color = rgb.map(|c| (c * brightness).round().clamp(0., 255.) as u8);
             segments(s, color, (a, b), (eye, forward), time, &values, out);
         }
     }
@@ -234,6 +246,7 @@ impl Strike {
             speed: 0.,
             rgb: [255.; 3],
             alpha: 255,
+            hdr: 1.,
         };
         let mut values = [0f32; NOISE_DIVISIONS + 1];
         noise(&mut values, 1., random);
@@ -316,6 +329,7 @@ mod tests {
                 speed: 10.,
                 rgb: [255., 255., 255.],
                 alpha: 255,
+                hdr: 1.,
             },
             active: flags & STARTON != 0 && life == 0.,
             strike_until: f64::NEG_INFINITY,
@@ -367,6 +381,32 @@ mod tests {
     }
 
     #[test]
+    fn removing_an_emitter_with_live_endpoints_stops_drawing_and_restriking() {
+        let world = World {
+            entities: (0..4)
+                .map(|_| Entity {
+                    properties: vec![("classname".into(), "info_target".into())],
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let mut scene = crate::entities::Scene::new(&world);
+        scene.beams.beams.insert(2, beam(0., STARTON));
+        scene.beams.beams.insert(3, beam(1., 0));
+        scene.beams.input(3, "turnon", 0.);
+        scene.beams.think(0.);
+        assert!(scene.beams.beams[&2].active);
+        assert!(scene.beams.beams[&3].next_strike.is_some());
+        scene.remove_entity(2);
+        scene.remove_entity(3);
+        assert!(!scene.states[0].killed && !scene.states[1].killed);
+        assert!(!scene.beams.beams[&2].active);
+        assert!(scene.beams.beams[&3].next_strike.is_none());
+        scene.beams.think(4.);
+        assert_eq!(scene.beams.beams[&3].strike_until, 1.);
+    }
+
+    #[test]
     fn beam_quads_modulate_with_render_fx() {
         let world = World {
             entities: vec![
@@ -397,6 +437,7 @@ mod tests {
                         ("LightningStart", "a"),
                         ("LightningEnd", "b"),
                         ("renderamt", "200"),
+                        ("HDRColorScale", ".6"),
                         ("renderfx", "12"),
                         ("spawnflags", "1"),
                     ]
@@ -427,6 +468,6 @@ mod tests {
             }
         }
         assert!(!off_out.is_empty());
-        assert!(on_out.iter().all(|c| *c == [200, 200, 200, 255]));
+        assert!(on_out.iter().all(|c| *c == [120, 120, 120, 255]));
     }
 }

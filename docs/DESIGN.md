@@ -4400,7 +4400,12 @@ Source SDK 2013 and the installed maps; the server's strings name the key. Not c
 
 14z-z37. What the map lays over the view and changes on its models (2026-12-26)
 
-- `env_screenoverlay` (`entities/screen_overlay.rs`): StartOverlays, StopOverlays, SwitchOverlay; each material for its time, the last until it is stopped; a second overlay waits for the first to be stopped, as in the client. The picture (`hud/overlays/materials.rs`) lies over the 3D view after the fade and before the HUD, added to it, in the frames and the `$color` of its material and scaled by the exposure. The three of the teleporter (61 frames each) are read with the map. Differences: drawn after bloom, where Source draws it before; `Modulate` materials (the binoculars of d2_coast_03) are not drawn.
+- `env_screenoverlay` (`entities/screen_overlay.rs`) accepts StartOverlays, StopOverlays and SwitchOverlay.
+  Each material runs for its duration and the last stays until stopped. A second overlay waits for the first
+  to stop. The picture (`hud/overlays/materials.rs`) lies over the 3D view after the fade and before the HUD.
+  The teleporter's three additive materials (61 frames each) use their own `$color` and the exposure. The
+  binoculars in `d2_coast_03` use a separate `Modulate` blend (14z-z78). Both paths draw after bloom.
+  Source draws the overlay before bloom.
 - `material_modify_control` (`entities/material_control.rs`): SetMaterialVar on `$frame`, the only variable the campaign sets; all frames of a MaterialModify picture are loaded, and the parent's draws show the one that is set (the eye scanner and the small teleporter in Kleiner's lab, also in d3_c17_01).
 
 Source SDK 2013 and the installed maps and materials. **Not seen in the game yet.** Cost: nothing without the entities; else one lookup per such draw and frame, and one more quad while an overlay shows.
@@ -4486,6 +4491,609 @@ d1_trainstation_04 sends two over the roofs; 18 stand in 12 maps. Rules from the
 
 - A map loads only the NPCs it needs. `ai::spawn::append_required_pool` keeps a hidden copy of each class that stands in it, that an entity makes (`makes`: `npc_maker`, a cop's manhacks, `env_headcrabcanister`), and that these turn into (torsos, crabs). Whoever adds an entity that makes NPCs adds it to `makes`.
 - A maker without its class reports `npc_maker.missing-template` at the end of the run's log.
+
+14z-z48. Lamps the map switches, on models (2026-12-29)
+
+A lamp with a light style flickers or is switched by its name. Its light on walls followed that already; models took it at full strength for ever. Rules from the Source SDK (`utils/vrad/vradstaticprops.cpp`: baked prop light leaves out lights with a style) and the owned `engine.dll` (0x101d8b60, 0x101d5a40, 0x101d7070, 0x101d5cf0, 0x10131150, 0x101d55d0, reviewed privately).
+
+- One place says what a style is worth now: `LightingData::styles`. The scene writes it at the end of each tick (`inputs::light_lamps`), whoever lights something reads it. Each light state keeps a `StyleMark` of the lamps that reached it, so asking whether it is out of date costs one comparison and no trace.
+- Moving models (`lighting/layers.rs`): the steady light of a place, then its lamps, then the dynamic lights. The four strongest lamps take a local light each, with their value now; the rest goes into the ambient cube. What reaches a place (`Reach`) is traced once and kept (`KeptLight`); a change of style only adds it up again. Brightness is smoothed without the style, so a switched lamp is dark at once and a flickering one flickers.
+- Static props: their vertices hold the steady light only. A prop's vertices name its list of lamps in place of light map coordinates (`PropLamps`), and the shader adds these lamps beside the vertex light (`SOURCE_PROP_LAMPS`), so that only props with such lamps pay. The lamps are rows of the table that models' lights use; a switch writes 31 numbers of four and rebuilds no mesh.
+- Limits: 128 lamps and 2,048 numbers in lists per map (the most in the installed maps: 86 and 1,534, ep1_citadel_01).
+- Validation: unit tests in each crate; the teleporter's frame of d1_trainstation_05 before and after its `TurnOn` beside retail; frame time of the plaza of 02 and the start of 01 (8 lamps) before and after; pictures and replays.
+
+14z-z49. Two people through one door (2026-12-29)
+
+A cop leads a citizen away on d1_trainstation_01. Retail's citizen walks through the door right behind him, 2.2 s after his first step; ours stepped aside in front of the open door and stayed. Rules from the Source SDK (`server/ai_navigator.cpp` OnObstructionPreSteer and AdvancePath, `ai_localnavigator.cpp` MoveCalcSteer, `ai_blended_movement.cpp`).
+
+- How fast a person walks depends on where the legs step to: a step to the side covers 0.62 to 0.91 of a step ahead (`DirectionalStride::speed`, from the model's own nine walks). Steering looks as far ahead as this speed carries (`blended::pace` runs before `sidestep::tick`).
+- A corner of the route that is near counts as reached when somebody stands right before it (`Leg::is_reached`), and a small turn waits until the corner is passed when who stands there is still far (`Leg::turns_later`).
+- Validation: unit tests; the `led-away` replay; seven start ticks in the packaged game, all through in 2.2 s with the same way around the door post as retail.
+
+14z-z50. Reflections that a material names (2026-12-29)
+
+- Every shader that takes `$envmap` loads the cube its material names, on models as on walls (Source SDK `materialsystem/stdshaders/*_dx9_helper.cpp`, LoadCubeMap), and under HDR first its `.hdr` version. Ours did so for walls and water only: hand rails, seats and racks of the opening's train were black.
+- `envmap_select::loads_a_cube` lists these shaders. A model's cube is uploaded with its materials (`cube_key`), also for a model that comes later; `env_cubemap` still means the nearest sample of the map.
+- Validation: unit tests; the train beside retail.
+
+14z-z51. Glows hide behind what is drawn (2026-12-29)
+
+A glow's visibility is the share of its proxy that passes the depth test (Source SDK `client/c_pixel_visibility.cpp`), and it follows a change in 62 ms. Sun and light glows did this already; sprites with a glow mode (`env_sprite`) asked the walls alone and switched at once, so the ball of the teleporter in the opening shone through its machine.
+
+- One rule for all of them: `frame_quads::in_the_open`. First the walls, which is cheap; then the triangles that are drawn, solid or not. Glass and grates hide nothing (MASK_OPAQUE).
+- `env_lightglow::Sight` carries what one frame knows: the last visibility, the time, whether to look again, how to look.
+- Limits: the share of the proxy inside the frame and the least size of five pixels are not done.
+- Validation: unit tests; the teleporter's ball over time beside retail; frame time on the maps with the most glow sprites (d1_eli_01 86, ep1_citadel_03 86, d2_prison_05 45).
+
+14z-z52. Sprites and beams add to display values (2026-12-29)
+
+Source's Sprite shader reads and writes without sRGB unless the material says `$nosrgb 0` (Source SDK `materialsystem/stdshaders/sprite_dx9.cpp`): its additive modes add texel x colour x alpha to the values the screen shows, and stop at white. Nearly all map sprites (1,900), 440 of 490 beams and the 925 spotlights use it. Ours blended in linear light, so a glow over a lit wall was far too dim, and the beams of the opening's teleporter reached (91, 64, 1) where retail's reach (209, 145, 1). Spotlights did add display values, each over a copy of the frame, so two of them in one place did not add up.
+
+- `Look::gamma` says that a material is Sprite's. An additive draw of one has the shading mode -1 (`effects/sprite_modes.rs`), a spotlight's beam -2.
+- Those draws go last in their view (`rendering/main_pass.rs` `Split`) and into a layer of display values (`rendering/gamma_layer.rs`): 8 bits, the view's samples, tested against its depth, cleared to black. One fullscreen pass adds the layer to the frame. The sky, monitors and reflections have it too (`simple_pass.rs`). A view without such a draw in sight has no layer and no pass; the frame copy for spotlights is gone.
+- Light glows and the sun are UnlitGeneric, which converts both ways: linear light again, times `$hdrcolorscale`. They had shared the spotlights' mode since 2026-12-23.
+- Limits: glass or smoke in front of a sprite no longer dims it. Sprites that blend by alpha (`$spriterendermode` 1, 2, 4, 8) still do so in linear light.
+- Validation: unit tests (which materials, the order of the draws); the opening's beams, street lamps, the sun and a spotlight beside retail; frame time on the plaza, in the lab and in the opening; all replays and pictures.
+
+14z-z53. Static prop light at the apartment windows (session 92)
+
+Trace the unbaked prop's actual model probe and vertex normals on station 03. Check for light lost at sky
+visibility, byte encoding or drawing. The Source SDK's `common_vs_fxc.h` restores a factor of two before
+decoding static light. Keep authored vertex data separate from computed light and preserve switched lamps.
+Test a sunlit and a shaded face, check all four apartment views against the installed game and compare a
+shaded prop away from the windows. Treat the frame stripes as a separate observation until explained.
+
+In a separate experiment the static cache with `r_radiosity 4` uses 162 directions, while entities use leaf samples. The model
+probe on the nearest frame misses the sun by the corner of the wall. Test gathering
+reflected light from the BSP node faces there, once on the map worker when baked lighting is absent.
+Reduce it to six directions before adding local lights. Keep the cache for moving models unchanged.
+
+The reflected-light trial barely changed those faces. The light panel beside the glass is more
+promising. The CPU path uses a hard boundary for a light whose inner and outer cone coincide.
+Check both sides of that plane and a vertex at a grazing angle. Limit this to computing missing
+static prop colors. Keep the shader calculation for moving props and the other callers that match it.
+Check a panel stored separately and another marked as included in the ambient cube independently.
+
+14z-z54. Screen edges and glow coverage (session 92)
+
+Separate the area a glow projects into the current frame from the part of that area visible through
+occluders. Use the actual 3D viewport and vertical field of view, including the minimum five-pixel
+diameter in Source SDK `game/client/c_pixel_visibility.cpp`. Cast rays only within the clipped rectangle,
+then apply its area fraction after occlusion smoothing. Reuse the same visibility history for light glows
+and sprite glows. Check a proxy crossing two edges, one entirely out of view, a small distant glow and a
+partial obstruction. Compare the station 05 office, the edge of the station 01 frame and a centered glow.
+
+The hard falloff boundary and the reflected sample work together. Two sills stay dim with either
+change alone. Check model preparation time as well as installed and settled time on the same map.
+
+14z-z55. Lighting on doors and window frames
+
+Two independent changes, checked separately.
+
+- Keep a model's light sample in the BSP leaf containing its illumination point. A light-cache cell can cross a window or a door. Use the leaf in the cache key and constrain the proposed sample by the leaf planes before the world obstruction check. Reuse the point selection for cubemaps. Preserve the stationary draw shortcut and the separate static prop bake.
+- On a normally lit model without a normal map or Phong shading, evaluate the ambient cube and local diffuse lights at the posed vertices, then interpolate in linear light (Source SDK `materialsystem/stdshaders/vertexlit_and_unlit_generic_vs20.fxc`). Keep texture, normal and specular work on the fragment path. Preserve the existing skinning, light slots, fallback uniforms and draw-to-lighting transform.
+- Reuse vertex colour RGB and expose only the existing light rows to the vertex stage. Leave morph targets on the default pose path. Keep fragment lighting on macOS, where skinned morph prepasses with motion vectors previously exhausted Metal vertex buffer slots when the storage buffers were visible there.
+- Test open and solid neighboring leaves, slanted boundaries, sharing within a leaf, material choice, and unchanged special draws. Compare the blast window and tube on 05, the bars on 03 and the spotlit doors on 01, 04 and 06 with retail. Check packaged shaders, character movement, replays and frame costs before release.
+
+14z-z56. Close foreground and overlapping wall marks (2026-12-29)
+
+Set the world camera's near plane to seven world units when it is created. The Source SDK
+(`game/client/view.h`, `game/client/view.cpp`) and the retail client's view setup agree on that
+distance. The existing one-unit plane lets the train window frame, stair railings and cables
+close to the eye hide much more of the view. Keep the separate viewmodel and monitor projections.
+Water reflections already inherit the world lens.
+
+Test points on both sides of the plane, including one away from the centre of the view.
+Compare the train window and lights on station 01, the stair railings on 03 and the cables
+near both monitors on 05 with retail from the same eyes. Check a normal walking view as well.
+
+The retail world renderer draws BSP overlays before static decals. For the translucent
+lightmapped posters on station 06 it reuses a draw group on each subsequent use of a material
+and lightmap pair. Register pairs in first-use order at load time, including isolated pieces.
+Within a pair, the renderer prepends each mark to its draw list, so the earliest placement
+on the same face comes out on top. Where a BSP overlay and an infodecal share paint, include
+both in the existing group with a common sort centre and draw the overlay underneath.
+Leave isolated overlays and decals in their normal batches. Ordering among BSP overlays
+themselves, differences in lightmap packing and other vertex formats remain separate questions.
+
+Test a material used on two stacks, a change of lightmap page, and a poster covering an
+overlay. Compare both station 06 stacks and single posters and the station 03 ivy beside
+retail, and run the existing angle sweep over the canal graffiti.
+
+On a live map edit, identical triangles may acquire a different draw order or shared bounds.
+Include both in the surface comparison on the worker and when cutting faces from the live
+map. A new draw takes the same material sort bias as at load. Test a change of order or
+bounds without moving any vertices, moving into or out of a group, and an unchanged stack.
+Compare a live change and a reload with matching content.
+
+14z-z57. Static decals near a wall (2026-12-29)
+
+In d1_trainstation_01 the ivy across the tracks is an infodecal. Its origin lies 4.58 units from the nearest wall and retail leaves the wall bare. The Source SDK's `game/server/world.cpp` uses a line extending five units along each axis from the origin to select the receiving entity. The engine then tests each face separately. Retail engine.dll 0x10152680 and 0x10151f10 accept planes strictly less than four units away on either side.
+
+- Keep the five-unit trace and brush candidate bounds. Share the plane test for impacts and static decals on world faces and brush models. Keep prop fade and overlay ordering separate.
+- Test distances inside, exactly at and beyond the cutoff from both sides, plus a brush inside trace range whose face is too far away. Compare the packaged view across the tracks with retail and check the train's window cracks and the secret door's poster.
+
+14z-z57 follow-up. The Combine camera's green light (2026-12-29)
+
+In d1_trainstation_01 the camera mounts are surrounded by invisible brush entities with grate contents. A projectile ray stops inside one of these boxes even when the player can see the lens. Source SDK `game/server/hl2/npc_combinecamera.cpp` and retail server.dll 0x10353cc0 put the world glow at attachment 2, the model's light. Source SDK `game/client/c_sprite.cpp` uses the visible fraction of the glow proxy. Its default radius is two units in `game/shared/Sprite.cpp`.
+
+- Send only the camera's world glow through the map sprites' visibility query. Keep a short fade history for each lit camera and discard its history when absent. Prepare the same depth data for maps with cameras alone. Leave scanner eyes, photo flashes and gameplay collisions unchanged.
+- Test open, partial and hidden views, disappearing lights and cameras that share a view. Check the original projectile-ray hit, compare the light over the monitor with retail and check an opaque obstruction and a camera seen from behind.
+
+The first packaged comparison still lacked the green light over the monitor and at the edge of the doorway. The visibility query checks collision as a fallback for entities without known draw geometry. A successfully resolved brush model with zero surfaces has a known result for that query. It writes no depth. Record it as mapped without adding any triangles. Keep fallback for missing models and empty studio meshes, and preserve projectile collisions.
+
+- Test the depth list with an empty brush, a missing brush, a visible brush and an empty studio model. Check the installed camera grates retain collision while contributing no depth. Repeat the two views against retail, including an opaque obstruction as a negative control.
+
+14z-z58. Water in separate visible areas
+
+- World water should follow the same per-view BSP visibility as other map surfaces. The reflection camera already tests whether to render a reflection, independently of whether a surface itself belongs in the view. Use the existing visibility component on the water mesh so each active camera tests its bounds. Keep miniature sky water on its own layer. Preserve the existing fallback for missing visibility data and cameras inside solid.
+- Test that top and bottom surfaces participate while sky water stays separate. Check the two teleport destinations on Station 05 with the installed BSP, including a view from below the water. Compare the dunes and both sides of the water with retail. Recheck monitor and fallback visibility tests.
+
+Follow-up on frosted doors
+
+- The normal map on Station 03's glass reduces the alpha of each smaller level. This reduces both refraction and reflection with distance. Keep the authored levels for static Refract normal maps on the parallel map load path. Store the levels together in the existing texture buffer so the base, mask and aliases share one decode, budget charge and upload. Preserve the existing picmip policy, block compression, animated textures and late loads. CPU texel reads and silhouette passes still see the top level only.
+- Test ordering and alpha, byte accounting, single-level fallback, deduplication and the GPU descriptor. Check the installed glass close up and from the stairwell. Compare the two panes with retail and check a moving refractive material separately.
+
+14z-z59. Removing beams and their scheduled strikes (session 92)
+
+The opening relay removes the two continuous beams under the core. Their endpoints can survive the
+beam itself. Stop drawing continuous beams when the scene removes them and cancel pending strikes
+with the emitter. Let a temporary strike already emitted finish. Check a removed emitter between two
+live endpoints, the opening while the beams are on and the same place after the relay fires.
+
+14z-z59b. Spin of a prop thrown by hand (2026-12-29)
+
+The Source SDK pickup controller releases the object before applying its center force and random torque
+(`game/server/hl2/weapon_physcannon.cpp`). The scanner's roll in `game/server/hl2/npc_basescanner.cpp`
+uses a world axis for that torque. The owned physics library projects the impulse onto the inertia axes
+after converting degrees to radians. Its offset impulse path uses metres for both length factors.
+
+Use the restored body's inertia through the existing `spin_by` helper. Keep its prior spin, the three
+random draws, the linear impulse and the damage rules. Test an asymmetric rotated box and the hand
+release. Compare the first-floor television's flight and pane contact in station 03 and repeat the pickup
+replay. A different spin can change which corner hits first. It does not imply the pane must break.
+
+14z-z59c. Where a held prop rests (2026-12-29)
+
+The Source SDK grab controller stores the entity's bounds center in object space and turns the offset
+with the desired pose (`game/server/hl2/weapon_physcannon.cpp`, `game/shared/collisionproperty.h`).
+The station 03 television has a symmetric hull and an off-center mass. Its screen in the held pose
+sits higher than in the owned game before any throw.
+
+The solver steers the center of mass. Cache the local displacement from the collision bounds center
+to that point on attachment and rotate it with the requested orientation. Keep the existing distance
+and release rules. Test both a shifted box and a centered mass, including a change in yaw. Check the
+settled pose and the unforced throw separately in station 03, and replay pickup and gravity gun cases.
+
+14z-z59d. Repeated impacts on a brush face (2026-12-29)
+
+On the plaster wall in station 02 a second BeerSplash at the same spot leaves the settled image
+unchanged in the owned game. A throw about twelve units to the side adds a second stain. The SDK
+distinguishes ordinary brush decals from permanent map decals and model hits. The owned engine
+selects old marks on each receiving face by the fraction of the old projected rectangle covered.
+
+Record which output vertices of a temporary impact belong to each flat brush face during clipping.
+Use the face fan within its material batch and the struck entity in local space, including moving
+brushes. Retire only the covered piece of a mark. Keep its ID on remaining faces and refresh the
+draw mesh when it shrinks. Keep one creation per successful hit and the existing global limit.
+Leave model hits, terrain and permanent map decorations alone.
+
+Test exact and offset throws, the overlap thresholds, ties, different sizes and materials,
+adjacent faces in one batch, separate entities and the unlit FIFO. Compare the same two throws
+and offset control in a packaged build against the owned game once particles have cleared.
+
+The owned game confirms the boundary. Throws at yaw 180 then 177 leave the same image as 177
+alone (RMS 0.001). At 180 then 176 both remain. Following those with 172 and 168 removes the mark
+at 172, the closest of the three. Use these views to distinguish replacement from simply ignoring
+the second throw.
+
+14z-z59e. Near clipping for world glow visibility (session 92)
+
+The Source SDK tests a glow proxy against drawn depth (`game/client/c_pixel_visibility.cpp`).
+In station 01 the small reactor flare disappears as a wall crosses the world camera's near plane.
+Use that same plane for each sample of the view-parallel proxy. Keep the opaque brush shortcut
+for entries in view and the wall fallback when depth is unavailable. For closer entries, test
+the remaining segment against drawn surfaces, including moving models. Keep collision fallback
+for unmapped entities. Leave gameplay traces and the sun and sky queries unchanged.
+
+Test an oblique ray, a clipped proxy, a second blocker beyond the plane and scaled moving geometry.
+Compare the five fixed station 01 viewpoints after the intro. The small flare should show only at
+the first three. Check the larger flare and a normally occluded glow as controls.
+
+14z-z59f. Brush models in glow depth (session 92)
+
+The world camera culls a panel behind the near-clipped wall in station 01. The glow query
+still includes it. Source SDK `game/client/viewrender.cpp` uses the view's visible leaves to
+build its brush draw list before the visibility query. Use the same cached PVS row as the
+renderer for the effect eye. Keep brush models mapped even when excluded, so collision
+fallback cannot put a culled face back. Cache by view row and pose outside the sample loop.
+Leave studio geometry, sky models and static batches alone. Keep blockers when PVS is
+disabled or missing, when the eye is invalid or when a live edit makes the answer uncertain.
+
+Test a change of cluster, a moving brush, a missing row and a disabled index. Compare the
+five station 01 eyes again, the larger flare and a normally occluded glow. Check a monitor
+and a sky view for regressions.
+
+14z-z60. Play log integrity during scripted checks (2026-12-29)
+
+The fixed schedule can run while the simulation waits for a load, a capture or the end of
+a script. Count only advances of the host tick in `--play-log`. Keep the existing map
+markers and changes since the previous recorded tick. Include the outgoing tick that sets
+the loading flag. The exit path skips resource drops, so flush the buffered log there.
+Drain any final I/O events once, without another step or route update. Keep file operations
+out of ordinary play.
+
+Check with a synthetic schedule that repeats a tick and exits while the writer is alive.
+Compare line counts and parse every record of packaged `test_manhacks` runs against the
+last host tick. Make new walk checks require a complete log while keeping archived reports
+readable. Check that the existing replay assertions still apply without the log. Build the
+fixed schedule with Bevy's ambiguity detection enabled in a test.
+
+14z-z61. Sprint evidence in optional play logs (2026-12-29)
+
+The two movement axes and route step index do not record a sprint request. Record
+the request separately from the suit's sprint device and power after each tick.
+Keep the axes unchanged. Test a request with an idle device, unavailable suit state,
+and release after a map change. Compare the outgoing and incoming ticks in walk logs.
+The first active tick after loading cannot by itself prove what happened during loading.
+
+14z-z62. Reproduce the objective replay at two simulation speeds (2026-12-29)
+
+The simulation evaluates the test script at host ticks. The objective plugin can see the
+result on a later frame and submit a command for another frame. At 16 times speed the
+first pose of a pair of actors varied by 33 ticks between two runs of the same package.
+The check at tick 3700 passed in one and failed in the other.
+
+Compare runs at 8 and 16 times speed, with and without optional logs. Keep every input,
+sample tick, placement, height and seat assertion. If the slower control holds, use 8 as
+the default only for this check, as allowed by step 1b. Print the effective speed and
+keep explicit `TIMESCALE` values for reproductions. Preserve the failing run. Any missed
+seat remains a failure. This does not impose a deterministic frame clock on the host.
+
+14z-z70. Sound script channels and raw waves (2026-12-29)
+
+Source SDK `game/shared/soundenvelope.cpp` and `game/shared/SoundEmitterSystem.cpp` resolve a named cue's channel
+from its script. A raw WAV or MP3 keeps the channel supplied by the caller. The installed server's patch initialization,
+train updates and vehicle loop creation agree. Keep the existing lookup in the host, including a script that chooses
+`CHAN_AUTO`. Give the simulation one way to express a raw-wave fallback, next to the script channel names.
+
+- A train's raw movement and a vehicle's raw engine use `CHAN_STATIC`. A train's start and stop cues use `CHAN_ITEM`
+  for raw waves. Raw launch sounds use `CHAN_WEAPON`, flight and message sounds `CHAN_BODY`. Stop a missile's flight sound by
+  emitter and cue on impact or removal beyond the world bounds. Keep the one-second repeat interval.
+- For ordinary sounds with a matching stop, keep raw brush door motion and arrivals on `CHAN_STATIC`,
+  linear movers on `CHAN_BODY`, handle sounds on `CHAN_ITEM` and vehicle skids on `CHAN_VOICE`.
+  The raw fallback belongs to the individual call. A crash or prop door movement takes a different path.
+  Check two projectiles sharing a cue with one launcher, repeating and stopping one within a frame.
+  Playback from a wave's loop marker and stopping at an intermediate mover position are separate work.
+- Named patches already pass through the host's script lookup. This covers manhacks, scanners, the three zombie
+  families, helicopters, gunships, dropships, airboat motor and gun, leeches, healing, flames, canisters, swimming,
+  flares, the gravity gun, energy balls, chopper bombs and physics scrapes. Wall chargers emit and stop a normal
+  named sound. Check volume scaling separately, since scrapes already include the script multiplier twice.
+- Test mixed-case raw extensions and named cues, including automatic channel selection, train start and end,
+  vehicle crossfade, launcher impact and message output. Check installed station inputs before changing callers.
+  Leave the channel allocator, mixer and station actors alone.
+
+14z-z71. Test the antlion decisions in isolation (2026-12-29)
+
+Adapt the existing antlion module to the current `Behavior` interface. Keep its schedules in a
+child module. The only shared change is the module declaration. Leave registration, map inputs,
+movement, damage, playback and presentation untouched so the station comparisons can continue.
+
+Check the schedules, simulated motor and transitions with `cargo test --locked -p hl2-simulation
+--lib ai::antlion`. Include repeated wing and activity changes, silence, and the independence of
+the two looping sound requests. Compare with Source SDK `game/server/hl2/npc_antlion.cpp` and
+the installed server's static behavior. These tests cover decisions and requests only. Runtime
+integration needs separate checks for landing, impacts, navigation and sound playback.
+
+14z-z72. Hopper mine decisions (2026-12-29)
+
+The eight City 17 maps with `combine_mine` contain 49 authored hoppers. Source SDK
+`game/server/hl2/combine_mine.cpp` describes how they settle, warn, jump and respond to
+the gravity gun. A static check of the retail server confirms the warning and trigger
+distances, the delays and the different hop for `Modification` 1.
+
+- Keep the decisions in `hl2-simulation::hoppers`. A caller supplies time, support,
+  nearby characters and contacts. The mine records its state and requests effects.
+  At takeoff use the current velocity of the character that triggered the mine.
+- Test the state transitions in isolation, including the exact distance and time
+  boundaries, the first silent lock, a grab released too early and a blocked hop.
+  Check both kinds of mine and the class aliases.
+- This step adds no scene updates. Body creation, target queries, touch delivery,
+  gravity gun and input routing, sounds, visuals and explosions need a separate
+  integration and a comparison in both games. Roller mines are a different class.
+
+14z-z73. Check the monk's decisions separately from the actor (2026-12-29)
+
+Keep the existing monk decisions and schedule definitions together in `ai/monk.rs`.
+Use an isolated context for enemy distance, height, danger, ammunition and aim.
+Leave the shared humanoid, weapons, speech, map inputs and schedule registration unchanged.
+
+Compare the thresholds with Source SDK `game/server/hl2/npc_monk.cpp` and static server
+evidence. Run `cargo test --locked -p hl2-simulation --lib ai::monk` for the retreat and
+reload boundaries, gun stance, zombie counts, default aim probability, a failed retreat
+and schedule parsing. A separate integration needs to check timed walking, weapon
+ownership, firing events and speech in the game.
+
+14z-z74. Floor and ceiling turret decisions (Session 94, 2026-12-29)
+
+Keep the two turrets in one engine-free decision module. Supply the current target, muzzle, body, carrying
+state and animation progress. Emit requests for motion, sounds, shots and entity outputs. A return to rest
+must wait for the caller's facing result before closing. Share enemy memory and cone math with existing NPCs.
+Leave the camera motor and its pose interpolation alone. This step has no runtime dispatch.
+
+- Check Source SDK `game/server/hl2/npc_turret_floor.cpp` and `npc_turret_ceiling.cpp` against the installed
+  server's spawn, search, firing and self-destruct routines. Cover the initial delay, a floor unit starting
+  on its side, a ceiling unit's different acquisition and empty-gun sounds and the stopped alarm before a new pitch.
+- Test both classes on synthetic ticks with controlled muzzle poses, visibility, ammunition, animation and inputs.
+  Integration still needs actual attachments, target selection, collision and damage handling, sounds and outputs.
+  Compare activation, firing and shutdown at matching times in a package and retail when those hooks exist.
+
+14z-z75. Isolated strider decisions (2026-12-29)
+
+- Keep the strider's posture, walk calculations, weapon decisions and damage rules
+  under `ai::strider`. Exercise them with supplied observations and synthetic time.
+  Leave the existing model, scanner, motor, template and schedule paths alone.
+  The station's scripted walk must continue to use its existing code.
+- Source SDK `game/server/hl2/npc_strider.cpp` and a static check of the retail
+  server show that the minigun schedules its next round from the actual shot time.
+  Add the base game's 200 ms interval as an integer duration. Compare the resulting
+  deadline to simulation time so rounding cannot push a round into the next think.
+- Test the instant before and at the deadline, late thinks, sustained fire and the
+  pause after three rounds on a lone player. Check the existing posture, corner,
+  damage and foot event cases in isolation. Runtime inputs, targeting, collision,
+  effects and scripted movement need separate integration and comparison in both games.
+
+14z-z76. Sniper decisions and task deadlines (2026-12-29)
+
+- Keep the sniper's decisions, sweep targets and bullet flight in `ai::sniper`.
+  The caller supplies character observations and traces. The module requests
+  effects and reports bullet contacts. Existing model selection, relationships
+  and player damage rules stay in their owners.
+- Separate the time of a think from the completion of a task. Source SDK
+  `game/server/hl2/proto_sniper.cpp` gives a decoy two seconds of laser paint.
+  The base NPC in `game/server/ai_basenpc.cpp` rounds the wait up to tenths of
+  a second and checks the deadline against the current time. A static check of
+  the retail server confirms those rules. The first think that reaches the
+  deadline may finish the task.
+- Test the instant before and at the deadline, a fractional wait, the first
+  eligible decoy shot in 15 ms ticks, and the existing sweep and bullet cases.
+  Scene input routing, world queries, hit application, presentation and a
+  comparison in both games remain separate work.
+
+14z-z77. Scripted runs to hint groups (2026-12-29)
+
+For `aiscripted_schedule` order 2, try a nonempty `goalent` as a ground hint group
+when no entity has that name or class. Preserve player and named destinations and the
+shared path-corner lookup. The Source SDK in `game/server/scripted.cpp` and the installed
+server's static behavior allow hints of any type, including type zero. Reuse the live
+hint records and locks. Take the first available group member in map order, skipping
+disabled, removed and occupied nodes. The native recent-hint cache and reuse delay
+remain open. Leave other orders, busy selection and actor matching unchanged.
+
+Test a group run with several actors, precedence, unavailable nodes, missing targets
+and path orders. Read only the installed entity lumps for the six station maps and
+three City 17 maps to check which schedules need a group. Check movement separately
+when campaign comparisons reach these maps.
+
+14z-z77b. Combat busy goals and safe zones (2026-12-29)
+
+For type 1 busy goals, collect every named volume's world bounds on enable or restore, including disabled triggers (Source SDK `game/server/hl2/ai_behavior_actbusy.cpp`). An active NPC whose center lies strictly inside blocks a fresh selection if the actor hates or fears it or the relationship is in error. Damage to the actor or its player squadmate from inside signals awareness and defers selection for four seconds. Keep the bounds separate from each actor's deadline. Test the six faces, overlapping and disabled volumes, dispositions, damage, expiry and the forced, busy and exit exceptions in `ai/actbusy/safe_zones.rs`. Leave scheduling, damage delivery and ordinary goals unchanged until the host can supply live bounds and attacker identities.
+
+14z-z77c. Thumper motor and strikes in isolation (2026-12-29)
+
+- Keep `prop_thumper` decisions in the simulation. Supply the selected idle clip,
+  initial rate and simulation time. Advance the clip at the previous rate before
+  changing the motor. Source SDK `game/server/hl2/prop_thumper.cpp` describes
+  the order. The retail server uses the instance radius for each strike.
+- Read named strikes through `Clip::events_between`. The client animation already
+  owns the top sound. Keep one named motor patch and let its script choose the
+  channel. Switch the repellant with power even while the motor coasts.
+- Test coast map keys, startup, shutdown, loop boundaries, missing attachments,
+  the hit and output threshold, and the separate origins of the AI sound and
+  shake. Entity registration, model placement, collision, active antlions and
+  live timing in both games need separate work. Leave station behavior alone.
+
+14z-z77d. Antlion maker pool and placement decisions (2026-12-29)
+
+Keep the decisions for `npc_antlion_template_maker` in a separate simulation module.
+Use Source SDK `game/server/hl2/antlion_maker.cpp`, the installed server's static behavior
+and authored maker settings to check the pool timer, clamped adjustments, live limit,
+ordinary template fallback, near-target checks and grouped burrow hint selection.
+Reuse entity field parsing and the existing hint records. Feed the decisions synthetic
+availability, ground and clearance observations. Test the boundaries in isolation.
+
+Leave the input dispatcher, ordinary makers and actors unchanged. A later integration
+needs the target handles and movement, visibility and collision queries, shared hint
+reuse deadlines, thumper exclusion, child ownership, reservation and refund across
+deferred copies, death outputs, and checks of actual spawns on the coast.
+
+14z-z77e. Dog's pickup and throw requests (2026-12-29)
+
+Separate Dog's requests from movement and prop ownership in `ai/dog.rs` (Source SDK `game/server/hl2/npc_dog.cpp`). An explicit name can select a roller mine. An unnamed search chooses the nearest eligible physics prop by horizontal Manhattan distance. On a replacement, report any required release before the host searches again. Test the distinction between tracking and holding an object, the caller of a player pickup, wait and catch modes, throw settings and timer resets. Leave input delivery and actor execution unchanged until the host can move, attach, release and throw the actual bodies, consume animation event options and fire outputs at the correct times.
+
+14z-z77f. Crowbar entry into water (2026-12-29)
+
+- Check the segment from the swing origin to the actual hit or, for a miss,
+  the full reach. Source SDK `game/server/basebludgeonweapon.cpp` and the
+  retail server's static water check require a dry start and wet endpoint.
+  At the first crossing request a scale-eight splash through the existing
+  water and slime effect and sound path.
+- Wet hits retain damage, trigger attacks and ammo crate use. Keep the existing
+  order of crate use before the host's decision to draw and sound a dry impact.
+  Leave bullet traces and their splash selection unchanged.
+- Test dry and wet swings, misses beyond the shortened hull, blockers, slime,
+  the absence of duplicate impacts and the crate path. Compare actual timing,
+  sound and appearance separately in the packaged and installed games.
+- Fade the eight simple spray particles with forward depth using the same
+  16–64 unit range as energy core sprites (Source SDK `game/client/particles_simple.cpp`).
+  Multiply the existing water-line fade. Keep the ripple and streaks independent.
+  At fixed time move the eye across both thresholds and off-axis. Compare a
+  fixed wet miss against the earlier package and the installed game.
+
+14z-z78. Textured screen modulation (Session 94, 2026-12-29)
+
+The binoculars in `d2_coast_03` use a coloured `Modulate` overlay with `$mod2x 1`. Its channels can brighten
+as well as darken the view. Keep the existing overlay timing and the draw between the fade and the HUD.
+
+- Read the material and prepare its texture on the map worker. Source SDK `materialsystem/stdshaders/modulate_dx9.cpp`
+  and `modulate_ps2x.fxc` mix from half grey by the tinted texel's alpha, then multiply the frame once or twice.
+  The installed shader setup also selects these two blends. Neither exposure nor `$additive` scales this product.
+- Use one textured full-viewport quad and cache its material for the life of the map. The HUD blends in linear light.
+  Approximate the display-space product at display brightness 0.3 as in `source.wesl`. Store half the linear
+  multiplier in display encoding for the existing HUD shader. Adding both products of source and destination
+  permits gains through 2. Stronger gains clamp, and filtering after conversion can change the edges.
+- Test neutral, tinted and transparent texels, the full viewport with a narrower HUD, material reuse and separation
+  from flat fades. Load the installed binoculars and all three existing teleporter pictures. Compare a packaged
+  start and stop with the same view in retail before claiming visual parity.
+
+14z-z79. Restoring a saved game (2026-12-29, plan)
+
+Resume at a completed simulation tick. A saved game must preserve what a player can do next, including
+an input due on the next tick, a spent output and a dead actor. The first target is a round trip within
+one map in the same game and build. Use a versioned HL2-RS format in the application's writable data.
+Leave the installed game's save directory alone. Reading or writing native save files is outside this plan.
+
+**What to preserve.** Source SDK `game/shared/saverestore.cpp` distinguishes entity references, times,
+ticks, positions and ordinary values. `game/server/gameinterface.cpp` restores entities before dependent
+blocks and finishes with a post-restore pass. `game/server/cbase.cpp` keeps delayed I/O and its participants.
+The same map may contain runtime spawns, multiple entities with the same name and deleted entities whose
+old slots still matter. A Hammer ID or a target name alone cannot identify a saved object.
+
+1. In `hl2-simulation`, start with owned data for the format version, game, map, tick, simulation clock,
+   an entity table and delayed I/O. Use save-local indices, with explicit player and absent references.
+   Keep a named target unresolved until delivery. Convert a direct target to a reference and remap it
+   along with caller and activator. Keep input, parameter, output identity where available, opener position,
+   sequence counter and ordering at equal deadlines. Save deadlines relative to the snapshot clock,
+   including overdue work. Preserve special timer values separately. Validate references and arithmetic
+   before producing a queue. This step has no connection to live map loads or the menu.
+2. Add capture and restore in pairs by owner. Snapshot after the complete fixed step and before consuming
+   the next input. Include the entity creation records, killed slots, parents, transforms, remaining output
+   uses, globals and map-local clocks first. Then cover the player, weapons and inventory, physics bodies,
+   constraints and contacts, NPC tasks, random state, scenes, timers, projectiles, vehicles, effects and
+   sustained sound state. Preserve each system's clock domain. Rebuild handles, queries and derived caches.
+   Do not serialize host objects or replay transient one-shot requests. Reject an unsupported active system
+   before replacing a good slot. Track per-system coverage with fixtures.
+3. Let the host encode, bound and validate the snapshot on a worker. For a write, use a temporary sibling
+   and replace the selected slot only after success. Scope slots by game. Reject an unknown version, a
+   different game or map revision, corrupt data and oversized counts before installing anything. For a
+   load, stage the map, assets, entity slots and dependent systems separately. Resolve links in a second
+   pass. Keep the current world, clocks, input and pending requests intact on failure. Swap only after
+   validation, before any presentation of the new world. Bypass transition carry and fresh-map spawning.
+   A surviving eligible `logic_auto` thinks after 0.2 s, firing `OnLoadGame` then `OnMapSpawn`, respecting its
+   global gate and fire-once flag (Source SDK `game/server/logicauto.cpp`).
+4. Route `logic_autosave` through the same writer. In SDK `game/server/logicentities.cpp` and the installed
+   server's static control flow, ordinary Save requests a save directly. SaveDangerous first considers
+   promotion of a live earlier candidate, then checks the minimum health to take a new one. Keep the
+   candidate separate until the deadline and the second health check. Test death, expiry, overlap and
+   failed writes. Keep automatic transition saves separate. For `player_loadsaved`, implement the fade,
+   hold, freeze and delayed reload in `game/server/player.cpp` against the last committed usable slot.
+5. After a successful headless round trip, expose the existing load and save commands through GameUI.
+   Retain the selected game's menu argument, use installed strings, reuse the dialog and focus controls,
+   and gate saving on an eligible running game. Cover cancellation, overwrite, empty lists, invalid saves
+   and errors without losing the paused session.
+
+**Touch saves.** In single player a `trigger_autosave` consumes the first player touch, including a
+failed health check. A zero DangerousTimer requests an ordinary save. A nonzero timer uses the shared
+dangerous candidate, retaining its current commit threshold (Source SDK `game/server/triggers.cpp`).
+Represent NewLevelUnit as an ordered request for the game's own transition history even if health
+blocks a new capture. Test overlaps, low health, repeated touches and ordinary saves in isolation.
+Keep live trigger routing disabled until state coverage and the writer are ready.
+
+**Entity table checkpoint.** Keep authored slots in map order, with runtime creation records after
+them, including deleted slots. Preserve repeated key/value pairs and the exact slot for each parent.
+Stage the records in a separate world before applying the common state. Verify every definition and
+the whole parent graph first. Reject cycles and invalid or missing references. Restore local offsets
+without consulting the current pose and discard cached attachment frames. Restore globals, transforms,
+visibility, collision flags, counter values, outputs and delayed inputs together. Preserve slot order
+even for deleted runtime objects. Named, class and wildcard inputs visit objects in world order,
+and SetParent looks up the first name match before checking liveness. Test a deleted parent sharing
+a live parent's name, two same-name relays writing to one counter, a deleted caller
+with a pending event and late validation failures leaving the destination unchanged. Require all
+destination slots to be covered and reserve the high bit of the saved sequence counter for growth
+after a restore. This block does not yet support resuming a live map.
+
+**Activation after staging.** On successful installation of the entity block into an isolated scene,
+arm the existing logic-auto think at the destination clock plus 0.2 s, with the saved-game reason.
+Reuse the candidate's existing black hold. A failed stage leaves the original schedule untouched.
+Check the reason, global gate and output order synthetically. In the 69 installed campaign maps no
+`logic_auto` has an `OnLoadGame` connection. For an installed check, compare the recurring and spent
+`OnMapSpawn` connections on the same Hammer ID in `d1_town_02` and `d1_town_02a`. In the latter the
+fire-once auto should have been removed entirely. This step does not select a slot or enter a map.
+
+**Acceptance.** Compare an uninterrupted run against save, fresh process, restore and identical subsequent
+inputs. Compare tick state, delayed event order, actor and prop state, health, inventory, view and sound
+starts. Include a moving parent, a removed template child, two same-time events, an exhausted output and
+a failed load during pause. Compare autosave and delayed reload timing with the installed game before
+enabling them. No station behavior changes while the initial data model is under test.
+
+14z-z97. Keep cable smoothing at the edges (2026-12-29)
+
+The black power cord beside the first apartment TV in `d1_trainstation_03` shows bright triangles that
+move as the eye turns. Suppressing only its translucent backing clears them. Source SDK
+`game/client/c_rope.cpp` draws that layer first, covers its centre with the solid cord and omits the
+extra layer under hardware antialiasing. Here the transparent phase runs last. Two ribbons of different
+widths through the same points can cross in depth.
+
+Use the same projected outline for both layers and assign each sample to the centre or the fringe.
+Keep the centre's own texture range, distant minimum width and the single-strip path. With MSAA use
+the main ribbon at full width. Keep this local to rope rendering. Check the strip UVs after movement,
+compare a fixed eye and slow turn with the backing-only control removed, then check wind, MSAA and
+the apartment side view beside retail. Confirm rendering cost and replays before integration.
+
+14z-z98. A removed rope stops drawing (session 98)
+
+The apartment TV in `d1_trainstation_03` has a power cord drawn from a wall outlet to a keyframe on the set.
+Pulling the set away sends Kill to the wall's rope. Both games turn the screen off and spark at the outlet.
+Only our cord stays stretched to the set. Source SDK `game/server/rope.cpp` ties the outgoing link to its
+starting keyframe. In `game/client/c_rope.cpp` removal also takes the rope out of queued draws.
+
+- Carry the starting entity through preparation. Discard temporary entity numbers alongside temporary
+  endpoint references. Retire both material strips on Kill before advancing even a resting rope.
+- Check ownership and removal with one and two strips, keeping unrelated ropes. Repeat the pickup, retreat
+  and throw at the same window and compare both the held cord and the impact with retail. Investigate the
+  unbroken pane separately before changing any collision response, throw speed or damage calculation.
+
+14z-z98a. A second corner striking fixed glass (session 98)
+
+The owned apartment throw produced three collision callbacks against one pane in under five
+milliseconds. The first changed its mass from about 126 kg to 2 kg. Each later hit began with the
+linear and angular motion left by its predecessor. In our 15 ms simulation the set changes its
+leading corner while the pair stays active, which suppresses further collision events.
+
+- Measure both the spin and the impulse at each contact. Check whether a new closing point takes
+  load after the first hit. If so, pass that distinct response to brush damage once, keeping the
+  normal pair filter for resting contacts and for other systems. Never sum a pair's impulse across
+  its points. Keep the existing damage tables, glass health, launch impulse and time step.
+- Check the motion after the break against Source SDK `game/server/physics.cpp` and restore spin
+  alongside linear motion if the brush path drops it. Test a flat impact, held and settling bodies,
+  and the owned throw. Confirm the pane breaks and the set clears the opening on the first throw
+  in a packaged replay with no scripted break.
+
+The matched throw hits the right fixed pane for 10 of 15 health. Source SDK `game/server/func_break.cpp`
+changes the mass of glass to 2 kg after a positive impact calculation, before damage is applied. Retain
+that value for the next hit on a fixed pane through the existing SetMass state. Check a surviving pane,
+a held prop, a non-glass surface and a later explicit SetMass. Keep the first hit and the selection of
+new contacts unchanged. A second hit in the same throw is unconfirmed.
+
+14z-z99. Glass debris from breakable brushes (2026-12-29)
+
+The apartment window by the TV in `d1_trainstation_03` is a `func_breakable`. Its OnBreak changes
+the bars separately. The brush disappears as a unit and sends temporary model pieces (Source SDK
+`game/server/func_break.cpp` and `game/client/c_te_legacytempents.cpp`). The progressive panes
+of `func_breakable_surf` have their own behavior.
+
+- For glass brushes with random debris direction, use the whole preloaded chunk set, the brush
+  volume and its surface area count. Pass half opacity to the existing model draws from birth.
+- Give these pieces spin, slow gravity, world-only point collision and a timed fade even in view.
+  Keep the existing rigid bodies for prop fragments, the shooter path and the TV impact unchanged.
+- The installed shards have an unlit material with only a reflection over black. Let those models
+  request a nearby sample. Bind an uploaded map cubemap when a reflective piece appears, unless
+  plain materials are selected. Keep the spawn sample for its short life. Following a moving
+  group lighting origin and materials with a separate reflection mask remain outside this slice.
+- Test the six pieces of a 38 by 1 by 72 window, small and capped counts, model selection, motion,
+  collision and lifetime. Check an installed window, then compare the same throw in both games
+  before impact, as the glass falls and after it fades. Check the intact pane and broken bars
+  separately from the free pieces. Directed breaks and shard impact sounds remain separate work.
 
 ## Paused: private decompilation coverage (passes01-14 record)
 

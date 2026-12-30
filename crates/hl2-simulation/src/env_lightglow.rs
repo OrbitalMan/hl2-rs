@@ -7,7 +7,7 @@
 //! SF_LIGHTGLOW_DIRECTIONAL (1) it is dark seen from behind its forward. The `Color` input sets
 //! rendercolor.
 //!
-//! Proxy visibility samples world brushes. PVS activation remains approximate.
+//! How much of its proxy is in the open comes from the caller ([`Sight`]).
 use crate::entities::number;
 use crate::env_sprite::DrawVariant;
 use crate::projectile_visuals::Quad;
@@ -51,40 +51,76 @@ pub(crate) fn variant(e: &modkit_core::Entity) -> DrawVariant {
     DrawVariant::HdrGlow(number(e, "HDRColorScale", 1.).max(0.).to_bits())
 }
 
+/// How this frame sees a map's glows: how bright each was, the seconds since the last frame,
+/// whether to look again, and the share of a proxy (its middle, radius and width over height)
+/// that nothing covers.
+pub struct Sight<'a, F> {
+    pub seen: &'a mut Visibility,
+    pub elapsed: f32,
+    pub refresh: bool,
+    pub open: F,
+}
+impl<T: Into<Coverage>, F: Fn(Vec3, f32, f32) -> T> Sight<'_, F> {
+    /// How brightly glow `i` shines, 0 to 1: what covers or uncovers it does so gradually.
+    pub(crate) fn of(&mut self, i: usize, center: Vec3, proxy: f32, aspect: f32) -> f32 {
+        let open = || (self.open)(center, proxy, aspect);
+        self.seen.update(i, self.elapsed, self.refresh, open)
+    }
+}
+
+/// The visibility test fades between occlusion results. Clipping follows the camera immediately.
+#[derive(Clone, Copy, Default)]
+pub struct Coverage {
+    pub open: f32,
+    pub on_screen: f32,
+}
+
+impl From<f32> for Coverage {
+    fn from(open: f32) -> Self {
+        Self {
+            open,
+            on_screen: 1.,
+        }
+    }
+}
+
 /// Per-map overlay history indexed by the entity iteration order.
 #[derive(Default)]
 pub struct Visibility {
     pub fractions: Vec<f32>,
-    targets: Vec<f32>,
+    targets: Vec<Coverage>,
 }
 impl Visibility {
     pub(crate) fn prepare(&mut self, len: usize) {
         self.fractions.resize(len, 0.);
-        self.targets.resize(len, 0.);
+        self.targets.resize(len, Coverage::default());
     }
     pub(crate) fn clear(&mut self, i: usize) {
         self.fractions[i] = 0.;
-        self.targets[i] = 0.;
+        self.targets[i] = Coverage::default();
     }
-    pub(crate) fn update(
+    pub(crate) fn update<T: Into<Coverage>>(
         &mut self,
         i: usize,
         elapsed: f32,
         refresh: bool,
-        sample: impl FnOnce() -> f32,
+        sample: impl FnOnce() -> T,
     ) -> f32 {
         if refresh {
-            let coverage = sample();
-            self.targets[i] = if coverage >= 0.95 { 1. } else { coverage };
+            let mut coverage = sample().into();
+            if coverage.open >= 0.95 {
+                coverage.open = 1.;
+            }
+            self.targets[i] = coverage;
         }
         // SDK c_pixel_visibility.h default query fade time, in seconds.
         let value = crate::attention::approach(
-            self.targets[i],
+            self.targets[i].open,
             self.fractions[i],
             elapsed.max(0.) / 0.0625,
         );
         self.fractions[i] = value;
-        value
+        value * self.targets[i].on_screen
     }
 }
 
@@ -163,30 +199,26 @@ impl EnvLightGlows {
         true
     }
 
-    /// This frame's halos: `pose(id)` gives a live glow's origin and forward, `visible` says
-    /// whether the world leaves the line from the eye to a point open.
-    pub fn quads(
+    /// This frame's halos: `pose(id)` gives a live glow's origin and forward.
+    pub fn quads<T: Into<Coverage>>(
         &self,
         eye: Vec3,
-        visibility: &mut Visibility,
-        (elapsed, refresh): (f32, bool),
+        mut sight: Sight<'_, impl Fn(Vec3, f32, f32) -> T>,
         pose: impl Fn(usize) -> Option<(Vec3, Vec3)>,
-        visible: impl Fn(Vec3, f32, f32) -> f32,
         out: &mut Vec<Quad>,
     ) {
-        visibility.prepare(self.glows.len());
+        sight.seen.prepare(self.glows.len());
         for (i, (&id, glow)) in self.glows.iter().enumerate() {
             let Some((origin, forward)) = pose(id) else {
-                visibility.clear(i);
+                sight.seen.clear(i);
                 continue;
             };
             let color = glow.color * glow.fade(eye - origin, forward);
             if color.length_squared() < 0.00001 {
-                visibility.clear(i);
+                sight.seen.clear(i);
                 continue;
             }
-            let color =
-                color * visibility.update(i, elapsed, refresh, || visible(origin, glow.proxy, 1.));
+            let color = color * sight.of(i, origin, glow.proxy, 1.);
             if color == Vec3::ZERO {
                 continue;
             }
@@ -222,6 +254,18 @@ pub(crate) fn overlay(
     }
 }
 
+#[test]
+fn clipping_follows_the_frame_without_fading_or_snapping() {
+    let mut seen = Visibility::default();
+    seen.prepare(1);
+    let sample = |open, on_screen| Coverage { open, on_screen };
+    assert_eq!(seen.update(0, 0.1, true, || sample(0.96, 0.5)), 0.5);
+    assert_eq!(seen.update(0, 0., true, || sample(1., 0.96)), 0.96);
+    assert_eq!(seen.update(0, 0., true, || sample(0., 0.)), 0.);
+    assert_eq!(seen.update(0, 0.03125, false, || 1.), 0.);
+    assert_eq!(seen.update(0, 0., true, || sample(1., 0.5)), 0.25);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,17 +292,24 @@ mod tests {
         }
     }
 
-    fn draw(glows: &EnvLightGlows, eye: Vec3) -> Vec<Quad> {
+    fn draw_seen(
+        glows: &EnvLightGlows,
+        eye: Vec3,
+        open: impl Fn(Vec3, f32, f32) -> f32,
+    ) -> Vec<Quad> {
         let mut out = Vec::new();
-        glows.quads(
-            eye,
-            &mut Visibility::default(),
-            (1., true),
-            |_| Some((Vec3::ZERO, Vec3::X)),
-            |_, _, _| 1.,
-            &mut out,
-        );
+        let sight = Sight {
+            seen: &mut Visibility::default(),
+            elapsed: 1.,
+            refresh: true,
+            open,
+        };
+        glows.quads(eye, sight, |_| Some((Vec3::ZERO, Vec3::X)), &mut out);
         out
+    }
+
+    fn draw(glows: &EnvLightGlows, eye: Vec3) -> Vec<Quad> {
+        draw_seen(glows, eye, |_, _, _| 1.)
     }
 
     #[test]
@@ -269,17 +320,17 @@ mod tests {
         let mut history = Visibility::default();
         for (refresh, red) in [(true, 128), (false, 255)] {
             let mut out = Vec::new();
-            glows.quads(
-                Vec3::X * 600.,
-                &mut history,
-                (0.03125, refresh),
-                |_| Some((Vec3::ZERO, Vec3::X)),
-                |_, _, _| {
+            let sight = Sight {
+                seen: &mut history,
+                elapsed: 0.03125,
+                refresh,
+                open: |_, _, _| {
                     assert!(refresh);
                     1.
                 },
-                &mut out,
-            );
+            };
+            let pose = |_| Some((Vec3::ZERO, Vec3::X));
+            glows.quads(Vec3::X * 600., sight, pose, &mut out);
             assert_eq!(out[0].color[0], red);
             let (name, mode) = map_materials(&world).next().unwrap();
             assert_eq!(mode, DrawVariant::HdrGlow(2.5_f32.to_bits()));
@@ -291,18 +342,10 @@ mod tests {
     fn partial_proxy_scales_halo_brightness() {
         let mut glows = EnvLightGlows::default();
         glows.spawn(&world(&[("GlowProxySize", "12")]));
-        let mut out = Vec::new();
-        glows.quads(
-            Vec3::X * 600.,
-            &mut Visibility::default(),
-            (1., true),
-            |_| Some((Vec3::ZERO, Vec3::X)),
-            |_, r, aspect| {
-                assert_eq!((r, aspect), (12., 1.));
-                0.5
-            },
-            &mut out,
-        );
+        let out = draw_seen(&glows, Vec3::X * 600., |_, r, aspect| {
+            assert_eq!((r, aspect), (12., 1.));
+            0.5
+        });
         assert!(out[0].color[0].abs_diff(128) <= 1);
     }
 
@@ -341,16 +384,7 @@ mod tests {
         assert!(glows.input(0, "color", "0 255 0"));
         assert!(!glows.input(0, "bogus", ""));
         assert_eq!(draw(&glows, Vec3::X * 600.)[0].color, [0, 255, 0, 255]);
-        let mut out = Vec::new();
-        glows.quads(
-            Vec3::X * 600.,
-            &mut Visibility::default(),
-            (1., true),
-            |_| Some((Vec3::ZERO, Vec3::X)),
-            |_, _, _| 0.,
-            &mut out,
-        );
-        assert!(out.is_empty());
+        assert!(draw_seen(&glows, Vec3::X * 600., |_, _, _| 0.).is_empty());
         assert_eq!(map_materials(&world(&[])).count(), 1);
         assert_eq!(map_materials(&World::default()).count(), 0);
     }

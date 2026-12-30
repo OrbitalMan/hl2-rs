@@ -245,6 +245,26 @@ impl crate::entities::Scene {
             return;
         };
         let scale = self.env_splashes.random(SHOT_SCALE.0, SHOT_SCALE.1);
+        self.weapon_splash(surface, slime, scale);
+    }
+
+    /// CBaseHLBludgeonWeapon::ImpactWater tests the actual swing segment.
+    /// Crossing into liquid consumes the impact even if no plane was resolved.
+    pub(crate) fn crowbar_splash(&mut self, start: Vec3, end: Vec3) -> bool {
+        if self.trains.water.brushes().is_empty() {
+            return false;
+        }
+        let world = Water::of(&self.trains, &self.states, &|_, _| None);
+        if world.in_water(start) || !world.in_water(end) {
+            return false;
+        }
+        if let Some((surface, slime)) = world.water_hit(start, end) {
+            self.weapon_splash(surface, slime, 8.);
+        }
+        true
+    }
+
+    fn weapon_splash(&mut self, surface: Vec3, slime: bool, scale: f32) {
         self.env_splashes.add(Splash {
             serial: 0,
             time: self.time,
@@ -318,7 +338,7 @@ struct Water<'a> {
 
 /// CONTENTS_SLIME and CONTENTS_WATER.
 pub(crate) const CONTENTS_SLIME: u32 = 0x10;
-const CONTENTS_WATER: u32 = 0x20;
+pub(crate) const CONTENTS_WATER: u32 = 0x20;
 
 impl<'a> Water<'a> {
     fn of(

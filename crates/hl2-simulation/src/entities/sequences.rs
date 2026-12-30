@@ -1,7 +1,7 @@
 //! Scripted sequences and the AI's animation bridge: activities, sequence events, script moves
 //! and scripted_sequence playback.
 
-use super::{metropolice_idle_activity, number, sequence_finish, Scene, SceneMoveCommand};
+use super::{metropolice_idle_activity, number, Scene, SceneMoveCommand};
 use crate::physics;
 use glam::Vec3;
 use modkit_core::World;
@@ -20,6 +20,22 @@ const SCRIPT_THINK_TIME: f64 = 0.105;
 const TICK_ROUNDING: f64 = 1e-6;
 /// m_fMoveTo of a move with its own sequence (CINE_MOVETO_CUSTOM).
 const MOVE_TO_CUSTOM: i32 = 3;
+
+/// Seconds after its start when CBaseAnimating::StudioFrameAdvanceInternal marks a
+/// sequence finished (m_bSequenceFinished, read by IsActivityFinished): at its end, or
+/// for a non-looping sequence once the cycle passes GetLastVisibleCycle (one minus
+/// fadeouttime times the cycle rate), i.e. fadeouttime (0.2 s on the HL2 shoot/reload
+/// sequences) before the end; a sequence shorter than its fade-out finishes at the first frame advance. Native
+/// NPCs therefore restart 0.1-0.28 s shoot sequences every think (0.1 s), not once
+/// they play through.
+pub fn sequence_finish(clip: &modkit_core::animation::Clip) -> f64 {
+    let duration = clip.duration().max(0.015);
+    if clip.looping {
+        f64::from(duration)
+    } else {
+        f64::from((duration - clip.layer.fade_out).max(0.001))
+    }
+}
 
 impl Scene {
     /// The actor belongs to a script: a scripted_sequence, a choreographed scene (as an

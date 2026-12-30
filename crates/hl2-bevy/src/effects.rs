@@ -27,6 +27,7 @@ use hl2_simulation::{
     map_effects::scripted_effects::ScriptedEffects, projectile_visuals::ProjectileVisuals,
     projectiles::ProjectileKind,
 };
+pub(crate) use material::adds_in_gamma;
 pub(crate) use model_reading::read_effect_model_lod;
 use modkit_core::Surface;
 pub use prepared::PreparedEffects;
@@ -60,12 +61,15 @@ pub struct EffectMaterial {
 pub struct EffectKey {
     kind: usize,
     ignore_z: bool,
+    /// Drawn into the gamma layer (`rendering::gamma_layer`).
+    gamma: bool,
 }
 impl From<&EffectMaterial> for EffectKey {
     fn from(m: &EffectMaterial) -> Self {
         Self {
             kind: m.kind,
             ignore_z: m.ignore_z,
+            gamma: m.parameters.w < 0.,
         }
     }
 }
@@ -160,6 +164,9 @@ impl Effects {
                 .into_iter()
                 .map(|(material_name, mesh)| {
                     let material = part_material(&material_name, cache, materials);
+                    if let Some(def) = cache.definitions.get(&material_name) {
+                        self.gib_reflections.record(&material, def);
+                    }
                     (meshes.add(mesh), material)
                 })
                 .collect();
@@ -176,13 +183,15 @@ pub struct Effects {
     quads: QuadLayer,
     sky_quads: QuadLayer,
     smoke: smoke::Smoke,
-    marks: BTreeMap<usize, (Entity, Handle<Mesh>)>,
+    marks: BTreeMap<usize, (Entity, Handle<Mesh>, usize)>,
     grenade_meshes: BTreeMap<String, Vec<ModelPart>>,
+    /// Unmasked, unlit model parts that need a local reflection when spawned.
+    gib_reflections: gibs::Reflections,
     /// Gib draws by gib id: entity, its own material (lighting and fade alpha) and the
     /// material's authored alpha mode.
     gibs: BTreeMap<u64, Vec<(Entity, Handle<rendering::SourceMaterial>, AlphaMode)>>,
-    /// Lighting origin and alpha last applied per gib.
-    gib_state: BTreeMap<u64, (glam::Vec3, u8)>,
+    /// Lighting origin, lamps and alpha last applied per gib.
+    gib_state: BTreeMap<u64, (glam::Vec3, modkit_core::lighting::StyleMark, u8)>,
     gib_draws: usize,
     grenades: BTreeMap<u64, Vec<Entity>>,
     /// Stuck crossbow bolt model instances by StuckBolt id.
@@ -223,6 +232,7 @@ pub struct Effects {
     sun_quads: usize,
     sun_visibility: hl2_simulation::env_lightglow::Visibility,
     light_visibility: hl2_simulation::env_lightglow::Visibility,
+    sprite_visibility: hl2_simulation::env_lightglow::Visibility,
     sun_blocked_samples: usize,
     sun_time: f64,
     pub(crate) sun_depth: sun_depth::Depth,
@@ -248,7 +258,7 @@ impl Effects {
         self.materials.get(name).cloned()
     }
     pub fn report(&self) -> serde_json::Value {
-        serde_json::json!({"sun_quads":self.sun_quads,"sky_blocked_samples":self.sky_blocked_samples,"sun_visibility":self.sun_visibility.fractions,"lightglow_visibility":self.light_visibility.fractions,"sun_blocked_samples":self.sun_blocked_samples,"dust_quads":self.dust_quads.len(),"smoke_quads":self.smoke.quads.shown().len(),"sprite_draws":self.draws,"pooled_quads":self.quads.counts().0,"batched_quads":self.quads.counts().1,
+        serde_json::json!({"sun_quads":self.sun_quads,"sky_blocked_samples":self.sky_blocked_samples,"sun_visibility":self.sun_visibility.fractions,"lightglow_visibility":self.light_visibility.fractions,"sprite_visibility":self.sprite_visibility.fractions,"sun_blocked_samples":self.sun_blocked_samples,"dust_quads":self.dust_quads.len(),"smoke_quads":self.smoke.quads.shown().len(),"sprite_draws":self.draws,"pooled_quads":self.quads.counts().0,"batched_quads":self.quads.counts().1,
             "viewmodel_sprite_draws":self.viewmodel_draws,"stuck_bolt_draws":self.stuck.len(),
             "grenade_draws":self.grenade_draws,"gib_draws":self.gib_draws,"shells_ejected":self.shells_ejected,"shell_draws":self.shell_draws,"decal_draws":self.mark_draws,"pose_mismatches":self.pose_mismatches, "observed_decals":self.observed_decals,"observed_grenades":self.observed_grenades,
             "muzzle_flashes":self.source.muzzle.flashes,"tracers":self.source.muzzle.tracers_made,
@@ -302,6 +312,7 @@ pub fn install(
     let (white, black_cube, flashlight, _) = rendering::fallback_images(images, cookie, TRILINEAR);
     let white_bump_array = rendering::fallback_bump_array(images);
     let mut grenade_meshes = BTreeMap::new();
+    let mut gib_reflections = gibs::Reflections::default();
     let mut bases = BTreeMap::new();
     for (model, surface) in loaded
         .effects
@@ -336,6 +347,7 @@ pub fn install(
         );
         mat.lightmap_bump = white_bump_array.clone();
         let material = materials.add(mat);
+        gib_reflections.record(&material, definition);
         grenade_meshes.entry(model).or_insert_with(Vec::new).push((
             meshes.add(rendering::mesh_from_surface(surface, definition)),
             material,
@@ -348,6 +360,7 @@ pub fn install(
         loaded.effects.model_errors.clone(),
     );
     installed.sun_depth = loaded.effects.sun_depth.clone();
+    installed.gib_reflections = gib_reflections;
     commands.insert_resource(installed);
 }
 pub fn adopt(source: ProjectileVisuals, scripted: ScriptedEffects, commands: &mut Commands) {
@@ -668,7 +681,7 @@ pub fn present(
     mut effects: ResMut<Effects>,
     game: Res<Gameplay>,
     sim: Res<Simulation>,
-    (sky, frame, performance, blend, poses, world_camera): frame_quads::Frame<'_, '_>,
+    (sky, frame, performance, blend, poses, world_camera, mut pvs): frame_quads::Frame<'_, '_>,
     (mut meshes, mut buffers): (
         ResMut<Assets<Mesh>>,
         ResMut<Assets<bevy::render::storage::ShaderBuffer>>,
@@ -711,22 +724,25 @@ pub fn present(
         0.
     };
     effects.sun_time = drawn;
+    let sprite_view = frame_quads::effect_view(&game, view);
     if frametime > 0. {
-        effects
-            .sun_depth
-            .1
-            .refresh(&game, &sim, blend.as_deref(), poses.as_deref());
+        let depth_view = (sprite_view.0, pvs.as_deref_mut());
+        let moving = &mut effects.sun_depth.1;
+        moving.refresh(&game, &sim, blend.as_deref(), poses.as_deref(), depth_view);
     }
     laps.mark("effects_sun_depth");
     let seen_sky =
         (sky.as_deref()).filter(|_| frame.as_ref().is_none_or(|f| f.budget.flat_sky.is_none()));
+    let aspect = crate::video::frame_aspect(frame.as_deref());
+    let fov = sim.world_camera_fov(sim.view_fov(game.inventory.view_fov(drawn)), aspect);
     frame_quads::env_sprites(
         &game,
         &mut effects,
         &sim.physics,
-        view,
+        sprite_view,
         (elapsed, frametime > 0.),
         seen_sky,
+        (aspect, fov, sim.frame_size.map_or(0, |[_, h]| h)),
     );
     laps.mark("effects_sprites");
     frame_quads::steam_jets(&game, &mut effects, view);
@@ -737,7 +753,6 @@ pub fn present(
     playing::particle_systems(&game, &sim, &mut effects, direction, seen_sky);
     laps.mark("effects_particles");
     frame_quads::of_the_sky(&game, &mut effects, view);
-    let aspect = crate::video::frame_aspect(frame.as_deref());
     frame_quads::stunstick_glows(&game, &mut effects, direction);
     effects.draws = effects.source.quads.len();
     let viewmodel = viewmodel_quads(&game, &mut effects, (&sim, drawn), aspect);

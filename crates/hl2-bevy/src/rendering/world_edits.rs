@@ -21,7 +21,16 @@ use bevy::prelude::{
 type Materials = std::collections::BTreeMap<String, crate::assets::MaterialData>;
 
 /// The world draws with their tags and meshes.
-type Draws<'w, 's> = Query<'w, 's, (Entity, &'static WorldDraw, &'static Mesh3d)>;
+type Draws<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static WorldDraw,
+        &'static Mesh3d,
+        &'static MeshMaterial3d<SourceMaterial>,
+    ),
+>;
 
 /// What a new world draw is made from.
 #[derive(SystemParam)]
@@ -30,6 +39,14 @@ pub(crate) struct NewDraws<'w> {
     pages: Option<Res<'w, LightmapPages>>,
     cubemaps: Option<Res<'w, ModelCubemaps>>,
     materials: ResMut<'w, Assets<SourceMaterial>>,
+}
+
+/// Keep the draw-specific settings that the initial load takes from its batch.
+fn apply_batch(material: &mut SourceMaterial, batch: &Batch, lightmap: Option<usize>) {
+    material.decal_order = batch.decal_layer.map_or(0, |layer| layer.order);
+    if lightmap.is_none() && batch.has_lamps() {
+        material.take_prop_lamps();
+    }
 }
 
 impl NewDraws<'_> {
@@ -53,13 +70,14 @@ impl NewDraws<'_> {
             return;
         }
         let triangles = batch.indices.len() / 3;
-        let material = match (cubemap, &self.cubemaps) {
+        let mut material = match (cubemap, &self.cubemaps) {
             (Some(cubemap), Some(cubemaps)) => {
                 let sample = (*lightmap, &**cubemaps, *cubemap);
                 textures.reflecting_material(cache, pages, (name, definition), sample)
             }
             _ => textures.world_material(cache, pages, (name, definition), *lightmap),
         };
+        apply_batch(&mut material, &batch, *lightmap);
         let mut draw = commands.spawn((
             crate::campaign::MapOwned,
             Name::new(name.clone()),
@@ -133,11 +151,18 @@ pub(crate) fn refresh_world_draws(
     }
     keys.extend(sources.keys_of(&changed));
     for key in keys {
-        let tagged = draws.iter().filter(|(_, tag, _)| tag.key == key);
-        let targets: Vec<Target> = tagged
-            .map(|(entity, tag, mesh)| (entity, tag.cell, mesh.0.clone()))
+        let tagged = || draws.iter().filter(|(_, tag, ..)| tag.key == key);
+        let targets: Vec<Target> = tagged()
+            .map(|(entity, tag, mesh, _)| (entity, tag.cell, mesh.0.clone()))
             .collect();
         let batch = key_batch(sources.key(key), world, &cache.definitions);
+        if sources.key(key).key.2.is_none() && batch.has_lamps() {
+            for (_, _, _, material) in tagged() {
+                if let Some(mut material) = new.materials.get_mut(&material.0) {
+                    material.take_prop_lamps();
+                }
+            }
+        }
         if targets.is_empty() {
             let key = (key, sources.key(key));
             new.spawn(&mut commands, &mut meshes, key, (world, &cache), batch);
@@ -246,8 +271,25 @@ mod paint_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::{Batch, Target, nearest, split};
-    use bevy::prelude::{Entity, Handle};
+    use super::{Batch, SourceMaterial, Target, apply_batch, nearest, split};
+    use bevy::prelude::{Entity, Handle, Vec3};
+
+    #[test]
+    fn a_new_world_draw_keeps_the_layer_bias_after_an_edit() {
+        use bevy::pbr::Material;
+        let mut batch = triangles(&[10.]);
+        let mut material = SourceMaterial::default();
+        let bounds = bevy::shape::Aabb3d::from_min_max(Vec3::ZERO, Vec3::splat(20.));
+        let layer = crate::assets::DecalLayer { bounds, order: 2 };
+        batch.decal_layer = Some(layer);
+        apply_batch(&mut material, &batch, Some(0));
+        assert_eq!(material.depth_bias(), 0.25);
+        let mut batch = split(batch, &[target(None)]).pop().unwrap();
+        assert_eq!(batch.decal_layer, Some(layer));
+        batch.decal_layer = None;
+        apply_batch(&mut material, &batch, Some(0));
+        assert_eq!(material.depth_bias(), 0.);
+    }
 
     /// One small triangle per x position, each centred in the cell of that x.
     fn triangles(xs: &[f32]) -> Batch {

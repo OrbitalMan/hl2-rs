@@ -44,7 +44,7 @@ pub(super) fn add_static_decals(
                 continue;
             }
             let pieces =
-                modkit_core::decals::static_decal(&world.surfaces, origin, size, REACH, &material);
+                modkit_core::decals::static_decal(&world.surfaces, origin, size, &material);
             let on_entity = entity_decal_ext(world, origin, size, &material, !pieces.is_empty());
             if pieces.is_empty() && !on_entity {
                 errors.push(format!(
@@ -59,7 +59,7 @@ pub(super) fn add_static_decals(
         }
     }
     world.surfaces.extend(ordinary);
-    super::decal_order::separate(added, &mut world.surfaces)
+    super::decal_order::separate(added, &mut world.surfaces, &mut world.overlays)
 }
 fn decal_spec(vfs: &Vfs, material: &str) -> Result<(glam::Vec2, bool)> {
     let definition = definition(vfs, material, 0, true)?;
@@ -88,8 +88,8 @@ fn decal_spec(vfs: &Vfs, material: &str) -> Result<(glam::Vec2, bool)> {
     Ok((glam::Vec2::new(width, height) * scale, sorted))
 }
 
-/// How far CDecal::StaticDecal looks from the decal's place on every axis.
-const REACH: f32 = 5.;
+/// CDecal::StaticDecal's trace selects the receiving entity. Its faces are tested separately.
+const TRACE_REACH: f32 = 5.;
 
 /// A point of the map in the frame a brush entity's model has where it spawns
 /// (VectorITransform).
@@ -110,9 +110,9 @@ fn model_within(world: &World, entity: usize, origin: glam::Vec3, reach: f32) ->
     (near && hl2_simulation::brush_solidity::solid(e)).then_some(index)
 }
 
-/// The model of a solid brush entity that comes within `REACH` of a decal, by its index.
+/// The model of a solid brush entity that comes within `TRACE_REACH` of a decal, by its index.
 fn model_in_reach(world: &World, entity: usize, origin: glam::Vec3) -> Option<usize> {
-    model_within(world, entity, origin, REACH)
+    model_within(world, entity, origin, TRACE_REACH)
 }
 
 /// CDecal::StaticDecal gives a decal to what its MASK_SOLID line through the decal's place
@@ -120,8 +120,8 @@ fn model_in_reach(world: &World, entity: usize, origin: glam::Vec3) -> Option<us
 /// d1_trainstation_04 belongs to the secret door, though the wall around it is flush with it.
 fn struck_entity(world: &World, origin: glam::Vec3) -> Option<usize> {
     let ends = [
-        origin - glam::Vec3::splat(REACH),
-        origin + glam::Vec3::splat(REACH),
+        origin - glam::Vec3::splat(TRACE_REACH),
+        origin + glam::Vec3::splat(TRACE_REACH),
     ];
     let hit = |brushes: &[modkit_core::Brush], [start, end]: [glam::Vec3; 2]| {
         let (point, solid) = (glam::Vec3::ZERO, hl2_simulation::npc_probe::SOLID_MASK);
@@ -156,7 +156,7 @@ fn attach(
     };
     let local = in_model(&world.entities[entity], origin);
     let surfaces = &mut world.brush_models[index].surfaces;
-    let pieces = modkit_core::decals::entity_static_decal(surfaces, local, size, REACH, material);
+    let pieces = modkit_core::decals::entity_static_decal(surfaces, local, size, material);
     let any = !pieces.is_empty();
     surfaces.extend(pieces);
     any
@@ -179,7 +179,7 @@ fn entity_decal_ext(
     material: &str,
     unlightmapped_only: bool,
 ) -> bool {
-    let span = size.max_element() * 0.5 + REACH;
+    let span = size.max_element() * 0.5 + TRACE_REACH;
     let hits: Vec<_> = (0..world.entities.len())
         .filter_map(|id| {
             let index = model_within(world, id, origin, span)?;
@@ -191,9 +191,9 @@ fn entity_decal_ext(
                     .filter(|s| s.lightmap.is_none())
                     .cloned()
                     .collect();
-                modkit_core::decals::entity_static_decal(&glass, local, size, REACH, material)
+                modkit_core::decals::entity_static_decal(&glass, local, size, material)
             } else {
-                modkit_core::decals::entity_static_decal(surfaces, local, size, REACH, material)
+                modkit_core::decals::entity_static_decal(surfaces, local, size, material)
             };
             (!pieces.is_empty()).then_some((index, pieces))
         })
@@ -210,6 +210,7 @@ fn entity_decal_ext(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::decal_order::separate;
     use modkit_core::{BrushModel, Entity, Surface, Vertex};
 
     fn wall() -> Surface {
@@ -245,7 +246,6 @@ mod tests {
                 &receiver,
                 glam::Vec3::new(x, 0., 50.),
                 glam::Vec2::splat(20.),
-                5.,
                 "paint",
             )
             .pop()
@@ -257,13 +257,74 @@ mod tests {
             .map(|(id, x)| (id, projected(x)))
             .collect();
         let mut ordinary = Vec::new();
-        let layered = super::super::decal_order::separate(pieces, &mut ordinary);
+        let layered = separate(pieces, &mut ordinary, &mut Vec::new());
         assert_eq!(ordinary.len(), 1);
         let layers: Vec<_> = layered.iter().map(|(_, layer)| layer.order).collect();
         assert_eq!(layers, [0, 1, 2]);
         for (_, layer) in &layered[1..] {
             assert_eq!(layer.bounds, layered[0].1.bounds);
         }
+    }
+
+    fn patch(material: &str, x: f32, page: usize) -> Surface {
+        let mut surface = wall();
+        surface.material = material.into();
+        surface.lightmap = Some(page);
+        for vertex in &mut surface.vertices {
+            vertex.position.x += x;
+            vertex.normal = glam::Vec3::Y;
+        }
+        surface
+    }
+
+    #[test]
+    fn an_earlier_use_on_the_same_page_sets_the_order_on_another_wall() {
+        for (page, expected) in [(0, ["z", "a"]), (1, ["a", "z"])] {
+            let pieces = vec![
+                (0, patch("z", 200., page)),
+                (1, patch("a", 0., 0)),
+                (2, patch("z", 10., 0)),
+            ];
+            let mut ordinary = Vec::new();
+            let layered = separate(pieces, &mut ordinary, &mut Vec::new());
+            assert_eq!(ordinary.len(), 1);
+            let order: Vec<_> = layered
+                .iter()
+                .map(|(surface, layer)| (surface.material.as_str(), layer.order))
+                .collect();
+            assert_eq!(order, [(expected[0], 0), (expected[1], 1)]);
+        }
+    }
+
+    #[test]
+    fn a_repeated_material_draws_earlier_within_its_original_group() {
+        let pieces = vec![
+            (0, patch("paper", 0., 0)),
+            (1, patch("ink", 10., 0)),
+            (2, patch("paper", 20., 0)),
+        ];
+        let layered = separate(pieces, &mut Vec::new(), &mut Vec::new());
+        let positions: Vec<_> = layered
+            .iter()
+            .map(|(surface, _)| surface.vertices[0].position.x)
+            .collect();
+        assert_eq!(positions, [20., 0., 10.]);
+    }
+
+    #[test]
+    fn a_poster_draws_above_the_overlay_it_touches() {
+        let mut overlays = vec![patch("ivy", 0., 0), patch("far", 200., 0)];
+        let pieces = vec![(0, patch("poster", 50., 0))];
+        let mut ordinary = Vec::new();
+        let layered = separate(pieces, &mut ordinary, &mut overlays);
+        assert!(ordinary.is_empty());
+        assert_eq!(overlays.len(), 1);
+        assert_eq!(overlays[0].material, "far");
+        assert_eq!(layered.len(), 2);
+        assert_eq!(layered[0].0.material, "ivy");
+        assert_eq!(layered[1].0.material, "poster");
+        assert_eq!(layered[0].1.bounds, layered[1].1.bounds);
+        assert!(layered[0].1.order < layered[1].1.order);
     }
 
     fn entity(pairs: &[(&str, &str)]) -> Entity {
@@ -448,6 +509,15 @@ mod tests {
         let at = |x| glam::Vec3::new(x, 0., 50.);
         assert_eq!(struck_entity(&world, at(110.)), Some(0));
         assert_eq!(struck_entity(&world, at(80.)), None);
+        // The trace can reach a door whose face is too far from the decal to take it.
+        let outside = at(110.) - glam::Vec3::Y * 4.58;
+        assert_eq!(struck_entity(&world, outside), Some(0));
+        assert!(!attach(
+            &mut world,
+            0,
+            outside,
+            (glam::Vec2::splat(40.), "poster")
+        ));
         assert!(attach(
             &mut world,
             0,

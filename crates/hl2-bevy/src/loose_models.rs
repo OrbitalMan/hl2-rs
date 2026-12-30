@@ -19,6 +19,7 @@ use bevy::prelude::{
     MeshMaterial3d, Plugin, PostUpdate, Res, ResMut, Resource, Transform, TransformSystems, Vec3,
     Visibility, resource_exists,
 };
+use modkit_core::lighting::StyleMark;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
@@ -152,8 +153,8 @@ struct Shown {
     base_self_illum: Vec<Vec3>,
     /// Of a model in a sequence.
     bones: Option<Bones>,
-    /// Where it was lit last.
-    lit: Option<glam::Vec3>,
+    /// Where it was lit last, and by which lamps.
+    lit: Option<(glam::Vec3, StyleMark)>,
     tint: [f32; 3],
     glow_tint: Option<[f32; 3]>,
 }
@@ -313,36 +314,62 @@ fn present(
             );
         }
         let shown = shown.get_mut(name).expect("inserted above");
-        if let Some(bones) = &mut shown.bones
-            && let Some(Parts::Ready {
-                moving: Some(moving),
-                ..
-            }) = parts.get(&wanted.model)
-        {
-            let queries = (&mut draws, &mut joints);
-            moving.update(
-                bones,
-                (wanted.playing.as_ref(), &wanted.hidden_bones, transform),
-                queries,
-            );
+        let queries = (&mut draws, &mut joints);
+        advance_shown(
+            shown,
+            wanted,
+            parts,
+            queries,
+            &game,
+            &mut materials,
+            transform,
+        );
+    }
+}
+
+/// Advances a shown model's bones and transform, and repaints it when it moved, its tint
+/// changed, or the lamps it was lit by changed their styles.
+fn advance_shown(
+    shown: &mut Shown,
+    wanted: &LooseModel,
+    parts: &BTreeMap<String, Parts>,
+    queries: (&mut Roots<'_, '_>, &mut Joints<'_, '_>),
+    game: &Gameplay,
+    materials: &mut Assets<SourceMaterial>,
+    transform: Transform,
+) {
+    if let Some(bones) = &mut shown.bones
+        && let Some(Parts::Ready {
+            moving: Some(moving),
+            ..
+        }) = parts.get(&wanted.model)
+    {
+        moving.update(
+            bones,
+            (wanted.playing.as_ref(), &wanted.hidden_bones, transform),
+            (&mut *queries.0, &mut *queries.1),
+        );
+    }
+    let seen = if wanted.visible {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+    for (entity, _) in &shown.draws {
+        if let Ok((mut at, mut visibility)) = queries.0.get_mut(*entity) {
+            at.set_if_neq(transform);
+            visibility.set_if_neq(seen);
         }
-        let seen = match wanted.visible {
-            true => Visibility::Visible,
-            false => Visibility::Hidden,
-        };
-        for (entity, _) in &shown.draws {
-            if let Ok((mut at, mut visibility)) = draws.get_mut(*entity) {
-                at.set_if_neq(transform);
-                visibility.set_if_neq(seen);
-            }
-        }
-        let moved = (shown.lit).is_none_or(|at| at.distance_squared(wanted.origin) >= 1.);
-        if moved || shown.tint != wanted.tint || shown.glow_tint != wanted.glow_tint {
-            shown.lit = Some(wanted.origin);
-            shown.tint = wanted.tint;
-            shown.glow_tint = wanted.glow_tint;
-            paint_shown(shown, wanted, &game, &mut materials);
-        }
+    }
+    let lighting = game.world.lighting.as_deref();
+    let outdated = (shown.lit).is_none_or(|(at, lamps)| {
+        at.distance_squared(wanted.origin) >= 1.
+            || lighting.is_some_and(|l| l.styles.changed_since(lamps))
+    });
+    if outdated || shown.tint != wanted.tint || shown.glow_tint != wanted.glow_tint {
+        let lamps = paint_shown(shown, wanted, game, materials);
+        (shown.lit, shown.tint, shown.glow_tint) =
+            (Some((wanted.origin, lamps)), wanted.tint, wanted.glow_tint);
     }
 }
 
@@ -351,9 +378,14 @@ fn paint_shown(
     wanted: &LooseModel,
     game: &Gameplay,
     materials: &mut Assets<SourceMaterial>,
-) {
-    let light = (game.world.lighting.as_deref())
-        .map(|l| rendering::ModelLighting::from_state(&l.state_at(wanted.origin), false));
+) -> StyleMark {
+    let state = game
+        .world
+        .lighting
+        .as_deref()
+        .map(|l| l.state_at(wanted.origin));
+    let lamps = state.as_ref().map(|s| s.mark).unwrap_or_default();
+    let light = state.map(|s| rendering::ModelLighting::from_state(&s, false));
     for ((_, material), &base_glow) in shown.draws.iter().zip(&shown.base_self_illum) {
         if let Some(mut material) = materials.get_mut(material) {
             if let Some(light) = &light {
@@ -373,6 +405,7 @@ fn paint_shown(
             }
         }
     }
+    lamps
 }
 
 #[derive(Component)]
