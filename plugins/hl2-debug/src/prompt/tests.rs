@@ -259,6 +259,34 @@ fn prompt_agent_takes_a_model_and_effort_for_opencode_only() {
 }
 
 #[test]
+fn a_provider_error_shows_before_the_agent_ends() {
+    use super::launch::{early_error, error_detail};
+    // OpenCode logs a failed stream at once, then retries silently without ending or
+    // printing an event: the request must fail with that error, not at its time limit.
+    let log = "timestamp=2026-12-31T15:12:26.302Z level=ERROR run=x message=\"stream error\" \
+        error.error=\"AI_APICallError: Free usage limit reached.\"";
+    assert_eq!(
+        early_error(Agent::Opencode, "", log).as_deref(),
+        Some("AI_APICallError: Free usage limit reached.")
+    );
+    assert_eq!(
+        error_detail(Agent::Opencode, "", log),
+        "AI_APICallError: Free usage limit reached."
+    );
+    // An error event on stdout counts too, and ordinary partial output does not.
+    let event = r#"{"type":"error","error":{"message":"nope"}}"#;
+    assert!(early_error(Agent::Opencode, event, "").is_some());
+    let text = r#"{"type":"text","part":{"text":"working"}}"#;
+    assert!(early_error(Agent::Opencode, text, "").is_none());
+    let claude = r#"{"type":"result","is_error":true,"result":"Not signed in"}"#;
+    assert_eq!(
+        early_error(Agent::Claude, claude, "").as_deref(),
+        Some("Not signed in")
+    );
+    assert!(early_error(Agent::Claude, text, "").is_none());
+}
+
+#[test]
 fn the_answer_is_read_from_what_each_agent_prints() {
     let claude = r#"{"type":"result","is_error":false,"result":"Done."}"#;
     assert_eq!(launch::answer(Agent::Claude, claude), Ok("Done.".into()));

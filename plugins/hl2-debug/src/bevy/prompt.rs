@@ -362,11 +362,27 @@ impl Job {
         let limit = self.limits.commands;
         let running = self.running.as_mut().expect("started above");
         running.serve(limit, ui, sim, game);
+        // A provider error can leave the agent retrying silently without ending (OpenCode
+        // logs it at once, then neither prints nor exits): fail with it now instead of
+        // sitting at "thinking" until the time limit.
+        if let Some(error) = launch::early_error(
+            self.agent,
+            &running.process.printed_so_far(),
+            &running.process.errors_so_far(),
+        ) {
+            return failed(ui, error);
+        }
         let output = running.process.finished()?;
         match launch::answer(self.agent, &output.printed) {
             Ok(answer) => Some(Ok(answer)),
-            Err(error) if output.errors.trim().is_empty() => failed(ui, error),
-            Err(error) => failed(ui, format!("{error}: {}", output.errors)),
+            Err(error) => {
+                let detail = launch::error_detail(self.agent, &output.printed, &output.errors);
+                if detail.is_empty() {
+                    failed(ui, error)
+                } else {
+                    failed(ui, format!("{error}: {detail}"))
+                }
+            }
         }
     }
 

@@ -4,6 +4,7 @@ use crate::prompt::launch::Launch;
 use std::io::{self, Read};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 /// The most kept of what it prints.
@@ -16,19 +17,38 @@ pub(super) struct Output {
 
 pub(super) struct Process {
     child: Child,
-    readers: Option<[JoinHandle<String>; 2]>,
+    readers: Option<[JoinHandle<()>; 2]>,
+    printed: Arc<Mutex<String>>,
+    errors: Arc<Mutex<String>>,
     files: Vec<std::path::PathBuf>,
 }
 
-fn reader(from: impl Read + Send + 'static) -> JoinHandle<String> {
+/// Drains `from` into `kept`, so what the program prints so far can be read while it runs.
+/// Past the limit the rest is read and dropped, so that the program is not held up.
+fn reader(from: impl Read + Send + 'static, kept: Arc<Mutex<String>>) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let mut from = from;
-        let mut kept = Vec::new();
-        let _ = (&mut from).take(PRINT_LIMIT).read_to_end(&mut kept);
-        // The rest is read and dropped, so that the program is not held up.
-        let _ = io::copy(&mut from, &mut io::sink());
-        String::from_utf8_lossy(&kept).into_owned()
+        let mut chunk = [0u8; 8192];
+        loop {
+            match from.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => {
+                    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+                    if (kept.len() as u64) < PRINT_LIMIT {
+                        let room = (PRINT_LIMIT - kept.len() as u64) as usize;
+                        kept.push_str(&String::from_utf8_lossy(&chunk[..read.min(room)]));
+                    }
+                }
+            }
+        }
     })
+}
+
+fn buffered(buffer: &Arc<Mutex<String>>) -> String {
+    buffer
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 fn write_private(path: &Path, text: &str) -> io::Result<()> {
@@ -69,13 +89,28 @@ impl Process {
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
         let mut child = command.spawn()?;
-        let printed = reader(child.stdout.take().expect("piped"));
-        let errors = reader(child.stderr.take().expect("piped"));
+        let printed = Arc::new(Mutex::new(String::new()));
+        let errors = Arc::new(Mutex::new(String::new()));
+        let readers = [
+            reader(child.stdout.take().expect("piped"), printed.clone()),
+            reader(child.stderr.take().expect("piped"), errors.clone()),
+        ];
         Ok(Self {
             child,
-            readers: Some([printed, errors]),
+            readers: Some(readers),
+            printed,
+            errors,
             files,
         })
+    }
+
+    /// What it has printed so far, stdout and stderr.
+    pub fn printed_so_far(&self) -> String {
+        buffered(&self.printed)
+    }
+
+    pub fn errors_so_far(&self) -> String {
+        buffered(&self.errors)
     }
 
     /// What it printed, once it has ended.
@@ -84,8 +119,11 @@ impl Process {
             return None;
         }
         self.end();
-        let [printed, errors] = self.readers.take()?.map(|r| r.join().unwrap_or_default());
-        Some(Output { printed, errors })
+        let _ = self.readers.take()?.map(|r| r.join());
+        Some(Output {
+            printed: buffered(&self.printed),
+            errors: buffered(&self.errors),
+        })
     }
 
     /// Ends the whole group and reaps the program.
@@ -168,6 +206,85 @@ mod tests {
         drop(process);
         assert!(waited(|| !alive(&child)), "the child outlived the request");
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// The real OpenCode binary against the game's MCP server with fake tools, as a prompt run
+    /// launches it. Manual diagnosis for a prompt that only shows "thinking": run with
+    /// `--ignored` on a machine with opencode installed and network.
+    #[test]
+    #[ignore = "needs the opencode program, network and its free quota"]
+    fn an_opencode_prompt_answers_or_fails_fast_through_the_games_mcp() {
+        use crate::prompt::launch::{self, DEFAULT_MODEL, DEFAULT_VARIANT, Run};
+        use crate::prompt::mcp::{Server, Tools};
+        use std::sync::Arc;
+
+        struct Fake;
+        impl Tools for Fake {
+            fn console(&self, command: &str) -> Result<String, String> {
+                Ok(format!("ran {command}"))
+            }
+            fn look(&self, _drone: Option<(&str, &str)>) -> Result<Vec<Vec<u8>>, String> {
+                Ok(vec![b"png".to_vec()])
+            }
+            fn files(&self) -> Result<String, String> {
+                Ok("console.log".into())
+            }
+            fn read_file(&self, name: &str) -> Result<String, String> {
+                Ok(format!("the text of {name}"))
+            }
+            fn edit_file(&self, name: &str, _old: &str, _new: &str) -> Result<String, String> {
+                Ok(format!("edited {name}"))
+            }
+        }
+
+        let program = launch::program(
+            crate::prompt::Agent::Opencode,
+            std::env::var_os("PATH"),
+            std::env::var_os("HOME"),
+        )
+        .expect("opencode is not installed");
+        let server = Server::start("test-token".into(), Arc::new(Fake)).unwrap();
+        let run = Run {
+            url: &server.url,
+            token: "test-token",
+            instruction: "You carry out one request, then end with one short sentence. First read \
+             console.log with read_file, as the game tells you to.",
+            message: "The player's request:\nhi\n",
+            model: Some((DEFAULT_MODEL, DEFAULT_VARIANT)),
+        };
+        let launch =
+            launch::launch(crate::prompt::Agent::Opencode, &run, &std::env::temp_dir()).unwrap();
+        let mut process = Process::start(&program, launch, &std::env::temp_dir()).unwrap();
+        let start = Instant::now();
+        let mut output = None;
+        while start.elapsed() < Duration::from_secs(180) {
+            if let Some(error) = launch::early_error(
+                crate::prompt::Agent::Opencode,
+                &process.printed_so_far(),
+                &process.errors_so_far(),
+            ) {
+                // The provider refused and opencode keeps retrying silently; the game
+                // fails the request with this error instead of waiting it out. Dropping
+                // the process ends it here, as the job does.
+                drop(process);
+                assert!(!error.is_empty());
+                return;
+            }
+            output = process.finished();
+            if output.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let output = output.unwrap_or_else(|| panic!("opencode did not finish within 180 s"));
+        let answer = launch::answer(crate::prompt::Agent::Opencode, &output.printed);
+        assert!(
+            answer.is_ok(),
+            "printed: {}\nstderr: {}",
+            output.printed,
+            output.errors
+        );
+        assert!(!answer.unwrap().is_empty());
     }
 
     #[test]

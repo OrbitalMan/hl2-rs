@@ -1,5 +1,40 @@
 # MODLOG
 
+## 2026-12-31 - A prompt whose provider refuses fails at once, not at the time limit
+
+- Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.
+- Changed:
+  - `prompt/launch.rs`: OpenCode now runs with `--print-logs`, and `early_error` /
+    `error_detail` extract a provider error from what the agent printed or logged (OpenCode's
+    logged stream error, an error event, Claude's `is_error` result, Gemini/Agy error fields).
+  - `bevy/prompt/process.rs`: stdout and stderr are drained into shared buffers the job can
+    poll while the agent runs (`printed_so_far` / `errors_so_far`), instead of only at the end.
+  - `bevy/prompt.rs` (`Job::step`): a prompt whose agent already errored finishes with that
+    error at once; the final failure line uses the extracted error instead of OpenCode's
+    whole log.
+  - An ignored integration test runs the real OpenCode binary against the game's MCP server
+    with fake tools: it must answer or fail fast, never hang.
+- Why: in game, `prompt hi` sat at "OpenCode: Thinking..." with no progress. Reproduced
+  outside the game: OpenCode logs the stream error within a second (here: free-usage limit
+  reached on the game's large prompt) and then retries silently — no output, no exit — with
+  or without the game's agent config and MCP server, while the same model answers a bare
+  request in seconds when the limit allows. The game waited for the process, so the player
+  saw nothing until the 600 s prompt limit reported a plain timeout.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug prompt` (15 passed,
+  including `a_provider_error_shows_before_the_agent_ends`) and `-p hl2-debug --features bevy`
+  (243 passed); the ignored OpenCode/MCP test passes in seconds (answer or fast provider
+  error) where the launch previously hung past 180 s; CLI variants with and without the
+  game's agent/MCP config all hang after the logged stream error without the fail-fast;
+  full workspace validation passes (4382 tests). Typing `prompt` by hand in a running game
+  is **not tested**; Windows is **not tested**.
+- Result: a provider refusal (free-usage limit, auth, quota) now ends the prompt in seconds
+  with the provider's own error in the chat line, instead of "thinking" until the time limit.
+- Still broken or not tested: a provider that is merely slow still shows only "thinking"
+  until it answers or the time limit hits; the free model may refuse the game's large
+  prompts while its usage limit lasts.
+- Plugin rules read: yes; exceptions: none.
+- Next: play the demo raid by hand once (still open from 2026-12-30).
+
 ## 2026-12-31 - `prompt_agent opencode` takes a model and effort
 
 - Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.

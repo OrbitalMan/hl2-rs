@@ -107,6 +107,10 @@ fn opencode(run: &Run<'_>) -> Launch {
         "--format",
         "json",
         "--pure",
+        // Logs go to stderr: a provider stream error is logged there within a second, while
+        // the run then retries silently for minutes without printing or ending. The game
+        // reads that error live (early_error) instead of waiting it out.
+        "--print-logs",
         "--agent",
         SERVER,
         "--title",
@@ -195,6 +199,60 @@ fn agy(run: &Run<'_>, folder: &Path) -> Launch {
         env: Vec::new(),
         files: vec![(mcp_path, config), (agents_md, run.instruction.to_owned())],
     }
+}
+
+/// A provider error already visible in what the agent printed or logged, before it ends.
+/// OpenCode logs a failed stream at once and then retries silently without printing or
+/// ending, so waiting for the end would sit at "thinking" until the request's time limit.
+pub fn early_error(agent: Agent, printed: &str, errors: &str) -> Option<String> {
+    if agent == Agent::Opencode {
+        for line in errors.lines() {
+            if let Some(at) = line.find("error.error=\"") {
+                let rest = &line[at + "error.error=\"".len()..];
+                let end = rest.rfind('"')?;
+                let text = rest[..end].replace("\\\"", "\"").replace("\\\\", "\\");
+                if !text.is_empty() {
+                    return Some(text);
+                }
+            }
+        }
+    }
+    for line in printed.lines() {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let found = match agent {
+            Agent::Claude => (value["is_error"].as_bool() == Some(true))
+                .then(|| value["result"].as_str().map(str::to_owned))
+                .flatten(),
+            Agent::Gemini | Agent::Agy => json_error(&value),
+            Agent::Opencode => (value["type"] == "error")
+                .then(|| value["error"].to_string())
+                .filter(|text| text != "null"),
+            _ => None,
+        };
+        if let Some(text) = found {
+            return Some(text);
+        }
+    }
+    None
+}
+
+/// What to append to a failure: the provider's own error where one can be found, else the
+/// agent's stderr without OpenCode's log lines.
+pub fn error_detail(agent: Agent, printed: &str, errors: &str) -> String {
+    if let Some(text) = early_error(agent, printed, errors) {
+        return text;
+    }
+    if agent == Agent::Opencode {
+        return errors
+            .lines()
+            .rfind(|line| !line.starts_with("timestamp="))
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+    }
+    errors.trim().to_owned()
 }
 
 /// The agent's last answer in what it printed, or why there is none.
