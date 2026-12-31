@@ -304,13 +304,15 @@ opencode` keeps the chosen model, and `prompt_agent opencode default` resets bot
 1.1 Free at medium, which needs no key (OpenCode's free-usage limits apply). Model arguments with
 any other agent are a usage error.
 
-**Your words and a snapshot of the view, picture included, go to the agent's provider.**
+**Your words go to the agent's provider. The snapshot taken as you sent it, the console's last
+200 lines (`console.log`, repeats collapsed, what follows "password", "token" and the like
+removed) and the list of every command (`commands.md`) are generated in the game but uploaded
+only if the agent reads them; pictures come from its `look` tool. The prompt's own files are
+removed when the snapshot ages out of the store's last messages, not when the request ends.**
 
 - Only you start it: a line typed in the local console (sent as written, quotes and semicolons
   too) or a key you bound (there a `;` ends the text, as for any command). Config files, `+`
   startup lines, map logic, replays and RCON are refused, since it costs money.
-- It also gets the console's last 200 lines (`console.log`, repeats collapsed, what follows
-  "password", "token" and the like removed), which go to its provider too.
 - "This" and "here" mean what you look at when you send it (the `say_context` snapshot). The
   status line shows that it works; the commands it runs are printed as `prompt: ] ...`.
 - Your request shows in the console as chat does (`Player: ...`) and, like chat, is kept in the

@@ -77,8 +77,14 @@ impl mcp::Tools for Bridge {
     }
 
     fn files(&self) -> Result<String, String> {
-        let mut names = vec![files::CONSOLE_LOG.to_owned()];
-        // A contributor with nothing to offer now does not hide the log.
+        // This request's own files first: the snapshot, the console log and the commands list.
+        // They are read only on demand, so nothing is uploaded unless the agent asks.
+        let mut names: Vec<String> = files::ON_DEMAND
+            .iter()
+            .filter(|(name, _)| self.folder.join(name).exists())
+            .map(|(name, _)| (*name).to_owned())
+            .collect();
+        // A contributor with nothing to offer now does not hide them.
         for files in &self.files {
             names.extend(files.list().unwrap_or_default());
         }
@@ -86,9 +92,10 @@ impl mcp::Tools for Bridge {
     }
 
     fn read_file(&self, name: &str) -> Result<String, String> {
-        if name == files::CONSOLE_LOG {
-            let log = std::fs::read_to_string(self.folder.join(name));
-            return log.map_err(|e| e.to_string());
+        if let Some(limit) = files::on_demand(name) {
+            let text =
+                std::fs::read_to_string(self.folder.join(name)).map_err(|e| e.to_string())?;
+            return Ok(files::shortened(text, limit));
         }
         self.offering(name)?.read(name)
     }
@@ -404,9 +411,14 @@ impl Job {
             mcp::Server::start(token.clone(), Arc::new(bridge)).map_err(|e| e.to_string())?;
         std::fs::write(folder.join(files::CONSOLE_LOG), &self.console_log)
             .map_err(|e| e.to_string())?;
-        let instruction = files::instruction(&ui.source);
+        std::fs::write(
+            folder.join(files::COMMANDS_FILE),
+            files::commands(&ui.source),
+        )
+        .map_err(|e| e.to_string())?;
+        let instruction = files::instruction();
         let waited = self.waited.then(|| self.started.duration_since(self.sent));
-        let message = files::message(&self.message, folder, waited);
+        let message = files::message(&self.message, waited);
         let (model, variant) = crate::prompt::opencode_model(&ui.source);
         let run = Run {
             url: &server.url,
@@ -544,5 +556,48 @@ impl Running {
             since: Instant::now(),
             changed: Instant::now(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Bridge, files};
+    use crate::messages::store;
+    use crate::prompt::mcp::Tools;
+    use std::sync::{Arc, Mutex, mpsc};
+
+    #[test]
+    fn the_snapshot_is_listed_and_read_on_demand_only() {
+        let folder =
+            std::env::temp_dir().join(format!("hl2rs-prompt-bridge-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for (name, text) in [
+            (store::SUMMARY, "mine"),
+            (files::CONSOLE_LOG, "the log"),
+            (files::COMMANDS_FILE, "the commands"),
+        ] {
+            std::fs::write(folder.join(name), text).unwrap();
+        }
+        std::fs::write(folder.join(store::VIEW), b"png").unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let bridge = Bridge {
+            calls: Mutex::new(tx),
+            folder: folder.clone(),
+            files: Vec::new(),
+        };
+        let list = bridge.files().unwrap();
+        for name in [store::SUMMARY, files::CONSOLE_LOG, files::COMMANDS_FILE] {
+            assert!(list.contains(name), "{list}");
+        }
+        assert!(!list.contains(store::VIEW), "{list}");
+        assert_eq!(bridge.read_file(store::SUMMARY).unwrap(), "mine");
+        assert_eq!(
+            bridge.read_file(files::COMMANDS_FILE).unwrap(),
+            "the commands"
+        );
+        assert!(bridge.read_file("../console.log").is_err());
+        assert!(bridge.read_file(store::VIEW).is_err());
+        assert_eq!(Arc::strong_count(&Arc::new(())), 1);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

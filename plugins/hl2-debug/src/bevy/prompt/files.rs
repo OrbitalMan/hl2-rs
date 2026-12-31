@@ -18,6 +18,26 @@ const COMMANDS: &str = include_str!(concat!(
 const MARK: usize = 3;
 /// The console as it was when the request was sent, in the snapshot's folder.
 pub(super) const CONSOLE_LOG: &str = "console.log";
+/// Every command's help, generated per request and read only if the agent asks.
+pub(super) const COMMANDS_FILE: &str = "commands.md";
+/// Files of this request the agent may read on demand, with the most taken from each. Nothing
+/// here is uploaded unless the agent reads it; pictures still come from `look`.
+pub(super) const ON_DEMAND: [(&str, usize); 6] = [
+    (CONSOLE_LOG, 128 * 1024),
+    (COMMANDS_FILE, 64 * 1024),
+    (store::SUMMARY, 6 * 1024),
+    (store::GEOMETRY, 8 * 1024),
+    (store::ENTITIES, 4 * 1024),
+    (store::NPCS, 2 * 1024),
+];
+
+pub(super) fn on_demand(name: &str) -> Option<usize> {
+    ON_DEMAND
+        .iter()
+        .find(|(each, _)| *each == name)
+        .map(|(_, cap)| *cap)
+}
+
 const LOG_LINES: usize = 200;
 const LOG_LINE_BYTES: usize = 400;
 /// What follows one of these on a line is taken for a secret.
@@ -32,8 +52,15 @@ const SECRET: [&str; 8] = [
     "bearer",
 ];
 
-pub(super) fn instruction(console: &hl2_ui::console::Console) -> String {
-    let mut text = format!("{INSTRUCTION}\n{COMMANDS}\n## Every command of this game\n\n");
+/// The fixed instruction. What every command does is not in it: that list is generated per
+/// request into `commands.md` in the snapshot folder, for the agent to read only if needed.
+pub(super) fn instruction() -> String {
+    format!("{INSTRUCTION}\n{COMMANDS}")
+}
+
+/// Every command the agent may run, with its help, as `commands.md`.
+pub(super) fn commands(console: &hl2_ui::console::Console) -> String {
+    let mut text = String::from("## Every command of this game\n\n");
     for spec in console.extensions.commands.iter() {
         if prompt::refusal(&[spec.name.to_owned()], |_| false).is_none() {
             text.push_str(spec.help);
@@ -43,8 +70,10 @@ pub(super) fn instruction(console: &hl2_ui::console::Console) -> String {
     text
 }
 
-/// The request with its snapshot; `waited` is how long others ran before it.
-pub(super) fn message(request: &str, folder: &Path, waited: Option<Duration>) -> String {
+/// The request, without its snapshot: the snapshot's files are the agent's to read on demand
+/// (see the instruction), so nothing of them is uploaded unless it asks. `waited` is how long
+/// others ran before it.
+pub(super) fn message(request: &str, waited: Option<Duration>) -> String {
     let mut text = format!("The player's request:\n{request}\n\n");
     if let Some(waited) = waited {
         text.push_str(&format!(
@@ -55,18 +84,11 @@ pub(super) fn message(request: &str, folder: &Path, waited: Option<Duration>) ->
             waited.as_secs()
         ));
     }
-    text.push_str("Snapshot taken as they sent it:\n");
-    for (name, limit) in [
-        // Together with the request they stay well inside one argument on every platform.
-        (store::SUMMARY, 6 * 1024),
-        (store::GEOMETRY, 8 * 1024),
-        (store::ENTITIES, 4 * 1024),
-        (store::NPCS, 2 * 1024),
-    ] {
-        if let Ok(file) = std::fs::read_to_string(folder.join(name)) {
-            text.push_str(&format!("\n## {name}\n{}\n", shortened(file, limit)));
-        }
-    }
+    text.push_str(
+        "A snapshot was taken as they sent it and is not attached. `files` lists summary.json, \
+         geometry.json, entities.json and npcs.json beside console.log and commands.md; read \
+         what you need, and take pictures with `look`.\n",
+    );
     text
 }
 
@@ -155,15 +177,46 @@ pub(super) fn since(ui: &Console, mark: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOG_LINES, log_of, message};
-    use std::{path::Path, time::Duration};
+    use super::{
+        COMMANDS_FILE, CONSOLE_LOG, LOG_LINES, commands, instruction, log_of, message, on_demand,
+    };
+    use crate::messages::store;
+    use std::time::Duration;
 
     #[test]
     fn a_request_that_waited_says_that_its_snapshot_is_old() {
-        let nowhere = Path::new("no such folder");
-        assert!(!message("a", nowhere, None).contains("waited"));
-        let late = message("a", nowhere, Some(Duration::from_secs(90)));
+        assert!(!message("a", None).contains("waited"));
+        let late = message("a", Some(Duration::from_secs(90)));
         assert!(late.contains("waited 90 s"), "{late}");
+    }
+
+    #[test]
+    fn the_message_carries_no_snapshot_only_where_it_is() {
+        let text = message("hi", None);
+        assert!(text.contains("summary.json"), "{text}");
+        assert!(text.contains("not attached"), "{text}");
+        assert!(!text.contains("## summary.json"), "{text}");
+    }
+
+    #[test]
+    fn the_commands_list_is_a_file_not_the_instruction() {
+        let console = crate::ui_tests::console();
+        assert!(!instruction().contains("Every command of this game"));
+        let list = commands(&console);
+        assert!(list.contains("Every command of this game"), "{list}");
+        assert!(list.contains("sv_cheats"), "{list}");
+    }
+
+    #[test]
+    fn only_this_requests_files_are_on_demand() {
+        assert!(on_demand(CONSOLE_LOG).is_some());
+        assert!(on_demand(COMMANDS_FILE).is_some());
+        assert!(on_demand(store::SUMMARY).is_some());
+        assert!(on_demand("../console.log").is_none());
+        assert!(
+            on_demand(store::VIEW).is_none(),
+            "pictures come from look, not read_file"
+        );
     }
 
     #[test]

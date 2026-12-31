@@ -1,5 +1,40 @@
 # MODLOG
 
+## 2026-12-31 - Prompt context is fetched on demand, not pasted
+
+- Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.
+- Changed:
+  - Generation unchanged at send (snapshot summary/geometry/entities/npcs, pictures,
+    `console.log`, player position and angles in the summary), but the request message no
+    longer pastes the snapshot JSONs: `files` lists them and `read_file` serves them from the
+    snapshot folder with the same caps (6/8/4/2 KB), pictures still via `look`.
+  - The system instruction no longer carries every command's help (measured 17,670 bytes
+    total, ~11 KB of it the command dump): that list is generated per request into
+    `commands.md` in the snapshot folder and read only if the agent asks. The instruction
+    also no longer forces a `console.log` read first; it directs the agent to read the
+    summary when the request refers to the view, and the log/commands when needed.
+  - Cleanup follows the owner's correction: prompt-added files (`console.log`,
+    `commands.md`) are not deleted at request end. The snapshot store's pruning (last 50
+    messages, run as new snapshots arrive, usually in a later session) now removes them with
+    their folder; foreign files in a folder are still kept, as before.
+- Why: owner asked for the snapshot, console log, screenshot and position/angle to be
+  generated at send but uploaded only on the agent's demand, cleaned up with the previous
+  session rather than per request — cheapest context that still carries what building
+  requests need. All four providers share the same in-game MCP tools, so text on demand
+  works for every one; pictures ride the existing `look` tool.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug --features bevy prompt`
+  (23 passed, including on-demand listing/reading, traversal refusal, message carrying no
+  snapshot, commands list as a file, and store pruning removing prompt files while keeping
+  a foreign file); full workspace validation passes (4386 tests). Typing `prompt` by hand in
+  a running game is **not tested**; Windows is **not tested**.
+- Result: a trivial prompt uploads no snapshot, log or command list unless the agent asks;
+  a building prompt fetches what it needs through the same tools as before.
+- Still broken or not tested: an agent that skips the summary when it should read it
+  (instruction wording is the mitigation); `look` image results depend on each provider
+  CLI's MCP image support (text snapshot is the fallback).
+- Plugin rules read: yes; exceptions: none.
+- Next: play the demo raid by hand once (still open from 2026-12-30).
+
 ## 2026-12-31 - A prompt whose provider refuses fails at once, not at the time limit
 
 - Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.
