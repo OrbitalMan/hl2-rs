@@ -1,5 +1,7 @@
 # STATUS
 
+`main` past `ac0d5d48` to `34d1355d` (23 commits, sessions 100 to 102) is merged into the map extension branch (2026-12-31): impacts solved one at a time, suitcases asleep, clip brushes blocking, striders on their paths, act-busy goals starting in the same think, marks on models, blood through movable props, and fades before bloom join the extension work. Full validation passes (4379 tests) and the 13 map-extension game-test suites pass. At `JOBS=1` 108 of 114 replay checks pass; the six physics-prop ones (`airboat`, `frag-wall`, physcannon pallet/props, player-on-box, player-walk-into-boxes) and the owned airboat test fail identically on `main` alone on this M1 Pro (expected outcomes recorded on Windows), so they are upstream's to look at, not merge regressions. Frame times at maxed Retina: static spawn `6.61 -> 6.58 ms` (unchanged), `mixed-crowd.json` `11.29 -> 11.59 ms` on the fixed step. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `ac0d5d48` (`34d1355d`)".
+
 `main` past `e820a170` to `ac0d5d48` (152 commits) is merged into the map extension branch (2026-12-30): gamma-space glows with glow-depth occlusion, models lit by the map's lamps, brush-glass fragments and hand-throw inertia, layered decals at the shared four-unit cutoff, atomic delayed-input restore, and the isolated antlion/hopper/monk/sniper/strider/turret/Dog decision modules join the extension, drone, demo and live-swap work. All 114 packaged replay and walk checks and the 13 map-extension game-test suites pass with no replay outcome changed; full validation passes (4327 tests). At maxed Retina on an M1 Pro the static spawn went `5.91 -> 7.05 ms` and `mixed-crowd.json` `11.49 -> 12.27 ms`, the rise in `render_graph` from the gamma-layer glow pass (fixed simulation unchanged on the static spawn); tracked as O57. The six physics-impact commits past `ac0d5d48` on their own session branch stay unmerged (their `ep1_citadel_00` walk fails there) and are noted in `docs/retail-differences.md`. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `e820a170` (`ac0d5d48`)".
 
 The demo raid's metrocops shoot now (2026-12-30, steps 7-8 of `cfg/demo_campaign.json`): they aimed
@@ -20,6 +22,59 @@ with no replay outcome changed; maxed-Retina (3456x2168, 4x MSAA, HDR) frame tim
 the gunships now draw. The demo plan's automated route moved to `plugins/hl2-map-extensions/demo/route.json` so
 `test-inputs/routes/` holds only campaign map walks. Windows at run time and Linux are **not tested**. See MODLOG
 "Merge `main` sessions 88 to 90 (`e820a170`) into the map extension branch".
+
+## Session 102
+
+`main` holds this session's work since 2026-12-31 (code of 79d538a0: 4236 tests, strict Clippy, 71 gameplay and 34 menu
+replays, all 9 walks). Replays run one at a time again (owner, 2026-12-31); all of them take 31 minutes.
+
+**Stations 01 and 02 against retail, second round**: a light thing under the walking player goes along with him and tips
+over; striders wait for a flyer in their way and patrolling scanners keep their direction; the plaza's officers walk from
+the start; marks on props stretch along the shot and blood passes movable props; the screen's fades lie in the picture
+before bloom and exposure, so a scanner's photo fades as in retail. Details: docs/DESIGN.md "What a walker carries, marks on
+models and fades (2026-12-31)", open points per map in docs/playtests.md "Maps". Next: people's eye heights by their models
+(64 units for all in ours), then the open points of `d1_trainstation_03` to `_06`.
+
+**To look at:** the first frames of a map opened from the command line lack surfaces until their shaders are compiled
+(`background01`, this build and the one before; the menu check had compared two black pictures). How a normal start of the
+game looks to a player is **not tested**. A step costs 0.1 ms more than in session 101, not in physics; cause not looked for.
+
+## Session 101
+
+`main` holds this session's work since 2026-12-30 (code of eb7c7050: 4226 tests, strict Clippy, 71 gameplay and 34 UI
+replays, all 9 walks, hosted checks green on Windows and macOS). `ep1_citadel_00` reaches its exit again since loose
+bodies no longer hold the player. The owner decided the same day that Episode One waits until Half-Life 2 is finished.
+
+**Stations 01 and 02 against retail**: suitcases that sleep until something reaches them, waiting spots that learn of a
+removed user, lamp halos behind walls, brushes of NPC clip (they had stopped nobody since 2026-11-18), doors that stay
+open or locked as obstacles, a scanner that gives up on people it cannot reach, the player beside loose bodies, and
+marks picked at random. The strider of 02 walks down its street with its scanner, in retail's time. On 03 the first
+runner of the raid reaches the far room, on 04 Alyx stands still in the lift. Details: docs/DESIGN.md "What sleeps, what
+stops people and how far a scanner goes (2026-12-30)", open points per map in docs/playtests.md "Maps". Next: the open
+points of `d1_trainstation_03` to `_06`, and a light box that retail's player drags along under his feet.
+
+## Session 100
+
+`main` held the joined work of the parallel day (92 to 94, 97 to 99) since 2026-12-30 (ac0d5d48: every local
+check and replay, hosted checks on Windows and macOS).
+
+**Impacts of physics objects** are solved one at a time by the retail game's law (docs/DESIGN.md "Impacts one at
+a time (2026-12-30)"). The packaged game was compared with recorded retail drops, throws, a gravity gun launch
+and a box tipped over by the player. The television thrown in `d1_trainstation_03` breaks its window by its own
+three hits; the owner's three questions about it are answered by measurement and stay open until he closes them.
+
+Known and open: a barrel pushed on foot falls behind retail's by 4 to 31 units in four seconds; the player gets
+stuck for 2 to 44 ticks beside the second box of `d1_trainstation_02` in 19 of 121 slightly different walks
+(before the change too); the walk through `ep1_citadel_00` fails with the new impacts every time (6 of 6, at the
+same place), where ac0d5d48 reached the exit in 3 of 7 runs: the car the player punts off the ledge stays on it
+and he steps into the shaft beside it (step 72). Retail's car there is **not tested**; it waits until Half-Life 2 is
+finished (owner). Constrained objects, vehicles and ragdolls are still hit the old way.
+
+**`d1_trainstation_01`** was played from start to exit in both games and compared from the logs
+(docs/playtests.md "Maps"). The luggage cop no longer gets stuck at a suitcase that leans on him: an NPC's trace
+lets go of loose bodies that only touch the hull. Open there: suitcases that wake too early, waiting spots not
+told of a removed NPC, and the corridor behind Barney's door, still too bright. Next: these, then
+`d1_trainstation_02` to `_06`.
 
 ## Session 93
 
@@ -5757,7 +5812,7 @@ Branch wip/session81-20261224 off main (session 80, fast-forwarded into main at 
 
 - prop_thumper exists nowhere (d2_coast_03, _04, _11, _12), nor in PR #5.
 - Ropes and cables (keyframe_rope, move_rope) and the tufts of detail grass are missing in the pictures of d1_trainstation_02; both are in PR #5.
-- d1_trainstation_02: the trash can in the sunbeam is dark green here, lit brown in retail (light on a physics prop in direct sun; cause not looked for).
+- d1_trainstation_02: the trash can in the sunbeam was dark green here and lit brown in retail; since 2026-12-31 both show the same color.
 - d1_trainstation_05: Barney, walking past, pushes the player 43 units aside before the teleport; retail's player stays where he is.
 - Use does nothing at chargers, levers, valve wheels and ammo crates; PR #5 has them (03ec2e68).
 
@@ -6529,6 +6584,10 @@ Claude Code desktop, `claude-opus-5-5`. No subagents. New branch `wip/session35-
 
 ### Open bugs and issues for future branches (consolidated 2026-10-28, owner request)
 
+After Half-Life 2 is finished (owner, 2026-12-30):
+- `ep1_citadel_00`: record in retail's Episode One how far the car flies that the player punts off the ledge
+  (docs/playtests.md "Maps").
+
 Session 88 (MODLOG 2026-12-27):
 - `d1_canals_01a`: a `trigger_multiple` whose parent is a moving `func_tracktrain` (`massacre_machinegun_killtrigger`, at
   24.9 s, filter `filter_massacre_cop1`) kills two fleeing citizens in retail and never fires in ours. Which part is
@@ -6559,7 +6618,7 @@ Session 84 (details in "Current session 84"; the open lists of sessions 79 to 83
 - A companion who hits an NPC does not fire its OnDamagedByPlayerSquad (session 83).
 
 Session 78 (details in "Current session 78"):
-- Decals: the color of blood is matched for a frame of gamma 0.3, not exact elsewhere (DESIGN "14z-z12"); a static prop's marks follow the world rule, so their v is upside down.
+- Decals: the color of blood is matched for a frame of gamma 0.3, not exact elsewhere (DESIGN "14z-z12"); a static prop's marks follow the rule for models since 2026-12-31.
 - The pacer's lip sync was not compared with native sound by sound; the passengers' light next to another NPC was not compared.
 - Seen, not looked into: d2_coast_01 has no fog and no detail grass, its water is magenta and some displacement slopes are dark; the halo of d1_town_02's start lamp is missing.
 

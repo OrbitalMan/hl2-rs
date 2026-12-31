@@ -253,8 +253,9 @@ pub struct ActBusy {
     pub(crate) failed_hints: Vec<(usize, f64)>,
 }
 impl ActBusy {
-    /// Enable(goal, range, visible only).
-    pub fn enable(&mut self, goal: Option<usize>, range: f32, now: f64) {
+    /// Enable(goal, range, visible only). Who stands idle, or did nothing yet, looks for a place at
+    /// once: goals reach actors that spawned with them after these chose their first schedule.
+    pub fn enable(&mut self, goal: Option<usize>, range: f32, npc: &mut AiNpc, now: f64) {
         self.release_hint();
         if goal.is_some() {
             self.goal = goal;
@@ -270,6 +271,11 @@ impl ActBusy {
         self.search_range = range;
         self.path_failures = 0;
         self.failed_hints.clear();
+        if Self::overridable(npc) {
+            // Before `now`: the search has to be due in the think of this very tick.
+            self.next_search = now.next_down();
+            npc.schedule = None;
+        }
     }
     /// ForceActBusy (no see entity; the caller sets the named hint, the teleport and the forced
     /// activity).
@@ -282,7 +288,7 @@ impl ActBusy {
         npc: &mut AiNpc,
         now: f64,
     ) {
-        self.enable(goal, range, now);
+        self.enable(goal, range, npc, now);
         self.forced = true;
         self.forced_max_time = max_time;
         self.use_nearest = nearest;
@@ -290,7 +296,7 @@ impl ActBusy {
     }
     /// ForceActBusyLeave: find an exit node and leave. Enable(NULL) keeps any earlier goal.
     pub fn force_leave(&mut self, range: f32, npc: &mut AiNpc, now: f64) {
-        self.enable(None, range, now);
+        self.enable(None, range, npc, now);
         self.forced = true;
         self.leaving = true;
         npc.conditions.set(COND_PROVOKED);
@@ -409,10 +415,14 @@ impl ActBusy {
         }
         schedule.map(String::from)
     }
-    /// NotifyBusyEnding: the hint is free again (OnNPCStoppedUsing), a busy NPC no longer is
-    /// (OnNPCFinishedBusy) or gave up on its way (OnNPCAbortedMoveTo), and the next search
-    /// waits.
+    /// NotifyBusyEnding: his spot hears that he goes, and the next search waits.
     fn notify_ending(&mut self, ctx: &Context) {
+        self.leave_spot();
+        self.next_search = ctx.now + SEARCH_TIME * (1. + f64::from(ctx.random));
+    }
+    /// The hint is free again (OnNPCStoppedUsing), a busy NPC no longer is (OnNPCFinishedBusy)
+    /// or gave up on its way (OnNPCAbortedMoveTo).
+    pub fn leave_spot(&mut self) {
         let moving = std::mem::take(&mut self.moving_to_busy);
         if let Some(hint) = self.hint.as_ref().filter(|_| self.busy || moving) {
             self.hint_outputs.push((hint.entity, "OnNPCStoppedUsing"));
@@ -424,7 +434,6 @@ impl ActBusy {
             self.outputs.push("OnNPCAbortedMoveTo");
         }
         self.end_busy_at = 0.;
-        self.next_search = ctx.now + SEARCH_TIME * (1. + f64::from(ctx.random));
     }
     /// SelectSchedule. `base` is the NPC's own selection; actbusy acts only when it would
     /// idle (or when forced). None: keep the base schedule.
@@ -796,8 +805,15 @@ mod tests {
             forced_hint: Some(826),
             ..Default::default()
         };
-        busy.enable(None, 100., 0.);
+        let mut npc = AiNpc::new(0);
+        npc.schedule = Some("SCHED_COMBAT_FACE".into());
+        busy.enable(None, 100., &mut npc, 0.);
         assert_eq!(busy.forced_hint, None);
+        // Busy with something else, it looks for a place later; idle, at once.
+        assert!(npc.schedule.is_some() && !busy.wants_hint(SEARCH_TIME));
+        npc.schedule = Some("SCHED_IDLE_STAND".into());
+        busy.enable(None, 100., &mut npc, 0.);
+        assert!(npc.schedule.is_none() && busy.wants_hint(0.) && busy.can_select(&npc, 0.));
     }
 
     #[test]

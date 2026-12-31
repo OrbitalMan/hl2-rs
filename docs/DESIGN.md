@@ -4375,7 +4375,7 @@ Validation: unit tests of the mind, the flight, the gun, the container and the s
 
 14z-z34. Thrown grenades (2026-12-26)
 
-Since rapier 0.36 the sweep of fast bodies leaves out a cylinder inside a compound, which was the grenade's shape: hard throws passed walls 16 units thick. It is a prism of 32 sides now (thrown grenades only: props made at runtime collide as their files say, which matches retail's pushed barrel within 10 units over four seconds, where a round one creeps), whose contacts with large brushes are exact as well (a cylinder's normals leaned by up to 9 degrees). Friction works against the way each contact slides: the solver bounds it by the push that every direction would need, which brakes a long thin body across its way when it lands on one end. A landing brakes half as much, fitted to five throws recorded in retail; the replay of these five is a test of the simulation (`projectiles/frag_replay.rs`). The solver's bound holds for every other body too; whether it shows on props is not known.
+Since rapier 0.36 the sweep of fast bodies leaves out a cylinder inside a compound, which was the grenade's shape: hard throws passed walls 16 units thick. It is a prism of 32 sides now (thrown grenades only: props made at runtime collide as their files say, which matches retail's pushed barrel within 10 units over four seconds, where a round one creeps), whose contacts with large brushes are exact as well (a cylinder's normals leaned by up to 9 degrees). Its landings are impacts like any other object's (see "Impacts one at a time"); the replay of five throws recorded in retail is a test of the simulation (`projectiles/frag_replay.rs`).
 
 14z-z35. Answers to the player (2026-12-26)
 
@@ -6961,3 +6961,144 @@ little to save one start in the life of an installation. No crate is patched and
 
 Validation: first, disk and hot loads of the menu background and three gameplay loads, alternating with the build
 before; unit tests of names, composition and reuse; pictures of three maps from both builds; the replay suite.
+
+## Impacts one at a time (2026-12-30)
+
+**What differed.** The retail game lets a physics object fly freely between two impacts, finds the moment inside
+the 15 ms step at which a contact closes, and solves impacts in the order of time, one contact point each. Rapier
+solves every contact of a step at once, at its start and softly. So a thrown object hit too early or too softly,
+bounced by the product of the two elasticities where retail bounces by the root of it, and what an impact did to an
+object had to be guessed from the impulses of the whole step.
+
+**Retail's impact**, from three recorded hits of the television thrown in `d1_trainstation_03` (the law below misses
+their impulses by less than 0.3 %):
+
+- Elasticity and friction of a pair are the plain products of both materials, limited to 0..1.
+- While the point still closes, equal small impulses act against its velocity, turned to within
+  `atan(friction * (1 + sqrt(elasticity)))` of the normal. The rebound is one impulse along the normal, without
+  friction, up to `sqrt(elasticity)` of the speed the point came with. It leaves with at least 0.6 units/s.
+- An impact is met 0.25 units before the surfaces touch; objects at rest keep 0.5 units.
+- After a hit all other lasting contacts of the two objects are looked at. The one that would still close soonest is
+  hit next, a little more elastic each time it is hit again, until none closes. Objects reached that way join.
+- A contact that was hit lasts until it has opened by more than 1.12 units. Until then it belongs to the solver of
+  resting contacts and starts no impact: small bounces end there.
+- Two shapes have one contact, where they are nearest, and it is looked up again after each impact. What lands flat is
+  struck at one corner and then at the lowest one, across from it, which leaves a barrel turning at 226 degrees/s. When
+  both are equally near, the second strikes after nine tenths of the gap could have closed with everything moving as
+  fast as it can (`|v| + |w| r`); ours waits 1.2 times that, fitted to the three recorded landings below.
+- After every impact a spin over 3,600 degrees/s goes on with nine tenths of that, a speed over 2,000 units/s with
+  99 hundredths (the limits are the SDK's `public/vphysics/performance.h`). Small things reach the first at each hit.
+
+**Ours.** `physics/impacts/law.rs` is the impulse at one point and `physics/impacts/system.rs` the objects and contacts
+of one step, both plain values with tests. `physics/impacts.rs` joins them to Rapier: the contact hook takes a point
+that is still open and closes within the step faster than 28 units/s (what falls back from an opened contact comes that
+fast) from Rapier's solver; after Rapier's step the objects of those points go through the step again from where they
+began it. A point is hit only if the shapes really meet there. `physics/pre_step.rs` keeps that beginning and lets fast
+objects see their contacts a step ahead. Each impact is one event with its own speed, place, moment and velocities, told
+in the order of time; several may fall into one step. A body keeps one state for the damage it does in a step: its
+motion before the first impact and the heaviest thing it has broken.
+
+What went with it: the guess at the second hit of a pane (`collisions/panes.rs`) and the fitted brake of thrown
+grenades (`physics/sliding.rs`). A grenade is an object like any other now.
+
+**The bodies themselves.** Three things of the installed files that an impact shows:
+
+- A map's props turn with the inertia stored in their collision file, as objects made at runtime already did. It is
+  smaller than that of the solid shape, for a crate by 1.41, so that things turn more easily.
+- Doors, windows and platforms have the surface that the map's compiler gave their model instead of friction 0.8 and
+  no elasticity.
+- `overridescript` (Source SDK `PhysSolidOverride`) changes a prop's mass, inertia, damping or air drag after everything
+  else: 61 props of the citadel weigh 500 kg by it, and the swings of `d1_trainstation_02` come to rest. `phys_magnet`
+  uses it too but is not built.
+
+**Stays with Rapier:** resting and sliding contacts, joints, gravity, the player's own body, ragdolls, vehicles, what a
+constraint holds (an impact that ignores the joint tears it from its hinge) and objects without a skin. An impact on a
+hanging or hinged object is therefore still solved the old way. Each of these moves over only with a test of its own.
+
+**Checks.** The three recorded hits of the television, started from the recorded state: same corners, order and
+moments (within 0.05 ms), speeds within 1 unit/s, spin within 2 %. The five recorded grenade throws, each with 61 spins
+because one spin decides nothing. A can, a barrel and a crate, dropped upright on the tiles of `d1_trainstation_02` in
+both games: height within 0.6 units and lean within 5 degrees of the recorded ones for the first 9 to 16 ticks after the
+landing (`owned_props_that_land_upright_tip_over_as_in_the_retail_game`); before, the barrel stayed upright. Which
+corner strikes first is chance in both games. Two events of the packaged game were repeated input by input in retail
+and end alike: a cardboard box launched at a wall breaks there, and a box whose edge the player steps off tips onto its
+side. No damage threshold was changed.
+
+**People beside loose bodies.** The solver leaves resting contacts overlapping by up to 0.04 units, retail's keep a gap.
+The traces of NPCs and of the player therefore let a loose body reach a quarter of a unit into the hull at their start
+(`physics/touch.rs`): the way into it is blocked, every other way is free. What never gives way still counts as solid
+from the first overlap, so that nobody walks out of a wall.
+
+## What sleeps, what stops people and how far a scanner goes (2026-12-30)
+
+Found by walking `d1_trainstation_01` and `_02` in both games; each is a general rule.
+
+**Objects that start asleep.** IVP tests nothing against a sleeping object but what moves, and wakes it when that
+reaches it. Rapier wakes a body for each new contact and for every collider near it that is moved, shown or hidden.
+`physics/rest.rs` keeps the objects with SF_PHYSPROP_START_ASLEEP or SF_PHYSBOX_ASLEEP, and those an input put to sleep,
+as they are until something touches or moves them: no weight, contacts only with what reaches them. 1,050 objects in 61
+installed maps start this way. One that stands on a lift stays in the air when the lift leaves, which is what the SDK
+suggests; retail there is **not tested**.
+
+**Clip brushes of entities.** A `func_brush` made only of NPC clip stops NPCs and flyers and nobody else; the class in its
+`excludednpc` walks through. NPC traces had left these brushes out since 2026-11-18, when they were listed with the
+world's clip brushes to let the player pass. The world's own brushes are met through the map's planes, those of entities
+as colliders (`Physics::is_world_brush`). 158 entities in 44 maps are made this way. The list of classes a brush lets
+through counts for people moved by a scene as well (`Controller::set_nav_ignored` for every actor): Barney walks through
+the brush in his hallway on `d1_trainstation_01`.
+
+**Doors on a walker's way** (SDK `ai_basenpc.cpp`, `OnObstructingDoor` and `OnUpcomingPropDoor`). A walk leads up to a
+door only while that door will open: a brush door that is shut or closing, a hinged one that is shut and not locked or
+on its way. Any other door is an obstacle like a wall, and the walker steers around its edge (`npc/doors.rs`,
+`EntityScene::show_doors`). Before, everybody walked against an open leaf and waited there.
+
+**A scene's animation and a scene's walk** (SDK `baseflex.cpp`, `ProcessSequenceSceneEvent`). The animation fades out
+for an actor who moves, and he goes on; it shows once he stands (`Scene::posing_scene`). Ours let the animation take the
+actor from his walk: the first runner of the raid on `d1_trainstation_03` stopped halfway and was beaten there.
+
+**Marks** (SDK `decals.cpp`, `GetDecalIndexForName`). A hit leaves any one of its group's marks, picked at random; the
+installed script gives them all the same weight. Ours took them in turn, so the first shots of every game left the same,
+darkest blood (`impacts/groups.rs`). The draws come from one stream with a fixed seed: a replay repeats itself.
+
+**Flyers' ways** (SDK `ai_pathfinder.cpp`, `ai_network.cpp`, `npc_scanner.cpp`). A route runs from node to node of the air
+graph and begins and ends at a node with a clear line to its point; the last leg may stop within the tolerance of its
+goal. A scanner that finds no way to a citizen leaves that one alone for five seconds and goes on with its patrol.
+
+**Striders** (SDK `npc_strider.cpp`, `bone_setup.cpp` `Studio_CPS`; `ai/runtime/striders.rs`). `ai/strider.rs` decides, the
+stage puts a strider 490 units over the ground, sends it along the path_corners an `aiscripted_schedule` names and plays its
+walk, steps, creaks and dust, beside the schedule actors like gunships. Its walk mixes a standing walk of 3 seconds a round
+with a low one of 1.3 by the height of the body; the mixture goes round at the mean of their rates (`Clip::duration_at`),
+2.875 s at full height, where its 101.2 units a second come from as well. Other models' mixtures still take the length of
+their first animation. Validation: the times at its corners and between its steps beside a retail recording. Open: enemies,
+its gun and cannon, damage, stomps, and ways that leave a path.
+
+**The glow of lamps** (SDK `view_beams.cpp`, `c_pixel_visibility.cpp`). The halo at the start of a beam is as bright as the
+share of its proxy that lies on the screen and in the open (`projectile_visuals/halos.rs`), like the glows of sprites.
+
+## What a walker carries, marks on models and fades (2026-12-31)
+
+Built and checked in session 102. Evidence: Source SDK 2013, private review of the retail engine, measurements of both games.
+
+**A light thing under the walker's feet** (`physics/player_shadow/underfoot.rs`). The player's shadow weighs 85 kg and presses
+down with twice his weight. Retail's friction makes one full correction per contact and step, capped by the load times
+the friction, so a body between his soles and the floor moves with 1/(1 + m h²/I) of his speed: a cardboard box follows with
+0.41 of it near its middle, 0.25 to 0.27 farther out and 0 at its edge, a wooden crate with 0.28 to 0.35. Ours gives the
+body that share per step, within the friction cap. Free bodies keep their spin (0.10 per second of damping, as their .phy
+says). A contact that opened by more than 1.12 units starts with an impact again.
+
+**A strider and a flyer** (`ai/strider/walk.rs`). A flyer in its way stops it for about 1.06 s; it looks again every 4.06 s.
+**Patrols** (`CNPC_BaseScanner::OverridePathMove`, `ai_basenpc_physicsflyer.cpp`): the next leg goes on in the old direction.
+
+**Act-busy goals** (`CAI_ActBusyBehavior::Enable`). A goal that starts clears an idle schedule and the actor searches in the
+same think. The search is due just before that moment: a due time equal to it counts as "not yet" and cost five seconds.
+
+**Marks on models** (`studio_decals::project`, `static_prop_decals.rs`). A mark is a square across the shot, up is the world's.
+Every triangle that faces the shot takes its part, longer the more it leans away. The mark lies at the depth where the
+shot's line meets the mesh of the prop that was hit, or, when the line passes beside it, where the mark's side or corner
+does. Retail tests the smooth normals of the corners, ours the triangle's. Marks that would lie hidden behind the first
+surface are left out. **Blood** (`CBaseEntity::TraceBleed`): 172 units through everything but world brushes, no grates.
+
+**Screen fades** (`CViewRender::RenderView`, `bloom/frame_fade.rs`). `env_fade`, a scanner's photo and the flashes of a hurt
+player are drawn into the frame after the view model and before bloom and exposure. An ordinary fade blends with its color
+times the exposure, at most 1; a modulating one multiplies in gamma space. `env_screenoverlay` belongs there too and is
+still drawn with the HUD.

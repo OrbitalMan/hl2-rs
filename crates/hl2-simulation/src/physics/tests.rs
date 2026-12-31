@@ -1,3 +1,4 @@
+mod asleep;
 mod bench;
 mod constraints;
 mod hitboxes;
@@ -6,6 +7,7 @@ mod rays;
 mod runtime_spawns;
 mod shadow;
 mod sight;
+mod surfaces;
 use super::*;
 use modkit_core::movement::{CollisionWorld, Input, Player, TICK};
 fn box_surface(min: Vec3, max: Vec3) -> Surface {
@@ -707,36 +709,6 @@ fn picked_up_debris_hits_npcs_until_it_sleeps() {
     assert_eq!(groups(&physics), DEBRIS_GROUPS);
 }
 #[test]
-fn a_prop_created_asleep_stays_asleep_on_fixed_geometry() {
-    // The synthetic prop rests on a static copy of itself. With SF_PHYSPROP_START_ASLEEP
-    // the fixed body under it never wakes it (IVP tests only moving objects; Rapier
-    // 0.36 wakes a body on every new contact unless the contact filter drops it).
-    for (flags, asleep) in [("1", true), ("0", false)] {
-        let mut world = native_prop_world();
-        let mut floor = world.model_instances[0].clone();
-        floor.origin.z -= 40.;
-        world.model_instances[0].kind = "prop_physics".into();
-        world.model_instances[0].entity = Some(0);
-        world.model_instances.push(floor);
-        world.entities.push(modkit_core::Entity {
-            properties: vec![
-                ("classname".into(), "prop_physics".into()),
-                ("spawnflags".into(), flags.into()),
-            ],
-        });
-        let mut physics = Physics::new(&world);
-        let body = physics.dynamic[&0];
-        let start = physics.bodies[body].translation();
-        for _ in 0..20 {
-            physics.tick(TICK);
-        }
-        assert_eq!(physics.bodies[body].is_sleeping(), asleep, "flags {flags}");
-        if asleep {
-            assert_eq!(physics.bodies[body].translation(), start);
-        }
-    }
-}
-#[test]
 fn authored_vphysics_props_use_phy_mass_pieces_damping_and_surface_material() {
     // Synthetic parameters (not read from a game file).
     let mut world = native_prop_world();
@@ -972,7 +944,8 @@ fn free_bodies_report_new_contacts_once_and_feel_air_drag() {
     let factor = -0.5 * face / 5. * speed * crate::drag::AIR_DENSITY * 0.015;
     let expected = 1000. * (1. + factor);
     assert!((v.x - expected).abs() < 0.5, "{v} vs {expected}");
-    // Drop onto the floor: one event at the fall speed, then resting is silent.
+    // Drop onto the floor: an event at the fall speed, one for each other corner of the same
+    // landing, then resting is silent.
     physics.air_density = 0.;
     physics.set_body_velocity(body, Vec3::ZERO, Vec3::ZERO);
     if let Some(b) = physics.bodies.get_mut(body) {
@@ -994,8 +967,11 @@ fn free_bodies_report_new_contacts_once_and_feel_air_drag() {
     assert_eq!(first.delta_time, f32::MAX);
     assert!(first.surfaceprops.contains(&Some("synthetic_metal".into())));
     assert!(first.entities.iter().all(Option::is_none));
+    let later = &events[1..];
+    let corners = later.iter().take_while(|e| e.delta_time < 0.015).count();
+    assert!(corners <= 3, "{events:?}");
     // Any later contact events are small settling contacts, not new impacts.
-    assert!(events[1..].iter().all(|e| e.speed < 70.), "{events:?}");
+    assert!(later[corners..].iter().all(|e| e.speed < 70.), "{events:?}");
     let rest = physics.body_state(body).unwrap().position;
     assert!((rest.z - 4.).abs() < 1., "{rest}");
 }
@@ -1303,10 +1279,15 @@ fn clip_box(contents: u32) -> World {
 /// A func_brush made of NPC clip (d1_trainstation_01's turnstile box, contents
 /// DETAIL|MONSTERCLIP) does not stop the player, as the world's clip brushes do not; a solid
 /// one still does, and so does player clip (d1_trainstation_01's train car: DETAIL|PLAYERCLIP
-/// blocks over its non-solid seat props).
+/// blocks over its non-solid seat props). NPCs are stopped by NPC clip and not by player clip.
 #[test]
-fn a_brush_entity_of_npc_clip_does_not_block_the_player() {
-    for (contents, blocks) in [(0x8020000, false), (1, true), (0x8010000, true)] {
+fn a_brush_entity_of_npc_clip_blocks_npcs_and_not_the_player() {
+    let cases = [
+        (0x8020000, false, true),
+        (1, true, true),
+        (0x8010000, true, false),
+    ];
+    for (contents, blocks, blocks_npcs) in cases {
         let mut world = World {
             brush_models: vec![modkit_core::BrushModel {
                 id: 1,
@@ -1328,6 +1309,18 @@ fn a_brush_entity_of_npc_clip_does_not_block_the_player() {
         let sweep =
             physics.trace_hull(Vec3::new(-5., 0., 40.), Vec3::new(35., 0., 40.), mins, maxs);
         assert_eq!(sweep.fraction < 1., blocks, "contents {contents:#x}");
+        let hull = Hull { mins, maxs };
+        let (from, to) = (Vec3::new(-5., 0., 40.), Vec3::new(35., 0., 40.));
+        let met = |excluded_entities| {
+            let query = Query {
+                excluded_entities,
+                ..Default::default()
+            };
+            physics.npc_trace_hull(from, to, hull, query).entity
+        };
+        assert_eq!(met(&[]), blocks_npcs.then_some(0), "contents {contents:#x}");
+        // CAI_MoveProbe::ShouldBrushBeIgnored: a class the brush excludes walks through.
+        assert_eq!(met(&[0]), None);
         // A pusher moved into the player pushes him (CPushBlockerEnum::IntersectsPushers):
         // only the brushes that block him count, and only that entity's.
         let inside = Vec3::new(15., 0., 40.);

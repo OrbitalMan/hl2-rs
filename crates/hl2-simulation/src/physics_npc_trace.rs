@@ -1,7 +1,7 @@
 //! NPC hull traces against world brushes, actor bounds and rigid colliders. Walking NPCs run
 //! several per tick, so a trace skips whatever its swept box proves it cannot hit.
 use super::{
-    and_groups, player_convex, pose, trace_brushes, vector, ActorHull, Brush, Collider,
+    and_groups, player_convex, pose, touch, trace_brushes, vector, ActorHull, Brush, Collider,
     ColliderHandle, Cuboid, Group, Hull, HullTrace, InteractionGroups, NpcCollisionWorld, Physics,
     Quat, Query, QueryFilter, ShapeCastOptions, Trace, Vec3, CONTENTS_MONSTER, DEBRIS_GROUP,
     HULL_GROUP, PROJECTILE_GROUP, QUERY_GROUPS, RAGDOLL_GROUP, SCALE, SHADOW_GROUP, WEAPON_GROUP,
@@ -41,6 +41,12 @@ impl Sweep {
             min: start.min(end) + hull.mins - margin,
             max: start.max(end) + hull.maxs + margin,
         }
+    }
+    /// The same way for a hull smaller by a touch on every side.
+    fn touching(self) -> Self {
+        let (mins, maxs) = touch::core(self.hull.mins, self.hull.maxs);
+        let hull = Hull { mins, maxs };
+        Self { hull, ..self }
     }
     fn misses_box(&self, min: Vec3, max: Vec3) -> bool {
         self.max.cmplt(min).any() || self.min.cmpgt(max).any()
@@ -119,6 +125,12 @@ fn merge_actors(result: &mut HullTrace, sweep: &Sweep, query: Query<'_>) {
 }
 
 impl Physics {
+    /// A brush of the world itself, which traces meet through the map's own planes. The clip
+    /// brushes of a brush entity are listed with them and are met as its other colliders are.
+    fn is_world_brush(&self, handle: ColliderHandle, collider: &Collider) -> bool {
+        entity_of(collider).is_none() && self.world_brush_contents.contains_key(&handle)
+    }
+
     fn accepts_for_npc(
         &self,
         handle: ColliderHandle,
@@ -172,12 +184,16 @@ impl Physics {
             .intersect_aabb_conservative(bounds)
         {
             if self.accepts_for_npc(handle, collider, query)
-                && !self.world_brush_contents.contains_key(&handle)
+                && !self.is_world_brush(handle, collider)
             {
                 fallback_near |= !player_convex::supported(collider);
                 if let Some(brush) = cache.brush(handle, collider) {
                     let met = Met::Collider(handle, entity_of(collider));
-                    merge(result, sweep.against(brush, 1), met);
+                    let mut hit = sweep.against(brush, 1);
+                    if hit.start_solid && self.is_loose(collider) {
+                        hit = sweep.touching().against(brush, 1);
+                    }
+                    merge(result, hit, met);
                 }
             }
         }
@@ -188,7 +204,7 @@ impl Physics {
     fn merge_fallback_colliders(&self, result: &mut HullTrace, sweep: &Sweep, query: Query<'_>) {
         let fallback = |handle: ColliderHandle, collider: &Collider| {
             self.accepts_for_npc(handle, collider, query)
-                && !self.world_brush_contents.contains_key(&handle)
+                && !self.is_world_brush(handle, collider)
                 && !player_convex::supported(collider)
         };
         let filter = QueryFilter::default()
@@ -209,20 +225,29 @@ impl Physics {
         let overlap_shape = Cuboid::new(vector(
             (half - Vec3::splat(0.015625)).max(Vec3::splat(0.001)),
         ));
+        let core = sweep.touching().hull;
+        let core = Cuboid::new(vector(
+            ((core.maxs - core.mins) * 0.5).max(Vec3::splat(0.001)),
+        ));
         for (handle, _) in self
             .queries(filter)
             .intersect_shape(position, &overlap_shape)
         {
             let collider = &self.colliders[handle];
+            let overlaps = |shape: &Cuboid, at| {
+                rapier3d::parry::query::intersection_test(
+                    collider.position(),
+                    collider.shape(),
+                    at,
+                    shape,
+                )
+                .is_ok_and(|hit| hit.intersecting)
+            };
+            if self.is_loose(collider) && !overlaps(&core, &position) {
+                continue;
+            }
             let all_solid = stationary
-                || (collider.shape().is_convex()
-                    && rapier3d::parry::query::intersection_test(
-                        collider.position(),
-                        collider.shape(),
-                        &end_position,
-                        &overlap_shape,
-                    )
-                    .is_ok_and(|hit| hit.intersecting));
+                || (collider.shape().is_convex() && overlaps(&overlap_shape, &end_position));
             let hit = Trace {
                 fraction: if all_solid { 0. } else { 1. },
                 normal: Vec3::ZERO,

@@ -1,5 +1,22 @@
 # Performance measurements - 2026-10-05
 
+## Merging `main` at `34d1355d` (2026-12-31)
+
+Apple M1 Pro CPU and GPU, macOS Metal, release builds with the owner's plugins
+(`advanced-options,debug-tools,map-extensions`), maxed Retina (3456x2168, 4x MSAA, full HDR), uncapped,
+owner's settings with vsync off, headless stage timings. Before: this branch at `658e741e`. After: the
+merge. Warmup, then two alternating runs a side; means of the two measured runs.
+
+| Scene | Before | After |
+|---|---:|---:|
+| Static spawn, `quiet.json` (600 ticks) | 6.61 ms | 6.58 ms |
+| `mixed-crowd.json` (1200 ticks) | 11.29 ms | 11.59 ms |
+
+The static spawn is unchanged (`fixed_simulation` 1.88 -> 1.88 ms, `render_graph` 4.06 -> 4.12 ms). The
+crowd's rise is in the fixed step (5.19 -> 5.43 ms) with `render_graph` identical (3.91 ms): the
+sequential impact solver and act-busy goals starting in the same think. Session 102 recorded a similar
+unattributed step rise on `main` itself. Windows is **not tested**.
+
 ## Merging `main` at `ac0d5d48` (2026-12-30)
 
 Apple M1 Pro CPU and GPU, macOS Metal, release builds with the owner's plugins
@@ -108,6 +125,21 @@ time after the change was not taken.
 
 Frame time, `d1_trainstation_02`, 1500 uncapped frames, two rounds: mean 3.72 and 3.57 ms before, 3.45 and 3.82 ms after,
 and no pipeline compiled in play.
+
+## Impacts of physics objects (2026-12-30)
+
+Ryzen 7 3700X, Windows 11, release, no other build or game. `benchmark_station02_physics_step` (owned
+`d1_trainstation_02`, 65 bodies, 300 steps at rest and 300 after all were pushed), the code before and after the impacts
+of session 100 in turn, six runs each. Medians of the six runs, in ms per 15 ms step:
+
+| | mean | median | p95 | max |
+|---|---|---|---|---|
+| At rest, before | 0.042 | 0.035 | 0.074 | 0.100 |
+| At rest, after | 0.054 | 0.050 | 0.110 | 0.200 |
+| All pushed, before | 0.183 | 0.121 | 0.554 | 0.933 |
+| All pushed, after | 0.205 | 0.138 | 0.510 | 1.009 |
+
+A step costs 0.01 to 0.02 ms more, about a thousandth of the time it has. Frame rate in play: **not tested**.
 
 ## Station effects on Windows (2026-12-29)
 

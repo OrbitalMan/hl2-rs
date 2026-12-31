@@ -859,8 +859,9 @@ def check_background_reveal():
     installed = run.capture.with_name("background_reveal-installed.png")
     holds("actual install-frame capture exists", installed.exists())
     # Only the street below the menu: the sun glare and the monument's screen appear after the
-    # first frame, while a camera jump changes the paving and posts too.
-    changes = pixel_changes(installed, run.capture, threshold=35, region=(0, 640, 1024, 768))
+    # first frame, while a camera jump changes the paving and posts too. What is still black on
+    # the first frame waits for its shaders and shows no view at all.
+    changes = pixel_changes(installed, run.capture, threshold=35, region=(0, 640, 1024, 768), drawn=True)
     holds("no spawn-view flash before the menu camera", changes["changed"] < 1024 * 128 * 0.05, changes)
 
 
@@ -2037,25 +2038,25 @@ def check_test_manhacks():
 
 
 def check_manhack_rebel_departure(run: Run, seats: dict) -> None:
-    """Each leaves its bench on foot and is gone at the end. They get up at random times, so one may
-    have left before the first look: then only its end is seen."""
-    def leaves(sample: dict, rebel: int) -> tuple[bool, float]:
-        """Whether it is on its way out, and how far from the exit it chose."""
-        actor = sample["ai"]["actors"][str(rebel)]
-        hint = actor["class"]["Humanoid"]["actbusy"]["hint"]
-        out = hint is not None and hint["exit"]
-        return out, math.dist(actor["origin"], hint["origin"]) if out else math.inf
+    """Each leaves its bench on foot and is gone at the end, last seen at an exit. They get up at
+    random times, so one may have left before the first look: then only its end is seen."""
+    def exit_of(sample: dict, rebel: int) -> list | None:
+        """The exit it is on its way to. It gives the exit back when it goes."""
+        hint = sample["ai"]["actors"][str(rebel)]["class"]["Humanoid"]["actbusy"]["hint"]
+        return hint["origin"] if hint is not None and hint["exit"] else None
 
-    walking = set()
+    walking, exits = set(), []
     for label in ("walking_early", "walking", "walking_late"):
         sample = run.sample(label)["gameplay"]
+        exits += [place for rebel in seats if (place := exit_of(sample, rebel))]
         walking |= {a["entity"] for a in sample["animations"]
                     if a["entity"] in seats and a["clip_loaded"] and "walk" in a["animation"]
-                    and leaves(sample, a["entity"])[0] and math.dist(a["origin"], seats[a["entity"]]) > 100}
+                    and exit_of(sample, a["entity"]) and math.dist(a["origin"], seats[a["entity"]]) > 100}
     holds("a rebel is seen walking from its bench toward an authored exit", walking, sorted(walking))
     end = run.sample("departed")["gameplay"]
     visible = {animation["entity"] for animation in end["animations"]}
-    departed = {rebel for rebel in seats if leaves(end, rebel)[1] < 64 and rebel not in visible}
+    departed = {rebel for rebel in seats if rebel not in visible
+                and any(math.dist(end["ai"]["actors"][str(rebel)]["origin"], place) < 64 for place in exits)}
     holds("both rebels leave the map through the citizen goal",
           departed == set(seats), sorted(departed))
 
@@ -2627,18 +2628,22 @@ GAMEPLAY_CHECKS: dict[str, Callable[[Run], None]] = {
 
 # What a physics fixture is about: where its body, or its grenade, is at a label. The distance
 # allowed is what a player would not notice, so another order of contacts does not fail it.
-# (label, entity or "grenade", place, distance allowed, side up: "up", "flat" either way, or "")
+# (label, entity or "grenade", place, distance allowed, side up: "up", "flat" either way, "side", or "")
 RESTS = {
-    "bevy-crate-drop-rest": [("t150", 715, (-3300, -2480, 72), 4, "up"), ("t300", 715, (-3300, -2480, 72), 4, "up")],
+    # What lands flat is thrown aside by its corners: this crate went 10 units from a fall of 105 in retail.
+    "bevy-crate-drop-rest": [("t150", 715, (-3300, -2480, 72), 8, "up"), ("t300", 715, (-3300, -2480, 72), 8, "up")],
     "bevy-crate-on-box-stack": [("t310", 715, (-3357, -2597, 96), 4, "up")],
     "bevy-pallet-on-npc-hull": [("t460", 882, (-2935, -4360, 77), 4, "up")],
     "bevy-pallet-tips-off-npc-hull": [("t460", 882, (-2858, -4370, 0), 24, "flat")],
     "bevy-pallet-launched-into-wall": [("t90", 327, (-3409, -2565, 99), 16, "")],
     "bevy-physcannon-pallet": [("aim", 882, (-3039, -4593, 33), 4, ""), ("end", 882, (-2867, -3433, 0), 100, "flat")],
-    "bevy-physcannon-props": [("held-up", 700, (-3530, -2161, 148), 40, ""), ("end", 700, (-3823, -2552, 68), 80, "flat")],
+    # The box then breaks at the wall it is launched into, at (-3728, -2587, 91) in retail.
+    "bevy-physcannon-props": [("held-up", 700, (-3530, -2161, 148), 40, "")],
     "bevy-player-push": [("end", 710, (-3360, -2607, 76), 4, "up")],
-    "bevy-player-walk-into-boxes": [("end", 710, (-3357, -2603, 76), 4, "up")],
-    "bevy-player-on-box": [("end", 710, (-3356, -2596, 76), 4, "up")],
+    "bevy-player-walk-into-boxes": [("end", 710, (-3359, -2602, 76), 6, "up")],
+    # The player steps off its edge. From six starts a few tenths of a unit apart retail's box tipped over
+    # every time and came to rest around here, four times on its side (docs/playtests.md, d1_trainstation_02).
+    "bevy-player-on-box": [("end", 710, (-3353, -2552, 81), 24, "side")],
     "bevy-carry-bottle-shove": [("s280", 701, (-3356, -2496, 79), 6, "")],
     # The blocks of the tic-tac-toe, the seats of the swings and the teeter, the carousel's parts.
     "bevy-playground-constraints": [
@@ -2647,11 +2652,13 @@ RESTS = {
             (130, (-4851, -3492, 20)), (473, (-4440, -4056, 26)), (477, (-4552, -4056, 26)),
             (478, (-4648, -4048, 26)), (683, (-4798, -4010, -2)))],
     # A high throw goes over the roof's edge, a lob lands near, a roll stays on the ground, and a wall
-    # sends the grenade back.
+    # sends the grenade back. The spin is random: ten lobs and ten throws at the wall in retail came to rest
+    # up to 124 and 189 units from these places, but for three and two that flew off much farther. The roll
+    # is as long as retail's and bends less: 62 units beside its end (open, docs/playtests.md "Every map").
     "bevy-frag-high": [("f229", "grenade", (-2369, -2294, 424), 40, ""), ("f259", "grenade", (-2124, -2383, 350), 40, "")],
-    "bevy-frag-lob": [("f319", "grenade", (-2903, -2082, 34), 40, "")],
-    "bevy-frag-roll": [("f220", "grenade", (-2676, -2174, 2), 40, ""), ("f319", "grenade", (-2516, -2254, -2), 60, "")],
-    "bevy-frag-wall": [("f364", "grenade", (-3167, -2005, 66), 40, "")],
+    "bevy-frag-lob": [("f319", "grenade", (-2880, -2110, 40), 130, "")],
+    "bevy-frag-roll": [("f220", "grenade", (-2676, -2174, 2), 40, ""), ("f319", "grenade", (-2516, -2254, -2), 70, "")],
+    "bevy-frag-wall": [("f364", "grenade", (-3130, -1980, 66), 200, "")],
     "bevy-frag-native": [("t070", "grenade", (-2472, -1892, 194), 40, ""), ("t270", "grenade", (-2035, -1797, 34), 60, "")],
 }
 
@@ -2666,7 +2673,8 @@ def misplaced(wanted: list, samples: dict) -> list[str]:
         else:
             found = g.get("watched", {}).get(str(body)) or {}
             origin, up = found.get("origin"), found.get("up")
-        turned = side and up and not (up[2] if side == "up" else abs(up[2])) > 0.95
+        upright = up and {"up": up[2], "flat": abs(up[2]), "side": 1 - abs(up[2])}.get(side, 1)
+        turned = up and not upright > 0.95
         if origin is None or math.dist(origin, place) > distance or turned:
             wrong.append(f"{label}: {body} at {origin}, up {up}, not {place}")
     return wrong

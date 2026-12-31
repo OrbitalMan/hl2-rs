@@ -286,7 +286,9 @@ fn owned_converted_props_fall() {
 #[ignore = "requires an installed owned HL2 copy"]
 fn owned_constrained_things_stay_where_they_were_built() {
     let settles = [
-        ("d1_trainstation_02", "swing_seat_1", 1., 5.),
+        // Their weight hangs under the ropes' ends when they have turned by 8.4 and 2.5 degrees.
+        ("d1_trainstation_02", "swing_seat_1", 1., 9.),
+        ("d1_trainstation_02", "swing_seat_2", 1., 3.),
         // A plank that lies loose on its hinge and a block.
         ("d1_canals_01a", "teeter_totter_plank", 4., 20.),
         ("d1_canals_06", "ballast01", 8., 2.),
@@ -361,4 +363,24 @@ fn owned_breakable_constraints_hold_by_themselves() {
             assert!(broken, "a blow breaks it");
         }
     }
+}
+
+/// d1_trainstation_01's passengers put down cases that a point_template holds until then.
+#[test]
+#[ignore = "requires an installed owned HL2 copy"]
+fn owned_suitcases_appear_asleep() {
+    let mut map = load("d1_trainstation_01");
+    let cases = ["luggage_phys2", "luggage_phys"].map(|name| map.id(name));
+    map.run(5);
+    for template in ["template_luggage_phys2", "template_luggage_phys"] {
+        map.scene.send_named(template, "ForceSpawn", "", 0.);
+    }
+    for _ in 0..60 {
+        map.run(1);
+        for id in cases {
+            let body = map.body(id);
+            assert!(!body.is_enabled() || body.is_sleeping());
+        }
+    }
+    assert!(cases.iter().all(|&id| map.body(id).is_enabled()));
 }

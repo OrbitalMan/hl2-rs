@@ -9,7 +9,7 @@
   "hl2-simulation": {
    "glob imports": 11,
    "mutable statics": 2,
-   "too_many_arguments allowances": 29
+   "too_many_arguments allowances": 27
   },
   "hl2-ui": {
    "glob imports": 4,
@@ -117,8 +117,8 @@
  "files": {
   "crates/hl2-simulation/src/ai/default_schedules.rs": 1247,
   "crates/hl2-simulation/src/ai/runtime.rs": 2079,
-  "crates/hl2-simulation/src/gameplay.rs": 2222,
-  "crates/hl2-simulation/src/physics.rs": 1920,
+  "crates/hl2-simulation/src/gameplay.rs": 2152,
+  "crates/hl2-simulation/src/physics.rs": 1835,
   "crates/hl2-ui/src/gameui/options.rs": 2519,
   "crates/source-ui/src/widgets.rs": 2176
  },
@@ -190,7 +190,7 @@
    106
   ],
   "crates/hl2-simulation/src/physics.rs::add_model_instance": [
-   142
+   133
   ],
   "crates/hl2-simulation/src/projectile_visuals.rs::frame": [
    121
@@ -261,18 +261,18 @@
  },
  "min_tests": {
   "hl2-advanced-options": 63,
-  "hl2-bevy": 628,
+  "hl2-bevy": 629,
   "hl2-debug": 241,
   "hl2-map-edit": 42,
   "hl2-map-extensions": 357,
-  "hl2-simulation": 2066,
+  "hl2-simulation": 2115,
   "hl2-ui": 407,
-  "modkit-core": 143,
-  "source-assets": 211,
+  "modkit-core": 144,
+  "source-assets": 212,
   "source-ui": 174
  },
  "test_files": {
-  "crates/hl2-simulation/src/ai/runtime/tests.rs": 2117,
+  "crates/hl2-simulation/src/ai/runtime/tests.rs": 2032,
   "crates/hl2-ui/src/console/tests.rs": 4458,
   "crates/hl2-ui/src/gameui/options/tests.rs": 2765
  },

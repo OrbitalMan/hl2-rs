@@ -32,6 +32,7 @@ use crate::view_control::angles_toward;
 use crate::weapon_physcannon::NpcPhysgun;
 use glam::Vec3;
 use modkit_core::World;
+use std::collections::BTreeMap;
 
 /// SF_CSCANNER_STRIDER_SCOUT.
 const STRIDER_SCOUT: u32 = 1 << 17;
@@ -114,9 +115,20 @@ fn can_photograph(s: &Scanner, air: &Air, scene: &Scene) -> bool {
         && sight.visible(origin, target, &[air.id, subject])
 }
 
-/// Who a scanner could inspect: the player, and citizens who are still passive.
-fn candidates(world: &World, scene: &Scene, ids: &[usize], player: PlayerState) -> Vec<Candidate> {
+/// Who a scanner could inspect: the player, and citizens who are still passive and whom no scanner
+/// just failed to reach.
+fn candidates(
+    world: &World,
+    scene: &Scene,
+    actors: &BTreeMap<usize, AiActor>,
+    player: PlayerState,
+) -> Vec<Candidate> {
     let precriminal = scene.globals.is_on("gordon_precriminal");
+    let scanners = actors.values().filter_map(|actor| match &actor.class {
+        AiClass::Scanner(s) => Some(&s.unreached),
+        _ => None,
+    });
+    let unreached: Vec<_> = scanners.collect();
     let mut found = Vec::new();
     if !player.dead && !player.noclip {
         found.push(Candidate {
@@ -125,10 +137,12 @@ fn candidates(world: &World, scene: &Scene, ids: &[usize], player: PlayerState) 
             eyes: player.eye(),
         });
     }
-    let citizens = ids.iter().copied().filter(|&id| {
+    let citizens = actors.keys().copied().filter(|&id| {
         let class = world.entities[id].class();
         let alive = !scene.states[id].killed && !scene.states[id].corpse;
-        alive && classify(class, precriminal) == Class::CitizenPassive
+        alive
+            && classify(class, precriminal) == Class::CitizenPassive
+            && !unreached.iter().any(|list| list.holds(id, scene.time))
     });
     found.extend(citizens.map(|id| {
         let feet = scene.states[id].origin;
@@ -473,8 +487,7 @@ impl AiRuntime {
     ) {
         let now = scene.time;
         let held = &self.held_npcs;
-        let actors: Vec<usize> = self.actors.keys().copied().collect();
-        let mut people: Option<Vec<Candidate>> = None;
+        let mut searching = Vec::new();
         let mut strikes = Vec::new();
         let mut flashes = Vec::new();
         for (&id, actor) in self.actors.iter_mut() {
@@ -518,9 +531,7 @@ impl AiRuntime {
                 s.next_steer = now + THINK_INTERVAL;
                 steer(s, &air, scene, state);
                 if s.search_due(now) {
-                    let list =
-                        people.get_or_insert_with(|| candidates(world, scene, &actors, player));
-                    search(s, &air, scene, list);
+                    searching.push(id);
                 }
             }
             if let Some(fade) = flash_on_player(s, &air, scene, player) {
@@ -552,6 +563,31 @@ impl AiRuntime {
             .into_iter()
             .map(|(id, fade)| hit(id, 0., Some(fade)));
         self.player_hits.extend(blinded);
+        self.look_for_people(&searching, (world, physics), scene, player);
+    }
+    /// The scanners with nothing to do look for someone to inspect.
+    fn look_for_people(
+        &mut self,
+        searching: &[usize],
+        (world, physics): (&World, &Physics),
+        scene: &Scene,
+        player: PlayerState,
+    ) {
+        if searching.is_empty() {
+            return;
+        }
+        let people = candidates(world, scene, &self.actors, player);
+        for &id in searching {
+            let air = Air {
+                world,
+                physics,
+                hull: fall_hull(world, id),
+                id,
+            };
+            if let Some(AiClass::Scanner(s)) = self.actors.get_mut(&id).map(|a| &mut a.class) {
+                search(s, &air, scene, &people);
+            }
+        }
     }
     /// The lights of the flashes since the last call.
     pub fn take_scanner_lights(&mut self) -> Vec<Vec3> {
@@ -657,7 +693,16 @@ fn gather(actor: &mut AiActor, world: &World, scene: &Scene, player: &PlayerStat
     };
     s.enemy_at = known;
     s.enemy_eye = enemy.and_then(|e| eyes(world, scene, player, e));
-    s.inspect_at = s.inspect.and_then(|e| eyes(world, scene, player, e));
+    s.inspect_at = s.inspect.and_then(|e| {
+        let at = eyes(world, scene, player, e)?;
+        let lit = s.mode == scanner::Mode::Spot && e != PLAYER;
+        let floor = scene.states.get(e).map_or(at.z, |state| state.origin.z);
+        Some(if lit {
+            inspect::lit_point(at, floor)
+        } else {
+            at
+        })
+    });
     if s.inspect.is_some() && s.inspect_at.is_none() {
         s.inspect = None;
         s.inspect_stalls = 0;
@@ -745,7 +790,10 @@ impl AiRuntime {
             return;
         };
         let mode = match input {
-            "inspecttargetphoto" => Mode::Photo,
+            "inspecttargetphoto" => {
+                s.onward = false;
+                Mode::Photo
+            }
             "inspecttargetspotlight" => Mode::Spot,
             "setfollowtarget" => Mode::Follow,
             "clearfollowtarget" => return s.clear_follow(),

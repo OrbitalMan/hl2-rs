@@ -1602,18 +1602,21 @@ mod tests {
                 0.015,
             );
             physics.tick(0.015);
-            if tick == 60 || tick == 90 {
+            if (60..=90).contains(&tick) {
                 samples.push(projectiles.active[0].clone());
             }
         }
-        for frag in &samples {
+        // One radius and the gap of a resting contact, as the retail game's: 66.0 to 66.2 on such a
+        // floor, but up to 66.9 while it rolls over an edge.
+        samples.sort_by(|a, b| a.position.z.total_cmp(&b.position.z));
+        assert!((samples[15].position.z - 66.15).abs() < 0.3);
+        samples.sort_by(|a, b| a.position.x.total_cmp(&b.position.x));
+        for frag in [&samples[0], &samples[30]] {
             let axis = crate::physics::angles(frag.angles) * Vec3::Z;
-            // Lying on its side: the origin one radius above the floor, long axis flat.
-            assert!((frag.position.z - 65.8).abs() < 0.5, "{}", frag.position);
             assert!(axis.z.abs() < 0.1, "{axis}");
         }
         // Still rolling forward across its axis (native lob: ~150 u/s held after landing).
-        let (a, b) = (&samples[0], &samples[1]);
+        let (a, b) = (&samples[0], &samples[30]);
         assert!(
             b.position.x - a.position.x > 15.,
             "{} {}",

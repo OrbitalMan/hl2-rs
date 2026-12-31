@@ -283,6 +283,7 @@ pub struct Scanner {
     pub next_search: Option<f64>,
     pub only_players: bool,
     pub never_players: bool,
+    pub unreached: inspect::Unreached,
     /// m_bPhotoTaken, and when the next step of a photograph or an attack comes.
     pub photo_taken: bool,
     photo_wait: f64,
@@ -342,6 +343,9 @@ pub struct Scanner {
     engine_share: f32,
     /// SF_NPC_GAG.
     gagged: bool,
+    /// It has flown a patrol to its end, so the next one goes straight on from there
+    /// (m_vLastPatrolDir).
+    pub onward: bool,
     seed: u64,
 }
 impl Scanner {
@@ -734,8 +738,9 @@ impl Scanner {
             None => Failed,
         }
     }
-    fn flight(&self) -> TaskStatus {
+    fn flight(&mut self) -> TaskStatus {
         if self.route.is_empty() && self.corner.is_none() {
+            self.onward |= self.mode == Mode::Patrol && self.inspect.is_none();
             Complete
         } else {
             Running
@@ -862,6 +867,9 @@ impl Behavior for Scanner {
                     (self.inspect_at).and_then(|goal| motor.fly_route(goal, self.tolerance));
                 if route.is_none() {
                     self.inspect_stalls = self.inspect_stalls.saturating_add(1);
+                    if let Some(subject) = self.inspect {
+                        self.unreached.add(subject, ctx.now);
+                    }
                 }
                 self.follow(route)
             }
@@ -875,7 +883,8 @@ impl Behavior for Scanner {
                 Complete
             }
             "TASK_GET_PATH_TO_RANDOM_NODE" => {
-                let route = motor.fly_patrol(argument.number(), &mut self.seed);
+                let length = argument.number();
+                let route = motor.fly_patrol(length, self.onward, &mut self.seed);
                 self.follow(route)
             }
             "TASK_GET_PATH_TO_ENEMY" => {

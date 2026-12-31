@@ -5,18 +5,16 @@
 //! its hull), so the hit moves to where the continued shot meets the prop's front-facing
 //! triangles.
 use crate::physics::RayHit;
-use glam::Vec3;
-use modkit_core::studio_decals::{ray_distance, SkinVertex};
-use modkit_core::World;
+use glam::{Quat, Vec3};
+use modkit_core::decals::DecalVertex;
+use modkit_core::studio_decals::{project, ray_distance, SkinVertex};
+use modkit_core::{Surface, World};
 
 /// fx_impact.cpp: the decal ray runs this far past the trace's end.
 const PAST_HIT: f32 = 8.;
 /// How far in front of the hull hit a drawn face may lie (a mesh poking out of its hull): our
 /// bound, as impacts' STATIC_PROP_GAP.
 const BEFORE_HIT: f32 = 4.;
-/// Static props whose origin is farther than this from the hit are not tested (our bound,
-/// above any HL2 static prop's reach from its origin).
-const NEAR: f32 = 1024.;
 
 fn instance_skin_surfaces(
     world: &World,
@@ -69,36 +67,65 @@ fn instance_ray_hit(
     best
 }
 
-/// `hit` moved onto the drawn triangles of a static prop along `direction`: the nearest
-/// front-facing one from BEFORE_HIT before the hit to PAST_HIT past it, with that triangle's
-/// normal. None when no static prop's mesh lies on that stretch.
-pub fn on_mesh(world: &World, hit: &RayHit, direction: Vec3) -> Option<RayHit> {
-    let direction = direction.normalize_or_zero();
-    if direction == Vec3::ZERO {
-        return None;
-    }
+/// `hit` moved along `direction` to where a mark of half-width `radius` meets the drawn triangles
+/// of the static prop it struck, from BEFORE_HIT before the hit to PAST_HIT past it: where the
+/// shot's own line does, else where the first corner or side of the mark does. With that
+/// triangle's normal; None when no part of the mark reaches the mesh.
+pub fn on_mesh(
+    world: &World,
+    prop_index: usize,
+    hit: &RayHit,
+    (direction, radius): (Vec3, f32),
+) -> Option<RayHit> {
+    let surfaces = instance_skin_surfaces(world, world.model_instances.get(prop_index)?)?;
+    let direction = direction.try_normalize()?;
     let start = hit.position - direction * BEFORE_HIT;
-    let mut best: Option<(f32, Vec3)> = None;
-    let props = world.model_instances.iter().filter(|instance| {
-        instance.entity.is_none()
-            && !instance.background
-            && instance.origin.distance(hit.position) < NEAR
-    });
-    for instance in props {
-        let Some(surfaces) = instance_skin_surfaces(world, instance) else {
-            continue;
-        };
-        if let Some((t, normal)) = instance_ray_hit(&surfaces, start, direction) {
-            if best.is_none_or(|(nearest, _)| t < nearest) {
-                best = Some((t, normal));
-            }
-        }
-    }
-    best.map(|(t, normal)| RayHit {
+    let (u, v) = direction.any_orthonormal_pair();
+    let line =
+        |x: f32, y: f32| instance_ray_hit(&surfaces, start + (u * x + v * y) * radius, direction);
+    let edge = || {
+        let around = (0..8).map(|i| std::f32::consts::FRAC_PI_4 * i as f32);
+        around
+            .filter_map(|angle| line(angle.cos(), angle.sin()))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    line(0., 0.).or_else(edge).map(|(t, normal)| RayHit {
         position: start + direction * t,
         normal,
         ..*hit
     })
+}
+
+/// A mark on the given (surface, triangle) indices of a model turned by `rotation`, shot along
+/// `direction` (retail StudioRender.dll, `studio_decals::project`): over every facet it reaches,
+/// longer the more the surface leans away. `center`, `radius` and the result are the mesh's own.
+pub(crate) fn on_model(
+    surfaces: &[Surface],
+    triangles: impl IntoIterator<Item = (usize, usize)>,
+    (center, rotation, direction, radius): (Vec3, Quat, Vec3, f32),
+) -> Vec<DecalVertex> {
+    let mut marks = Vec::new();
+    for (s, t) in triangles {
+        let surface = &surfaces[s];
+        if surface.background || surface.lightmap.is_some() {
+            continue;
+        }
+        let corners = [0, 1, 2].map(|k| {
+            let bind = surface.vertices[surface.indices[3 * t + k] as usize].position;
+            SkinVertex {
+                posed: rotation * bind,
+                bind,
+                joints: [0; 4],
+                weights: [1., 0., 0., 0.],
+            }
+        });
+        let vertices = project(&corners, &[0, 1, 2], rotation * center, direction, radius);
+        marks.extend(vertices.into_iter().map(|v| DecalVertex {
+            position: v.bind + v.normal * 0.06,
+            uv: v.uv,
+        }));
+    }
+    marks
 }
 
 /// Projects a decal across the static prop `prop_index` along `direction`, snapping the
@@ -108,8 +135,8 @@ pub fn project_on_prop(
     prop_index: usize,
     hit: &RayHit,
     direction: Vec3,
-    (radius, _angle): (f32, f32),
-) -> Option<(Vec3, Vec3, Vec<modkit_core::decals::DecalVertex>)> {
+    radius: f32,
+) -> Option<(Vec3, Vec3, Vec<DecalVertex>)> {
     let instance = world.model_instances.get(prop_index)?;
     let surfaces = instance_skin_surfaces(world, instance)?;
     let dir = direction.normalize_or_zero();
@@ -121,8 +148,8 @@ pub fn project_on_prop(
     };
     let mut vertices = Vec::new();
     for (skin_verts, indices) in &surfaces {
-        for v in modkit_core::studio_decals::project(skin_verts, indices, center, dir, radius) {
-            vertices.push(modkit_core::decals::DecalVertex {
+        for v in project(skin_verts, indices, center, dir, radius) {
+            vertices.push(DecalVertex {
                 position: v.bind + v.normal * 0.15,
                 uv: v.uv,
             });
@@ -144,10 +171,9 @@ impl crate::impacts::Impacts {
         let Some(texture) = self.textures.get(material) else {
             return true;
         };
-        let radius = f32::from(texture.image.width) * texture.scale * 0.5;
-        let angle = (self.created as f32 * 2.399963).rem_euclid(std::f32::consts::TAU);
+        let radius = texture.radius();
         let Some((center, normal, vertices)) =
-            project_on_prop(world, prop_index, hit, direction, (radius, angle))
+            project_on_prop(world, prop_index, hit, direction, radius)
         else {
             return false;
         };
@@ -199,6 +225,37 @@ impl crate::impacts::Impacts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A mark on a model is shot along the ray: on a face that leans 60 degrees away it is twice
+    /// as long, and it runs on over the next facet; its top is up however the model is turned.
+    #[test]
+    fn a_mark_on_a_model_follows_the_shot() {
+        let wall = world(0.).model_assets["tree.mdl#0"].clone();
+        let mark = |rotation: Quat, direction: Vec3| {
+            let shot = (Vec3::ZERO, rotation, direction, 2.);
+            on_model(&wall, [(0, 0), (0, 1)], shot)
+        };
+        let size = |marks: &[DecalVertex], axis: usize| {
+            let at = marks.iter().map(|v| v.position[axis]);
+            at.clone().fold(f32::MIN, f32::max) - at.fold(f32::MAX, f32::min)
+        };
+        let straight = mark(Quat::IDENTITY, Vec3::X);
+        assert!((size(&straight, 1) - 4.).abs() < 0.01 && (size(&straight, 2) - 4.).abs() < 0.01);
+        let slanted = mark(Quat::IDENTITY, Vec3::new(0.5, 0.75_f32.sqrt(), 0.));
+        assert!((size(&slanted, 1) - 8.).abs() < 0.01 && (size(&slanted, 2) - 4.).abs() < 0.01);
+        // Upside down (half a turn about the shot), the texture's top is at the mesh's bottom.
+        for (rotation, up) in [
+            (Quat::IDENTITY, 1.),
+            (Quat::from_rotation_x(std::f32::consts::PI), -1.),
+        ] {
+            let marks = mark(rotation, Vec3::X);
+            let top = marks
+                .iter()
+                .max_by(|a, b| a.uv.y.total_cmp(&b.uv.y))
+                .unwrap();
+            assert!(top.position.z * up > 1.9, "{top:?}");
+        }
+    }
 
     /// A static prop whose drawn face (facing -x, 16 square) stands at `x`.
     fn world(x: f32) -> World {
@@ -253,18 +310,19 @@ mod tests {
             ..Default::default()
         };
         // The face 4 units inside the hull: within the 8 the decal ray runs past the hit.
-        let moved = on_mesh(&world(10.), &hit, Vec3::X).expect("face within reach");
+        let along = (Vec3::X, 2.);
+        let moved = on_mesh(&world(10.), 0, &hit, along).expect("face within reach");
         assert!(moved.position.distance(Vec3::new(10., 1., 2.)) < 1e-4);
         assert!(moved.normal.distance(Vec3::NEG_X) < 1e-4);
         // A face 2 units outside the hull is found too; one 9 units inside is not.
-        assert!(on_mesh(&world(4.), &hit, Vec3::X).is_some());
-        assert!(on_mesh(&world(15.), &hit, Vec3::X).is_none());
+        assert!(on_mesh(&world(4.), 0, &hit, along).is_some());
+        assert!(on_mesh(&world(15.), 0, &hit, along).is_none());
         // Shot from the far side, the face's back is not a front face.
         let behind = RayHit {
             position: Vec3::new(14., 1., 2.),
             ..hit
         };
-        assert!(on_mesh(&world(10.), &behind, Vec3::NEG_X).is_none());
+        assert!(on_mesh(&world(10.), 0, &behind, (Vec3::NEG_X, 2.)).is_none());
     }
 
     #[test]
@@ -318,7 +376,7 @@ mod tests {
             normal: Vec3::NEG_X,
             ..Default::default()
         };
-        let (_, _, verts) = project_on_prop(&world, 0, &hit, Vec3::X, (32., 0.)).unwrap();
+        let (_, _, verts) = project_on_prop(&world, 0, &hit, Vec3::X, 32.).unwrap();
         assert!(
             verts.len() >= 12,
             "expected triangles on both facets: {}",

@@ -1,9 +1,11 @@
-//! Isolated npc_strider decisions for path following, posture, minigun bursts and damage.
-//! See Source SDK `game/server/hl2/npc_strider.cpp`. Callers supply the observations.
-//! World integration, the warp cannon, stomps and navigation off a path remain open.
+//! npc_strider's decisions: path following, posture, minigun bursts and damage. See Source SDK
+//! `game/server/hl2/npc_strider.cpp`. Callers supply the observations: `ai::runtime::striders`
+//! walks them. Enemies, damage in the world, the warp cannon, stomps and navigation off a path
+//! remain open.
 
 pub mod damage;
 pub mod minigun;
+pub mod pack;
 pub mod posture;
 #[cfg(test)]
 mod tests;
@@ -13,7 +15,7 @@ use glam::Vec3;
 use minigun::{Minigun, Target};
 use posture::{Posture, MAX_HEIGHT, MIN_HEIGHT};
 use serde::Serialize;
-use walk::{Gait, Walk};
+use walk::{Gait, Halt, Walk};
 
 pub const CLASS: &str = "npc_strider";
 /// Its attachments: the gun's mount, the gun's mouth and its feet.
@@ -25,6 +27,9 @@ const ALERT: &str = "NPC_Strider.Alert";
 const PAIN: &str = "NPC_Strider.Pain";
 const DEATH: &str = "NPC_Strider.Death";
 const FIRE: &str = "NPC_Strider.FireMinigun";
+/// GetViewOffset while it stands: the mount of its gun hangs 46.4 units under the installed model's
+/// origin at a height of 500, and it stands 10 lower.
+pub const EYE_HEIGHT: f32 = -56.4;
 const FOOTSTEP: &str = "NPC_Strider.Footstep";
 const WHOOSH: &str = "NPC_Strider.Whoosh";
 const CREAK: &str = "NPC_Strider.Creak";
@@ -98,6 +103,7 @@ pub struct Strider {
     pub gun: Minigun,
     pub walk: Option<Walk>,
     pub gait: Gait,
+    pub halt: Halt,
     pub body: Body,
     pub enemy: Option<usize>,
     /// SetTargetPath's name until it is on that path.
@@ -112,6 +118,8 @@ pub struct Strider {
     last_alert: f64,
     playing: &'static str,
     pub smoking: bool,
+    /// Spawn has put it at its height over the ground.
+    pub stands: bool,
 }
 
 impl Strider {
@@ -121,6 +129,7 @@ impl Strider {
             gun: Minigun::new(now),
             walk: None,
             gait: Gait::default(),
+            halt: Halt::default(),
             body: Body::Free,
             enemy: None,
             path: None,
@@ -132,7 +141,13 @@ impl Strider {
             last_alert: f64::MIN,
             playing: "",
             smoking: false,
+            stands: false,
         }
+    }
+
+    /// Neither crouching nor standing up, for which it stops.
+    pub fn free(&self) -> bool {
+        self.body == Body::Free
     }
 
     /// The map's inputs, lowercased. False for one it does not know.
@@ -250,7 +265,7 @@ impl Strider {
         if self.body != Body::Free {
             return;
         }
-        let wanted = if self.walk.is_some() {
+        let wanted = if self.walk.is_some() && !self.halt.stands() {
             "ACT_WALK"
         } else {
             "ACT_IDLE"

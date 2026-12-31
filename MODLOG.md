@@ -1,5 +1,64 @@
 # MODLOG
 
+## 2026-12-31 - Merge `main` past `ac0d5d48` (`34d1355d`) into the map extension branch
+
+- Agent/model: OpenCode, `opencode/muse-ember-1.1-free`. No subagents.
+- Changed:
+  - Merged `main` at `34d1355d` (23 commits, sessions 100 to 102), by the owner's decision, in a separate
+    worktree with `merge.conflictStyle=zdiff3`. Only `main` was named; the research branch (36
+    documentation commits past `main`) stays unmerged.
+  - From `main`: physics impacts solved one at a time with each body's own inertia (the pane second-hit
+    guess and the deleted `panes.rs`/`halo_visibility.rs` go with it), flat landings tipping over, a
+    rolling grenade judged by its median height, suitcases sleeping, NPC clip brushes blocking again,
+    waiting spots learning of a removed user, marks picked at random, people walking on under their
+    scene's animation and forgetting old pushes, striders walking their paths with scanner level and
+    halting before flyers, patrol scanners keeping their direction, idle actors starting their act-busy
+    goal at once and in the same think, marks on models along the shot with blood passing movable props,
+    screen fades drawn before bloom and exposure, and the shared replay outcomes.
+  - Ownership resolutions (7 conflicted files):
+    - Act-busy enable: this branch's path-failure reset and failed-hint cooldown (`path_failures`,
+      `failed_hints`) compose with `main`'s same-tick search for idle actors (the `npc` argument).
+    - Scanner gather: `main`'s lit inspect point in Spot mode composes with this branch's clearing of a
+      dead or removed inspect target (stalls and route too).
+    - Scanner path task: this branch's stall count composes with `main`'s per-subject `unreached` record.
+    - Push test: `main`'s scene-push test is adapted to this branch's superset API (`note_pushes` takes
+      the controller, `take_push` answers pushed and give-way).
+    - `docs/retail-differences.md`: the physics-impacts row added last merge now reads implemented
+      (partial), with the remaining old-way impacts named.
+  - Trap check against both parents: input handlers (130), console names (136) and class strings (290)
+    are exact unions, nothing lost or registered twice, fixed-tick systems unchanged; 4376 unique test
+    names in the parents, five that vanished are renamed equivalents or deleted-by-design logic
+    (`a_brush_entity_of_npc_clip_blocks_npcs_and_not_the_player` supersedes the clip test,
+    `authored_hdr_glow_reuses_visibility_between_ticks` covers the halo fade,
+    `a_flat_mark_reaches_only_what_lies_in_its_plane` keeps the decal touches half,
+    `minimum_uses_render_height_and_preserves_depth` keeps the proxy-nearer-by-radius half, and
+    `new_corner` went with `panes.rs` in the sequential impacts solver, whose television-hit test
+    covers the pane's three hits). O56 and `skip_covered_outputs` intact. Baseline regenerated
+    (tightenings only, plus merged test minimums).
+- Why: owner requested merging upstream `main` again after the review found this branch 23 commits
+  behind, with sessions 101-102 in exactly the physics and station areas this branch must not rebuild.
+- Tested how (Apple M1 Pro, macOS): bottom-up `cargo check --tests` per crate; crate suites
+  (`hl2-simulation` 2115, `hl2-bevy` 629, `modkit-core`+`source-assets` 356 passed); owned-file tests
+  (`hl2-simulation owned_` 123 passed with 1 failure below, `hl2-bevy` static decals 2 passed); packaged
+  replays at `JOBS=1` (114 checks, 108 pass, 6 fail below); all 13 `hl2-map-extensions` live game-test
+  suites pass, one lamp picture looked at; Windows-target Clippy passes; full workspace validation
+  passes (4379 tests, architecture, isolation).
+  Frame times at maxed Retina (3456x2168, 4x MSAA, full HDR, uncapped, owner's settings with vsync off,
+  warmup then two alternating runs a side): static spawn (`quiet.json`) `6.61 -> 6.58 ms`, unchanged;
+  `mixed-crowd.json` `11.29 -> 11.59 ms`, the rise in the fixed step (5.19 -> 5.43 ms) with
+  `render_graph` identical (3.91 ms) — the sequential impacts solver and same-think act-busy starts.
+- Result: the branch carries sessions 100 to 102 with the extension, drone, demo and live-swap work
+  intact; the only red checks are the two pre-existing upstream ones below, byte-identical without
+  this branch's changes.
+- Still broken or not tested: on this machine six replay checks (`airboat`, `frag-wall`,
+  `physcannon-pallet`, `physcannon-props`, `player-on-box`, `player-walk-into-boxes`) fail against
+  `main`'s expected outcomes, and the owned airboat test fails (`way > 3000`): all six and the airboat
+  test fail identically on `main` at `34d1355d` alone here (spot-checked diffs byte-identical), so the
+  new impacts solver diverges from the Windows-recorded outcomes on this host; upstream's to look at,
+  and re-recording here would break their recording. Windows and Linux at run time are **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: play `d1_trainstation_03` onwards map by map (docs/playtests.md "Maps").
+
 ## 2026-12-30 - Merge `main` past `e820a170` (`ac0d5d48`) into the map extension branch
 
 - Agent/model: OpenCode, `opencode/muse-ember-1.1-free`. No subagents.
@@ -1393,6 +1452,199 @@
 - Still broken or not tested: Windows and Linux, and the flashlight shadow of a face that moves, are **not tested** (the replay of that shadow has a masked Metrocop). The other measures of O49 were not run (see its row).
 - Plugin rules read: yes; exceptions: none.
 - Next: O49, the texture upload after the install (80 to 93 ms, traced), then Bevy's own pipelines.
+
+## 2026-12-31 - Session 102, stations 01 and 02 against retail: a box underfoot, striders, officers, marks, fades
+
+- **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
+- **Changed** — A light body between the walker's feet and the floor is pulled along by his feet (`physics/player_shadow/underfoot.rs`),
+  free bodies keep their spin, and a first touch is an impact. Striders stand before a flyer and look again; patrols of
+  scanners keep their direction. An act-busy goal that starts frees idle actors, who search in the same think. Marks on
+  models and static props are shot along the ray and take the depth where the mark meets the mesh; blood passes
+  movable props to the brush behind (`gameplay/bleed.rs`). Screen fades and damage flashes are drawn into the frame after the
+  view model, before bloom and exposure (`bloom/frame_fade.rs`).
+- **Why** — Differences of `d1_trainstation_01` and `_02` measured beside the retail game. Source SDK `view_scene`/`viewrender.cpp`
+  (fades), `baseentity.cpp` TraceBleed, `fx_impact.cpp`, `ai_behavior_actbusy.cpp`, `ai_basenpc_physicsflyer.cpp`,
+  `npc_scanner.cpp`; the friction rule and the rule for marks on models by private review.
+- **Tested how** — Unit tests for each. The box: six starts of a walk in both games, positions and angles per tick. The photo:
+  staged in both games, screen levels over time. Officers: their stops in the packaged game beside four recordings. Marks:
+  one shot at the same bin in both games, straight and at a glance. Use: both games asked the same people. On the final code all 4236 tests, strict Clippy and the owned-file tests of the changed modules. Replays one at a time with
+  the package of 79d538a0: all 9 walks, 34 menu checks and 71 gameplay checks pass, after 54 changed outcomes were
+  reviewed: in 36 only another passer-by goes through the turnstile of 02 first, because the officers' early search shifts
+  the random picks of exit points; the others by the box, impacts and a bottle that breaks.
+- **Result** — The box tips in 5 of 6 starts (retail 6 of 6; before 0 of 7). The photo's white holds for 1.0 s in both and
+  fades within 4 to 11 levels. The plaza's officers walk from the start and take the same two spots as in retail, after 7.8 and 20.6 s (packaged). People answer Use with the
+  same lines. Physics costs the same (`player-on-box` 0.36 and 0.37 ms a step, the walk into the
+  boxes 0.31 and 0.31). The whole step rose from 1.69 to 1.80 and from 1.62 to 1.69 ms there, and on 01 from 3.7 to 4.1 with
+  single runs between 3.7 and 4.7 (medians, Ryzen 7 3700X, RTX 3070, 5 and 3 runs of each build in turn). More people walk in
+  the first seconds; whether that is all of it was not looked for.
+- **Still broken or not tested** — The box comes 5 ticks late, does not spring back and does not turn; pallets and flat props
+  under a walker, black fades and damage flashes beside retail are **not tested**. The trash can the player throws leaves his
+  hand flatter and slower than retail's. A rolled grenade is as long under way as retail's now, but bends less and ends 62
+  units beside it (37 before). On 01 a bottle slides off its drum when the map starts, as before, and now breaks. The disc on the teleporter's hull in 05 is dark. People's eyes are 64 units high
+  for all models. World surfaces behind the sky are drawn with their material (seen from the intro's train only).
+- **Next** — Eye heights by model, lamps tested against the light cell's box as in retail, then the open points of 03 to 06.
+
+## 2026-12-30 - Session 101, the strider of d1_trainstation_02 walks down its street
+
+- **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
+- **Changed** — Striders have a stage beside the schedule actors (`ai/runtime/striders.rs`): 490 units over the ground, along
+  the path_corners an `aiscripted_schedule` names, with walk, footsteps, creaks, dust and a shaking ground. A walk mixed of
+  animations of different lengths goes round at their mean rate (`Clip::duration_at`, used by striders only). The replay of
+  a player who steps off a box no longer asks for the box to lie on its side.
+- **Why** — `npc_strider` was no actor: its order was given again every second for nothing, and it stood at its spawn with
+  its escort scanner. Source SDK `npc_strider.cpp` (spawn height, path, feet) and `Studio_CPS`. The box: see below.
+- **Tested how** — Unit tests (path, height, steps in every round, the mixture's length); the route walk of the map with its
+  sounds and the times at the corners beside a retail recording of the same walk; pictures from the street. All replays with
+  the packaged build of 28521e1b, three at a time.
+- **Result** — The stretches between its corners take 5.2, 8.3, 7.6 and 7.4 s, retail's 5.1, 8.3, 7.6 and 7.1. Three steps
+  take 2.87 s, retail's 2.86. The first try took the low walk's 1.3 s: the legs went twice too fast. The scanner follows
+  level with its body (`ai_hull::eye_height`: a strider's eyes hang 56 units under its origin), retail's 5 to 15 units over
+  it; at first it flew 125 over it. The route walk's own check found the strider's sounds missing from what a map loads.
+  Of 114 replays, 111 passed. `player-on-box`: the box fell back upright instead of tipping over. That is no change of this
+  session: with starts a few tenths of a unit apart the released build tips it in 1 of 7, this one in 0 of 7, so the check
+  had passed by luck. The same starts in the retail game: 3 of 5 tip, 2 stand. `walk_d1_canals_01`: the player died in a fight, as in some runs of the released build.
+  `background_fov` fails among three jobs. With the package of the final code all 114 pass; `test_manhacks` failed once
+  while the PC also compiled and passed alone. A step of the game costs what it did: 1.26 ms, with
+  session 100's code 1.31; physics 0.25, before 0.26 (`player-on-box`, Ryzen 7 3700X, RTX 3070, 8 runs of each build in
+  turn). Session 100's impacts one at a time had raised the physics there from 0.22 to 0.26 ms. The cost while a strider
+  walks: **not tested**.
+- **Still broken or not tested** — Retail's box slides 4 to 8 units along under the walking player before it tips; ours
+  hardly moves. The strider has no enemy, does not shoot and cannot be hurt. In retail's recording it stood 4.6 s at its
+  second corner without a way on; ours walks on. Its dust and shaking ground were not compared, and its feet are not
+  fitted to the ground.
+- **Next** — The box under the player's feet, then the open points of 03 to 06 (docs/playtests.md "Maps").
+
+## 2026-12-30 - Session 101, people keep walking while their scene plays an animation
+
+- **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
+- **Changed** — A scene's animation no longer takes its actor from the walk of the same scene (`Scene::posing_scene`):
+  he goes on and shows the animation once he stands. A scanner's spotlight aims three quarters of the way up a citizen,
+  its camera at the eyes as before. A push by the player during a scene is forgotten (`Pushes::forget`). The walk of
+  `d1_trainstation_03` no longer waits for a break-in that is over.
+- **Why** — In the raid on `d1_trainstation_03` the first runner stopped halfway, where his scene's fear animation
+  began, and was beaten there; retail's runs on to the far room. Source SDK `CBaseFlex::ProcessSequenceSceneEvent`
+  fades the animation out for one who moves; `CNPC_CScanner::InspectTargetPosition` has the scanner's rule. In the lift
+  of `d1_trainstation_04` Alyx stepped aside for a player who had touched her nine seconds before, while a scene moved
+  her; `CAI_BaseNPC::ClearTransientConditions` lets go of a push at the end of every think, in a scene too.
+- **Tested how** — Unit tests for all three; the raid and the lift beside retail's recordings of 2026-12-24; route walks
+  of all station maps, `d1_canals_01` and `ep1_citadel_00` at eight times the speed.
+- **Result** — The runner reaches (-4002, -4135) 5.2 s after the raid begins and (-4448, -4128) after 9 s, and his scene
+  sends him to hide after 10.4 s, retail's after 12.2 s: there somebody holds him up for 1.3 s at the first corner.
+  Alyx stands still in the lift all the way down, as in retail. 01 to 06 reach their exits. `ep1_citadel_00` does again,
+  four runs of four, and is off `walks.UNFINISHED`. `d1_canals_01` arrives in 3 of 6 runs of today's builds and in 2 of
+  3 of the released one: the fights differ from run to run, and these runs are too few to tell the builds apart.
+- **Still broken or not tested** — The strider of `d1_trainstation_02` stands at its spawn (docs/playtests.md "Maps").
+- **Next** — The strider, then the open points of 04 to 06.
+
+## 2026-12-30 - Session 101, stations 01 and 02 against retail: suitcases, clip brushes, doors, scanner, lamp halos, blood
+
+- **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
+- **Changed** — (1) A map object that starts asleep stays untouched until something reaches it (`physics/rest.rs`).
+  (2) An NPC removed at its waiting spot tells the spot, which fires `OnNPCStoppedUsing` and is free again. (3) The halo
+  at the start of a light beam is as bright as the share of it in the open (`projectile_visuals/halos.rs`), the glow
+  depth pass runs for it as well. (4) A scanner that finds no way to a citizen leaves that one alone for five seconds;
+  routes of flyers begin and end at a node in clear view. (5) A brush entity of NPC clip stops NPCs and flyers, except
+  the classes it names; those lists count for actors moved by a scene too. (6) A walk leads only to doors that will
+  open, and around the others. (7) A loose body that only touches the player no longer holds him, as for NPCs since
+  session 100. (8) Marks of blood and bullets are picked at random from their group.
+- **Why** — Each differed from retail on the walks through `d1_trainstation_01` and `_02`; docs/DESIGN.md "What sleeps,
+  what stops people and how far a scanner goes (2026-12-30)" and docs/playtests.md "Maps" name the places. Fault (5)
+  dates from 2026-11-18, when NPC traces began to skip every brush of NPC clip.
+- **Tested how** — New unit tests for each, tests on the installed maps for the suitcases, the girl behind the fence,
+  Barney's hallway and the station boxes. Walks through the six station maps and the first two canal maps with the
+  packaged build. The scanner, the waiting spots and the suitcases beside retail's recorded walk; blood, two retail
+  shots against one of ours on the same wall; the walk past the second box twice in retail.
+- **Result** — The suitcases, the waiting spots and the scanner's six failed tries come at retail's moments. The blood
+  leaves 0.56/0.33/0.32 of the wall's red, green and blue; retail's two shots 0.54/0.30/0.29 and 0.50/0.24/0.23, ours
+  before 0.34/0.15/0.15. The player walked past the second box 121 times without sticking (19 times before). All six
+  station maps are walked to their exits. 4220 tests, strict Clippy, formatting and architecture pass. Of 71 gameplay
+  replays four came out differently: three where the player walks against or stands on boxes, now on retail's path
+  over the suitcase, and `test_manhacks`, whose check asked a rebel who had left for his exit.
+- **Still broken or not tested** — A sleeping prop on a lift that leaves stays in the air; retail there is **not
+  tested**. Marks on walls darker than the middle are still a little too dark. The eye height of people is 64 units for
+  everybody. The scanner's photo was not laid beside retail's.
+- **Next** — The first runner of the raid on `d1_trainstation_03`, then the other open points of 03 to 06.
+
+## 2026-12-30 - Session 101, the Episode One walk waits until Half-Life 2 is finished
+
+- **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
+- **Changed** — `ep1_citadel_00` stands in `walks.UNFINISHED` with its reason, and as a gap in docs/playtests.md,
+  docs/retail-differences.md and the open list of STATUS.md. No code.
+- **Why** — Its walk ends on the ledge with the impacts of session 100 (6 of 6 runs) and kept them out of `main`. The
+  owner: Episode One is too far off while Half-Life 2 is not finished; record it and leave it for later.
+- **Tested how** — `python3 -m unittest discover -s scripts/checks`, the architecture check. The walk itself was not run
+  again: the six runs of session 100 are of the same code.
+- **Result** — The suite names the place where this walk ends instead of failing for it, and fails once the walk reaches
+  its exit again. Session 100's physics goes into `main`.
+- **Still broken or not tested** — How far the punted car flies in retail.
+- **Next** — The open points of `d1_trainstation_01`.
+
+## 2026-12-30 - Session 100, a prop that leans on somebody no longer holds them; station 01 walked in both games
+
+- **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
+- **Changed** — For the move of an NPC a loose body counts as solid at the start only when it reaches a quarter of a
+  unit into the hull (`TOUCH` in `physics_npc_trace.rs`). Walls, doors and whatever else never gives way stay strict.
+- **Why** — On the walk through `d1_trainstation_01` the luggage cop stepped against the suitcase a passenger had put
+  down and stood there, 18 units above the floor, until the map ended. In retail he walks on to his post. The solver
+  leaves resting contacts overlapping by up to 0.04 units where retail's keep a gap, and the trace took any overlap as
+  a start inside something. Every prop at rest against an NPC could do this, before the new impacts as well.
+- **Tested how** — A new test with a box of one and of two pieces: free away from it and along it, blocked into it,
+  held when it is deep inside or fixed. The map played from start to exit by the same route in both games: retail
+  recorded as a demo, ours with the packaged build at five times the speed. Compared from their logs: everybody in
+  view, the map's inputs and outputs, and the sounds.
+- **Result** — The cop reaches (-3936, -2304), retail's post. 34 of the 36 people, animals and machines the retail
+  player had in view are in ours at their places; the other two are paired by hand (the vortigaunt, the scanner, which
+  chooses its targets by chance). 712 of 735 events match; most others are picks by chance. All 71 gameplay replays keep
+  their outcomes with it, 33 of 34 UI replays pass among three jobs and `background_fov` alone, 8 of 9 route walks
+  reach their exit. `ep1_citadel_00` fails every time since the new impacts (6 of 6; the build before them reached the
+  exit in 3 of 7): the car the player punts off a ledge stays on it, and he steps into the shaft beside it. One or two
+  more punts in the route did not help. The work stays out of `main` until this is settled. 4206 tests, strict Clippy, formatting and architecture pass. Ten pictures compared with
+  the build before the impacts show only the gun's sway and one picture that varies between any two runs. On hosted
+  machines the Windows job of d1121423 passed and its macOS job failed in one test, whose limit on a rolling
+  grenade's height was corrected; the run on this commit was still going when this was written.
+- **Still broken or not tested** — A suitcase made by a `point_template` with "start asleep" wakes at once and removes
+  the hidden wall that leads people round it: the first one 0.4 s before retail's, the second never wakes there. An
+  NPC removed while using a waiting spot does not tell the spot. Our walk's frames were laid beside older key pictures
+  of retail for 20 steps from the platform to the reveal: only the corridor behind Barney's door differs, brighter and
+  hazier in ours. The steps after the reveal were not looked at. The player's own trace has the same strict start as the NPC's had, perhaps the cause of the stuck player beside the
+  second box of `d1_trainstation_02`; **not tested**.
+- **Next** — The car on the ledge in `ep1_citadel_00`, then these, then 02 to 06.
+
+## 2026-12-30 - Session 100, impacts one at a time and the bodies' own inertia
+
+- **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
+- **Changed** — An impact of a physics object is solved by itself, at its own moment inside the step and with the
+  law read off three recorded retail hits (`physics/impacts*`, docs/DESIGN.md "Impacts one at a time"). Each is one
+  event with its own speed, place, moment and velocities. The guess at a pane's second hit and the fitted brake of
+  thrown grenades are gone. A map's props turn with the inertia stored in their collision file. Doors, windows and
+  platforms have the surface their model was compiled with. A prop's `overridescript` and the `drag` key are read.
+  After each impact the nearest place of the two shapes is looked up again and the spin limited as in retail, so that
+  a barrel landing flat is thrown over.
+- **Why** — The television thrown at the window of `d1_trainstation_03` met the pane twice in two steps where retail
+  told of three hits within 5 ms, and spun otherwise after each. The causes were general: Rapier solves all contacts
+  of a step together and softly, the inertia came from the solid shape, brush entities had friction 0.8 and no
+  elasticity, and no override of a map was read.
+- **Tested how** — On Windows (Ryzen 7 3700X, RTX 3070), with the packaged build of d1121423: all gameplay and UI
+  replays three at a time (`JOBS=3 python3 scripts/checks/replays.py`), the changed ones again alone. Beside retail,
+  recorded today from the owned game: a can, a barrel, a crate, two cardboard boxes and a plastic crate dropped upright;
+  the player stepping off a box; a box launched at a wall with the gravity gun; ten grenade lobs and ten throws at a
+  wall. The step's cost with `benchmark_station02_physics_step`, old and new in turn (docs/performance.md).
+- **Result** — The television's three hits, the landings and the grenades match as docs/DESIGN.md says. 17 of 71
+  gameplay replays had other outcomes, each for one of these reasons, and were recorded again. A box launched at a wall
+  breaks there, as in retail (5 units from the same place); it survived before. A box whose edge the player steps off
+  ends on its side, as in retail; it fell back before. What lands flat slides aside by some units, as in retail. Thrown
+  grenades lie elsewhere, within the spread of retail's ten throws, so their checks allow that spread now. A bottle on
+  a barrel in `d1_trainstation_01` falls a few seconds later than before; retail's bottle was not seen. The airboat
+  stops 7 units earlier with its hull's own inertia; **not tested** in retail. `background_fov` failed among three jobs
+  and passed alone. Eight of the nine route walks reach their exit; on `ep1_citadel_00` the player dies at step 72
+  beside the wreck, as in some runs of older builds. An average step costs 0.205 ms instead of 0.183 with 65 bodies
+  awake.
+- **Still broken or not tested** — What a constraint holds, vehicles, ragdolls and the player's own body still take
+  hits the old way. A barrel pushed on foot still falls behind retail's by up to 30 units. The player can get
+  stuck for up to 44 ticks beside the second box at the start of `d1_trainstation_02` (19 of 121 slightly
+  different walks, the same before this change); retail there is **not tested**. `phys_magnet`, the only other
+  user of an override, is not built. The owner's three questions about the television stay open for him to close.
+- **Next** — The six station maps from start to exit in both games, beginning with 01.
 
 ## 2026-12-29 - Session 93, verify the host and the retained replay evidence
 

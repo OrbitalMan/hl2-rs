@@ -161,6 +161,24 @@ impl Scene {
             .collect()
     }
 
+    /// The same for a sequence that goes round: its events come again in every round.
+    pub fn ai_events_of_rounds(
+        &self,
+        world: &World,
+        id: usize,
+        (from, to): (f64, f64),
+    ) -> Vec<(String, i32)> {
+        let length = f64::from(self.ai_sequence_duration(world, id));
+        let Some(state) = self.states.get(id).filter(|_| length > 0.) else {
+            return Vec::new();
+        };
+        let round = |at: f64| ((at - state.animation_started) / length).floor().max(0.) as u32;
+        let rounds = (round(from)..=round(to)).map(|n| f64::from(n) * length);
+        rounds
+            .flat_map(|before| self.ai_events(world, id, from - before, to - before))
+            .collect()
+    }
+
     /// SequenceDuration of the actor's current sequence (0 without a clip).
     pub fn ai_sequence_duration(&self, world: &World, id: usize) -> f32 {
         world
@@ -217,12 +235,14 @@ impl Scene {
         }
     }
 
-    pub fn body_sequence_owner(&self, id: usize) -> Option<usize> {
-        self.states
-            .get(id)?
-            .scene_animation
-            .as_ref()
-            .map(|s| s.owner)
+    /// The scene whose animation keeps the actor on its place. While the actor still walks for that
+    /// scene it goes on, and shows the animation once it is there
+    /// (CBaseFlex::ProcessSequenceSceneEvent fades it out for one who moves).
+    pub fn posing_scene(&self, id: usize) -> Option<usize> {
+        let owner = self.states.get(id)?.scene_animation.as_ref()?.owner;
+        let mut walks = self.movement_ready.iter();
+        let walking = walks.any(|(k, w)| (k.actor, k.scene) == (id, owner) && !w.arrived);
+        (!walking).then_some(owner)
     }
 
     /// The activity of the actor's current sequence, ACT_IDLE when it has none

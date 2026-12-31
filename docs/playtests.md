@@ -57,8 +57,11 @@ No map is finished today.
 - `func_areaportal` Open and Close and `logic_autosave` Save do nothing: say of each whether a player can notice.
 - Check again: an NPC takes up its idle 0.1 to 0.2 s late after a script; a used prop door starts at once, in retail
   0.2 s after its handle; a Combine camera's eye glows about seven times too weakly; blood marks are about 1.2 times too
-  large; a pushed barrel falls 20 units behind the native one in four seconds, a rolled grenade lies 36 units off.
-- Never compared: gestures, captions, fades and shakes.
+  large; a pushed barrel falls 4 to 31 units behind the native one in four seconds, by how it starts; a rolled grenade
+  lies 13 to 62 units off: since free bodies keep their spin (2026-12-31) the recorded roll is as long as retail's, but
+  bends less.
+- Never compared: gestures, captions, shakes. The white fade of a scanner's photo is compared since 2026-12-31 (01); black
+  fades and the flashes of hurt players go the same way since then and are **not compared**.
 
 **d1_trainstation_01**
 
@@ -68,36 +71,77 @@ No map is finished today.
   or weapon direction. The report's `blink` fields belong to cameras. Neither the
   cop's aim nor the passengers' eyelids can be judged from these samples.
 - Barney's helmet: two faults fixed, compared with retail on 2026-12-29: the same.
-- The flight of `trainstation_scanner_1` and the police of `cop_spawner_1` were never looked at.
-- What the passengers say and do on Use was never compared.
-- The cop who points his gun at the player (`AI_AIM`) is built, not compared.
-- Check again: Kleiner stands 4 units too high on Barney's screen until he walks; the corridor behind Barney's door is
-  very bright.
+- Played from start to exit in both games on 2026-12-30 and compared from the logs. Of 36 actors in the retail player's
+  view all are in ours, and those who stand do so on the same places. 712 of 735 events match, most others are picks
+  by chance (which spot the vortigaunt sweeps, which passer-by comes). Our frames look like retail's older key pictures
+  at 20 steps from the platform to the reveal, except for the corridor below; the steps after it are **not compared**.
+- The luggage cop stuck at the suitcase: fixed that day, he walks to retail's post.
+- Suitcases put down by the passengers, waiting spots left by removed passengers: fixed on 2026-12-30, the events come as
+  in retail's log.
+- `train_platform_scanner` tries in vain to reach the girl behind the fence, six times, at retail's moments: a brush of
+  NPC clip stops it. Until 2026-12-30 ours flew through such brushes and photographed her.
+- The scanner's photo beside retail's (2026-12-31, staged in both games): the same sound; the screen is fully white for
+  1.0 s in both, then fades within 4 to 11 levels of retail's. Before that day ours laid the white over the finished picture
+  after bloom and exposure. The striders do not hear of the photographed target in ours.
+- People's eyes are 64 units above the floor in ours for everybody, 70 to 73 by the installed models when nobody sees
+  them; the difference is small and has shown no effect.
+- `trainstation_scanner_1` and `_2` are templates nobody makes, and `cop_spawner_1` starts disabled with nothing to
+  enable it: neither appears in retail.
+- What people say on Use is the same (2026-12-31, both games asked at the same places): the girl at the fence
+  `cit_fence_woods`, the man on the bench `cit_nerve`, the first passenger `cit_breenagain` and then `cit_tooloud`; the
+  second passenger answers nothing while he is in a scene. The two at the clock and the queue were not standing yet.
+- The camera on the ceiling of Barney's room sweeps through the same poses; two stills differ by their moment only.
+- Seen from the intro's train at (-6637, -6086, 76), where no player can stand, a black patch shows on the far screen: a
+  wall of black behind the sky, 6,660 to 9,200 units off, drawn because its whole material is one draw. Retail leaves out
+  what no visible leaf holds. **Open**, planned as a split by islands of visibility.
+- The cop who points his gun (`AI_AIM`, luggage scene): retail's recording has his `aim_yaw` swing between 0.32 and 0.53 of
+  its range for 0.8 s and then fall back by a fifth every 0.105 s. Ours is built after the same rule; its numbers in the
+  scene are **not compared**.
+- Where the loose things of the map come to rest (2026-12-31, physics alone for 4.5 s against the places in retail's recording):
+  102 of 123 lie within one unit of retail's, 111 within three, 118 within ten. **Open:** the bottle on the oil drum behind
+  Barney's room (entity 869) slides over the rim one second after the map starts and breaks; retail's stays on the drum. The
+  drum drops by a unit and rocks, and its top throws the bottle. A can (220), a carton (520) and two suitcases (631, 908)
+  lie 17 to 54 units off; whether somebody moved them in retail's recording was not looked at.
+- Kleiner starts 4 units too high but drops to the floor within 0.1 s, 44 s before Barney's screen shows him.
+- The corridor behind Barney's door was brighter and hazier: the halo of its lamp shone through the wall. Fixed on
+  2026-12-30, the pictures from the reveal to the exit look like retail's.
 
 **d1_trainstation_02**
 
-- In one plaza comparison a police officer appears in retail and the same spot is empty in
-  our view. Two officers share the name `metropolice_plaza`. In three scripted reloads
-  on fbffb28c, actor 427 at (-2076, -2272) first showed a walk animation at 10.095 s
-  of scene time. The first logged position over two units from the post came at
-  10.290, 10.305 and 10.305 s. The earlier walk and the 8fcda181 walk both reached
-  that distance at 10.290 s.
-  Repeated retail starts and a matching observation path are **not tested**.
-
+- The two officers of the plaza (`metropolice_plaza`) left their posts 10 s late; in four retail recordings they already
+  walk when the picture comes up. Fixed on 2026-12-31: a goal that starts frees idle actors, and they look for a place in
+  the same think.
 - People who meet at the plaza bench walk around each other now (replay `test_manhacks`); not watched beside retail.
   Two who stand hull to hull from the start still do not get past each other: neither does Source's own rule, by the SDK.
+- The player stuck beside the second box, about (-3420, -2608, 80), in 19 of 121 slightly different walks: 0 of 121
+  since 2026-12-30 (a loose body that only touches him no longer holds him). In retail he walked over the suitcase to
+  the same corner in one of two walks and hung on its edge for 0.4 s in the other.
+- The blood on the wall was darker than retail's: the first shots always left the darkest marks. Since 2026-12-30 they
+  are picked at random as in retail. On walls darker than the middle a mark is still somewhat too dark (`mod2x_factor`).
 - The entrance doors' wood shone too much; changed on 2026-12-28, the views are not compared again.
-- What the people in the food line say and do on Use was never compared.
-- Check again: the strider and the dropship over the city are missing; the trash can lands half as far, and in the sun it
-  is dark green instead of brown.
+- People in the food line on Use answer as in retail (asked from the side, 2026-12-31): every press gets one of the four
+  `cit_foodline` scenes, and all four come before one comes again.
+- `strider_1` walks down the street with its escort scanner since 2026-12-30, each stretch within 0.25 s of retail's time.
+  Its stop at `strider_1_path_2` in one retail recording was the second scanner in its way: it stands about 1.06 s before a
+  flyer and looks again every 4.06 s. Ours does the same since 2026-12-31 and stops when the scanner happens to be there.
+  It aims at nobody and cannot be hurt yet. Its dust and the shaking ground were not compared.
+- The scanners of the city keep the direction of their patrol as Source's do (2026-12-31); before, each new leg could turn
+  back, and they circled where they were made.
+- A cardboard box under the walking player (`player-on-box`): retail's tips over in all six walks from starts a few tenths
+  of a unit apart and comes to rest around (-3353, -2552), four times on its side. Ours tips in 5 of 6 since 2026-12-31 (0
+  of 7 before), about 0.08 s later, and lies 5 to 14 units beside that place. It does not spring back by 0.5 to 1.2 units
+  or turn by a few degrees as retail's does. Pallets and flat props under a walker are **not tested**. (Retail's walks of
+  2026-12-30 held the keys for half the time meant, so their numbers do not count.)
+- No entity of this map is a dropship by name; retail's sky over it was not looked at for one.
+- The trash can the player throws ends 45 units beside retail's: it leaves his hand with 1 unit/s upwards and 6.9 degrees a
+  tick, retail's with 10 units/s and 10.5 degrees; cause not found. Its colour is the same.
+- Bullet marks on props stretch along the shot as in retail and blood passes movable props to the wall behind
+  (2026-12-31). Marks on what lies hidden behind the first surface, which retail also draws on models, are left out.
 
 **d1_trainstation_03**
 
-- The first-floor television test at fbffb28c shows three separate gaps. Both games
-  logged the cord's `Kill` input, yet the cord stayed visible in our capture. The retail
-  throw broke the pane before the later explicit `Break` command, which found no target.
-  Our throw left the pane intact. Only the explicit command broke it. The dark fragments
-  in that control are useful for checking appearance, never as evidence of impact damage.
+- The first-floor television: at fbffb28c its cord stayed visible after `Kill` and the throw left the pane whole. The
+  cord goes since 2026-12-29 and the pane breaks by the throw's own three hits, as in retail, since 2026-12-30.
 - In the archived views the bottle beside the seated man is visible in retail only.
   The mattress bends around an object in our view and the body at the sofa lies in a
   different pose. No settling or removal history accompanies those frames.
@@ -106,13 +150,14 @@ No map is finished today.
   animation starts at 1.275 s. The pictures span separate capture batches.
   The stairwell by the door bracer also has different sight lines. The states of the
   door and the armoured car need the event history for the same run as the image.
-- Step 22 of the 03 walk began listening at 41.220 s for the barrier's removal.
-  Its only `brush_breakin_blockplayer1.Kill` input had already arrived at 25.66 s.
-  The nine-second timeout occurred in the previous walk and at 8fcda181. All 524
-  I/O lines matched. Reaching the exit does not verify that the player saw the break-in.
+- The break-in starts by itself 12 s after the player comes up the stairs, in both games, and is over when the walk
+  gets there; its events match. Seen from beside the door it was not compared.
 - The second half of the raid was never compared.
-- Check again: the armoured car in the street does not drive; `fleeing_citizen_1` stops at (-3904, -4476) and cowers,
-  retail's runs on to (-4002, -4135); kicked furniture and cans are silent.
+- The armoured car in the street drives and passes its last corner 4.3 s after the order, retail's after 4.15 s.
+- Kicked furniture, crates and cans sound in ours since the impacts of 2026-12-30 (by the sound log; the volumes were not
+  compared). Retail's walker also stepped on the paint can at (-4688, -4800), ours goes round it.
+- `fleeing_citizen_1` stopped halfway and cowered; since 2026-12-30 he runs on to (-4002, -4135) and to the far room as
+  in retail, whose cops are slower at the first corner.
 
 **d1_trainstation_04**
 
@@ -122,7 +167,8 @@ No map is finished today.
 - An open door in one view and a closed one in another cannot show whether either
   flying camera activated the trigger. Camera paths and trigger times are unpaired.
 - The two armoured cars drive to their second place at the times of retail's event log (path corners 2, 4 and 7 at 5.9, 13.6 and 17.1 s after the start; retail 6.0, 13.2 and 16.1); until 2026-12-29 the second one tipped over in the last bend. Their drive was **not watched** side by side.
-- Check again: the ride in the lift, whose shells no longer collide.
+- Check again: the ride in the lift, whose shells no longer collide. Alyx stands still all the way down, as in retail,
+  since 2026-12-30; before, she stepped aside for a player who had touched her nine seconds earlier, during a scene.
 
 **d1_trainstation_05**
 
@@ -141,6 +187,11 @@ No map is finished today.
   eye scanner and of the small teleporter.
 - Check again: Barney pushes the player aside, retail's player stays where he is; Alyx stops for good when the player
   stands in her way (retail not known).
+- The disc on the teleporter's hull that faces the office window (`teleport_bulk_model_1`, seen from (-7100, -1530, 215) at
+  yaw 150) is nearly black in ours (8 to 17 of 255) and blue-grey in retail (50 to 73). Retail's second to fourth lamp
+  light it. Ours chooses the same first lamp and then three that face away; the four that could light the disc stand
+  outside, and by the rule as read a lintel hides them from the point where the light is taken by 2 units. **Open.** The
+  hull's other sides are the same.
 
 **d1_trainstation_06**
 
@@ -197,6 +248,13 @@ fires, linked physics objects or followers outside the volume.
 - The fights of its four squads and the flocks at the citadel were never compared.
 
 **d1_canals_01a** (begun, waits for the maps above): the route does not reach the exit yet.
+
+**ep1_citadel_00** (waits until Half-Life 2 is finished; owner, 2026-12-30)
+
+- Its walk reaches the exit again, four runs of four on 2026-12-30, since the player slips past a loose body that only
+  touches him. With the first build of that day's impacts six runs of six ended at step 72: the car (#158) that he
+  punts off the ledge came to rest on it at (-6957, 5415, -116) and he fell into the shaft beside it.
+- Not known: how far the car flies in retail. Record that punt there first.
 
 ## Our build
 
