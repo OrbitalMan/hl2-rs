@@ -13,7 +13,9 @@ change the code, use `/hl2-session` instead.
    to install one and sign in with its own program; never ask for a key or a password.
 2. Try one harmless request outside the game, so that sign-in problems show now:
    - `claude -p --tools "" -- "Say ok."` (sign in: `claude auth login`)
-   - `opencode run -- "Say ok."`
+   - `opencode run --model opencode/muse-ember-1.1-free --variant medium -- "Say ok."` (the game pins
+     this free model at medium, so no sign-in or API key is needed; without the pin OpenCode uses the
+     player's default provider and model, which may need one)
 3. In the game's developer console: `prompt_agent claude` or `prompt_agent opencode`. It is
    saved; `prompt_agent none` turns `prompt` off.
 4. Tell the user:

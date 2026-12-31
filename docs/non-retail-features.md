@@ -295,7 +295,8 @@ need the offscreen game frame and are left out while the window is being resized
 `prompt make this wall brick and add a lamp over the door` starts an installed command line
 agent, which does it with console commands in the running game, answers in one chat line and
 ends. Set it up once with the `.agents/skills/hl2-prompt` skill, or: `prompt_agent <none|claude|opencode>` (saved,
-`none` by default). The agent's own program holds its sign-in.
+`none` by default). The agent's own program holds its sign-in; OpenCode is pinned by the game to
+Muse Ember 1.1 Free at medium, which needs no key (OpenCode's free-usage limits apply).
 
 **Your words and a snapshot of the view, picture included, go to the agent's provider.**
 

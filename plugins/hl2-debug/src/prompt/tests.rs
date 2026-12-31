@@ -162,6 +162,22 @@ fn the_request_is_one_argument_and_the_token_is_not_in_the_command_line() {
                 .iter()
                 .all(|a| !a.to_string_lossy().contains("secret"))
         );
+        if agent == Agent::Opencode {
+            // Without a pinned model opencode falls back to the player's default provider,
+            // which may be one that needs an API key.
+            let pair = |flag: &str| {
+                launch
+                    .args
+                    .windows(2)
+                    .find(|w| w[0] == flag)
+                    .map(|w| w[1].to_string_lossy().into_owned())
+            };
+            assert_eq!(
+                pair("--model").as_deref(),
+                Some("opencode/muse-ember-1.1-free")
+            );
+            assert_eq!(pair("--variant").as_deref(), Some("medium"));
+        }
     }
     assert!(launch::launch(Agent::None, &run, folder).is_none());
 }

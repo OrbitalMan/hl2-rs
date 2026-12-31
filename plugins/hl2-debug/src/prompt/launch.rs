@@ -94,8 +94,22 @@ fn opencode(run: &Run<'_>) -> Launch {
         "permission": permission,
         "agent": { SERVER: { "mode": "primary", "prompt": run.instruction, "permission": permission } }
     });
+    // Pinned: without a model, opencode uses the player's default provider and model, which may
+    // need an API key this free model does not.
     let args = [
-        "run", "--format", "json", "--pure", "--agent", SERVER, "--title", SERVER, "--",
+        "run",
+        "--format",
+        "json",
+        "--pure",
+        "--agent",
+        SERVER,
+        "--title",
+        SERVER,
+        "--model",
+        "opencode/muse-ember-1.1-free",
+        "--variant",
+        "medium",
+        "--",
     ];
     let mut args: Vec<OsString> = args.map(OsString::from).into();
     args.push(run.message.into());

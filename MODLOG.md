@@ -1,5 +1,34 @@
 # MODLOG
 
+## 2026-12-31 - `prompt_agent opencode` runs Muse Ember 1.1 Free at medium
+
+- Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.
+- Changed:
+  - `plugins/hl2-debug/src/prompt/launch.rs` (`opencode`): pass
+    `--model opencode/muse-ember-1.1-free --variant medium` to `opencode run`. Without a
+    pinned model OpenCode used the player's default provider and model, which here was Google
+    and failed with "Google Generative AI API key is missing" before any request was made; the
+    free model needs no key or sign-in. Its free-usage limits apply (a limit refusal is shown
+    as the prompt's error, as other agent errors are).
+  - `plugins/hl2-debug/src/prompt/tests.rs`: the launch test now asserts the model and variant
+    arguments.
+  - Docs: `docs/non-retail-features.md` (`prompt_agent`) and `.agents/skills/hl2-prompt/SKILL.md`
+    (the try-it command) name the pinned model.
+- Why: owner reported `prompt_agent opencode` failing with that Google key error and asked for
+  Muse Ember 1.1 Free at medium in game.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug prompt` (13 passed);
+  the same command line outside the game with `--model opencode/muse-ember-1.1-free --variant
+  medium` answered (`ok`, cost 0); with the game's exact agent config the debug log shows
+  `providerID=opencode modelID=muse-ember-1.1-free agent=hl2` (the call then hit OpenCode's
+  free-usage limit from the day's testing, not an auth error). Typing `prompt` by hand in a
+  running game is **not tested** (scripts, routes and RCON cannot start a prompt by design).
+- Result: `prompt_agent opencode` now reaches the free Muse Ember model at medium; no API key
+  or sign-in is needed for it.
+- Still broken or not tested: free-usage limits may refuse requests until they reset; Windows
+  is **not tested**.
+- Plugin rules read: yes; exceptions: none.
+- Next: play the demo raid by hand once (still open from 2026-12-30).
+
 ## 2026-12-31 - Merge `main` past `ac0d5d48` (`34d1355d`) into the map extension branch
 
 - Agent/model: OpenCode, `opencode/muse-ember-1.1-free`. No subagents.
