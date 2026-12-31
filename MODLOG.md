@@ -1,5 +1,38 @@
 # MODLOG
 
+## 2026-12-31 - `prompt_agent opencode` takes a model and effort
+
+- Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.
+- Changed:
+  - `prompt_agent opencode [model [variant]]` (hl2-debug `prompt.rs`): chooses OpenCode's model
+    and effort variant, saved as the plugin settings `prompt_opencode_model` /
+    `prompt_opencode_variant`. Model is `muse` (Muse Ember 1.1 Free), a bare name (OpenCode's
+    own model of that name), or a full `provider/model`; the variant is passed to OpenCode as
+    `--variant`. Bare `prompt_agent opencode` keeps the choice, `prompt_agent opencode default`
+    resets both to Muse Ember 1.1 Free at medium, and model arguments with any other agent are
+    a usage error that changes nothing. The printed line now shows model and variant for OpenCode.
+  - The launch (`prompt/launch.rs`) takes the chosen pair in `Run.model`, defaulting to
+    `opencode/muse-ember-1.1-free` + `medium`; the Bevy runner passes the stored choice.
+  - Core gets generic string settings for the plugin store (`StoredExtensions::string` /
+    `set_string`, `OptionsDialog::sync_extension_string`) so an Options apply cannot discard them.
+  - Docs: `docs/non-retail-features.md` and `.agents/skills/hl2-prompt/SKILL.md` describe the syntax.
+- Why: owner asked to select model and effort level (`prompt_agent opencode muse medium`, or a
+  separate provider-aware command if better); keeping it on `prompt_agent` avoids a second
+  setting that could name another provider's model.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug` (185 passed, including new
+  `prompt_agent` parsing tests: defaults, muse+high, bare name keeps variant, full provider/model,
+  refusal for other agents, reset) and `-p hl2-ui external` (4 passed, including the string sync
+  test); the Bevy-feature prompt tests and every plugin selection build pass; the OpenCode command
+  line with `--variant high` answered `ok` outside the game; full workspace validation passes
+  (4381 tests). Typing `prompt` by hand in a running game is **not tested** (scripts, routes and
+  RCON cannot start a prompt by design); Windows is **not tested**.
+- Result: the model and effort are selectable per OpenCode and saved; the default stays Muse
+  Ember 1.1 Free at medium with no API key.
+- Still broken or not tested: model arguments for claude/gemini/agy (usage error by design for
+  now); a variant the chosen model does not offer fails at the provider, as other agent errors do.
+- Plugin rules read: yes; exceptions: none.
+- Next: play the demo raid by hand once (still open from 2026-12-30).
+
 ## 2026-12-31 - `prompt_agent opencode` runs Muse Ember 1.1 Free at medium
 
 - Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.

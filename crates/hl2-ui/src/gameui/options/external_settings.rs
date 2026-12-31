@@ -26,6 +26,15 @@ impl OptionsDialog {
         }
     }
 
+    /// [`Self::sync_extension`] for a string.
+    pub fn sync_extension_string(&mut self, store: ExtensionStore, key: &str, value: &str) {
+        store(&mut self.applied).set_string(key, value);
+        store(&mut self.draft.config).set_string(key, value);
+        if let Some(saved) = &mut self.sub_saved {
+            store(saved).set_string(key, value);
+        }
+    }
+
     /// [`Self::sync_extension`] for a number.
     pub fn sync_extension_number(&mut self, store: ExtensionStore, key: &str, value: f32) {
         store(&mut self.applied).set_f32(key, value);
@@ -64,6 +73,29 @@ mod tests {
         };
         assert_eq!(config.video.extensions.bool("plugin_flag"), Some(false));
         assert_eq!(config.video.gamma, 2.4);
+    }
+
+    #[test]
+    fn a_string_plugin_setting_survives_options_without_losing_pending_edits() {
+        let mut options = OptionsDialog::default();
+        options.open(Config::default());
+        options.draft.config.video.gamma = 2.4;
+        options.sub_saved = Some(options.draft.config.clone());
+        options.sync_extension_string(|c| &mut c.extensions, "plugin_model", "provider/model");
+        assert!(options.changed(), "retain the existing gamma edit");
+        let saved = options.sub_saved.as_ref().unwrap();
+        assert_eq!(
+            saved.extensions.string("plugin_model"),
+            Some("provider/model")
+        );
+        assert_eq!(options.draft.config.video.gamma, 2.4);
+        let OptionsOutcome::Apply(config) = options.apply() else {
+            panic!("pending edit applies");
+        };
+        assert_eq!(
+            config.extensions.string("plugin_model"),
+            Some("provider/model")
+        );
     }
 
     #[test]

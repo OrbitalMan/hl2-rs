@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 /// The MCP server's name, which starts the tool names the agents see.
 pub const SERVER: &str = "hl2";
+/// OpenCode's model when the player has not chosen one: a free model, so no API key is needed.
+pub const DEFAULT_MODEL: &str = "opencode/muse-ember-1.1-free";
+pub const DEFAULT_VARIANT: &str = "medium";
 
 /// What one run needs.
 pub struct Run<'a> {
@@ -15,6 +18,8 @@ pub struct Run<'a> {
     pub instruction: &'a str,
     /// The player's words and what they were looking at.
     pub message: &'a str,
+    /// OpenCode's model and effort variant; other agents ignore it.
+    pub model: Option<(&'a str, &'a str)>,
 }
 
 pub struct Launch {
@@ -95,7 +100,8 @@ fn opencode(run: &Run<'_>) -> Launch {
         "agent": { SERVER: { "mode": "primary", "prompt": run.instruction, "permission": permission } }
     });
     // Pinned: without a model, opencode uses the player's default provider and model, which may
-    // need an API key this free model does not.
+    // need an API key the default free model does not.
+    let (model, variant) = run.model.unwrap_or((DEFAULT_MODEL, DEFAULT_VARIANT));
     let args = [
         "run",
         "--format",
@@ -106,9 +112,9 @@ fn opencode(run: &Run<'_>) -> Launch {
         "--title",
         SERVER,
         "--model",
-        "opencode/muse-ember-1.1-free",
+        model,
         "--variant",
-        "medium",
+        variant,
         "--",
     ];
     let mut args: Vec<OsString> = args.map(OsString::from).into();

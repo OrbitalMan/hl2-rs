@@ -146,6 +146,7 @@ fn the_request_is_one_argument_and_the_token_is_not_in_the_command_line() {
         token: "secret",
         instruction: "fixed",
         message: r#"--tools "x"; $(y)"#,
+        model: None,
     };
     let folder = std::path::Path::new("folder");
     for agent in [Agent::Claude, Agent::Opencode, Agent::Gemini, Agent::Agy] {
@@ -180,6 +181,81 @@ fn the_request_is_one_argument_and_the_token_is_not_in_the_command_line() {
         }
     }
     assert!(launch::launch(Agent::None, &run, folder).is_none());
+    // A model chosen with prompt_agent reaches the command line.
+    let chosen = Run {
+        model: Some(("anthropic/claude-sonnet-4", "high")),
+        ..run
+    };
+    let launch = launch::launch(Agent::Opencode, &chosen, folder).unwrap();
+    let pair = |flag: &str| {
+        launch
+            .args
+            .windows(2)
+            .find(|w| w[0] == flag)
+            .map(|w| w[1].to_string_lossy().into_owned())
+    };
+    assert_eq!(
+        pair("--model").as_deref(),
+        Some("anthropic/claude-sonnet-4")
+    );
+    assert_eq!(pair("--variant").as_deref(), Some("high"));
+}
+
+#[test]
+fn prompt_agent_takes_a_model_and_effort_for_opencode_only() {
+    use super::opencode_model;
+    let mut console = console();
+    let shown = |console: &Console| {
+        let lines = console.shell.panel.shown_lines().into_iter();
+        lines
+            .map(|(_, line)| console.shell.panel.shown_text(line))
+            .filter(|l| l.contains("prompt_agent ="))
+            .last()
+            .unwrap_or_default()
+    };
+    // Bare opencode keeps the defaults.
+    console.submit_local("prompt_agent opencode");
+    assert_eq!(agent(&console), Agent::Opencode);
+    assert_eq!(
+        opencode_model(&console),
+        ("opencode/muse-ember-1.1-free".into(), "medium".into())
+    );
+    assert!(shown(&console).contains("opencode/muse-ember-1.1-free medium"));
+    // Muse at high; then a bare name and a full provider/model.
+    console.submit_local("prompt_agent opencode muse high");
+    assert_eq!(
+        opencode_model(&console),
+        ("opencode/muse-ember-1.1-free".into(), "high".into())
+    );
+    console.submit_local("prompt_agent opencode gpt-5");
+    assert_eq!(opencode_model(&console).0, "opencode/gpt-5");
+    assert_eq!(opencode_model(&console).1, "high", "variant kept");
+    console.submit_local("prompt_agent anthropic/claude-sonnet-4 low");
+    assert_eq!(
+        agent(&console),
+        Agent::Opencode,
+        "an unknown agent word is a usage error"
+    );
+    console.submit_local("prompt_agent opencode anthropic/claude-sonnet-4 low");
+    assert_eq!(
+        opencode_model(&console),
+        ("anthropic/claude-sonnet-4".into(), "low".into())
+    );
+    // Another agent with a model is refused and changes nothing.
+    console.submit_local("prompt_agent claude sonnet");
+    assert_eq!(agent(&console), Agent::Opencode);
+    assert_eq!(opencode_model(&console).0, "anthropic/claude-sonnet-4");
+    // Default resets both.
+    console.submit_local("prompt_agent opencode default");
+    assert_eq!(
+        opencode_model(&console),
+        ("opencode/muse-ember-1.1-free".into(), "medium".into())
+    );
+    console.submit_local("prompt_agent opencode default high");
+    assert_eq!(
+        opencode_model(&console),
+        ("opencode/muse-ember-1.1-free".into(), "high".into())
+    );
 }
 
 #[test]

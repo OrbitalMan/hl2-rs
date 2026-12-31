@@ -17,7 +17,10 @@ change the code, use `/hl2-session` instead.
      this free model at medium, so no sign-in or API key is needed; without the pin OpenCode uses the
      player's default provider and model, which may need one)
 3. In the game's developer console: `prompt_agent claude` or `prompt_agent opencode`. It is
-   saved; `prompt_agent none` turns `prompt` off.
+   saved; `prompt_agent none` turns `prompt` off. For OpenCode, `prompt_agent opencode [model
+   [variant]]` also chooses the model and effort (for example `prompt_agent opencode muse high`;
+   `muse` is Muse Ember 1.1 Free, a bare name is OpenCode's own model, or a full
+   `provider/model`; `prompt_agent opencode default` resets to Muse Ember 1.1 Free at medium).
 4. Tell the user:
    - `prompt make this wall brick` from the console, or a key: `bind F7 "prompt ..."`.
      Scripts, config files, map logic and RCON are refused.

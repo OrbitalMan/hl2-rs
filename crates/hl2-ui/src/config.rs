@@ -220,10 +220,16 @@ impl StoredExtensions {
     pub fn bool(&self, key: &str) -> Option<bool> {
         self.0.get(key).and_then(serde_json::Value::as_bool)
     }
+    pub fn string(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(serde_json::Value::as_str)
+    }
     pub fn set_f32(&mut self, key: &str, value: f32) {
         self.0.insert(key.to_owned(), serde_json::json!(value));
     }
     pub fn set_bool(&mut self, key: &str, value: bool) {
+        self.0.insert(key.to_owned(), serde_json::json!(value));
+    }
+    pub fn set_string(&mut self, key: &str, value: &str) {
         self.0.insert(key.to_owned(), serde_json::json!(value));
     }
     pub fn is_empty(&self) -> bool {

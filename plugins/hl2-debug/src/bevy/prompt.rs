@@ -391,11 +391,13 @@ impl Job {
         let instruction = files::instruction(&ui.source);
         let waited = self.waited.then(|| self.started.duration_since(self.sent));
         let message = files::message(&self.message, folder, waited);
+        let (model, variant) = crate::prompt::opencode_model(&ui.source);
         let run = Run {
             url: &server.url,
             token: &token,
             instruction: &instruction,
             message: &message,
+            model: Some((&model, &variant)),
         };
         let launch = launch::launch(self.agent, &run, folder).ok_or("no agent chosen")?;
         let process =

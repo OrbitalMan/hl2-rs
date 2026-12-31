@@ -14,6 +14,8 @@ pub mod mcp;
 
 pub const COMMAND: &str = "prompt";
 const AGENT_SETTING: &str = "prompt_agent";
+const MODEL_SETTING: &str = "prompt_opencode_model";
+const VARIANT_SETTING: &str = "prompt_opencode_variant";
 const TIME_SETTING: &str = "prompt_time_limit";
 const COUNT_SETTING: &str = "prompt_max_commands";
 
@@ -70,6 +72,50 @@ pub fn agent(console: &Console) -> Agent {
     let stored = console.config.extensions.f32(AGENT_SETTING).unwrap_or(0.);
     let found = Agent::ALL.get(stored as usize);
     found.copied().unwrap_or_default()
+}
+
+/// OpenCode's stored model and effort variant, or the defaults when unset or unusable.
+pub fn opencode_model(console: &Console) -> (String, String) {
+    let stored = &console.config.extensions;
+    let model = stored
+        .string(MODEL_SETTING)
+        .and_then(resolve_model)
+        .unwrap_or_else(|| launch::DEFAULT_MODEL.to_owned());
+    let variant = stored
+        .string(VARIANT_SETTING)
+        .filter(|v| valid_variant(v))
+        .unwrap_or(launch::DEFAULT_VARIANT)
+        .to_owned();
+    (model, variant)
+}
+
+/// A model as typed after `prompt_agent opencode`: `muse`, a bare name under OpenCode's own
+/// provider, or a full `provider/model`. `None` for a token that is not a model name.
+fn resolve_model(token: &str) -> Option<String> {
+    if token.eq_ignore_ascii_case("muse") || token.eq_ignore_ascii_case("default") {
+        return Some(launch::DEFAULT_MODEL.to_owned());
+    }
+    if token.is_empty()
+        || token.starts_with('-')
+        || !token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
+    {
+        return None;
+    }
+    Some(if token.contains('/') {
+        token.to_owned()
+    } else {
+        format!("opencode/{token}")
+    })
+}
+
+fn valid_variant(token: &str) -> bool {
+    !token.is_empty()
+        && !token.starts_with('-')
+        && token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
 }
 
 pub fn limits(console: &Console) -> Limits {
@@ -201,20 +247,46 @@ pub const SPECS: [Spec; 5] = [
     ),
     command(
         AGENT_SETTING,
-        "prompt_agent <none|claude|opencode|gemini|agy>: the installed program that carries out prompt",
-        &[Arg::Values(&[
-            "none", "claude", "opencode", "gemini", "agy",
-        ])],
-        |console, spec, args| {
-            if let Some(value) = args.first() {
-                let chosen = Agent::ALL
-                    .iter()
-                    .position(|a| a.name().eq_ignore_ascii_case(value))
-                    .ok_or_else(|| spec.usage())?;
-                store(console, AGENT_SETTING, chosen as f32)?;
+        "prompt_agent <none|claude|opencode|gemini|agy> [model [variant]]: the installed program that carries out prompt; for opencode, model is muse, a bare name, or provider/model, and variant its effort (default muse medium)",
+        &[Arg::Free],
+        |console, spec, args| match args {
+            [] => {
+                shown(console);
+                Ok(None)
             }
-            console.log(format!("{AGENT_SETTING} = {}", agent(console).name()));
-            Ok(None)
+            [name, rest @ ..] => {
+                let index = Agent::ALL
+                    .iter()
+                    .position(|a| a.name().eq_ignore_ascii_case(name))
+                    .ok_or_else(|| spec.usage())?;
+                let chosen = Agent::ALL[index];
+                let usage = || spec.usage();
+                // Resolve everything before storing anything.
+                let model = match (chosen, rest) {
+                    (_, []) => None,
+                    (Agent::Opencode, [model]) if model.eq_ignore_ascii_case("default") => Some((
+                        launch::DEFAULT_MODEL.to_owned(),
+                        launch::DEFAULT_VARIANT.to_owned(),
+                    )),
+                    (Agent::Opencode, [token]) => {
+                        Some((resolve_model(token).ok_or_else(usage)?, String::new()))
+                    }
+                    (Agent::Opencode, [token, variant]) if valid_variant(variant) => Some((
+                        resolve_model(token).ok_or_else(usage)?,
+                        variant.to_ascii_lowercase(),
+                    )),
+                    _ => return Err(usage()),
+                };
+                store(console, AGENT_SETTING, index as f32)?;
+                if let Some((model, variant)) = model {
+                    store_string(console, MODEL_SETTING, &model)?;
+                    if !variant.is_empty() {
+                        store_string(console, VARIANT_SETTING, &variant)?;
+                    }
+                }
+                shown(console);
+                Ok(None)
+            }
         },
     ),
     command(
@@ -250,6 +322,30 @@ fn number(
     };
     let value = value.parse::<u32>().map_err(|_| spec.usage())?;
     store(console, key, value as f32)
+}
+
+/// The chosen agent as the console lines show it.
+fn shown(console: &mut Console) {
+    let chosen = agent(console);
+    if chosen == Agent::Opencode {
+        let (model, variant) = opencode_model(console);
+        console.log(format!(
+            "{AGENT_SETTING} = {} {model} {variant}",
+            chosen.name()
+        ));
+    } else {
+        console.log(format!("{AGENT_SETTING} = {}", chosen.name()));
+    }
+}
+
+/// [`store`] for a string setting.
+fn store_string(console: &mut Console, key: &'static str, value: &str) -> Result<(), String> {
+    console.config.extensions.set_string(key, value);
+    console
+        .options
+        .sync_extension_string(|config| &mut config.extensions, key, value);
+    let _ = console.config.save();
+    Ok(())
 }
 
 /// Settings of the player, not of the agent: only they may change them.
