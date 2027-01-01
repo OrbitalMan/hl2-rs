@@ -383,6 +383,15 @@ impl AmbientState {
         });
     }
 
+    fn play(&self, id: usize, out: &mut Vec<SoundRequest>) {
+        let play = AmbientControl::Play {
+            id,
+            volume: self.modu.vol as f32 / 100.0,
+            pitch: self.modu.pitch.clamp(1, 255) as f32,
+        };
+        self.emit(play, out);
+    }
+
     fn toggle(&mut self, id: usize, time: f64, out: &mut Vec<SoundRequest>) {
         if self.looping && self.active {
             if self.modu.cspinup > 0 {
@@ -433,14 +442,7 @@ impl AmbientState {
         }
         self.modu.init_startup_parms();
         self.playing = true;
-        self.emit(
-            AmbientControl::Play {
-                id,
-                volume: self.modu.vol as f32 / 100.0,
-                pitch: self.modu.pitch.clamp(1, 255) as f32,
-            },
-            out,
-        );
+        self.play(id, out);
         self.next_think = self.modu.ramping().then_some(time + RAMP_FIRST);
     }
 }
@@ -458,6 +460,27 @@ impl AmbientManager {
         Self {
             states,
             rng: 0x9e37_79b9_7f4a_7c15,
+        }
+    }
+
+    /// Starts entity `id`, which came to the running map, as the map's start would.
+    pub fn spawn_at(&mut self, world: &World, id: usize, time: f64, out: &mut Vec<SoundRequest>) {
+        let entity = &world.entities[id];
+        if entity.class() != "ambient_generic" {
+            return;
+        }
+        if let Some(state) = AmbientState::from_entity(entity, time) {
+            if state.playing {
+                state.play(id, out);
+            }
+            self.states.insert(id, state);
+        }
+    }
+
+    /// Silences entity `id`, which went from the running map.
+    pub fn remove(&mut self, id: usize, out: &mut Vec<SoundRequest>) {
+        if let Some(state) = self.states.remove(&id) {
+            state.emit(AmbientControl::Stop(id), out);
         }
     }
 

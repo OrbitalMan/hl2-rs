@@ -28,6 +28,9 @@ const PAINTED: usize = 4;
 const WITHOUT_BRUSH: usize = 5;
 /// The version with another sky, sun and fog, and shadows that fall elsewhere.
 const OUTDOORS: usize = 6;
+/// The version without the map's music and the man on its screens, and with the player's start
+/// elsewhere.
+const WITHOUT_BREEN: usize = 7;
 const PAINT: &str = "brick/brickwall031b";
 
 /// An extension with a little of everything, in one of its versions.
@@ -118,6 +121,18 @@ impl WorldExtension for Fake {
         if version == WITHOUT_BRUSH {
             let (own, _) = shown_brush(world);
             world.entities[own].properties = vec![("classname".into(), "info_null".into())];
+            return 1;
+        }
+        if version == WITHOUT_BREEN {
+            for own in &mut world.entities {
+                if own.class() == "npc_breen" || own.is_named("plaza_music") {
+                    own.properties = vec![("classname".into(), "info_null".into())];
+                } else if own.class() == "info_player_start" {
+                    let keys = own.properties.iter_mut();
+                    let mut origin = keys.filter(|(key, _)| key == "origin");
+                    origin.next().unwrap().1 = "-3000 -1000 0".into();
+                }
+            }
             return 1;
         }
         if version == OUTDOORS {
@@ -242,6 +257,7 @@ impl Live {
             entities: self.extended.entities.clone(),
             lost: self.game.scene.killed().collect(),
             npcs: Default::default(),
+            waters: Default::default(),
             root_lod: video.root_lod(),
             quality: (video.picmip(), video.hdr.is_hdr(), true),
             sun: true,
@@ -253,6 +269,9 @@ impl Live {
         let started = std::time::Instant::now();
         let mut new = build::prepare(&input, &Cancellation::default()).unwrap();
         let prepared = started.elapsed();
+        let back: Vec<_> = new.returning.iter().map(|(_, a)| &a.entity).collect();
+        self.game.want_npc_templates(&[], &back);
+        crate::runtime_npcs::load_requested(&mut self.game, &self.vfs);
         let started = std::time::Instant::now();
         let swap = (self.game).install_swap(&mut new, &mut self.extended, &mut self.physics);
         let (swapped, _) = swap.unwrap();
@@ -357,6 +376,8 @@ fn entities(game: &Gameplay) -> Vec<String> {
     let live = states.filter(|(_, state)| !state.killed);
     // Taken out by a swap; a load leaves it, with nothing to it.
     let live = live.filter(|(id, _)| game.world.entities[*id].class() != "info_null");
+    let hidden = |id: usize| game.world.entities[id].get(hl2_simulation::ai::spawn::POOL_KEY);
+    let live = live.filter(|(id, _)| hidden(*id).is_none());
     let mut live: Vec<String> = live
         .map(|(id, state)| {
             let entity = &game.world.entities[id];
@@ -463,6 +484,65 @@ fn a_door_of_the_map_goes_and_comes_back_without_a_load() {
     let door = &fresh.game.scene.states[door];
     let own = &whole.game.scene.states[own];
     assert_eq!((door.killed, door.collides()), (false, own.collides()));
+}
+
+/// The man on the map's screens goes and comes back with his own model, in the pose his script
+/// gives him, over a map loaded with him or without; so does the music.
+#[test]
+#[ignore = "requires an owned Half-Life 2 installation"]
+fn an_npc_of_the_map_goes_and_comes_back_without_a_load() {
+    let root = source_assets::install::discover().unwrap();
+    let [mut live, mut without, whole] = std::thread::scope(|scope| {
+        let loads = [0, WITHOUT_BREEN, 0].map(|v| {
+            let root = &root;
+            scope.spawn(move || Live::new(loaded(root, v), v))
+        });
+        loads.map(|l| l.join().unwrap())
+    });
+    let base = live.game.world.lightmaps.len();
+    let breen = |l: &Live| {
+        let world = &l.game.world;
+        let scene = &l.game.scene;
+        let mut own = (0..world.entities.len()).filter(|id| {
+            let entity = &world.entities[*id];
+            let hidden = entity.get(hl2_simulation::ai::spawn::POOL_KEY).is_some();
+            entity.class() == "npc_breen" && !hidden && !scene.states[*id].killed
+        });
+        let id = own.next()?;
+        assert_eq!(own.next(), None, "one of him");
+        let instances = world.model_instances.iter();
+        let mut instances = instances.filter(|i| i.entity == Some(id));
+        let look = instances
+            .next()
+            .map(|i| (i.asset_key(), i.origin, i.angles));
+        let (key, ..) = look.as_ref().unwrap();
+        let pose = scene.states[id].animation.clone();
+        let loaded = world.rigs[key].clips.contains_key(&pose);
+        Some((look, pose, loaded))
+    };
+    let play = |l: &mut Live| {
+        for _ in 0..150 {
+            let Gameplay { world, scene, .. } = &mut l.game;
+            scene.tick(world, Vec3::new(-3000., -1000., 0.), 0.015);
+        }
+    };
+    let mut whole_played = whole;
+    live.check(&whole_played, base);
+    for map in [&mut live, &mut without, &mut whole_played] {
+        play(map);
+    }
+    let expected = breen(&whole_played).unwrap();
+    assert_eq!((expected.1.as_str(), expected.2), ("sitpose", true));
+    assert_eq!(breen(&without), None);
+    for live in [&mut live, &mut without] {
+        for _ in 0..2 {
+            live.swap(WITHOUT_BREEN);
+            assert_eq!(breen(live), None);
+            assert_eq!(live.swap(0).entities, [2, 0, 0]);
+            play(live);
+            assert_eq!(breen(live).as_ref(), Some(&expected));
+        }
+    }
 }
 
 /// Another material on faces and brush entities of the map is what a load gives, and goes again.

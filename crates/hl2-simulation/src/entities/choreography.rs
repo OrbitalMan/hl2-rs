@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// How far above its feet an actor speaks.
 const MOUTH_HEIGHT: f32 = 64.;
 
-mod actors;
+pub(super) mod actors;
 pub(super) mod control;
 mod events;
 pub(super) mod facing;

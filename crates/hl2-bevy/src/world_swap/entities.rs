@@ -1,6 +1,6 @@
 //! The entities an extension added to a map, before and after its content changed: which stay
 //! as they are in play, which go and which come.
-use modkit_core::{BrushModel, Entity, ModelInstance};
+use modkit_core::{BrushModel, Entity, ModelInstance, World};
 use std::collections::{BTreeSet, HashMap};
 
 /// What the live map can make of an entity without a load, as `start_logic` and the host's
@@ -9,8 +9,10 @@ const LIVE: &[&str] = &[
     "ai_goal_actbusy",
     "ai_goal_follow",
     "ai_goal_lead",
+    "ambient_generic",
     "env_fog_controller",
     "env_lightglow",
+    "env_smokestack",
     "env_spark",
     "env_sprite",
     "env_sun",
@@ -45,6 +47,7 @@ const LIVE: &[&str] = &[
     "prop_physics_multiplayer",
     "prop_physics_override",
     "scripted_sequence",
+    "trigger_multiple",
 ];
 
 /// An entity with the model only it has.
@@ -124,6 +127,55 @@ pub(super) fn live_brush_class(class: &str) -> bool {
     class.starts_with("func_") && LIVE.contains(&class.as_str())
 }
 
+/// Whether the map's own `entity` can go from the running map or, if it `comes`, come back.
+pub(super) fn live_own(entity: &Entity, comes: bool) -> bool {
+    let class = entity.class().to_ascii_lowercase();
+    let npc = class.starts_with("npc_");
+    npc && (!comes || hl2_simulation::ai::spawn::can_come_back(entity))
+        || matches!(
+            class.as_str(),
+            "prop_dynamic" | "prop_dynamic_override" | "ambient_generic"
+        )
+        || live_brush_class(&class)
+}
+
+/// Whether the map's own entity has all that the running map needs to take it back.
+pub(super) fn complete_own(own: &Added) -> bool {
+    let entity = &own.entity;
+    let class = entity.class();
+    if live_goal_class(class) || class == "ambient_generic" || npc_kind(entity).is_some() {
+        return true;
+    }
+    let model = entity.get("model").filter(|model| !model.is_empty());
+    let model = own.brush.is_some() || model.is_some_and(|model| !model.starts_with('*'));
+    model && live_class(own)
+}
+
+/// Gives the map's own citizens who come back the models a load of `map` with these entities
+/// would: who is there decides whose head is free.
+pub(super) fn dress_citizens(
+    returning: &mut [(usize, Added)],
+    map: &str,
+    (own, added): (&[Entity], &[Added]),
+) {
+    let citizen = |e: &Entity| e.class().eq_ignore_ascii_case("npc_citizen");
+    if !returning.iter().any(|(_, back)| citizen(&back.entity)) {
+        return;
+    }
+    let added = added.iter().map(|added| &added.entity);
+    let mut world = World {
+        name: map.to_owned(),
+        entities: own.iter().chain(added).cloned().collect(),
+        ..Default::default()
+    };
+    hl2_simulation::citizens::select_models(&mut world, hl2_simulation::ai::spawn::POOL_KEY);
+    for (id, back) in returning {
+        if citizen(&back.entity) {
+            back.entity = world.entities[*id].clone();
+        }
+    }
+}
+
 /// A goal that `follow_map_entities` starts and that lets go when its entity goes.
 pub(super) fn live_goal_class(class: &str) -> bool {
     matches!(class, "ai_goal_follow" | "ai_goal_lead")
@@ -157,7 +209,7 @@ pub(super) fn load_decal(entity: &Entity) -> bool {
 pub(crate) fn refused(
     after: &[Added],
     lineup: &Lineup,
-    npcs: &BTreeSet<NpcKind>,
+    (npcs, waters): (&BTreeSet<NpcKind>, &super::waters::Gone),
 ) -> Option<String> {
     let new = after.iter().zip(&lineup.kept).filter(|(_, k)| k.is_none());
     let copied = |e: &Added| {
@@ -169,15 +221,19 @@ pub(crate) fn refused(
     };
     let (other, _) = new
         .into_iter()
-        .find(|(e, _)| !live_class(e) && !copied(e))?;
+        .find(|(e, _)| !live_class(e) && !copied(e) && !super::waters::comes_back(e, waters))?;
     let class = other.entity.class().to_ascii_lowercase();
     Some(format!("it adds a {class}"))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Added, Lineup, line_up, refused};
+    use super::{Added, BTreeSet, Lineup, NpcKind, line_up};
     use modkit_core::{Brush, BrushModel, Entity};
+
+    fn refused(after: &[Added], lineup: &Lineup, npcs: &BTreeSet<NpcKind>) -> Option<String> {
+        super::refused(after, lineup, (npcs, &Default::default()))
+    }
 
     fn added(pairs: &[(&str, &str)], size: f32) -> Added {
         let own = pairs.iter().map(|&(k, v)| (k.into(), v.into()));
@@ -258,7 +314,12 @@ mod tests {
             None,
             "its class can be loaded"
         );
-        for class in ["logic_case", "logic_branch", "filter_activator_name"] {
+        for class in [
+            "logic_case",
+            "logic_branch",
+            "filter_activator_name",
+            "trigger_multiple",
+        ] {
             let logic = [added(&[("classname", class)], 0.)];
             let lineup = line_up(&[], &logic, &[]);
             assert_eq!(refused(&logic, &lineup, &none), None, "{class}");

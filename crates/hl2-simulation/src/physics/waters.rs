@@ -15,14 +15,21 @@ pub struct Waters {
 
 impl Waters {
     pub(super) fn new(world: &World) -> Self {
-        let volume = |(id, model): (usize, &modkit_core::BrushModel)| {
-            let origin = world.entities[id].origin();
-            (id, (Liquids::new(&model.brushes), origin))
-        };
-        Self {
+        let mut waters = Self {
             map: Liquids::new(&world.water_brushes),
-            moving: world.moving_water().map(volume).collect(),
+            moving: BTreeMap::new(),
+        };
+        for (id, model) in world.moving_water() {
+            waters.add(world, id, model);
         }
+        waters
+    }
+
+    /// Takes in the water of entity `id`.
+    pub(super) fn add(&mut self, world: &World, id: usize, model: &modkit_core::BrushModel) {
+        let origin = world.entities[id].origin();
+        let volume = Liquids::new(&model.brushes);
+        self.moving.insert(id, (volume, origin));
     }
 
     pub(super) fn at(&self, point: Vec3) -> Option<Liquid> {
@@ -172,6 +179,9 @@ mod tests {
         assert!(physics.colliders.is_empty());
         physics.set_entity(0, Vec3::ZERO, Quat::IDENTITY, false);
         assert_eq!(physics.liquid(Vec3::ZERO), None);
+        // One that comes to the running map is water too.
+        physics.add_brush_entity(&world, 0);
+        assert_eq!(physics.liquid(Vec3::Z * -20.), water);
     }
 
     /// A box of 20 units and 20 kg in the pool, asleep, its middle at the surface.

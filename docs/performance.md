@@ -4211,6 +4211,18 @@ plaza (21.3 ms a frame, 23.5 ms at most when idle):
 The longest frame was 94 ms during the first load and 28 ms during a lift. Idle frames with the
 extension loaded: 21.5 ms against 21.3 ms without.
 
+Swaps of the whole station file (2027-01-01, same Mac and map, 960x540 background game, load average 7 to 11, one run):
+
+| Step | Beside the game | In it |
+|---|---:|---:|
+| Default to night, no light kept | 84,682 ms | 146.6 ms |
+| Night to default | 1,112 ms | 134.3 ms |
+| `map_ext clear` | 285-307 ms | 18.6-20.0 ms |
+| `map_ext reload` after it | 328 ms | 40.8 ms |
+| Clear to night, light kept | 1,040 ms | 173.0 ms |
+
+Before that day the last two loaded the map again (1.7 and 1.9 s in all).
+
 On d1_canals_06 (293 pieces of terrain, 19,072 triangles) a box added over a slope took 525 ms
 beside the game and 2.8 ms in it, and idle frames 19.25 ms after it against 19.10 ms before.
 

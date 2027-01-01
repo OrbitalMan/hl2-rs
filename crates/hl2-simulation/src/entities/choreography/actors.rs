@@ -8,7 +8,45 @@ use modkit_core::World;
 use source_assets::scenes::{Event, EventType};
 use std::collections::BTreeSet;
 
+/// What a map's scripts and scenes have actors play, for an actor loaded after the map.
+#[derive(Clone, Debug, Default)]
+pub struct MapSequences {
+    pub played: BTreeSet<String>,
+    /// Those of them that move an actor to a mark.
+    pub moves: BTreeSet<String>,
+}
+
+/// The sequence an event moves its actor with, when its style is no activity.
+fn custom_move(event: &Event) -> Option<&str> {
+    let style = event.parameters[1].split_whitespace().next().unwrap_or("");
+    let custom = matches!(MoveStyle::parse(style), Ok(MoveStyle::Custom(_)));
+    (event.kind == EventType::MoveTo && custom).then_some(style)
+}
+
 impl Scene {
+    /// Every sequence that the map, its scripts and its scenes name for anyone.
+    pub fn map_sequences(&self, world: &World) -> MapSequences {
+        let scripts = (world.entities.iter())
+            .filter(|e| e.class() == "scripted_sequence" && e.get("m_fMoveTo") == Some("3"))
+            .filter(|e| !crate::entities::custom_move_walks(e))
+            .filter_map(|e| e.get("m_iszCustomMove"));
+        let events = || (self.choreography.values()).flat_map(|scene| &scene.data.events);
+        let moves = scripts.chain(events().filter_map(custom_move));
+        let moves: BTreeSet<String> = moves.map(|name| name.trim().to_lowercase()).collect();
+        let played = events()
+            .filter(|e| matches!(e.kind, EventType::Sequence | EventType::Gesture))
+            .map(|e| e.parameters[0].to_lowercase())
+            .filter(|name| !name.is_empty())
+            .chain(source_assets::models::ai_activities::placed_sequences(
+                world,
+            ))
+            .chain(moves.iter().cloned());
+        MapSequences {
+            played: played.collect(),
+            moves,
+        }
+    }
+
     /// Something that a scene names and the map does not have, or that no actor can do yet.
     pub(super) fn scene_lacks(&mut self, world: &World, scene: usize, what: &str, name: &str) {
         let file = self.ent(world, scene).get("SceneFile").unwrap_or("");
@@ -42,15 +80,14 @@ impl Scene {
         let mut names = BTreeSet::new();
         for (&id, scene) in &self.choreography {
             for event in &scene.data.events {
-                let style = event.parameters[1].split_whitespace().next().unwrap_or("");
-                if event.kind == EventType::MoveTo
-                    && matches!(MoveStyle::parse(style), Ok(MoveStyle::Custom(_)))
-                    && event.actor.is_some_and(|a| {
-                        let name = &scene.data.actors[a].name;
-                        self.scene_actor_candidates(world, id, name)
-                            .contains(&actor)
-                    })
-                {
+                let Some(style) = custom_move(event) else {
+                    continue;
+                };
+                if event.actor.is_some_and(|a| {
+                    let name = &scene.data.actors[a].name;
+                    self.scene_actor_candidates(world, id, name)
+                        .contains(&actor)
+                }) {
                     names.insert(style.to_owned());
                 }
             }

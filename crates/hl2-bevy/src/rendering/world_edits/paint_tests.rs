@@ -112,6 +112,36 @@ fn a_painted_face_draws_once_its_material_is_in_and_moves_between_draws() {
     assert_eq!(drawn(&mut app), [("wall".to_owned(), 2)]);
 }
 
+/// Relit, a face of the 3D skybox stays out of the player's visible set, which would hide it.
+#[test]
+fn a_rebuilt_draw_of_the_3d_skybox_is_never_culled_by_the_players_place() {
+    use crate::{sky::SkyDraw, visibility::PvsDraw};
+    use bevy::camera::visibility::RenderLayers;
+    let (mut app, _) = wall();
+    let edit = |app: &mut World, surface: Surface| {
+        let mut game = app.resource_mut::<Gameplay>();
+        let world = std::sync::Arc::get_mut(&mut game.world).unwrap();
+        world.surfaces.truncate(1);
+        world.surfaces.push(surface);
+        game.surface_edits.push(1);
+        app.run_system_once(refresh_world_draws).unwrap();
+    };
+    let far = || Surface {
+        background: true,
+        ..face("wall")
+    };
+    edit(&mut app, far());
+    let mut relit = far();
+    relit.vertices[0].color = [9; 4];
+    for surface in [relit, far()] {
+        edit(&mut app, surface);
+        let mut draws = app.query::<(&RenderLayers, Option<&SkyDraw>, Option<&PvsDraw>)>();
+        let (layers, sky, pvs) = draws.single(&app).unwrap();
+        assert_eq!(*layers, RenderLayers::layer(4));
+        assert!(sky.is_some() && pvs.is_none());
+    }
+}
+
 /// A material that begins to reflect moves its faces to a draw with the sample near them, still
 /// under their baked light, and back when it stops.
 #[test]

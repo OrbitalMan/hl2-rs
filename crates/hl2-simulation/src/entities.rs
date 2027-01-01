@@ -38,6 +38,7 @@ mod microphones;
 pub use microphones::Speaker;
 mod movers;
 mod tick_flags;
+pub use choreography::actors::MapSequences;
 pub use choreography::movement::MoveFacing;
 pub use tick_flags::TickFlags;
 mod next_script;

@@ -127,6 +127,7 @@ impl Gameplay {
         let props = props_that_go(&self.world, &new.props[0])?;
         let coming = new.lineup.kept.iter().filter(|k| k.is_none()).count();
         self.check_capacity(coming + new.returning.len(), spawn_limit())?;
+        self.check_npcs(new)?;
         let cut = self.cut_faces(new, extended)?;
         let mut follow = Followup::default();
         let mut brushes = Vec::new();
@@ -283,17 +284,14 @@ impl Gameplay {
                 live.push(before[i]);
                 continue;
             }
-            let id = match npc_kind(&added.entity) {
-                Some(_) => self.spawn_copied_npc(added.entity, physics)?,
-                None => self.spawn_added(added, physics)?,
-            };
+            let id = self.spawn_coming(added, false, physics)?;
             live.push(id);
             spawned.push(id);
         }
         let stayed = live.len() - spawned.len();
         for (own, added) in new.returning.drain(..) {
             let model = added.brush.as_ref().map(|model| model.id);
-            let id = self.spawn_added(added, physics)?;
+            let id = self.spawn_coming(added, true, physics)?;
             let live = brush_model_id(&self.world, id);
             extended.copies.extend(model.zip(live));
             extended.returned.insert(own, id);
@@ -351,14 +349,52 @@ impl Gameplay {
                 id
             }
         };
-        if added.background {
+        self.place_added(id, added.background, added.ambient);
+        Ok(id)
+    }
+
+    /// Has entity `id`, which came to the map, in the 3D skybox and the light it brings.
+    pub(super) fn place_added(
+        &mut self,
+        id: usize,
+        background: bool,
+        ambient: Option<modkit_core::world_extension::ModelAmbient>,
+    ) {
+        if background {
             Arc::make_mut(&mut self.world).background_entities.push(id);
         }
-        if let Some(cube) = added.ambient {
+        if let Some(cube) = ambient {
             let world = Arc::make_mut(&mut self.world);
             world.model_ambient.insert(id, cube);
         }
-        Ok(id)
+    }
+
+    /// Refuses a swap one of whose NPCs has nothing to be made of: its class did not load.
+    fn check_npcs(&self, new: &Prepared) -> Result<(), String> {
+        let coming = new.entities.iter().zip(&new.lineup.kept);
+        let coming = coming.filter(|(_, kept)| kept.is_none());
+        let coming = coming.map(|(added, _)| (added, false));
+        let own = new.returning.iter().map(|(_, added)| (added, true));
+        for (added, own) in coming.chain(own) {
+            if npc_kind(&added.entity).is_some() {
+                self.coming_npc_source(&added.entity, own)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Spawns an entity of the new version, one of the map's `own` or an added one.
+    fn spawn_coming(
+        &mut self,
+        added: Added,
+        own: bool,
+        physics: &mut Physics,
+    ) -> Result<usize, String> {
+        if npc_kind(&added.entity).is_none() {
+            return self.spawn_added(added, physics);
+        }
+        let source = self.coming_npc_source(&added.entity, own)?;
+        self.spawn_copied_npc(added, source, physics)
     }
 }
 

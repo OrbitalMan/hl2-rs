@@ -133,6 +133,8 @@ pub(crate) struct PreparedRopes {
 }
 
 struct PreparedRope {
+    /// Its place among the map's ropes (`rope_lights`).
+    place: usize,
     spec: RopeSpec,
     v: Vec<f32>,
     material_index: usize,
@@ -146,7 +148,7 @@ impl PreparedRopes {
             return prepared;
         }
         let mut cache: BTreeMap<String, Option<usize>> = BTreeMap::new();
-        for spec in specs {
+        for (place, spec) in specs.into_iter().enumerate() {
             let mat_idx = match cache.get(&spec.material) {
                 Some(idx) => *idx,
                 None => {
@@ -183,6 +185,7 @@ impl PreparedRopes {
             let v: Vec<f32> = (0..spec.points.len()).map(|i| dv * i as f32).collect();
             prepared.report.strips += 1 + usize::from(mat.back.is_some());
             prepared.ropes.push(PreparedRope {
+                place,
                 spec,
                 v,
                 material_index,
@@ -323,19 +326,18 @@ fn build_rope_mesh(
     let mut positions = Vec::with_capacity(n * 2);
     let mut directions = Vec::with_capacity(n * 2);
     let mut uvs = Vec::with_capacity(n * 2);
-    let mut colors = Vec::with_capacity(n * 2);
+    let light = (0..n).map(|i| light.get(i).copied().unwrap_or(glam::Vec3::ONE));
+    let colors = strip_colors(&light.collect::<Vec<_>>());
     for i in 0..n {
         let before = bevy_pts[i.saturating_sub(1)];
         let after = bevy_pts[(i + 1).min(n - 1)];
         let dir = (after - before).normalize_or(Vec3::X).to_array();
-        let l = light.get(i).copied().unwrap_or(glam::Vec3::ONE);
         let pos = bevy_pts[i].to_array();
         let tc_v = v.get(i).copied().unwrap_or(0.0);
         for u in [0.0, 1.0] {
             positions.push(pos);
             directions.push(dir);
             uvs.push([u, tc_v]);
-            colors.push([l.x, l.y, l.z, 1.0]);
         }
     }
     let mut indices = Vec::with_capacity(n.saturating_sub(1) * 6);
@@ -401,6 +403,7 @@ pub(crate) struct RopeEnd {
 
 #[derive(Component)]
 pub(crate) struct RopeMotion {
+    place: usize,
     source: Option<usize>,
     other_strip: Option<bevy::prelude::Entity>,
     sim: RopeSim,
@@ -411,6 +414,33 @@ pub(crate) struct RopeMotion {
     resting: bool,
     background: bool,
     ends: [Option<RopeEnd>; 2],
+}
+
+/// The light along each of the map's ropes, in their order.
+pub(crate) fn rope_lights(world: &modkit_core::World) -> Vec<Vec<glam::Vec3>> {
+    let ropes = extract_ropes(world).into_iter();
+    ropes.map(|rope| rope.point_light).collect()
+}
+
+fn strip_colors(light: &[glam::Vec3]) -> Vec<[f32; 4]> {
+    let points = light.iter().map(|l| [l.x, l.y, l.z, 1.0]);
+    points.flat_map(|color| [color; 2]).collect()
+}
+
+impl RopeMotion {
+    /// Shows the rope, which hangs and sways on as it does, in its light of `lights`.
+    pub(crate) fn relight(&self, lights: &[Vec<glam::Vec3>], meshes: &mut Assets<Mesh>) {
+        let Some(light) = lights.get(self.place) else {
+            return;
+        };
+        let colors = VertexAttributeValues::Float32x4(strip_colors(light));
+        let shown = meshes.get(&self.mesh);
+        let shown = shown.and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_COLOR));
+        let differs = shown.is_some_and(|now| now.len() == colors.len() && *now != colors);
+        if differs && let Some(mut mesh) = meshes.get_mut(&self.mesh) {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+        }
+    }
 }
 
 pub(crate) fn install(
@@ -496,6 +526,7 @@ pub(crate) fn install(
             let rear = back.as_ref().map(|strip| spawn_strip(strip, true));
             let front = spawn_strip(main, false);
             world.entity_mut(rear.unwrap_or(front)).insert(RopeMotion {
+                place: rope.place,
                 source: rope.spec.source,
                 other_strip: rear.map(|_| front),
                 sim: rope.spec.sim,

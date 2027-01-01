@@ -402,6 +402,24 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
 - **Do:** the same `use` for entries of these three lists. The night style repeats its pipes and the parts of its lamps, at most 8 KB of 19 KB. Not for rooms and buildings: they repeat about 0.2 KB of 13 KB.
 - **Done when:** the night style is written with it and builds exactly what it built before, and an unknown name or a cycle is an error that names the place.
 
+## Found at night (2027-01-01)
+
+What the night style of the station showed. Each item is one piece of work.
+
+| ID | Item | Status |
+|---|---|---|
+| A1 | The 3D skybox (the Citadel, the far buildings) was gone after a live swap of the style | done: a rebuilt draw of it was hidden by where the player stands |
+| A2 | The map's own `npc_breen` coming back loaded the map again | done: NPCs of the map come back live with their own model; also `ambient_generic`, `env_smokestack`, `trigger_multiple`, a moved player start, and water that was there before. Water that is new still loads the map |
+| A3 | Ropes kept the light of the style before | done |
+| B1 | Night lamps are too bright on models. `outdoors.rs` `Light::apply` dims every lightmap page, the style's own lamps too, and `bake/lights.rs` `publish` gives models those lamps undimmed; the map's own point, spot and surface lights stay full for models. Dim after the base file's bake and before the style's, and the map's lamps alike for walls and models | open |
+| B2 | Lamp strengths in the map file were raised to make up for B1: set them again after it. Its comment about one light layer that is not dimmed at night is wrong | open, after B1 |
+| B3 | The black door at `64 46 2` seen from `-1538 -1173 0` is nearly black at night. What keeps light from it is not known | open, after B1 |
+| B4 | Wires flicker from afar. Not proven: `rope.wesl` has no least width in pixels under MSAA (0.3 without). Compare MSAA off and x4 with a camera that moves a little | open |
+| B5 | Rough edges of light and shadow on the cobbles (`-2535 -4867 0`, `-1637 -1891 0`). Not proven. Look with the night lamps removed first; what the old sun's shadows do is E | open |
+| C | The tint of the debug drone only darkens (`parse_rgba_tint` never goes above 1), and its glow is divided by a linear tint where the shader multiplies by the gamma one; without a glow given, the stock glow is tinted too | open |
+| D | Style swaps are slow: the first night swap took 122.7 s in a game beside other work, with the light kept 0.6 to 0.7 s, an unchanged default 0.4 s. The bake (8.4 s on 2026-12-22) is kept in memory only; every swap reads the map and builds both versions; a map load bakes before it goes on. Not timed: a load of the night with no light kept | open |
+| E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | open |
+
 ## Where map styles are going (owner's draft idea, 2026-12-22; nothing decided, no task yet)
 
 The ultimate goal of styles is time travel: one map at any time of day, in any weather and season.

@@ -38,14 +38,18 @@ impl BakedLight<'_> {
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BakedPage(usize);
 
-/// A brush model's batches by material and lightmap page.
+/// A brush model's batches by material and lightmap page; water has draws of its own.
 fn batches(
     surfaces: &[modkit_core::Surface],
     cache: &ModelCache,
     entity: (&modkit_core::World, usize),
 ) -> Vec<(String, Option<BakedPage>, Batch)> {
     let mut pages = std::collections::BTreeMap::<Option<usize>, Vec<modkit_core::Surface>>::new();
-    for surface in surfaces {
+    let water = |s: &&modkit_core::Surface| {
+        let definition = cache.definitions.get(&s.material);
+        definition.is_some_and(|d| d.water.is_some())
+    };
+    for surface in surfaces.iter().filter(|s| !water(s)) {
         let page = pages.entry(surface.lightmap).or_default();
         page.push(surface.clone());
     }
@@ -158,7 +162,8 @@ pub(crate) fn refresh_brush_draws(
         let surfaces = brush_model(&game.world, *id).map_or(&[][..], |m| &m.surfaces);
         (surfaces.iter()).all(|s| cache.definitions.contains_key(&s.material))
     };
-    let live = reshaped.into_iter().filter(|&id| !killed(id));
+    let shown = |id: usize| !killed(id) && crate::assets::visible_entity(&game.world, id);
+    let live = reshaped.into_iter().filter(|&id| shown(id));
     let (reshaped, waiting): (Vec<usize>, Vec<usize>) = live.partition(ready);
     game.brush_reshapes = waiting;
     for id in reshaped {

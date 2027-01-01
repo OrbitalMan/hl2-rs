@@ -8,6 +8,7 @@ mod entities;
 mod outdoors;
 mod ropes;
 mod triangles;
+mod waters;
 
 pub(crate) use build::{NewFaces, Prepared};
 pub(crate) use entities::{Added, NpcKind, npc_kind};
@@ -91,6 +92,7 @@ pub(crate) struct Drawing<'w, 's> {
     detail_materials: ResMut<'w, Assets<crate::rendering::detail_props::DetailMaterial>>,
     outdoors: outdoors::Drawn<'w, 's>,
     strung: ropes::Strung<'w, 's>,
+    waters: waters::Drawn<'w, 's>,
 }
 
 /// Starts the swap asked for and installs the one that is ready.
@@ -107,8 +109,9 @@ pub(crate) fn poll(mut swaps: ResMut<WorldSwaps>, mut host: Host, mut drawing: D
                 let added: Vec<_> = new.entities.iter().zip(&new.lineup.kept).collect();
                 let added = added.into_iter().filter(|(_, kept)| kept.is_none());
                 let added: Vec<_> = added.map(|(a, _)| &a.entity).collect();
+                let back: Vec<_> = new.returning.iter().map(|(_, a)| &a.entity).collect();
                 swaps.waiting = Some(Waiting {
-                    tickets: host.game.want_npc_templates(&added),
+                    tickets: host.game.want_npc_templates(&added, &back),
                     new,
                     worker_ms,
                 });
@@ -174,6 +177,7 @@ fn start(
             false => Default::default(),
         },
         npcs: host.game.npc_kinds(),
+        waters: drawing.waters.gone(&host.game),
         root_lod: video.root_lod(),
         sun: drawing.effects.sun_depth.is_ready() && host.game.impacts.finds_sky(&host.game.world),
         quality: (video.picmip(), video.hdr.is_hdr(), compressed),
@@ -210,6 +214,7 @@ fn install(
         detail_materials,
         outdoors,
         strung,
+        waters,
     } = drawing
     else {
         return Err("the map is not drawn yet".into());
@@ -232,7 +237,12 @@ fn install(
         || light_tint != game.world.light_tint
         || lights_changed)
         .then(|| (new.world.lighting.clone(), new.world.model_ambient.clone()));
+    let (gone, before) = (waters.gone(game), game.world.entities.len());
     let (mut swapped, follow) = game.install_swap(&mut new, extended, &mut host.sim.physics)?;
+    if let Some(audio) = host.audio.as_deref_mut() {
+        audio.adopt_ambient(&game.world);
+    }
+    waters.give_back(&gone, &game.world, before);
     apply_light_tint(
         cache,
         std::sync::Arc::make_mut(&mut game.world),
@@ -245,11 +255,15 @@ fn install(
     game.follow_reflections(retuned);
     let assets = (&mut **images, &mut **meshes, &mut **materials);
     swapped.outdoors = std::mem::take(&mut new.outdoors).install(game, effects, outdoors, assets);
-    if let Some(ropes) = new.ropes.take() {
-        let states = &game.scene.states;
-        let poses = states.iter().map(|s| (s.origin, s.rotation)).collect();
-        let sampling = host.console.source.config.video.texture_sampling();
-        strung.replace(ropes, poses, sampling);
+    match new.ropes.take() {
+        Some(ropes::Change::Strung(ropes)) => {
+            let states = &game.scene.states;
+            let poses = states.iter().map(|s| (s.origin, s.rotation)).collect();
+            let sampling = host.console.source.config.video.texture_sampling();
+            strung.replace(ropes, poses, sampling);
+        }
+        Some(ropes::Change::Relit(lights)) => strung.relight(&lights, meshes),
+        None => {}
     }
     pages.append(&game.world.lightmaps[first_page..], images);
     if let Some((lighting, model_ambient)) = base_lighting {

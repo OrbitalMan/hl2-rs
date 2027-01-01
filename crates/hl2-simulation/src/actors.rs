@@ -409,6 +409,7 @@ pub fn prepare_single_actor(
     vfs: &Vfs,
     actor: usize,
     actbusy_clips: &std::collections::BTreeSet<String>,
+    map: &crate::entities::MapSequences,
 ) -> Result<Option<PreparedActor>> {
     let Some(instance) = world
         .model_instances
@@ -418,7 +419,18 @@ pub fn prepare_single_actor(
     else {
         return Ok(None);
     };
-    let Some((prepared, mut wanted)) = prepare_actor_data(world, vfs, &instance, actor, [])? else {
+    let key = instance.asset_key();
+    if !map.played.is_empty() {
+        let played = [(key.clone(), map.played.clone())];
+        prepare_actor_animations(world, vfs, played.into());
+    }
+    // Those that its model has.
+    let clips = world.rigs.get(&key).map(|rig| &rig.clips);
+    let moves = map.moves.iter();
+    let moves = moves.filter(|name| clips.is_some_and(|clips| clips.contains_key(*name)));
+    let moves: Vec<String> = moves.cloned().collect();
+    let data = prepare_actor_data(world, vfs, &instance, actor, moves)?;
+    let Some((prepared, mut wanted)) = data else {
         return Ok(None);
     };
     wanted.extend(actbusy_clips.iter().cloned());
@@ -878,11 +890,15 @@ mod tests {
             }],
             ..Default::default()
         };
-        assert!(
-            prepare_single_actor(&mut world, &vfs, 0, &Default::default())
-                .unwrap()
-                .is_none()
-        );
+        assert!(prepare_single_actor(
+            &mut world,
+            &vfs,
+            0,
+            &Default::default(),
+            &Default::default()
+        )
+        .unwrap()
+        .is_none());
     }
     #[test]
     #[ignore = "requires an owned installed Half-Life 2 copy"]
@@ -893,9 +909,15 @@ mod tests {
             ..Default::default()
         };
         source_assets::models::append_models_lod(&mut world, &vfs, 0);
-        let prepared = prepare_single_actor(&mut world, &vfs, 0, &Default::default())
-            .unwrap()
-            .expect("vortigaunt is an AI_GROUND_HUMANS actor");
+        let prepared = prepare_single_actor(
+            &mut world,
+            &vfs,
+            0,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap()
+        .expect("vortigaunt is an AI_GROUND_HUMANS actor");
         let mut controller = crate::npc::Controller::new(None, Default::default());
         register_prepared_actor(&mut controller, &world, 0, prepared).unwrap();
         assert!(controller.has_actor(0));

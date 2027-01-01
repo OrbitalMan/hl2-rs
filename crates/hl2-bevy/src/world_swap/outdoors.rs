@@ -26,7 +26,7 @@ pub(crate) struct Outdoors {
     /// The 2D sky, if it is another.
     sky: Option<Skybox>,
     shadows: Option<ShadowControl>,
-    /// Of the suns that change or come, and the glows and halos that come.
+    /// Of the suns that change or come, and the glows, halos and smoke that come.
     sprites: Option<LoadedSprites>,
 }
 
@@ -44,6 +44,8 @@ pub(super) fn follows(before: &Entity, after: &Entity) -> bool {
         }
         "sky_camera" => key.starts_with("fog") || matches!(key, "use_angles" | "angles"),
         "shadow_control" => matches!(key, "angles" | "direction"),
+        // Read when a game starts there.
+        "info_player_start" => matches!(key, "angles" | "origin"),
         _ => false,
     };
     let differs = |a: &Entity, b: &Entity| {
@@ -77,7 +79,12 @@ impl Outdoors {
             false => None,
         };
         let come = come.map(|added| &added.entity);
-        let drawn = |e: &&Entity| matches!(e.class(), SUN | "env_sprite" | "env_lightglow");
+        let drawn = |e: &&Entity| {
+            matches!(
+                e.class(),
+                SUN | "env_sprite" | "env_lightglow" | "env_smokestack"
+            )
+        };
         let come: Vec<&Entity> = come.filter(drawn).collect();
         if come.iter().any(|e| e.class() == SUN) && !input.sun {
             bail!("it adds the map's first {SUN}");
@@ -189,6 +196,7 @@ mod tests {
         assert!(!changes("env_fog_controller", "spawnflags"));
         assert!(changes("sky_camera", "fogend") && !changes("sky_camera", "scale"));
         assert!(changes("shadow_control", "angles") && !changes("shadow_control", "color"));
+        assert!(changes("info_player_start", "origin"));
         assert!(!changes("light_environment", "pitch"));
         assert!(changes("npc_template_maker", "spawnflags"));
         let gone = entity(&[("classname", "info_null")]);

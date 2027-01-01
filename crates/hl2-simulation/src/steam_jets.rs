@@ -136,6 +136,12 @@ impl SteamJets {
             .collect();
     }
 
+    /// Starts entity `id`, which came to the running map.
+    pub fn spawn_at(&mut self, world: &World, id: usize) {
+        self.jets
+            .extend(spawn_one(&world.entities[id]).map(|jet| (id, jet)));
+    }
+
     /// The materials the map's jets draw with, for loading with the map.
     pub fn map_materials(world: &World) -> impl Iterator<Item = String> + '_ {
         world

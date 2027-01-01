@@ -19,6 +19,16 @@ pub(crate) struct WaterBody {
 }
 
 impl WaterBody {
+    #[cfg(test)]
+    pub(crate) fn around(volume: Arc<Liquids>) -> Self {
+        Self {
+            volume,
+            bounds: [glam::Vec3::ZERO; 2],
+            top: 0.,
+            at: None,
+        }
+    }
+
     /// Whether an eye is in the water.
     pub fn holds(&self, eye: glam::Vec3) -> bool {
         (self.at).is_some_and(|at| self.volume.at(eye - at).is_some())

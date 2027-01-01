@@ -1,6 +1,6 @@
 //! Host insertion of prepared runtime entities and copies of map templates.
 use super::Gameplay;
-use crate::world_swap::{NpcKind, npc_kind};
+use crate::world_swap::{Added, NpcKind, npc_kind};
 use glam::Vec3;
 use hl2_simulation::{ai::spawn, physics::Physics};
 use modkit_core::{BrushModel, Entity, ModelInstance};
@@ -159,21 +159,37 @@ impl Gameplay {
             .map(|(id, _)| id)
     }
 
-    /// CreateEntityByName + DispatchSpawn of an NPC a map file adds: its own keys, with the
-    /// model, movement and draws of one of its kind.
+    /// The NPC to copy for one that comes to the running map: for the map's `own`, the
+    /// template made of its keys.
+    pub(crate) fn coming_npc_source(&self, entity: &Entity, own: bool) -> Result<usize, String> {
+        let source = match own {
+            true => {
+                let templates = spawn::templates(&self.world, &spawn::look_label(entity));
+                templates.first().copied()
+            }
+            false => self.npc_source(entity),
+        };
+        source.ok_or_else(|| format!("no {} to copy", entity.class()))
+    }
+
+    /// CreateEntityByName + DispatchSpawn of an NPC that comes to the running map: its own
+    /// keys, with the model, movement and draws of `source`.
     pub(crate) fn spawn_copied_npc(
         &mut self,
-        entity: Entity,
+        added: Added,
+        source: usize,
         physics: &mut Physics,
     ) -> Result<usize, String> {
+        let entity = added.entity;
         let class = entity.class().to_ascii_lowercase();
-        let source = self.npc_source(&entity);
-        let source = source.ok_or_else(|| format!("no {class} to copy"))?;
         self.check_capacity(1, spawn::MAX_EDICTS.load(Ordering::Relaxed))?;
         let yaw = entity.get("angles").and_then(modkit_core::parse_vec3);
         let yaw = yaw.map_or(0., |angles| angles.y);
         let next = self.world.entities.len();
-        let (_, instance) = spawn::instantiate(&self.world, source, next, entity.origin(), yaw);
+        let (_, mut instance) = spawn::instantiate(&self.world, source, next, entity.origin(), yaw);
+        if let Some(instance) = &mut instance {
+            instance.background = added.background;
+        }
         let weapon = entity.get("additionalequipment").unwrap_or("").to_owned();
         let id = self.insert_copy(source, (entity, instance), physics);
         self.scene.ai_set_yaw(id, yaw);
@@ -182,6 +198,7 @@ impl Gameplay {
         let idle = hl2_simulation::entities::weapon_idle_activity(&weapon);
         let world = self.world.clone();
         self.scene.ai_set_activity(&world, id, idle);
+        self.place_added(id, added.background, added.ambient);
         Ok(id)
     }
 

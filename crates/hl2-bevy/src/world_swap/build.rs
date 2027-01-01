@@ -1,8 +1,8 @@
 //! The worker's part of a swap: the map as an extension left it and as it would leave it now,
 //! both built by the load's own steps, and the difference between them.
 use super::entities::{
-    Added, Lineup, NpcKind, line_up, live_brush_class, live_class, live_goal_class, load_decal,
-    refused,
+    Added, Lineup, NpcKind, complete_own, dress_citizens, line_up, live_goal_class, live_own,
+    load_decal, npc_kind, refused,
 };
 use super::outdoors::{self, Outdoors};
 use super::ropes;
@@ -54,6 +54,7 @@ pub(super) struct Input {
     pub(super) known: BTreeSet<String>,
     /// The NPCs on the running map that others can be copied from.
     pub(super) npcs: BTreeSet<NpcKind>,
+    pub(super) waters: super::waters::Gone,
     pub(super) waves: BTreeSet<String>,
     pub(super) audio: Arc<AudioReuse>,
     pub(super) ladder_cues: BTreeSet<String>,
@@ -97,7 +98,7 @@ pub(crate) struct Prepared {
     pub(crate) repainted: Repainted,
     /// The map's own sky, sun, fog and shadows.
     pub(crate) outdoors: Outdoors,
-    pub(super) ropes: Option<crate::rendering::ropes::PreparedRopes>,
+    pub(super) ropes: Option<ropes::Change>,
     /// How the materials reflect whose strength changed.
     pub(crate) retuned: BTreeMap<String, Reflection>,
     /// Static props: those that go, and those that come.
@@ -203,7 +204,8 @@ impl Version {
         let returning_models: Vec<usize> = returning
             .iter()
             .enumerate()
-            .filter(|(_, (_, added))| added.brush.is_none())
+            // An NPC's comes with its template.
+            .filter(|(_, (_, added))| added.brush.is_none() && npc_kind(&added.entity).is_none())
             .map(|(i, _)| i)
             .collect();
         let fresh_sky = fresh
@@ -316,10 +318,7 @@ fn check_base(old: &World, new: &World) -> Result<OwnChanges> {
             }
             _ => bail!("the map's own entities change"),
         };
-        // Brush entities and prop_dynamic entities of the map can be taken off or put back live.
-        let npc_goes = after.class() == "info_null" && before.class().starts_with("npc_");
-        let prop_dynamic = matches!(whole.class(), "prop_dynamic" | "prop_dynamic_override");
-        if !npc_goes && !prop_dynamic && !live_brush_class(whole.class()) {
+        if !live_own(whole, before.class() == "info_null") {
             bail!("a {} of the map goes or comes back", whole.class());
         }
         let name = whole.get("targetname").filter(|name| !name.is_empty());
@@ -398,8 +397,8 @@ fn repainted(old: &World, new: &World) -> Result<Repainted> {
     Ok(repainted)
 }
 
-/// Entity `id` of the map with its brush model, to spawn on the running map.
-fn own_brush_entity(world: &World, id: usize) -> Result<Added> {
+/// Entity `id` of the map with its brush model, if any, to spawn on the running map.
+fn own_entity(world: &World, id: usize) -> Result<Added> {
     let entity = world.entities[id].clone();
     let model = entity.get("model").and_then(|m| m.strip_prefix('*'));
     let model = model.and_then(|id| id.parse::<usize>().ok());
@@ -422,15 +421,19 @@ fn own_brush_entity(world: &World, id: usize) -> Result<Added> {
         background: world.background_entities.contains(&id),
         entity,
     };
-    let has_model = added.brush.is_some()
-        || added
-            .entity
-            .get("model")
-            .is_some_and(|m| !m.is_empty() && !m.starts_with('*'));
-    if !has_model || !live_class(&added) {
+    if !complete_own(&added) {
         bail!("a {} of the map comes back", added.entity.class());
     }
     Ok(added)
+}
+
+/// The map's own entities at these places of the new version, to spawn on the running map.
+fn own_entities(places: &[usize], new: &Version, map: &str) -> Result<Vec<(usize, Added)>> {
+    let own = places.iter();
+    let own = own.map(|&id| Ok((id, own_entity(&new.world, id)?)));
+    let mut own = own.collect::<Result<Vec<_>>>()?;
+    dress_citizens(&mut own, map, (&new.world.entities, &new.entities));
+    Ok(own)
 }
 
 /// How the materials reflect whose strength is another now, by the names the map gives them. The
@@ -511,9 +514,7 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
         .map(|i| (i, new.world.lightmaps[i].clone()))
         .collect();
     let own = check_base(&old.world, &new.world)?;
-    let returning = own.returning.iter();
-    let returning = returning.map(|&id| Ok((id, own_brush_entity(&new.world, id)?)));
-    let mut returning = returning.collect::<Result<Vec<_>>>()?;
+    let mut returning = own_entities(&own.returning, &new, map)?;
     let retuned = retuned(input, &old.world, &new.world);
     let live = (input.pages.clone(), base.pages, input.live_pages);
     let (old_pages, pages, new_pages) = number_pages((&old.world, &new.world), live)?;
@@ -530,7 +531,7 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let is_lost = |i: &usize| live_id(*i).is_some_and(|id| input.lost.contains(&id));
     let lost: Vec<usize> = (0..old.entities.len()).filter(is_lost).collect();
     let lineup = line_up(&old.entities, &new.entities, &lost);
-    if let Some(why) = refused(&new.entities, &lineup, &input.npcs) {
+    if let Some(why) = refused(&new.entities, &lineup, (&input.npcs, &input.waters)) {
         bail!("{why}");
     }
     let come = std::iter::zip(&new.entities, &lineup.kept);
@@ -810,7 +811,7 @@ mod tests {
         assert_eq!(check_base(&without, &without).unwrap(), own(&[], &[]));
         assert_eq!(check_base(&without, &whole).unwrap(), own(&[], &[1]));
         assert!(check_base(&whole, &world(&["a", "func_brush"])).is_err());
-        assert!(own_brush_entity(&whole, 1).is_err(), "without a model");
+        assert!(own_entity(&whole, 1).is_err(), "without a model");
         let prop = World {
             entities: vec![Entity {
                 properties: vec![
@@ -820,7 +821,7 @@ mod tests {
             }],
             ..World::default()
         };
-        assert!(own_brush_entity(&prop, 0).is_ok(), "returning prop_dynamic");
+        assert!(own_entity(&prop, 0).is_ok(), "returning prop_dynamic");
     }
 
     #[test]

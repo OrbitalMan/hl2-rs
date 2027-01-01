@@ -1,5 +1,6 @@
 //! Runtime NPC template spawning and pending late-precache requests.
 use super::Gameplay;
+use crate::world_swap::npc_kind;
 use glam::Vec3;
 use hl2_simulation::{
     ai::spawn::{self, Placement, SpawnRequest},
@@ -128,19 +129,32 @@ impl Gameplay {
         }
     }
 
-    /// Asks for the templates of the NPCs of `added` that nothing here can be copied for;
+    /// Asks for the templates of the NPCs of `added` that nothing here can be copied for, and of
+    /// the map's own NPCs that are `returning`, which are made as the map has them;
     /// each returned ticket is shared until its class has loaded or failed to.
-    pub(crate) fn want_npc_templates(&mut self, added: &[&modkit_core::Entity]) -> Vec<Arc<()>> {
+    pub(crate) fn want_npc_templates(
+        &mut self,
+        added: &[&modkit_core::Entity],
+        returning: &[&modkit_core::Entity],
+    ) -> Vec<Arc<()>> {
         let missing = added.iter().filter(|e| {
             e.class().to_ascii_lowercase().starts_with("npc_") && self.npc_source(e).is_none()
         });
-        let wanted: Vec<_> = missing
-            .map(|e| SpawnRequest {
-                classname: e.class().to_ascii_lowercase(),
-                equipment: e.get("additionalequipment").unwrap_or("").to_owned(),
+        let request = |e: &modkit_core::Entity, variant: String| SpawnRequest {
+            classname: e.class().to_ascii_lowercase(),
+            equipment: e.get("additionalequipment").unwrap_or("").to_owned(),
+            variant,
+            ..Default::default()
+        };
+        let mut wanted: Vec<_> = missing.map(|e| request(e, String::new())).collect();
+        for npc in returning.iter().filter(|e| npc_kind(e).is_some()) {
+            wanted.push(request(npc, spawn::look_label(npc)));
+            let makes = spawn::makes(npc).filter(|class| spawn::can_late_precache(class));
+            wanted.extend(makes.map(|classname| SpawnRequest {
+                classname,
                 ..Default::default()
-            })
-            .collect();
+            }));
+        }
         let tickets = wanted.into_iter().map(|request| {
             let ticket = Arc::new(());
             self.npc_requests.push(PendingNpcSpawn {

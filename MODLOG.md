@@ -1,5 +1,30 @@
 # MODLOG
 
+## 2027-01-01 - A live swap of a map file keeps the 3D skybox, brings NPCs back and relights ropes
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - The rebuilt draws of 3D skybox props no longer get the visibility test of the player's world. The Citadel and the far
+    buildings went with the first change of style, because their new draws were hidden by the leaf the player stands in.
+  - NPCs of the map come back live. A hidden template is loaded from the NPC's own keys (model, skin, weapon) with the
+    sequences that the map's scripts and scenes name, and the script that had the one who went takes the new one.
+  - Also live now: `ambient_generic` and `env_smokestack`, a player start that moved, `trigger_multiple`, and
+    `func_water_analog` when the same water was there before (its draws stay hidden and are given back).
+  - Ropes take the light of the new version without being strung anew.
+  - A swap whose NPC could not be loaded is refused before anything is changed.
+- Why: owner request (the findings A1 to A3 of the night style; the others are listed in the map extension backlog).
+- Tested how (Apple M1 Pro, macOS): new unit tests and an owned-map test of Breen leaving and returning; those of the
+  skybox, the ropes, Breen, the sounds and the player start were seen to fail with their fix taken out. Packaged muted
+  background game on `d1_trainstation_02`: default, night, default, `map_ext clear`, reload, clear, night, then a full load
+  of the night, with pictures of the sky, the wires, Breen's studio and the pool after each. Full validation.
+- Result: after the first load of the file nothing loads the map again. The Citadel is in every picture, Breen sits and
+  plays his scene after each clear, and wires and pool look as after a full load. Times: docs/performance.md.
+- Still broken or not tested: the first `map_ext load` of a file with water still loads the map again. A stereo looping
+  sound that first comes with a live swap may not loop (not tested). NPCs other than Breen coming back were not tried in
+  the game. Windows and Linux at run time.
+- Next: B1 to E of "Found at night" in the map extension backlog.
+- Plugin rules read: yes; exceptions: none.
+
 ## 2027-01-01 - The test of a style that comes and goes has a style of its own
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

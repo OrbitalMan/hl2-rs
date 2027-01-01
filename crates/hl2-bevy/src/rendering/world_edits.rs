@@ -9,9 +9,9 @@ use super::cubemaps::ModelCubemaps;
 use super::lightstyles::LightmapPages;
 use super::world_cells::{KeySources, Source, WorldDraw, WorldSources};
 use super::{Batch, DrawTriangles, ModelCache, SourceMaterial, WorldMaterials, lod, map_draw};
-use crate::{gameplay::Gameplay, shadows::MapShadows, visibility::PvsDraw};
+use crate::{gameplay::Gameplay, shadows::MapShadows, sky::SkyDraw, visibility::PvsDraw};
 use bevy::camera::primitives::MeshAabb;
-use bevy::ecs::system::SystemParam;
+use bevy::ecs::{system::SystemParam, world::EntityWorldMut};
 use bevy::prelude::{
     Assets, Commands, Entity, Handle, Mat4, Mesh, Mesh3d, MeshMaterial3d, Name, Query, Res, ResMut,
     Transform,
@@ -260,7 +260,12 @@ pub(super) fn replace(
         *old = mesh;
     }
     let mut draw = commands.entity(*entity);
-    draw.insert((DrawTriangles(triangles), PvsDraw::default()));
+    // The 3D skybox is not of the map's visible set: where the player stands hides none of it.
+    draw.queue(move |mut draw: EntityWorldMut| {
+        if !draw.contains::<SkyDraw>() {
+            draw.insert((DrawTriangles(triangles), PvsDraw::default()));
+        }
+    });
     if let Some(aabb) = aabb {
         draw.insert(aabb);
     }

@@ -165,6 +165,15 @@ pub struct Trains {
     pub object_orders: Vec<(usize, crate::object_orders::Order)>,
 }
 
+impl Trains {
+    pub(crate) fn find_moving_water(&mut self, world: &World) {
+        let moving = world.moving_water();
+        let moving =
+            moving.map(|(id, model)| (id, modkit_core::BrushSet::new(model.brushes.clone())));
+        self.moving_water = moving.collect();
+    }
+}
+
 /// The end of a `look_ahead`: the node whose segment holds the point, the node after it,
 /// and the point.
 pub struct Ahead {

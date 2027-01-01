@@ -29,6 +29,9 @@ impl Physics {
     /// the colliders a map entity of the same keys gets. Queries see them after the next
     /// `refresh_entity_queries`.
     pub fn add_brush_entity(&mut self, world: &World, id: usize) {
+        if let Some((_, model)) = world.moving_water().find(|(water, _)| *water == id) {
+            self.waters.add(world, id, model);
+        }
         self.add_brush_entity_with(world, id);
         let added = self.entity_colliders.get(&id).cloned().unwrap_or_default();
         self.changed_entity_colliders.extend(added);

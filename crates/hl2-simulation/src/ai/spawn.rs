@@ -137,6 +137,14 @@ pub fn entry_count() -> usize {
 /// citizen type like native npc_create.
 pub fn spawn_class(label: &str) -> (&str, Vec<(&'static str, String)>) {
     use crate::citizens::{SF_CITIZEN_MEDIC, SF_CITIZEN_RANDOM_HEAD};
+    if let Some((class, look)) = label.split_once(LOOK_MARK) {
+        let keys = look.split(LOOK_MARK).filter_map(|own| {
+            let (key, value) = own.split_once('=')?;
+            let key = LOOK_KEYS.iter().find(|known| **known == key)?;
+            Some((*key, value.to_owned()))
+        });
+        return (class, keys.collect());
+    }
     let head = SF_CITIZEN_RANDOM_HEAD.to_string();
     match label {
         "npc_citizen" => ("npc_citizen", vec![("spawnflags", head)]),
@@ -174,6 +182,45 @@ pub fn spawn_class(label: &str) -> (&str, Vec<(&'static str, String)>) {
         ),
         class => (class, Vec::new()),
     }
+}
+/// The keys that say what an NPC a map places is made of, for a template of its own.
+const LOOK_KEYS: [&str; 6] = [
+    "model",
+    "skin",
+    "body",
+    "modelscale",
+    "additionalequipment",
+    "citizentype",
+];
+const LOOK_MARK: char = '|';
+/// The pool label of NPCs that look as `entity` of a map does, whose model has been chosen.
+pub fn look_label(entity: &modkit_core::Entity) -> String {
+    let class = entity.class().to_ascii_lowercase();
+    // A citizen of that type keeps the model it has (`citizens::select_models`).
+    let unique = (class == "npc_citizen").then(|| crate::citizens::CT_UNIQUE.to_string());
+    let mut label = class;
+    for key in LOOK_KEYS {
+        let value = match key {
+            "citizentype" => unique.as_deref(),
+            _ => entity.get(key),
+        };
+        if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
+            label.push_str(&format!("{LOOK_MARK}{key}={}", value.to_ascii_lowercase()));
+        }
+    }
+    label
+}
+/// Whether `label` is one of `look_label`.
+pub fn is_look(label: &str) -> bool {
+    label.contains(LOOK_MARK)
+}
+/// Whether an NPC of the map that is not there can come to the running map.
+pub fn can_come_back(entity: &modkit_core::Entity) -> bool {
+    let flags = entity
+        .get("spawnflags")
+        .and_then(|v| v.trim().parse::<u32>().ok());
+    let template = flags.unwrap_or(0) & crate::citizens::SF_NPC_TEMPLATE != 0;
+    !template && can_late_precache(&look_label(entity))
 }
 /// The weapon the overlay preselects for an entry (developer choice; native npc_create
 /// gives none unless npc_create_equipment is set). Used only when the class can use it.
@@ -246,7 +293,7 @@ pub fn template_entity(label: &str, slot: usize) -> Option<modkit_core::Entity> 
         properties.push(("model".into(), model.into()));
     }
     properties.extend(keyvalues.iter().map(|(k, v)| ((*k).into(), v.clone())));
-    if class == "npc_metropolice" {
+    if class == "npc_metropolice" && !is_look(label) {
         properties.push(("additionalequipment".into(), "weapon_stunstick".into()));
     }
     Some(modkit_core::Entity { properties })
@@ -342,7 +389,7 @@ pub fn required_pool_dependencies<'a>(
 }
 /// The class of the NPCs that an entity of the map makes: an npc_maker's, the manhacks on a cop's
 /// belt and the crabs in a canister. The map itself may hold none of them.
-fn makes(e: &modkit_core::Entity) -> Option<String> {
+pub fn makes(e: &modkit_core::Entity) -> Option<String> {
     match e.class() {
         "npc_maker" => Some(e.get("NPCType")?.trim().to_lowercase()),
         "npc_metropolice" => {
@@ -1045,6 +1092,55 @@ mod tests {
         assert!(can_late_precache("npc_vortigaunt"));
         assert!(!can_late_precache("npc_not_a_real_class"));
         assert!(template_entity("prop_physics", 0).is_none());
+    }
+    /// An NPC of the map that comes back is made as the map says, not as its class is by default.
+    #[test]
+    fn a_template_of_a_map_npcs_look_is_made_of_its_keys() {
+        let entity = |pairs: &[(&str, &str)]| modkit_core::Entity {
+            properties: (pairs.iter())
+                .map(|(k, v)| ((*k).into(), (*v).into()))
+                .collect(),
+        };
+        let breen = entity(&[
+            ("classname", "npc_breen"),
+            ("targetname", "Breen"),
+            ("model", "models/Breen_monitor.mdl"),
+            ("skin", "1"),
+        ]);
+        let label = look_label(&breen);
+        assert!(is_look(&label) && !is_look("npc_breen"));
+        let template = template_entity(&label, 0).unwrap();
+        assert_eq!(template.class(), "npc_breen");
+        assert_eq!(template.get("model"), Some("models/breen_monitor.mdl"));
+        assert_eq!(template.get("skin"), Some("1"));
+        assert_eq!(template.get(POOL_KEY), Some(label.as_str()));
+        assert_eq!(template.get("targetname"), None);
+        let cop = entity(&[("classname", "npc_metropolice")]);
+        let cop = template_entity(&look_label(&cop), 0);
+        // A look without keys is the class's own.
+        assert_eq!(
+            cop.unwrap().get("model"),
+            super::default_model("npc_metropolice")
+        );
+        assert!(can_come_back(&breen));
+        let mut template = breen.clone();
+        template
+            .properties
+            .push(("spawnflags".into(), "2048".into()));
+        assert!(!can_come_back(&template), "a maker's");
+        let citizen = entity(&[
+            ("classname", "npc_citizen"),
+            ("model", "models/humans/group02/male_04.mdl"),
+            ("citizentype", "2"),
+        ]);
+        let mut world = modkit_core::World {
+            name: "d1_trainstation_02".into(),
+            entities: vec![template_entity(&look_label(&citizen), 0).unwrap()],
+            ..Default::default()
+        };
+        crate::citizens::select_models(&mut world, POOL_KEY);
+        let model = world.entities[0].get("model");
+        assert_eq!(model, citizen.get("model"), "chosen before");
     }
     #[test]
     fn what_the_map_makes_is_in_the_pool() {

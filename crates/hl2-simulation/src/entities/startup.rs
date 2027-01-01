@@ -258,10 +258,7 @@ impl Scene {
         self.render_fx.spawn(world);
         self.trains.player_ladders.spawn(&world.entities);
         self.trains.water = modkit_core::BrushSet::new(world.water_brushes.clone());
-        let moving = world.moving_water();
-        let moving =
-            moving.map(|(id, model)| (id, modkit_core::BrushSet::new(model.brushes.clone())));
-        self.trains.moving_water = moving.collect();
+        self.trains.find_moving_water(world);
         self.dynamic_lights.spawn(world, self.time);
         // Again, with the styles of those.
         super::inputs::use_styles(self, world);

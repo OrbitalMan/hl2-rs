@@ -178,6 +178,10 @@ fn collect_entity_cues(world: &modkit_core::World, cues: &mut BTreeSet<String>) 
             );
         }
         cues.extend(hl2_simulation::entities::buttons::sound_cues(entity));
+        if entity.class() == "ambient_generic" {
+            let message = entity.get("message").filter(|name| !name.is_empty());
+            cues.extend(message.map(str::to_owned));
+        }
         if let Some(name) = hl2_simulation::sounds::message_cue(entity) {
             cues.insert(name.to_owned());
         }
@@ -327,69 +331,81 @@ fn ambient(
     cues: &mut BTreeSet<String>,
 ) -> HashMap<usize, Ambient> {
     let mut ambient = HashMap::new();
+    for id in 0..game.world.entities.len() {
+        if let Some(own) = ambient_of(&game.world, id, library) {
+            cues.insert(own.request.name.clone());
+            ambient.insert(id, own);
+        }
+    }
+    ambient
+}
+
+/// What entity `id` plays, if it is an ambient_generic with a message.
+fn ambient_of(world: &modkit_core::World, id: usize, library: &mut Library) -> Option<Ambient> {
+    let entity = &world.entities[id];
+    if entity.class() != "ambient_generic" {
+        return None;
+    }
+    let name = entity.get("message").filter(|name| !name.is_empty())?;
     let origin_of = |entity: &modkit_core::Entity| {
         entity
             .get("origin")
             .and_then(modkit_core::parse_vec3)
             .map_or(glam::Vec3::ZERO, |v| glam::Vec3::from_array(v.to_array()))
     };
-    for (id, entity) in game.world.entities.iter().enumerate() {
-        if entity.class() != "ambient_generic" {
-            continue;
-        }
-        let Some(name) = entity.get("message").filter(|name| !name.is_empty()) else {
-            continue;
-        };
-        cues.insert(name.to_owned());
-        let flags = entity
-            .get("spawnflags")
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or(0);
-        let init = hl2_simulation::ambient::initial_params(entity);
-        let number = |key: &str| entity.get(key).and_then(|s| s.trim().parse::<f32>().ok());
-        let radius = number("radius").unwrap_or(0.);
-        // A raw wave's soundlevel comes from its radius (40 dB at 36 units); a sound
-        // script keeps its own soundlevel (SDK EmitAmbientSound).
-        let soundlevel = if name.to_ascii_lowercase().contains(".wav")
-            || name.to_ascii_lowercase().contains(".mp3")
-        {
-            if radius > 0. && flags & 1 == 0 {
-                (40. + 20. * (radius / 36.).log10()).trunc()
-            } else {
-                0.
-            }
+    let flags = entity
+        .get("spawnflags")
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(0);
+    let init = hl2_simulation::ambient::initial_params(entity);
+    let number = |key: &str| entity.get(key).and_then(|s| s.trim().parse::<f32>().ok());
+    let radius = number("radius").unwrap_or(0.);
+    // A raw wave's soundlevel comes from its radius (40 dB at 36 units); a sound
+    // script keeps its own soundlevel (SDK EmitAmbientSound).
+    let soundlevel = if name.to_ascii_lowercase().contains(".wav")
+        || name.to_ascii_lowercase().contains(".mp3")
+    {
+        if radius > 0. && flags & 1 == 0 {
+            (40. + 20. * (radius / 36.).log10()).trunc()
         } else {
-            library.params(name).soundlevel
-        };
-        let source_entity = entity
-            .get("SourceEntityName")
-            .filter(|n| !n.is_empty())
-            .and_then(|n| {
-                game.world
-                    .entities
-                    .iter()
-                    .position(|e| e.get("targetname") == Some(n))
-            });
-        let source = source_entity
-            .map(|idx| &game.world.entities[idx])
-            .unwrap_or(entity);
-        ambient.insert(
-            id,
-            Ambient {
-                request: name.into(),
-                looped: init.looping,
-                fadein: init.fadein,
-                // SDK CAmbientGeneric: only looping sounds that do not start silent play at
-                // spawn; others wait for PlaySound.
-                at_spawn: init.active && (init.volume > 0. || init.fadein),
-                volume: init.volume,
-                pitch: init.pitch,
-                spatial: (origin_of(source), soundlevel),
-                source_entity,
-            },
-        );
+            0.
+        }
+    } else {
+        library.params(name).soundlevel
+    };
+    let source_entity = entity
+        .get("SourceEntityName")
+        .filter(|n| !n.is_empty())
+        .and_then(|n| (world.entities.iter()).position(|e| e.get("targetname") == Some(n)));
+    let source = source_entity
+        .map(|idx| &world.entities[idx])
+        .unwrap_or(entity);
+    Some(Ambient {
+        request: name.into(),
+        looped: init.looping,
+        fadein: init.fadein,
+        // SDK CAmbientGeneric: only looping sounds that do not start silent play at
+        // spawn; others wait for PlaySound.
+        at_spawn: init.active && (init.volume > 0. || init.fadein),
+        volume: init.volume,
+        pitch: init.pitch,
+        spatial: (origin_of(source), soundlevel),
+        source_entity,
+    })
+}
+
+impl super::Audio {
+    /// Learns what the ambient_generic entities that came since the load play; the simulation
+    /// starts them.
+    pub(crate) fn adopt_ambient(&mut self, world: &modkit_core::World) {
+        for id in 0..world.entities.len() {
+            if !self.ambient.contains_key(&id)
+                && let Some(own) = ambient_of(world, id, &mut self.library)
+            {
+                self.ambient.insert(id, own);
+            }
+        }
     }
-    ambient
 }
 
 #[cfg(test)]

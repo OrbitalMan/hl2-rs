@@ -135,6 +135,8 @@ pub(crate) struct PrepareInput<'a> {
     pub existing_templates: &'a BTreeSet<String>,
     pub existing_models: &'a BTreeSet<String>,
     pub actbusy_clips: &'a BTreeSet<String>,
+    /// For an NPC of the map, what the map has its actors play.
+    pub map_sequences: &'a hl2_simulation::entities::MapSequences,
     pub loaded_waves: &'a BTreeSet<String>,
     pub audio_reuse: &'a crate::audio::reuse::AudioReuse,
     pub config: &'a hl2_ui::config::Config,
@@ -262,9 +264,10 @@ fn build_template_entities(
             .with_context(|| format!("unknown NPC class {label}"))?;
         entities.push(entity);
     }
-    let (dep_labels, dep_gibs) = hl2_simulation::ai::spawn::required_pool_dependencies([label]);
+    let class = hl2_simulation::ai::spawn::spawn_class(label).0;
+    let (dep_labels, dep_gibs) = hl2_simulation::ai::spawn::required_pool_dependencies([class]);
     for dep in dep_labels {
-        if dep != label
+        if dep != class
             && !existing_templates.contains(dep)
             && let Some(entity) = hl2_simulation::ai::spawn::template_entity(dep, 0)
         {
@@ -281,14 +284,17 @@ fn build_template_entities(
 
 fn prepare_actors(
     mini_world: &mut modkit_core::World,
-    vfs: &source_assets::vpk::Vfs,
-    actbusy_clips: &BTreeSet<String>,
+    input: &PrepareInput<'_>,
 ) -> Vec<Option<hl2_simulation::actors::PreparedActor>> {
     let mut actors = Vec::with_capacity(mini_world.entities.len());
     for idx in 0..mini_world.entities.len() {
         let actor = if mini_world.entities[idx].class() != "raggib" {
-            match hl2_simulation::actors::prepare_single_actor(mini_world, vfs, idx, actbusy_clips)
-            {
+            // The first is the NPC asked for; the others are what it turns into.
+            let none = Default::default();
+            let map = if idx == 0 { input.map_sequences } else { &none };
+            let busy = input.actbusy_clips;
+            let prepare = hl2_simulation::actors::prepare_single_actor;
+            match prepare(mini_world, input.vfs, idx, busy, map) {
                 Ok(actor) => actor,
                 Err(e) => {
                     mini_world
@@ -381,7 +387,7 @@ pub(crate) fn prepare_npc_template(input: PrepareInput<'_>) -> anyhow::Result<Pr
         anyhow::bail!("{}: {}", input.label, report.errors.join("; "));
     }
     let _ = source_assets::models::append_break_physics(&mut mini_world, input.vfs);
-    let actors = prepare_actors(&mut mini_world, input.vfs, input.actbusy_clips);
+    let actors = prepare_actors(&mut mini_world, &input);
     let mut gibs = BTreeMap::new();
     load_late_npc_weapons(&mut mini_world, &input, root_lod, &mut gibs);
     let materials = load_gibs_and_materials(
@@ -492,6 +498,9 @@ fn enqueue_requests(npcs: &mut RuntimeNpcs, host: &mut HostState<'_>, render: &R
             .actbusy_clips
             .get_or_insert_with(|| Arc::new(host.game.ai.actbusy_sequences(&host.game.world)))
             .clone();
+        let look = hl2_simulation::ai::spawn::is_look(&label);
+        let map_sequences = look.then(|| host.game.scene.map_sequences(&host.game.world));
+        let map_sequences = map_sequences.unwrap_or_default();
         let equipment = pending.request.equipment.clone();
         let loaded_waves = host
             .audio
@@ -515,6 +524,7 @@ fn enqueue_requests(npcs: &mut RuntimeNpcs, host: &mut HostState<'_>, render: &R
                 existing_templates: &existing_templates,
                 existing_models: &known.models,
                 actbusy_clips: &actbusy_clips,
+                map_sequences: &map_sequences,
                 loaded_waves: &loaded_waves,
                 audio_reuse: &audio_reuse,
                 config: &config,
@@ -667,6 +677,45 @@ fn install_prepared(
         let physics = &mut host.sim.physics;
         let msg = host.game.finish_late_spawn(pending, physics, load_ms);
         msg.into_iter().for_each(|m| host.console.source.log(m));
+    }
+}
+
+/// Loads what `game` asks for and puts it in at once, without draws or sounds.
+#[cfg(test)]
+pub(crate) fn load_requested(game: &mut Gameplay, vfs: &source_assets::vpk::Vfs) {
+    for pending in std::mem::take(&mut game.npc_requests) {
+        let label = pending.request.pool_label();
+        if existing_pool_labels(&game.world).contains(label) {
+            continue;
+        }
+        let prepared = prepare_npc_template(PrepareInput {
+            vfs,
+            map_name: &game.world.name,
+            label,
+            equipment: &pending.request.equipment,
+            known: &Default::default(),
+            known_defs: &Default::default(),
+            known_textures: &Default::default(),
+            existing_templates: &existing_pool_labels(&game.world),
+            existing_models: &Default::default(),
+            actbusy_clips: &Default::default(),
+            map_sequences: &game.scene.map_sequences(&game.world),
+            loaded_waves: &Default::default(),
+            audio_reuse: &Default::default(),
+            config: &Default::default(),
+            cpu_skinning: false,
+            allow_bc: false,
+        });
+        let prepared = prepared.unwrap();
+        game.merge_model(prepared.world);
+        for template in prepared.templates {
+            let id = game.install_pool_template(template.entity, template.instance);
+            if let Some(actor) = template.actor {
+                let npcs = &mut game.npcs;
+                let register = hl2_simulation::actors::register_prepared_actor;
+                register(npcs, &game.world, id, actor).unwrap();
+            }
+        }
     }
 }
 
@@ -1252,6 +1301,7 @@ mod tests {
                 existing_templates: &existing_templates,
                 existing_models: &existing_models,
                 actbusy_clips: &BTreeSet::new(),
+                map_sequences: &Default::default(),
                 loaded_waves: &loaded_waves,
                 audio_reuse: &audio_reuse,
                 config: &config,

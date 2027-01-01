@@ -86,6 +86,40 @@ impl Scene {
         }
     }
 
+    /// Gives an actor that came back to the script that had the one of its name who went: it
+    /// takes its pose from there, and the map may begin that script only once.
+    fn resume_script(&mut self, world: &World, id: usize) {
+        let name = |id: usize| {
+            let actor = Some(&world.entities[id]).filter(|e| e.is_actor());
+            actor.and_then(|e| e.get("targetname").filter(|name| !name.is_empty()))
+        };
+        let Some(own) = name(id) else { return };
+        let same = |&i: &usize| {
+            self.states[i].killed && name(i).is_some_and(|n| n.eq_ignore_ascii_case(own))
+        };
+        let Some(before) = (0..id).rev().find(same) else {
+            return;
+        };
+        let before = &mut self.states[before];
+        let posed = before.script_post_idle.take();
+        let Some(script) = before.scripted_by.take().or(posed) else {
+            return;
+        };
+        let script_state = &mut self.states[script];
+        if script_state.killed || world.entities[script].class() != "scripted_sequence" {
+            return;
+        }
+        script_state.script_actor = None;
+        script_state.script_move = None;
+        script_state.script_finish = None;
+        script_state.post_idle_done = None;
+        let input = match script_state.script_wait {
+            true => "MoveToPosition",
+            false => "BeginSequence",
+        };
+        self.queue_script_input(script, input, 0.);
+    }
+
     /// After `removed` entities went and `added` ones were spawned (`spawn_entity`), gives the
     /// new ones what the map's start gives its own: parents, lights and ladders. A
     /// child of a parent that stayed takes its place on it as it stands now (an open window).
@@ -93,6 +127,8 @@ impl Scene {
         for &id in removed {
             self.suns.remove(id);
             self.fog.remove(id);
+            self.ambient.remove(id, &mut self.sounds);
+            self.steam_jets.jets.remove(&id);
         }
         for &id in added {
             self.suns.spawn_one(world, id);
@@ -101,11 +137,19 @@ impl Scene {
             self.lightglows.spawn_at(world, id);
             self.env_sparks.spawn_at(world, id, self.time);
             self.spotlights.spawn_at(world, id);
+            self.steam_jets.spawn_at(world, id);
+            self.ambient
+                .spawn_at(world, id, self.time, &mut self.sounds);
             self.setup_parent_for(world, id);
             self.seat_on_parent(world, id, added);
             self.dynamic_lights.spawn_one(world, id, self.time);
             self.activate_late_goal(world, id);
             self.start_late_logic(world, id);
+            self.resume_script(world, id);
+        }
+        let water = |id: &usize| world.entities[*id].class() == "func_water_analog";
+        if added.iter().any(water) {
+            self.trains.find_moving_water(world);
         }
         super::inputs::follow_lights(self, world, (removed, added));
         self.spotlights.retrace();
@@ -280,6 +324,87 @@ mod tests {
         scene.follow_map_entities(&world, &[], &[id]);
         let lines = scene.io_trace.as_mut().unwrap().take_lines(&world);
         assert_eq!(lines, ["(0.00) output: (logic_auto,) -> (relay,Trigger)()"]);
+    }
+
+    /// Music and smoke that come to the running map start as its own do, and go silent with it.
+    /// A trigger that comes to the running map tells of who is in it already, and one that
+    /// goes tells of nobody.
+    #[test]
+    fn a_trigger_added_to_a_running_map_works_until_it_goes() {
+        let half = Vec3::splat(64.);
+        let mut world = World {
+            brush_models: vec![modkit_core::BrushModel {
+                id: 1,
+                surfaces: Vec::new(),
+                brushes: vec![modkit_core::Brush::cuboid(-half, half, 2)],
+                mins: -half,
+                maxs: half,
+            }],
+            entities: vec![entity(&[
+                ("classname", "logic_relay"),
+                ("targetname", "in"),
+            ])],
+            ..Default::default()
+        };
+        let mut scene = Scene::new(&world);
+        let touched = |scene: &mut Scene, world: &World, feet: Vec3, id: usize| {
+            for _ in 0..3 {
+                scene.tick(world, feet, 0.015);
+            }
+            scene.player_touches(id)
+        };
+        scene.tick(&world, Vec3::ZERO, 0.015);
+        let trigger = entity(&[
+            ("classname", "trigger_multiple"),
+            ("model", "*1"),
+            ("spawnflags", "1"),
+            ("OnStartTouch", "in,Kill,,0,-1"),
+        ]);
+        let id = scene.spawn_entity(&mut world, trigger);
+        scene.follow_map_entities(&world, &[], &[id]);
+        assert!(touched(&mut scene, &world, Vec3::ZERO, id));
+        assert!(scene.states[0].killed, "its output ran");
+        assert!(!touched(&mut scene, &world, Vec3::X * 500., id));
+        scene.remove_now(id);
+        scene.follow_map_entities(&world, &[id], &[]);
+        assert!(!touched(&mut scene, &world, Vec3::ZERO, id));
+    }
+
+    #[test]
+    fn sounds_and_smoke_come_and_go_with_their_entities() {
+        use crate::sounds::AmbientControl;
+        let mut world = World::default();
+        let mut scene = Scene::new(&world);
+        let sound = |flags: &str| {
+            let class = ("classname", "ambient_generic");
+            entity(&[
+                class,
+                ("message", "a.wav"),
+                ("health", "10"),
+                ("spawnflags", flags),
+            ])
+        };
+        let smoke = entity(&[("classname", "env_smokestack"), ("InitialState", "1")]);
+        let added = [sound("0"), sound("16"), smoke];
+        let added = added.map(|e| scene.spawn_entity(&mut world, e));
+        scene.follow_map_entities(&world, &[], &added);
+        let heard = |scene: &mut Scene| {
+            let sounds = std::mem::take(&mut scene.sounds);
+            sounds
+                .iter()
+                .filter_map(|s| s.ambient)
+                .collect::<Vec<AmbientControl>>()
+        };
+        let started = heard(&mut scene);
+        assert!(
+            matches!(started[..], [AmbientControl::Play { id, .. }] if id == added[0]),
+            "{started:?}"
+        );
+        assert!(scene.steam_jets.jets[&added[2]].emit);
+        scene.remove_now(added[0]);
+        scene.follow_map_entities(&world, &added, &[]);
+        assert!(heard(&mut scene).contains(&AmbientControl::Stop(added[0])));
+        assert!(scene.steam_jets.jets.is_empty());
     }
 
     /// A timer counts its interval from when it comes, not from the map's start.
