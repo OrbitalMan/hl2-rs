@@ -84,8 +84,9 @@ pub struct KeptLight {
 }
 
 impl KeptLight {
+    /// The light of a model that moves, by [`LightingData::model_sample`].
     pub fn new(data: &LightingData, point: Vec3) -> Self {
-        let mut reach = data.reach(point);
+        let mut reach = data.reach_from(data.model_sample(point), None);
         if reach.lamps.is_empty() {
             return Self {
                 state: std::mem::take(&mut reach.steady),
@@ -123,7 +124,11 @@ impl LightingData {
     /// A static prop can have a cube gathered at its exact origin. Such a cube does not include
     /// the world lights that the map compiler folded into the leaf samples for moving models.
     pub fn reach_with_ambient(&self, point: Vec3, ambient: Option<[Vec3; 6]>) -> Reach {
-        let point = self.open_sample(point);
+        self.reach_from(self.open_sample(point), ambient)
+    }
+
+    /// The lights that reach `point` itself.
+    fn reach_from(&self, point: Vec3, ambient: Option<[Vec3; 6]>) -> Reach {
         let leaf = ambient.is_none().then(|| self.leaf_at(point)).flatten();
         let mut steady = Layer::default();
         if let Some(cube) = ambient {
@@ -303,6 +308,7 @@ impl LightingData {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{point_light, split_world};
+    use super::super::{AmbientSample, LightNode};
     use super::*;
 
     /// Lamps over a place, each with its style and brightness.
@@ -344,6 +350,66 @@ mod tests {
         // What the others make there has no part of the lamp.
         assert!((up(data.reach(at).steady()) - 1.).abs() < 1e-4);
         assert_eq!(data.reach(at).lamps().collect::<Vec<_>>(), [1]);
+    }
+
+    /// A doorway filled by a brush one unit thick, in a solid leaf of its own, as the `noexit`
+    /// doors of d1_trainstation_02 stand in: a hall before it, a room behind, a lamp in each.
+    fn doorway() -> (LightingData, Vec3) {
+        let mut data = split_world();
+        let wall = |normal, distance| LightNode {
+            normal,
+            distance,
+            children: [0, 0],
+        };
+        data.nodes = vec![wall(Vec3::X, -3463.5), wall(Vec3::X, -3464.5)];
+        data.nodes[0].children = [-2, 1];
+        data.nodes[1].children = [-3, -1];
+        // Leaf 0 the hall, 1 the room behind, 2 the brush between them.
+        let mut solid = data.leaves[1].clone();
+        solid.ambient_first = 1;
+        solid.brushes = vec![0];
+        data.leaves[1].contents = 0;
+        data.leaves[1].ambient_count = 1;
+        data.leaves[1].ambient_first = 0;
+        data.leaves[0].ambient_count = 1;
+        data.leaves[0].ambient_first = 1;
+        data.leaves.push(solid);
+        data.ambient = [0.02, 0.5]
+            .map(|light| AmbientSample {
+                cube: [Vec3::splat(light); 6],
+                position: [128; 3],
+            })
+            .to_vec();
+        let low = Vec3::new(-3464.5, -1712., 64.);
+        data.brushes = vec![crate::Brush::cuboid(
+            low,
+            Vec3::new(-3463.5, -1616., 176.),
+            1,
+        )];
+        data.lights = [-3808., -3341.]
+            .map(|x| point_light(Vec3::new(x, -1772., 302.), 1e6))
+            .to_vec();
+        (data, Vec3::new(-3464.09, -1688., 118.))
+    }
+
+    #[test]
+    fn a_door_in_its_frame_gets_the_lamps_before_it() {
+        let (mut data, door) = doorway();
+        let light = KeptLight::new(&data, data.cache_point(door)).state;
+        assert!(light.sources.contains(&0), "the lamp of the hall");
+        assert_eq!(
+            light.ambient[0],
+            Vec3::splat(0.02),
+            "the samples named for it"
+        );
+        // A static prop keeps the way of the map's compiler until the original shows otherwise.
+        assert_eq!(data.reach(door).steady.sources, [1]);
+        // Without brushes listed every way out of the leaf is shut, without samples it is dark.
+        data.leaves[2].brushes.clear();
+        assert_ne!(data.model_sample(door), door);
+        data.leaves[2].brushes.push(0);
+        data.leaves[2].ambient_first = 0;
+        assert_ne!(data.model_sample(door), door);
     }
 
     #[test]

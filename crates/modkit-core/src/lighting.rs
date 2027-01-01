@@ -453,27 +453,35 @@ impl LightingData {
         self.trace_node(node.children[side], (f1, fm), (p1, mid), walk)
             .or_else(|| self.trace_node(node.children[1 - side], (fm, f2), (mid, p2), walk))
     }
+    /// The samples of `leaf` and the leaf they were taken in: its own, or those of the lit leaf
+    /// the compiler named for one that has none.
+    fn samples(&self, leaf: usize) -> Option<(&LightLeaf, &[AmbientSample])> {
+        let mut record = self.leaves.get(leaf)?;
+        if record.ambient_count == 0 && record.ambient_first != 0 {
+            record = self.leaves.get(usize::from(record.ambient_first))?;
+        }
+        let first = usize::from(record.ambient_first);
+        let samples = self
+            .ambient
+            .get(first..first + usize::from(record.ambient_count))?;
+        (!samples.is_empty()).then_some((record, samples))
+    }
     /// True when `leaf` is non-opaque and carries valid ambient samples (or, in synthetic
     /// data without any ambient cube samples, is simply non-opaque).
     fn leaf_usable(&self, leaf: usize) -> bool {
-        let Some(mut record) = self.leaves.get(leaf) else {
-            return false;
-        };
-        if record.contents & MASK_OPAQUE != 0 {
-            return false;
+        let open = |l: &LightLeaf| l.contents & MASK_OPAQUE == 0;
+        self.leaves.get(leaf).is_some_and(open)
+            && (self.ambient.is_empty() || self.samples(leaf).is_some())
+    }
+    /// Where a model that moves is lit from: its own point, also in a solid leaf that has samples
+    /// named for it and lists its brushes, as a closed door's in the frame. Lights reach out of
+    /// the brush it starts in, while a point moved to the far side has the brush before it.
+    pub fn model_sample(&self, point: Vec3) -> Vec3 {
+        let lit = |l: usize| !self.leaves[l].brushes.is_empty() && self.samples(l).is_some();
+        if self.leaf_at(point).is_some_and(lit) {
+            return point;
         }
-        if self.ambient.is_empty() {
-            return true;
-        }
-        if record.ambient_count == 0 && record.ambient_first != 0 {
-            let Some(shared) = self.leaves.get(usize::from(record.ambient_first)) else {
-                return false;
-            };
-            record = shared;
-        }
-        let first = usize::from(record.ambient_first);
-        let count = usize::from(record.ambient_count);
-        count > 0 && self.ambient.get(first..first + count).is_some()
+        self.open_sample(point)
     }
     /// Nearest usable open leaf position when `point` lands in a solid or unsampled BSP leaf
     /// (such as a door's illumination origin resting inside a doorframe brush).
@@ -528,23 +536,9 @@ impl LightingData {
     /// Mod_LeafAmbientColorAtPos: inverse-square-plus-one weighted leaf samples.
     pub fn leaf_ambient(&self, leaf: usize, point: Vec3) -> [Vec3; 6] {
         let mut out = [Vec3::ZERO; 6];
-        let Some(mut record) = self.leaves.get(leaf) else {
+        let Some((record, samples)) = self.samples(leaf) else {
             return out;
         };
-        if record.ambient_count == 0 && record.ambient_first != 0 {
-            match self.leaves.get(usize::from(record.ambient_first)) {
-                Some(shared) => record = shared,
-                None => return out,
-            }
-        }
-        let first = usize::from(record.ambient_first);
-        let count = usize::from(record.ambient_count);
-        let Some(samples) = self.ambient.get(first..first + count) else {
-            return out;
-        };
-        if samples.is_empty() {
-            return out;
-        }
         let size = record.maxs - record.mins;
         let mut total = 0.;
         for sample in samples {

@@ -1,5 +1,21 @@
 # MODLOG
 
+## 2027-01-01 - Closed doors in their frames get the lamps before them (F1)
+
+- Agent/model: Claude Code, `claude-opus-5-6`.
+- Changed: a model that moves is lit from its own light point also where that lies in a solid leaf, if the map's compiler named samples for
+  the leaf and its brushes are listed (`LightingData::model_sample`, used by `KeptLight`). Static props, decals, ropes and debris are lit as before.
+- Why: owner report at night: the `noexit` doors of the station's hall were nearly black beside a lit wall. Their light points lie in the brush
+  that fills the doorway. The search for an open leaf tried +x first and moved them behind it, where it stops every lamp of the hall. The
+  fix of 2026-12-29 had worked only because the light cache then still left the solid leaf for the hall.
+- Tested how (Apple M1 Pro, macOS): a unit test with the doorway's numbers and a test on the installed map (both light points, a lamp of the
+  hall, and the light by day within 0.001 of the compiler's), both seen to fail with the old way; in a hidden game the doors, the red doors and
+  `station_entrance` from both sides, each as it is and its light alone, at night and by day.
+- Result: at night the doors are as bright as the wall around them. By day they look as before, darker than the wall, as compiled.
+- Still broken or not tested: whether retail lights four barricades of this map the same way (row in retail-differences.md); other maps,
+  Windows and Linux.
+- Next: F2, the ladder.
+
 ## 2027-01-01 - Light alone, and what lights a place (`debug_light 0|1|2`, `mat_fullbright 2`)
 
 - Agent/model: Claude Code, `claude-opus-5-6`; one reviewer of the diff (subagent, Claude Sonnet family).

@@ -335,6 +335,43 @@ mod tests {
         assert!(!sun(Vec3::new(-2205., -2120., 36.)), "bench");
         assert!(sun(Vec3::new(-2231., -2250., 900.)), "above the roofs");
     }
+    /// Both closed doors of the hall (Hammer 865683, 865688) have their light point in a brush that
+    /// fills the doorway. A lamp of the hall must reach them, by day their light stays as it is.
+    #[test]
+    #[ignore = "requires owned HL2 installation"]
+    fn owned_closed_doors_of_the_station_hall_get_its_lamps() {
+        use modkit_core::lighting::KeptLight;
+        let vfs = crate::vpk::Vfs::mount(&crate::install::discover().unwrap()).unwrap();
+        let bytes = vfs.read("maps/d1_trainstation_02.bsp").unwrap().unwrap();
+        let data = crate::bsp::Bsp::parse_with(&bytes, true)
+            .unwrap()
+            .model_lighting_with(true)
+            .unwrap();
+        let lamp = WorldLight {
+            origin: Vec3::new(-3808., -1772., 302.),
+            intensity: Vec3::splat(1e6),
+            kind: EmitType::Point,
+            style: 0,
+            attenuation: [0., 0., 1.],
+            flags: 0,
+            radius: 0.,
+            ..data.lights[0].clone()
+        };
+        for y in [-1688., -1640.] {
+            let door = data.cache_point(Vec3::new(-3464.09, y, 118.));
+            let day = KeptLight::new(&data, door).now(&data).clone();
+            let hall = day.ambient[1];
+            assert!(
+                (hall - Vec3::new(0.0253, 0.0167, 0.0065)).length() < 0.001,
+                "{hall}"
+            );
+            let mut night = data.clone();
+            night.lights.push(lamp.clone());
+            night.build_index();
+            let sources = KeptLight::new(&night, door).now(&night).sources.clone();
+            assert!(sources.contains(&data.lights.len()), "{y}: {sources:?}");
+        }
+    }
     #[test]
     #[ignore = "requires owned HL2 installation"]
     fn owned_station02_indexed_lighting_matches_unindexed_and_benchmarks() {

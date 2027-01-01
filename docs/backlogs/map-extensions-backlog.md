@@ -473,7 +473,7 @@ What the night style of the station showed. Each item is one piece of work.
 | A3 | Ropes kept the light of the style before | done |
 | B1 | Night lamps were too bright on models: walls got them dimmed with the daylight, models in full | done: the light is dimmed between the base file's bake and the style's, the map's own lamps alike for walls and models; models get a spot's light as the walls do; static props took what floors and walls hand on from the light as compiled, never dimmed, and now take it from the map's samples; grass takes the light of the style it is loaded with |
 | B2 | Lamp strengths in the map file made up for B1 | done: set again, with a faint light under each plaza lamp for what its cone leaves black. Detail grass gets no light of lamps, only the tint: it stays dark in their pools |
-| B3 | Black doors at night | open again for the `noexit` doors: F1. Two causes are fixed. Doors and boards of brushes were no walls to the bake, so a style's lamps never lit them (the door at `64 46 2`). The map's light samples had no lamp light handed on by floors and walls, which is all that a door with its middle inside a wall gets (the `noexit` doors of the station) |
+| B3 | Black doors at night | done, the `noexit` doors last: F1. Three causes are fixed. Doors and boards of brushes were no walls to the bake, so a style's lamps never lit them (the door at `64 46 2`). The map's light samples had no lamp light handed on by floors and walls, which is all that a door with its middle inside a wall gets (the `noexit` doors of the station) |
 | B4 | Wires flicker from afar | done. The guess was wrong: it was worst without MSAA, where a wire under a pixel wide broke into dots that moved with the eye; x4 wavered a little. Each pixel now gets the part the wire covers. Ropes whose material has no `_back` (`cable/rope`, chains) are as before |
 | B5 | Rough edges of light on the cobbles (`-2535 -4867 0`, `-1637 -1891 0`) | done: without the night lamps there were none, so the lamps made them. Their light was cut 512 units away and where it was faint beside the undimmed day. What is left is the old sun's: the lit corner of the wall at the first place, the light band under the arcade at the second. That is E |
 | C | The tint of the debug drone only darkened and also tinted its glow | done: `color` is twice the colour times the stock textures, `glow` (the one word for it) shows as given, and the drawn eye with `eye` and `eye_size` is removed |
@@ -490,7 +490,7 @@ before F4: a red-brown door under cold light looks darker still.
 
 | ID | Priority | Item | Status |
 |---|---|---|---|
-| F1 | P2 | The `noexit` doors of the hall are still too dark | open |
+| F1 | P2 | The `noexit` doors of the hall are still too dark | done (2027-01-01): at night as bright as the wall beside them, by day as before |
 | F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | open |
 | F3 | P2 | Long shadows only where moon or sun reach, night and day | open |
 | F4 | P3 | The two big lamps of the hall: cold, and stronger than the lanterns | open |
@@ -502,11 +502,13 @@ before F4: a red-brown door under cold light looks darker still.
   a well lit wall; so is the underside of the recess above them. Picture: `artifacts/reports/night-noexit-door.png`.
 - **Not the texture alone:** the door gets at least 2.5 times less light than the wall, even if the wall were white. Yet
   `debug_light` finds five lamps that reach the place just in front of it. The lamps' own light seems not to reach the model.
-- **Cause (read and worked out, not run):** both doors' light points lie in a solid leaf of one unit, inside brush 482
+- **Done:** a model that moves keeps a light point in such a leaf (`LightingData::model_sample`). Seen at night and by day, with
+  `station_entrance` and the red doors. By day the doors stay darker than the wall: that is what the map's compiler recorded there.
+- **Cause:** both doors' light points lie in a solid leaf of one unit, inside brush 482
   (`tools/toolsnodraw`). `LightingData::open_sample` takes that leaf for unusable, tries `+x` first and moves the point behind the brush,
   which then stops all lamps of the hall. From the unmoved point they arrive. The compiler named a leaf whose samples this one
-  borrows, so the point can stay. Static props go the same way: four barricades near `-928 -1604 124` would get sun by day
-  in the stock look, so leave them out until retail shows it. The dark underside of the recess is another thing: the lamps hang above it.
+  borrows, so the point can stay. Static props go the same way as before: four barricades near `-928 -1604 124` would get sun by day
+  in the stock look, so they wait for a look at retail ([retail-differences.md](retail-differences.md), "Static props lit from inside a wall"). The dark underside of the recess is another thing: the lamps hang above it.
 - **Before:** called fixed twice, in MODLOG 2026-12-29 "Fix black stock doors" and as B3.
 - **Done when:** the doors are as bright as their texture under the light of the wall beside them, by day and at night, and
   `station_entrance` and the other doors of the map look as before or better.
