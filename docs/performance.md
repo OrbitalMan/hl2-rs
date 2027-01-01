@@ -4402,6 +4402,25 @@ Accuracy: faces of the map baked as if new, over the light they were compiled wi
 1.08, 1.27, 1.73. All 124 street samples that come out sunlit here but not in the map have a
 static prop toward the sun, which the bake does not see.
 
+## Light of a style from nothing (trial, 2027-01-01)
+
+Not in the game: a trial of task 17 of the map extensions backlog. Apple M1 Pro (10 cores), macOS, release build,
+`d1_trainstation_02` with its file, 960x540 muted background game, load average 7 to 23, two or three runs each.
+
+| | Faces, texels | Beside the game |
+|---|---|---|
+| Night, moon at 23.5 degrees | 7,458, 635,352 | 37.8 to 38.3 s |
+| Night, moon at 35 degrees | the same | 36.9, 37.2 s |
+| Day, with the map file | 7,350, 635,732 | 43.4, 43.4 s |
+| Day, the map without the file | 4,991, 599,275 | 34.5, 35.9 s |
+| Any, light kept | | 0.04 s |
+
+- Of the night's 38 s, 10 s are light straight from the lamps and 64 looks a texel, 0.15 s six rounds of bounced light,
+  and 28 s the last 256 looks. The swap took 160 and 169 ms in the game.
+- The normal first bake of the night, 7.1 s, comes before it if nothing is kept.
+- Peak memory of the game: 4,211 to 4,335 MB, against 3,834 MB for the present night with nothing kept.
+- Kept file: 15.2 MB for the night, not compressed.
+
 ## Light that follows doors (2026-12-22)
 
 Apple M1 Pro, macOS Metal, release build, d1_trainstation_02, 1280x720 in a muted background
