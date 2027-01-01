@@ -11,7 +11,7 @@
   moon at 23.5 and at 35 degrees, by pictures at eight. Every picture looked at. The plugin's tests passed with the
   trial's code in. Time, memory and file size: docs/performance.md.
 - Result: by day the same place, medians 0.83 to 1.02. At night no shadow of the old sun is left. 38 s for a first bake.
-- Still broken or not tested: characters and props keep the old light. That shadows of moving things point the same way
+- Still broken or not tested: the lobby is darker than compiled, cause not known. Characters and props keep the old light. That shadows of moving things point the same way
   is not shown by a picture. Edits in a style, switched lamps and doors over the new light are not tested, nor any other
   map. Windows and Linux at run time are not tested.
 - Next: the owner's decision, then the fixes named in task 17.

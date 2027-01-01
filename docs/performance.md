@@ -4418,8 +4418,13 @@ Not in the game: a trial of task 17 of the map extensions backlog. Apple M1 Pro 
 - Of the night's 38 s, 10 s are light straight from the lamps and 64 looks a texel, 0.15 s six rounds of bounced light,
   and 28 s the last 256 looks. The swap took 160 and 169 ms in the game.
 - The normal first bake of the night, 7.1 s, comes before it if nothing is kept.
-- Peak memory of the game: 4,211 to 4,335 MB, against 3,834 MB for the present night with nothing kept.
+- Peak memory of the game, default and then night, nothing kept: 4,211 to 4,335 MB, against 3,834 MB at present. Night
+  alone: 3,590 MB with its light from nothing baked, 3,792 MB at present with its light kept (one run each).
 - Kept file: 15.2 MB for the night, not compressed.
+
+Accuracy by day: light from nothing over the light the map file gives now (10th, 50th, 90th percentile of points):
+plaza 0.86, 1.01, 1.43; its walls 0.88, 1.01, 1.33; street 0.47, 1.01, 2.31; hall 0.73, 0.90, 1.19; lobby 0.25, 0.83,
+1.92; swings 0.92, 1.02, 1.56; entrance corridor 0.64, 1.01, 1.66. What makes the far ends was not looked into.
 
 ## Light that follows doors (2026-12-22)
 

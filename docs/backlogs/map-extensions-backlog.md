@@ -248,16 +248,19 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
   would go on keeping the compiled light bit for bit. The code is not in the game.
   - **By day, with the installed sun:** the same place to the eye at all seven views. Median of new to compiled light:
     plaza, its walls, street and entrance corridor 1.01, swings 1.02, hall 0.90, lobby 0.83. Shadows of the hall's
-    window bars are crisper than the compiler's.
+    window bars are crisper than the compiler's. Single points differ more, most of all in the lobby, where a tenth
+    has a quarter of its light or less. The lobby has no picture and the cause is not known: look there first in E2.
   - **At night:** no shadow of the old sun is left at the views (the wall corner at `-2535 -4867 0`, the band under the
     arcade at `-1637 -1891 0`, the stripes on the plaza). Walls that face the moon are lit by it, and lamps in the hall
-    burn undimmed. Characters stay as dark as before on ground the moon lights, since they still have the old light.
+    burn undimmed. So do the map's own spotlights outdoors: the street at `-2535 -4867 0` is clearly brighter and more
+    teal than now, which the owner should judge on the sheet. Characters stay as dark as before on ground the moon lights, since they still have the old light.
   - **Not shown by a picture:** that shadows in the light and those of moving things point the same way. Both take the
     yaw of `sun.position`, but the spawned citizen's shadow cannot be made out.
   - **Two rules of the compiler were missing.** Window panes of brush entities lie on the sky brush behind them and
     must not keep the sky out; that had made the hall a third too dark. `_minlight` of a brush entity is the least
     light of its faces (Source SDK `utils/vrad/radial.cpp`); without it the poster that the Combine screens film was nearly black.
-  - **Cost:** 38 s beside the game for a night, 0.04 s once kept, 15 MB on disk, 0.4 to 0.5 GB more memory at the peak
+  - **Cost:** 38 s beside the game for a night, 0.04 s once kept, 15 MB on disk, 0.4 to 0.5 GB more memory at the peak of
+    default and night after each other with nothing kept
     ([performance.md](../performance.md), "Light of a style from nothing").
 - **Fixes first, before it is turned on for the night:**
   1. *How high the moon's light stands, for the owner.* At 23.5 degrees the station shades the plaza: the moon reaches
@@ -301,8 +304,8 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
 
   They are the keys of `light_environment` in its own units, so the installed map's values can be written down as they are.
 - **Cause:** The sun and the sky's light are in the lightmaps, in the light of static props and in the samples that light moving things. The bake reads both from the compiler's record (`lights::all`, `ext/bake/lights.rs`) and relights only what lies near a change (`ext/bake/relight.rs`).
-- **How:** The present way, what came before taken away and what comes now added, applied to every face, static prop and sample. The sky faces and the lamps stay as compiled. Lamps of 8 have their own layers and are not touched. Then the bounced light, as the map compiler does it.
-- **First, as a trial:** relight the station with the installed values and compare it with the installed light, then with the sun moved. Record the time and the memory. Go on only if the first looks the same in play; report to the owner if one style takes more than about a minute.
+- **How:** All light of the style from nothing, as in the third trial: from the compiler's record as installed, with the style's sun in place of the map's, then the style's lamps and the bounced light, for every face, static prop and sample. Nothing is taken off the compiler's light: that failed twice. Lamps of 8 keep layers of their own. `default` is never baked this way.
+- **First, as a trial:** done, the third trial above.
 - **Time:** It runs beside the game on the free cores, and the map changes in one step at the end, with no more than the hitch of a reload today.
 - **Kept on disk (decision D5):** the finished light of a style lies in the user's cache folder, one file for each map and style, so the second time only reads it. The files of several styles stay side by side: with `sunset` and `night` both baked, going from one to the other bakes nothing, and changing or removing one leaves the other's file alone. The file names what it was made from: the map, `sun`, `sky_light`, and whatever in the map files and the style changes the light (shapes, lamps, materials). If any of that differs, it is baked again and the new file takes the place of the old one. A new 2D sky, sun disc or fog alone keeps it, since none of them gives light.
 - **Clean-up:** at each load and reload, beside the game, files are deleted whose style or map is gone, that an older version of the bake made, or that were not used for 30 days. Above a size limit the longest unused go first. The plugin deletes only files it made, and never the one in use. `map_ext status` shows the number and size.
