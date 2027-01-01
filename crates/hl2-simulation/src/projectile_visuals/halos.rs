@@ -5,7 +5,7 @@
 //! full of haze under its lamp.
 use super::{ProjectileVisuals, GLOW_SUFFIX};
 use crate::ai::scanner::spotlight::HALO_SPRITE;
-use crate::env_lightglow::{Coverage, Sight, Visibility};
+use crate::env_lightglow::{Coverage, Proxy, Sight, Visibility};
 use glam::Vec3;
 use std::collections::BTreeMap;
 
@@ -32,7 +32,7 @@ impl Seen {
             refresh,
             open,
         };
-        sight.of(0, at, proxy, 1.)
+        sight.of(0, at, Proxy::new(proxy), 1.)
     }
 
     pub(super) fn end_frame(&mut self) {

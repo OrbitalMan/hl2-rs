@@ -1,7 +1,7 @@
 //! Directional env_sun overlays (SDK server/sun.cpp and client/c_sun.h).
 use crate::{
     entities::{named, number, State},
-    env_lightglow::{color, overlay, variant, Visibility, MATERIAL},
+    env_lightglow::{color, overlay, variant, Visibility, FADE, MATERIAL},
     env_sprite::{material_name, DrawVariant},
     projectile_visuals::Quad,
 };
@@ -157,7 +157,7 @@ impl Suns {
                 visibility.clear(i);
                 continue;
             }
-            let intensity = visibility.update(i, view.elapsed, view.refresh, || sky(d));
+            let intensity = visibility.update(i, (view.elapsed, FADE), view.refresh, || sky(d));
             let eye = view.eye;
             if intensity <= 0. {
                 continue;

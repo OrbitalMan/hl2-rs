@@ -17,13 +17,15 @@ use std::collections::BTreeMap;
 
 pub const MATERIAL: &str = "sprites/light_glow02_add_noz";
 const DIRECTIONAL: u32 = 1;
+/// SDK c_pixel_visibility.h: the default fade time of a query, in seconds.
+pub(crate) const FADE: f32 = 0.0625;
 /// CGlowOverlay::CalcBasis: the quad's distance from the eye.
 const OVERLAY_DISTANCE: f32 = 100.;
 
 #[derive(Clone, Debug)]
 struct Glow {
     material: String,
-    proxy: f32,
+    proxy: Proxy,
     horizontal: f32,
     vertical: f32,
     min: f32,
@@ -51,6 +53,28 @@ pub(crate) fn variant(e: &modkit_core::Entity) -> DrawVariant {
     DrawVariant::HdrGlow(number(e, "HDRColorScale", 1.).max(0.).to_bits())
 }
 
+/// What a glow is looked for with.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Proxy {
+    /// Its radius (`GlowProxySize`): something thinner than it dims the glow but leaves some.
+    pub size: f32,
+    /// Seconds from dark to full and back. Not in retail: the key `GlowFadeTime` sets it.
+    pub fade: f32,
+}
+
+impl Proxy {
+    pub(crate) fn new(size: f32) -> Self {
+        Self { size, fade: FADE }
+    }
+
+    pub(crate) fn of(e: &modkit_core::Entity) -> Self {
+        Self {
+            size: number(e, "GlowProxySize", 2.).clamp(0., 64.),
+            fade: number(e, "GlowFadeTime", FADE).clamp(0.001, 10.),
+        }
+    }
+}
+
 /// How this frame sees a map's glows: how bright each was, the seconds since the last frame,
 /// whether to look again, and the share of a proxy (its middle, radius and width over height)
 /// that nothing covers.
@@ -62,9 +86,10 @@ pub struct Sight<'a, F> {
 }
 impl<T: Into<Coverage>, F: Fn(Vec3, f32, f32) -> T> Sight<'_, F> {
     /// How brightly glow `i` shines, 0 to 1: what covers or uncovers it does so gradually.
-    pub(crate) fn of(&mut self, i: usize, center: Vec3, proxy: f32, aspect: f32) -> f32 {
-        let open = || (self.open)(center, proxy, aspect);
-        self.seen.update(i, self.elapsed, self.refresh, open)
+    pub(crate) fn of(&mut self, i: usize, center: Vec3, proxy: Proxy, aspect: f32) -> f32 {
+        let open = || (self.open)(center, proxy.size, aspect);
+        let time = (self.elapsed, proxy.fade);
+        self.seen.update(i, time, self.refresh, open)
     }
 }
 
@@ -99,10 +124,11 @@ impl Visibility {
         self.fractions[i] = 0.;
         self.targets[i] = Coverage::default();
     }
+    /// Goes on for `elapsed` of the `fade` seconds from dark to full.
     pub(crate) fn update<T: Into<Coverage>>(
         &mut self,
         i: usize,
-        elapsed: f32,
+        (elapsed, fade): (f32, f32),
         refresh: bool,
         sample: impl FnOnce() -> T,
     ) -> f32 {
@@ -113,12 +139,8 @@ impl Visibility {
             }
             self.targets[i] = coverage;
         }
-        // SDK c_pixel_visibility.h default query fade time, in seconds.
-        let value = crate::attention::approach(
-            self.targets[i].open,
-            self.fractions[i],
-            elapsed.max(0.) / 0.0625,
-        );
+        let step = elapsed.max(0.) / fade;
+        let value = crate::attention::approach(self.targets[i].open, self.fractions[i], step);
         self.fractions[i] = value;
         value * self.targets[i].on_screen
     }
@@ -173,7 +195,7 @@ impl EnvLightGlows {
         }
         let glow = Glow {
             material: variant(e).material_key(MATERIAL),
-            proxy: crate::env_sprite::proxy_size(e),
+            proxy: Proxy::of(e),
             horizontal: number(e, "HorizontalGlowSize", 0.),
             vertical: number(e, "VerticalGlowSize", 0.),
             min: number(e, "MinDist", 0.).trunc(),
@@ -259,11 +281,11 @@ fn clipping_follows_the_frame_without_fading_or_snapping() {
     let mut seen = Visibility::default();
     seen.prepare(1);
     let sample = |open, on_screen| Coverage { open, on_screen };
-    assert_eq!(seen.update(0, 0.1, true, || sample(0.96, 0.5)), 0.5);
-    assert_eq!(seen.update(0, 0., true, || sample(1., 0.96)), 0.96);
-    assert_eq!(seen.update(0, 0., true, || sample(0., 0.)), 0.);
-    assert_eq!(seen.update(0, 0.03125, false, || 1.), 0.);
-    assert_eq!(seen.update(0, 0., true, || sample(1., 0.5)), 0.25);
+    assert_eq!(seen.update(0, (0.1, FADE), true, || sample(0.96, 0.5)), 0.5);
+    assert_eq!(seen.update(0, (0., FADE), true, || sample(1., 0.96)), 0.96);
+    assert_eq!(seen.update(0, (0., FADE), true, || sample(0., 0.)), 0.);
+    assert_eq!(seen.update(0, (0.03125, FADE), false, || 1.), 0.);
+    assert_eq!(seen.update(0, (0., FADE), true, || sample(1., 0.5)), 0.25);
 }
 
 #[cfg(test)]
@@ -335,6 +357,26 @@ mod tests {
             let (name, mode) = map_materials(&world).next().unwrap();
             assert_eq!(mode, DrawVariant::HdrGlow(2.5_f32.to_bits()));
             assert_eq!(out[0].material, mode.material_key(&name));
+        }
+    }
+
+    #[test]
+    fn a_glow_goes_out_and_comes_back_in_its_own_time() {
+        for (keys, seconds) in [(&[][..], 0.0625), (&[("GlowFadeTime", "0.25")][..], 0.25)] {
+            let mut glows = EnvLightGlows::default();
+            glows.spawn(&world(keys));
+            let mut history = Visibility::default();
+            for (open, share) in [(1., 0.5), (1., 1.), (0., 0.5), (0., 0.)] {
+                let sight = Sight {
+                    seen: &mut history,
+                    elapsed: seconds / 2.,
+                    refresh: true,
+                    open: |_, _, _| open,
+                };
+                let pose = |_| Some((Vec3::ZERO, Vec3::X));
+                glows.quads(Vec3::X * 600., sight, pose, &mut Vec::new());
+                assert_eq!(history.fractions[0], share, "{seconds} s, open {open}");
+            }
         }
     }
 

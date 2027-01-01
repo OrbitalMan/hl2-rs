@@ -792,6 +792,14 @@ captures under `artifacts/perf-traces/`, macOS `xctrace` / `sample` recording,
 automated trace/waste/resource/GPU analysis with safe raw-trace pruning, and
 restoring the everyday non-trace build (`restore`).
 
+## Glows that fade slowly (`GlowFadeTime`)
+
+An `env_sprite` glow (`rendermode` 3 or 9) and an `env_lightglow` go out when something covers their middle, in retail within a sixteenth of a
+second. The key `GlowFadeTime` sets the seconds from dark to full and back, 0.001 to 10; without it they fade as in retail. No installed map has the key.
+It helps most together with retail's own `GlowProxySize` (2, at most 64): how wide a place around the middle is looked at. With a small one
+a branch covers all of it and the glow goes out; with a large one the same branch only dims it. A lamp that is switched on gets its glow in that time too, so leave it out
+for lamps that flicker.
+
 ## Map extensions (proof of concept)
 
 To edit a map file with an assistant, start from the one-page guide in `.agents/skills/hl2-map-ext/SKILL.md`. Its `map_check.py` loads the file in a hidden game and prints only errors, what changed and what stands at the places asked for.

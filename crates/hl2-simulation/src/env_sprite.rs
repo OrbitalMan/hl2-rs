@@ -9,7 +9,7 @@
 //! a glow with kRenderFxNoDissipation (renderfx 14), which also skips the fade. Other
 //! render modes and frame animation are not modeled.
 use crate::entities::number;
-use crate::env_lightglow::{Coverage, Sight};
+use crate::env_lightglow::{Coverage, Proxy, Sight};
 use crate::projectile_visuals::Quad;
 use glam::{Quat, Vec3};
 use modkit_core::{Entity, World};
@@ -47,7 +47,7 @@ struct Sprite {
     draw_key: String,
     scale: f32,
     mode: u8,
-    proxy: f32,
+    proxy: Proxy,
     /// kRenderFxNoDissipation: no distance fade or growth.
     steady: bool,
     rgb: [f32; 3],
@@ -124,7 +124,7 @@ fn spawn_one(e: &Entity) -> Option<Sprite> {
         material,
         scale: drawn_scale(number(e, "scale", 1.)),
         mode,
-        proxy: proxy_size(e),
+        proxy: Proxy::of(e),
         steady: number(e, "renderfx", 0.) as u8 == NO_DISSIPATION,
         rgb: (rgb / 255.).to_array(),
         alpha,
@@ -239,10 +239,6 @@ impl EnvSprites {
             });
         }
     }
-}
-
-pub(crate) fn proxy_size(e: &Entity) -> f32 {
-    number(e, "GlowProxySize", 2.).clamp(0., 64.)
 }
 
 /// Sprite shader names from sprite_dx9.cpp. The two parallel modes

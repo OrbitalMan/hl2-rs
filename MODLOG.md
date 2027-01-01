@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2027-01-01 - The plaza's lamps at night glow softer and fade instead of blinking
+
+- Agent/model: Claude Code, `claude-opus-5-6`.
+- Changed:
+  - `env_sprite` glows and `env_lightglow`: a key `GlowFadeTime`, the seconds from dark to full (`env_lightglow::Proxy`). Without it
+    retail's 0.0625 s stays.
+  - Style `night` of the station, the five street lamps: both glows look at 48 units around the lamp (6 and 2 before) and fade in 0.3 s. The
+    halo is a third weaker and a fifth smaller, full at 1200 units and gone at 2800 (1800 and 3000).
+- Why: owner report: walking by, each wide halo went out at once whenever a post or a thin branch crossed the line to its lamp.
+- Tested how (Apple M1 Pro, macOS): a unit test of both fade times, in and out. The sun's test caught the sun fading 16 times too slowly in a first version; time and
+  fade now go together. In a hidden game, a walk at 1500 units
+  from a lamp past a post and a tree, a picture every 8 units, and pictures at four distances before and after.
+- Result: the largest jump of the brightness around the lamp in 8 units of the walk is 6 of 255, 20 before. From the street south of the station
+  the halos are nearly gone; near the lamps they look as before.
+- Still broken or not tested: lamps of the kit (`effects`) keep retail's fast fade, as some of them flicker on purpose. Windows, Linux: **not tested**.
+- Next: none.
+
 ## 2027-01-01 - Closed doors in their frames get the lamps before them (F1)
 
 - Agent/model: Claude Code, `claude-opus-5-6`.
