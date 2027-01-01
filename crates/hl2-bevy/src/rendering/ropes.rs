@@ -122,7 +122,8 @@ struct MaterialStrip {
 
 struct PreparedMaterial {
     main: MaterialStrip,
-    back: Option<MaterialStrip>,
+    /// A `_back` of it exists: a second strip smooths its edges.
+    smooth: bool,
 }
 
 #[derive(Default)]
@@ -183,7 +184,7 @@ impl PreparedRopes {
                 mat.main.full_height,
             );
             let v: Vec<f32> = (0..spec.points.len()).map(|i| dv * i as f32).collect();
-            prepared.report.strips += 1 + usize::from(mat.back.is_some());
+            prepared.report.strips += 1 + usize::from(mat.smooth);
             prepared.ropes.push(PreparedRope {
                 place,
                 spec,
@@ -230,7 +231,7 @@ fn read_vtf_mip(vfs: &Vfs, path: &str, picmip: i32) -> Result<(Vec<vtf::Image>, 
     Ok((chain, f32::from(full_height.max(1))))
 }
 
-fn load_strip(vfs: &Vfs, material: &str, picmip: i32, is_back: bool) -> Result<MaterialStrip> {
+fn load_strip(vfs: &Vfs, material: &str, picmip: i32) -> Result<MaterialStrip> {
     let base_name = vfs
         .base_texture(material)?
         .with_context(|| format!("rope material {material} missing $basetexture"))?;
@@ -245,7 +246,7 @@ fn load_strip(vfs: &Vfs, material: &str, picmip: i32, is_back: bool) -> Result<M
             .flatten()
             .is_some_and(|v| v.trim() == "1")
     };
-    let alpha = if is_back || flag("$translucent") {
+    let alpha = if flag("$translucent") {
         AlphaMode::Blend
     } else if flag("$alphatest") {
         AlphaMode::Mask(0.5)
@@ -261,14 +262,12 @@ fn load_strip(vfs: &Vfs, material: &str, picmip: i32, is_back: bool) -> Result<M
 }
 
 fn load_rope_material(vfs: &Vfs, material: &str, picmip: i32) -> Result<PreparedMaterial> {
-    let main = load_strip(vfs, material, picmip, false)?;
-    let back_name = format!("{material}_back");
-    let back = if vfs.read(&format!("materials/{back_name}.vmt"))?.is_some() {
-        load_strip(vfs, &back_name, picmip, true).ok()
-    } else {
-        None
-    };
-    Ok(PreparedMaterial { main, back })
+    Ok(PreparedMaterial {
+        main: load_strip(vfs, material, picmip)?,
+        smooth: vfs
+            .read(&format!("materials/{material}_back.vmt"))?
+            .is_some(),
+    })
 }
 
 type StripHandles = (Handle<Image>, Handle<Image>, bool, AlphaMode);
@@ -469,9 +468,11 @@ pub(crate) fn install(
                     filtering,
                     budget.plain_materials,
                 );
-                let back = m.back.as_ref().map(|b| {
-                    strip_handles(b, &mut images, &fallback, filtering, budget.plain_materials)
-                });
+                // The pixels at its edges are the rope's too, so they have its own look.
+                let blend = AlphaMode::Blend;
+                let back = m
+                    .smooth
+                    .then(|| (main.0.clone(), main.1.clone(), main.2, blend));
                 uploaded.push((main, back));
             }
         });
@@ -684,19 +685,20 @@ pub(crate) fn present_ropes(
 mod tests {
     use super::*;
 
+    /// A second outline would let the translucent strip cross the solid one in depth, and a strip
+    /// narrower than a pixel misses most of them: the line breaks into dots that move with the eye.
     #[test]
-    fn smoothing_uses_complementary_coverage_on_one_outline() {
+    fn both_strips_share_an_outline_of_a_pixel_and_split_its_pixels() {
         let shader = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/assets/shaders/rope.wesl"
         ));
         let (vertex, fragment) = shader.split_once("@fragment").unwrap();
-        let (_, smooth) = vertex.split_once("@if(!MULTISAMPLED)").unwrap();
-        // A second width lets the transparent material cross the core in depth.
-        assert!(!smooth.contains("params.back"));
-        assert!(fragment.contains("covered = !inside;"));
-        assert!(fragment.contains("covered = inside;"));
-        assert!(fragment.contains("if !covered { discard; }"));
+        let vertex = vertex.split_once("@vertex").unwrap().1;
+        assert!(!vertex.contains("params.back"));
+        assert!(vertex.contains("width = max(width, units_per_pixel);"));
+        assert!(vertex.contains("width += units_per_pixel;"));
+        assert!(fragment.contains("if (params.back > 0.5) == (coverage >= 1.0) { discard; }"));
     }
 
     /// A rope that hangs takes its own light of another style, and keeps its shape.
