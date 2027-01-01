@@ -1,11 +1,11 @@
-//! The switched light of the map's faces and of those of earlier files: what lamps of circuits
-//! give is gathered anew where it changed; what comes through doors stays, less what came before
-//! and more what comes now, like the plain light.
+//! The switched light of the map's faces and of those of earlier files, of lamps of circuits and
+//! through doors: it stays, less what came before and more what comes now, like the plain light.
+//! So it keeps what the faces of earlier files hand on.
 
 use super::super::again::Trail;
 use super::super::cull::Extent;
 use super::super::doors::{Numbers, Open, Solved};
-use super::super::layers::{self, Key, Layer, Parts};
+use super::super::layers::{self, Key, Layer, Parts, add_part};
 use super::super::lights::Light;
 use super::super::page::{Normals, Texel};
 use super::super::{Counts, Gather};
@@ -19,9 +19,14 @@ use std::collections::BTreeMap;
 struct Again<'a> {
     face: usize,
     trail: &'a Trail,
-    /// Those that may reach it, if any of their light is not what it was.
-    lamps: Option<Vec<&'a Light>>,
+    lamps: Option<Lamps<'a>>,
     doors: Option<Doors<'a>>,
+}
+
+/// The lamps of circuits whose light on a face is not what it was, now and before.
+struct Lamps<'a> {
+    now: Vec<&'a Light>,
+    before: Vec<&'a Light>,
 }
 
 /// The lights that may shine on a face through a door where something changed, now and before.
@@ -32,7 +37,7 @@ struct Doors<'a> {
     looks: bool,
 }
 
-/// What a texel has now: of circuits' lamps, and the steady light through doors more than before.
+/// What a texel has more than before: of circuits' lamps, and of the steady light through doors.
 struct Found {
     lamps: Parts,
     doors: Parts,
@@ -55,20 +60,12 @@ impl Relight<'_> {
             .collect();
         let again = self.gather.crew.each(&all, |&(n, face, trail)| {
             let place = face.extent();
-            let mut lamps = self.gather.switched_at(&place);
-            let hidden = |light: &Light| self.gather.hidden(light, &place);
-            // One that was there may have been seen before.
-            lamps.retain(|light| !light.added || !hidden(light));
-            let reach = layers::reach(&lamps, &place, &self.changed);
             let doors = near.iter().any(|leaf| meets(leaf, &face.bounds))
                 || !near.is_empty() && face.layers.iter().any(|l| steady.contains_key(&l.style));
             Again {
                 face: n,
                 trail,
-                lamps: reach.then(|| {
-                    lamps.retain(|light| light.added || !hidden(light));
-                    lamps
-                }),
+                lamps: self.lamps(&place),
                 doors: doors.then(|| self.doors(&place)).flatten(),
             }
         });
@@ -91,7 +88,7 @@ impl Relight<'_> {
             let face = &faces[again.face];
             let (own, others) = rest.split_at(face.numbers().len());
             rest = others;
-            let layers = relit((face, again), own, (&steady, numbers));
+            let layers = relit(face, own, (&steady, numbers));
             if layers::alike(&switched(&face.layers), &layers.iter().collect::<Vec<_>>()) {
                 continue;
             }
@@ -105,6 +102,25 @@ impl Relight<'_> {
                 patch.switch(&faces[*n], None);
             }
         }
+    }
+
+    /// The lamps of circuits that may shine on a face otherwise than before, if that may show.
+    fn lamps(&self, place: &Extent) -> Option<Lamps<'_>> {
+        fn others<'a>(gather: &'a Gather, place: &Extent, changed: &Changed) -> Vec<&'a Light> {
+            let mut lamps = gather.switched_at(place);
+            lamps.retain(|light| {
+                (light.added || changed.between(&light.shaft(place)))
+                    && !gather.hidden(light, place)
+            });
+            lamps
+        }
+        let lamps = Lamps {
+            now: others(self.gather, place, &self.changed),
+            before: others(&self.before, place, &self.changed),
+        };
+        let mut all = lamps.now.iter().chain(&lamps.before);
+        all.any(|light| light.most(place.face) > layers::SHOWS)
+            .then_some(lamps)
     }
 
     /// The leaves of doors with a change near them, as far as light off faces is followed.
@@ -149,9 +165,14 @@ impl Relight<'_> {
         if points.is_empty() {
             return None;
         }
-        let lamps = again.lamps.as_ref();
-        let lamps = lamps.map(|lamps| self.gather.switched_by(&points, normals, lamps));
-        let lamps = lamps.unwrap_or_default();
+        let mut lamps = Parts::new();
+        if let Some(Lamps { now, before }) = &again.lamps {
+            lamps = self.gather.switched_by(&points, normals, now);
+            less(
+                &mut lamps,
+                self.before.switched_by(&points, normals, before),
+            );
+        }
         let mut doors = Parts::new();
         if let Some(lights) = &again.doors {
             let rays = ((had, lights.looks), again.trail);
@@ -160,13 +181,7 @@ impl Relight<'_> {
             doors = self.through((&points, normals), (rays, &lights.now), now);
             let before = (&self.before, was, old);
             let before = self.through((&points, normals), (rays, &lights.before), before);
-            for (key, light) in before {
-                let less = light.map(|l| -l);
-                match doors.iter_mut().find(|(k, _)| *k == key) {
-                    Some((_, sum)) => sum.iter_mut().zip(less).for_each(|(sum, l)| *sum += l),
-                    None => doors.push((key, less)),
-                }
-            }
+            less(&mut doors, before);
         }
         Some(Found { lamps, doors })
     }
@@ -199,45 +214,92 @@ fn meets(a: &Aabb, b: &Aabb) -> bool {
     a.expanded(REACH).touches(*b)
 }
 
+/// Takes what came `before` off.
+fn less(parts: &mut Parts, before: Parts) {
+    for part in before {
+        add_part(parts, part, -1.);
+    }
+}
+
 /// All layers of the extensions' styles a face has now.
 fn relit(
-    (face, again): (&Face, &Again),
+    face: &Face,
     found: &[Option<Found>],
     (steady, numbers): (&BTreeMap<u16, Open>, &mut Numbers),
 ) -> Vec<Layer> {
     let own = face.layers.iter().filter(|l| l.style >= FIRST_STYLE);
     let (doors, lamps): (Vec<&Layer>, Vec<_>) = own.partition(|l| steady.contains_key(&l.style));
-    let mut layers: Vec<Layer> = match again.lamps.is_some() {
-        true => {
-            let found = found.iter().map(|f| f.as_ref().map(|f| &f.lamps));
-            layers::gathered(found, face.texels, numbers)
+    let keys: BTreeMap<u16, Key> = numbers.all().into_iter().map(|(k, s)| (s, k)).collect();
+    let mut changed = |had: Vec<&Layer>, of: fn(&Found) -> &Parts| -> Vec<Layer> {
+        if found.iter().flatten().all(|found| of(found).is_empty()) {
+            return had.into_iter().cloned().collect();
         }
-        false => lamps.into_iter().cloned().collect(),
-    };
-    if found.iter().flatten().all(|f| f.doors.is_empty()) {
-        layers.extend(doors.into_iter().cloned());
-    } else {
         let sum = |(n, found): (usize, &Option<Found>)| {
-            let had = doors.iter().map(|l| {
-                let (of, open) = (0, steady[&l.style]);
-                (Key { of, open }, l.light[n])
+            let had = had.iter().map(|layer| {
+                let (of, open) = (layer.style, Open::NO);
+                let key = keys.get(&of).copied().unwrap_or(Key { of, open });
+                (key, layer.light[n])
             });
             let mut sum: Parts = had.collect();
-            for (key, more) in &found.as_ref()?.doors {
-                match sum.iter_mut().find(|(k, _)| k == key) {
-                    Some((_, sum)) => sum.iter_mut().zip(more).for_each(|(sum, l)| *sum += *l),
-                    None => sum.push((*key, *more)),
-                }
+            let all = of(found.as_ref()?).iter();
+            all.for_each(|part| add_part(&mut sum, *part, 1.));
+            // A static prop's shadow is not all its pieces': more may be taken off than came.
+            for (key, light) in &mut sum {
+                light.iter_mut().for_each(|l| *l = l.max(key.least()));
             }
             Some(sum)
         };
         let sums: Vec<Option<Parts>> = found.iter().enumerate().map(sum).collect();
-        layers.extend(layers::gathered(
-            sums.iter().map(Option::as_ref),
-            face.texels,
-            numbers,
-        ));
-    }
+        layers::gathered(sums.iter().map(Option::as_ref), face.texels, numbers)
+    };
+    let mut layers = changed(lamps, |found| &found.lamps);
+    layers.extend(changed(doors, |found| &found.doors));
     layers.sort_by_key(|l| l.style);
     layers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::faces;
+    use super::*;
+    use modkit_core::World;
+
+    /// Where a leaf swings out of a lamp's light it has less of it open than closed.
+    #[test]
+    fn light_that_is_less_with_a_door_open_stays_so() {
+        let world = crate::bake::tests::compiled(1.);
+        let mut face = faces(&world).remove(0);
+        let mut numbers = Numbers::of(&World::default());
+        let open = Key {
+            of: FIRST_STYLE,
+            open: Open([Some(0), None]),
+        };
+        let style = numbers.style(open);
+        let all = |light: f32| vec![[Vec3::splat(light); 4]; face.numbers().len()];
+        let layers = [(FIRST_STYLE, 0.5), (style, -0.25)];
+        let layers = layers.map(|(style, light)| Layer {
+            style,
+            light: all(light),
+        });
+        face.layers = layers.to_vec();
+        let shut = Key {
+            of: FIRST_STYLE,
+            open: Open::NO,
+        };
+        for (less, left) in [(0., 0.5), (0.125, 0.375), (0.75, 0.)] {
+            let parts = vec![(shut, [Vec3::splat(-less); 4])];
+            let lamps = if less > 0. { parts } else { Parts::new() };
+            let found = || Found {
+                lamps: lamps.clone(),
+                doors: Parts::new(),
+            };
+            let found: Vec<_> = face.numbers().map(|_| Some(found())).collect();
+            let layers = relit(&face, &found, (&BTreeMap::new(), &mut numbers));
+            let light = |style: u16| {
+                let layer = layers.iter().find(|layer| layer.style == style);
+                layer.map_or(0., |layer| layer.light[0][0].x)
+            };
+            assert_eq!((light(FIRST_STYLE), light(style)), (left, -0.25), "{less}");
+        }
+    }
 }

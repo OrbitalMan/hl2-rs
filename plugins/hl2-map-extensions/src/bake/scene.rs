@@ -2,6 +2,8 @@
 //! terrain, the static props, and the lit faces that hand light on.
 
 mod things;
+mod was;
+pub(super) use was::Then;
 
 use super::Ray;
 use super::cull::Shaft;
@@ -37,6 +39,9 @@ pub(super) struct Solid {
 }
 
 impl Solid {
+    /// How much more the box has that it is found by, each way.
+    const MORE: f32 = 0.1;
+
     fn new(brush: &Brush, materials: &[String], by: Vec3) -> Option<(Self, Aabb)> {
         let bounds = Aabb::enclosing(brush).filter(|b| !b.is_empty())?;
         let sides = brush.planes.iter().enumerate().map(|(i, plane)| {
@@ -53,7 +58,7 @@ impl Solid {
         };
         let sides = sides.collect();
         (brush.contents & OPAQUE != 0)
-            .then_some((Self { sides, prop: false }, bounds.expanded(0.1)))
+            .then_some((Self { sides, prop: false }, bounds.expanded(Self::MORE)))
     }
 
     pub(super) fn prop(sides: Vec<(Vec3, f32)>) -> Self {
@@ -106,6 +111,7 @@ pub(super) enum Glow {
     New { slot: usize },
 }
 
+#[derive(Clone)]
 pub(super) struct Face {
     corners: [Vec3; 3],
     pub(super) normal: Vec3,
@@ -167,6 +173,7 @@ pub(super) struct Look<'a> {
     pub(super) far: f32,
 }
 
+#[derive(Clone)]
 pub(super) struct Scene<'a> {
     world: &'a World,
     solids: Vec<Solid>,

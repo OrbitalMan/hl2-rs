@@ -1,5 +1,34 @@
 # MODLOG
 
+## 2027-01-01 - An edit of a map extension shows at once, its finished light after
+
+- Agent/model: Claude Code, `claude-opus-5-6`; one reviewer of the diff (subagent, model not recorded).
+- Changed:
+  - `bake/edit.rs`, `bake/carried.rs`, `bake/relight/edited.rs`, `bake/scene/was.rs` (new): the draft of an edit is the last finished light with what
+    the edit changes straight away: light of lamps that came or went, and shadows of solids that did. The rest
+    keeps its finished light bit for bit. Made from finished light only, so quick edits do not add up, and never kept.
+  - A face of the map whose switched layers alone are others keeps its plain light: after an edit of the day the night over it stays.
+  - `bake/tree.rs`: big trees of boxes are built in two halves at once, as the same tree.
+  - Fixed, older than this: a later file's change between a circuit's lamp and a wall of an earlier file took all light that
+    walls had handed on off that wall. On the station a box in the hall turned the wall beside the door nearly black, by day and night.
+    Light of circuits' lamps now stays less what came before and more what comes now, as light through doors does
+    (`bake/relight/switch.rs`). All kept light is baked once more (`inputs::VERSION`).
+- Why: owner request (D5): an edit was on screen after up to 5 s, at night 9 s.
+- Tested how (Apple M1 Pro, macOS): unit tests, each fault put back and seen to fail: a moved lamp, a box and its shadow, doors and circuits, quick
+  edits, the night over its day, each finished light against a game whose edits wait for it. The ignored tests of the installed
+  station; the default's whole world equal by checksum. In a hidden game, both styles: a lamp and a street lamp moved, a column widened, a box
+  added and undone, five edits in a row, an edit with a lamp off and a door open while the load's light was made; nine
+  frames across each arrival: the change lands in one frame, none dark or wrong.
+  The review of the diff found these faults, all fixed: the fix above cut layers of open doors that are less than with them
+  closed; a shadow in the day's switched light fell twice under the night; a second box in the place of another took the
+  shadow of both away; drafts cut such layers of doors too, and forgot light through two doors. The first three have a test.
+- Result: shown after 0.3 to 0.6 s (default) and 0.4 to 1.1 s (night), finished 1 to 12 s after the edit. Numbers: docs/performance.md.
+- Finishing first what the player sees was measured and not built: draft and finished light of the night look the same there.
+- Still broken or not tested: the lamp of the hall moved at night takes 1.0 to 1.1 s; what a moved lamp hands on from wall to
+  wall stays until the finished light; a new circuit or a change in the 3D skybox gets a coarse draft, and so does an edit before the
+  first finished light (2.4 s at night); the finished light comes 1 to 3 s later than it did. Windows, Linux, other maps and a
+  visible window: **not tested**.
+
 ## 2027-01-01 - The night of the station is lit by its moon
 
 - Agent/model: Claude Code, `claude-opus-5-6`; one reviewer of the diff (subagent, model not recorded).

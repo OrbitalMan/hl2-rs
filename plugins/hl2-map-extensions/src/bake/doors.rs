@@ -296,7 +296,7 @@ impl Crossing {
 
 /// The settled light of the new faces: with every door closed, and what more there is with some
 /// open than with fewer of these.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Solved {
     pub(super) shut: Vec<Vec3>,
     /// None for a pair whose light on new faces is too little to follow.

@@ -7212,7 +7212,7 @@ beside the game.
    - Taken in on the main thread (`bevy/light.rs`) with no load or swap under way: the counter goes up, the finished
      light is handed over, `swap_world` runs. A refused step says so once and never loads the map.
    - Runs that end by themselves (`RuntimeExtension::startup` tells) wait for their light as
-     before, and so does a file with a last bake in memory. Behind the menu the light goes to the
+     before. Behind the menu the light goes to the
      cache only. `map_ext status` tells whether light is under way.
 
 A style whose light is all made from nothing fits in: `draft` and `Bakes` are all that differ between
@@ -7220,7 +7220,33 @@ lights, and the step that takes finished light in does not ask how much of the m
 
 **Cores** (default style): with all ten busy the longest frame was 121 ms and 48 took over 25 ms; with
 six it was 35 ms and one did, and the light came 2.6 s later.
-**Not in this step:** edits that show at once, and what the player sees first.
+**Not in this step:** edits that show at once (next section), and what the player sees first.
+
+## Edits show before their light is finished (bounded plan, 2027-01-01)
+
+An edit of a map extension waited for its light: 3 to 5 s on the station, 6 to 9 s at night. Now it is on screen within about a second with a
+draft of its light, and the same job as after a load finishes it.
+
+- **The draft of an edit is the last finished light with what the edit changes straight away** (`bake/edit.rs`):
+  the light of lamps that came or went, and that of all others whose way to a face meets a solid that came or went.
+  Both are signed differences of the same function that lights the finished faces (`shine`), by layer of circuit and doors.
+  What the edit does not reach is the finished light, bit for bit: bounce, open doors, circuits.
+- **Nothing adds up.** A draft is always made from the last *finished* light (`keep::Past`), never from a draft, and never reaches
+  the cache. So five quick edits give what the last alone gives, and only its light is finished.
+- **Where it is used:** `bake/carried.rs` for the faces a file adds and what they hand on to models and rooms' samples
+  (`carried/models.rs`: those far from the edit keep theirs); `bake/relight/edited.rs` for the map's own faces. Both know a face by
+  its sum. A face of the map whose switched layers alone are others keeps its plain light (`FaceSum::plain`).
+  Faces that are new get light of their own, with all looks for up to 2,048 texels and 32 looks beyond.
+- **The world before** (`bake/scene/was.rs`) is the scene of now without what came and with what went. Of a thing that
+  went only its box is known. Where that is not exactly its shape, light is only taken away by differences, and a face
+  has at least what all its lamps bring now.
+- **A drafted file makes the files over it drafts too**, each from its own last finished light: after an edit of the day,
+  the night over it keeps all it has wherever the day below it did not change.
+- **Coarse draft instead** (as after a load with no light kept): the file has no last finished light and adds more than
+  2,048 texels, or something changed that reaches everywhere, such as the list of circuits or the 3D skybox.
+- **Left to the finished light:** what a moved lamp hands on from wall to wall.
+- **Validation:** a moved lamp, a box and its shadow, doors and circuits, quick edits and the night over its day, each
+  against the finished light and that against a bake in one go, each fault put back; the same edits played in both styles.
 
 ## The light of a style that moves the sun (bounded plan, 2027-01-01)
 

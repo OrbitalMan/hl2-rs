@@ -785,6 +785,8 @@ Off by default; build with `--plugins advanced-options,debug-tools,map-extension
 
 A map whose light is not kept yet starts with a coarse draft of it. The finished light is made while you play and comes in by itself, 10 to 30 s later on the station; `map_ext status` tells whether it is there.
 
+An edit (a saved file and `map_ext reload`, or a `brush_*` command) shows within about a second: its lamps and their shadows at once, everything it does not reach with the light it had. Its finished light comes in by itself, 1 to 12 s later on the station. Of several edits in a row only the last one's light is finished.
+
 ### Building templates
 
 `map_ext template [facade_id|building_id|x,y,z]` tells what an installed map has to extend: without a word the facade

@@ -1,6 +1,7 @@
 mod again;
 mod door_edits;
 mod doors;
+mod edited;
 mod finished;
 mod kept;
 mod night;

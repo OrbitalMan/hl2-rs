@@ -128,6 +128,12 @@ impl Shown {
         }
     }
 
+    /// The number of each face and its texels, by its sum.
+    fn places(&self) -> HashMap<u64, (usize, std::ops::Range<usize>)> {
+        let all = self.firsts().enumerate();
+        all.map(|(n, (sum, own))| (sum, (n, own))).collect()
+    }
+
     /// Each face with its first texel.
     fn firsts(&self) -> impl Iterator<Item = (u64, std::ops::Range<usize>)> {
         self.slots.iter().scan(0, |first, (sum, count)| {
@@ -192,10 +198,17 @@ impl Shown {
 /// What became of a face's texels, and of how many in a row; none when all are the same.
 pub(super) type Runs = Vec<(u8, u32)>;
 
+/// What a face of the map is, with the light it has: all of it, and all but the switched.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct FaceSum {
+    pub(super) whole: u64,
+    pub(super) plain: u64,
+}
+fields!(FaceSum { whole, plain });
+
 /// A face of the map that was looked at.
 pub(super) struct Known {
-    /// What it is, as a sum.
-    face: u64,
+    face: FaceSum,
     /// Those its looks went through.
     cells: Vec<u16>,
     pub(super) texels: Runs,
@@ -213,7 +226,7 @@ impl Known {
     /// A face with what it was `before`, if it keeps any of that, and the looks and the state of
     /// what was lit anew.
     pub(super) fn new(
-        (face, before): (u64, Option<&Self>),
+        (face, before): (FaceSum, Option<&Self>),
         (looks, texels): (&Trail, Option<Runs>),
         patch: Option<u32>,
     ) -> Self {
@@ -231,8 +244,8 @@ impl Known {
 #[derive(Default)]
 pub(super) struct Record {
     /// Of the world now and before the file.
-    things: Things,
-    lights: Vec<Light>,
+    pub(super) things: Things,
+    pub(super) lights: Vec<Light>,
     pub(super) faces: Vec<Known>,
     shown: Shown,
     /// The leaves of doors with a change near them.
@@ -297,7 +310,7 @@ impl<'a> Since<'a> {
         Some(Self {
             cells: cells(apart.all().copied().chain(shown)),
             faces: (last.faces.iter().enumerate())
-                .map(|(n, known)| (known.face, n))
+                .map(|(n, known)| (known.face.whole, n))
                 .collect(),
             keys: last
                 .numbers
@@ -381,6 +394,24 @@ impl Record {
         }
     }
 
+    /// The number of each new face and its texels, by its sum.
+    pub(super) fn new_faces(&self) -> HashMap<u64, (usize, std::ops::Range<usize>)> {
+        self.shown.places()
+    }
+
+    /// The faces of the map by one of their sums, each with the number of its patch.
+    pub(super) fn map_faces(&self, sum: impl Fn(&FaceSum) -> u64) -> HashMap<u64, Option<usize>> {
+        let faces = self.faces.iter();
+        faces
+            .map(|known| (sum(&known.face), known.patch.map(|n| n as usize)))
+            .collect()
+    }
+
+    /// The styles of all layers.
+    pub(super) fn numbers(&self) -> &[(Key, u16)] {
+        &self.numbers
+    }
+
     /// The lamps that are others than in the `last` bake, if nothing else is.
     pub(super) fn lamps_since(&self, last: &Self) -> Option<Vec<Light>> {
         (self.things == last.things).then(|| alone(&self.lights, &last.lights))
@@ -399,12 +430,14 @@ mod tests {
         }
     }
 
+    const SEVEN: FaceSum = FaceSum { whole: 7, plain: 7 };
+
     /// One face at the origin, with looks through the cell of `seen`.
     fn bake(things: Things, seen: Option<[f32; 3]>, doors: Vec<Aabb>) -> Record {
         let trail = Trail::default();
         seen.iter()
             .for_each(|p| trail.note((Vec3::from(*p), Vec3::X), 0.));
-        let face = Known::new((7, None), (&trail, None), None);
+        let face = Known::new((SEVEN, None), (&trail, None), None);
         let record = Record::new((things, Vec::new()), Shown::default(), doors);
         record.with(vec![face], Vec::new())
     }
@@ -477,8 +510,8 @@ mod tests {
             trail.note((at.into(), Vec3::X), 0.);
             trail
         };
-        let first = Known::new((7, None), (&trail([3000., 0., 0.]), None), None);
-        let then = Known::new((7, Some(&first)), (&trail([0., 3000., 0.]), None), None);
+        let first = Known::new((SEVEN, None), (&trail([3000., 0., 0.]), None), None);
+        let then = Known::new((SEVEN, Some(&first)), (&trail([0., 3000., 0.]), None), None);
         assert_eq!(then.cells.len(), 2);
         assert!(then.cells.contains(&first.cells[0]));
     }

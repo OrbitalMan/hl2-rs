@@ -5,7 +5,7 @@
 use super::{Before, Face, Patch, faces_of};
 use crate::bake::handed::{cube_of, places};
 use crate::bake::inputs::{self, Sum};
-use crate::bake::keep::{Baked, Bakes, Cubes, Faces, Keys, Models};
+use crate::bake::keep::{Baked, Bakes, Cubes, Faces, Keys, Models, Past};
 use crate::bake::layers::Layer;
 use crate::bake::lights;
 use crate::bake::looks::Looks;
@@ -88,16 +88,16 @@ impl Bakes for Scratch<'_> {
         (own, own)
     }
 
-    fn starts_over(&self) -> bool {
-        true
-    }
-
-    fn draft(&self, place: Place) -> Baked {
+    fn draft(&self, place: Place, _: Option<&Past>) -> Baked {
         Baked {
             place,
             faces: Arc::new(self.light(&DRAFT)),
             models: Arc::default(),
         }
+    }
+
+    fn entities(&self) -> (Vec<u64>, usize) {
+        Default::default()
     }
 
     fn faces(&mut self, _: (Option<&Faces>, Option<&Looks>)) -> (Faces, Option<Looks>) {

@@ -56,13 +56,23 @@ pub(super) fn cube_of(looks: usize, light: impl Fn(Vec3) -> Vec3) -> [Vec3; 6] {
     std::array::from_fn(|k| cube[k] / all[k])
 }
 
+/// Whether what the faces in a room hand on is another than in the last bake.
+pub(super) type Another<'a> = &'a (dyn Fn(Aabb) -> bool + Sync);
+
+impl Light {
+    /// Whether a room's faces may hand on some of it.
+    pub(super) fn hands_on(&self, room: Aabb) -> bool {
+        self.added && self.style == 0 && self.comes_to(room)
+    }
+}
+
 impl Gather<'_> {
-    /// What each of the map's samples gets, of those that get any. `last`: what they got, and the
-    /// lamps that are others since.
+    /// What each of the map's samples gets, of those that get any. `last`: what they got, and
+    /// where that is another.
     pub(super) fn handed_to_samples(
         &self,
         world: &World,
-        last: Option<(&Cubes, Vec<Light>)>,
+        last: Option<(&Cubes, Another)>,
     ) -> Cubes {
         let Some(lighting) = world
             .lighting
@@ -72,12 +82,10 @@ impl Gather<'_> {
             return Vec::new();
         };
         let all = places(lighting);
-        let (had, others) = last.unzip();
+        let (had, another) = last.unzip();
         let had: BTreeMap<usize, [Vec3; 6]> = had.into_iter().flatten().copied().collect();
         let lit = self.crew.each(&all, |&(i, p)| {
-            let lit = |lamp: &Light| lamp.added && lamp.style == 0 && lamp.comes_to(around(p));
-            let same = (others.as_ref()).is_some_and(|others| !others.iter().any(lit));
-            match same {
+            match another.is_some_and(|another| !another(around(p))) {
                 true => (i, had.get(&i).copied().unwrap_or_default()),
                 false => (i, self.handed_to(p)),
             }

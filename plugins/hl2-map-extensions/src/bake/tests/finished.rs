@@ -9,10 +9,10 @@ use std::cell::RefCell;
 
 /// Bakes that were asked for and are not done yet.
 #[derive(Default)]
-struct Bench(RefCell<Vec<Box<dyn FnOnce() + Send>>>);
+pub(super) struct Bench(RefCell<Vec<Box<dyn FnOnce() + Send>>>);
 
 impl Bench {
-    fn ask(&self, own: &MapExtensions) -> Progress {
+    pub(super) fn ask(&self, own: &MapExtensions) -> Progress {
         let shapes: Shapes = Arc::new(models());
         own.finish_light(&shapes, &|work| {
             self.0.borrow_mut().push(work);
@@ -20,7 +20,7 @@ impl Bench {
         })
     }
     /// How many were asked for; they are done now.
-    fn work(&self) -> usize {
+    pub(super) fn work(&self) -> usize {
         let works = self.0.take();
         works.into_iter().map(|work| work()).count()
     }
@@ -35,7 +35,7 @@ fn game(folder: Option<&Folder>, text: &str) -> (MapExtensions, World) {
 }
 
 /// What the set in use makes of the ground, on screen from then on.
-fn load(own: &MapExtensions, ground: &World) -> World {
+pub(super) fn load(own: &MapExtensions, ground: &World) -> World {
     let mut world = ground.clone();
     own.extend("hl2", "m", &mut world, &models());
     own.on_screen("m");
@@ -49,7 +49,7 @@ fn in_one_go(text: &str, style: &str, ground: &World) -> World {
     load(&own, ground)
 }
 
-fn lit(own: &MapExtensions) -> bool {
+pub(super) fn lit(own: &MapExtensions) -> bool {
     own.status().contains("light: finished")
 }
 
@@ -170,8 +170,7 @@ fn edits_on_the_running_map_start_its_bake_anew() {
     own.show_light(made);
     let whole = in_one_go(&text, "default", &ground);
     assert_eq!(light_of(&load(&own, &ground)), light_of(&whole));
-    // The next change needs little: it waits for its light.
-    own.state().library = Arc::new(set(&file("")));
+    // What is kept is there at once.
     load(&own, &ground);
     assert!(lit(&own));
 }
@@ -194,6 +193,7 @@ fn light_that_does_not_fit_is_not_shown() {
     made(&own);
     let more = file("").replace("[32, 32, 96]", "[32, 40, 96]");
     own.state().library = Arc::new(set(&more));
+    made(&own);
     let whole = in_one_go(&more, "default", &ground);
     assert_eq!(light_of(&load(&own, &ground)), light_of(&whole));
     let (own, _) = game(None, &file(""));

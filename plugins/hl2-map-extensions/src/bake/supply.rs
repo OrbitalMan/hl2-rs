@@ -39,7 +39,7 @@ pub(crate) enum Missing {
     /// The finished light, which takes as long as it does.
     #[default]
     Bake,
-    /// A draft of it, unless the last bake of the file leaves little to do.
+    /// A draft of it: of the last bake of the file, if that is known.
     Draft,
 }
 
@@ -89,16 +89,16 @@ impl<'a> Supply<'a> {
                 return Baked::dark(place);
             }
             let mut bakes = bakes(self.crew.clone());
+            let last = || self.cache.last(name);
             if self.drafted {
-                return bakes.draft(place);
+                return bakes.draft(place, last().as_deref());
             }
             let keys = bakes.keys();
             let asked = Asked { name, keys, place };
             let kept = self.cache.kept(&asked);
-            let long = kept.faces.is_none() && (bakes.starts_over() || !self.cache.knows(name));
-            if long && self.missing == Missing::Draft {
+            if kept.faces.is_none() && self.missing == Missing::Draft {
                 self.drafted = true;
-                return bakes.draft(place);
+                return bakes.draft(place, last().as_deref());
             }
             self.cache.complete(&asked, kept, &mut bakes)
         });

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 /// All light of a world by what it is of. A layer goes by its doors and lamps: the order in which
 /// they were found gives its number.
-fn light(world: &World) -> BTreeMap<String, Vec<f32>> {
+pub(crate) fn light(world: &World) -> BTreeMap<String, Vec<f32>> {
     let named = world.entities.iter().filter_map(|e| {
         let (doors, of) = circuits::passage(e)?;
         Some((circuits::style(e)?, format!("{of} by {doors:?}")))

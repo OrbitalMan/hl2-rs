@@ -1,6 +1,7 @@
 //! Light samples for the spaces a file adds, which the map has none for: what moving things take
 //! their light from there, with the layers of lamps and doors as the walls have them.
 
+use super::carried::Stays;
 use super::doors::{Numbers, Solved};
 use super::layers::Circuit;
 use super::{Gather, layers};
@@ -17,26 +18,25 @@ impl Gather<'_> {
     pub(super) fn volumes(
         &self,
         volumes: &[AmbientVolume],
-        from: (&[Vec3], &Solved, &[Circuit]),
+        (from, stays): ((&[Vec3], &Solved, &[Circuit]), &Stays),
         numbers: &mut Numbers,
     ) -> Vec<Vec<(Vec3, ModelAmbient)>> {
         let all = volumes.iter().enumerate();
         let all = all.flat_map(|(n, volume)| places(volume).into_iter().map(move |p| (n, p)));
         let all: Vec<(usize, Vec3)> = all.collect();
-        let lit = self
-            .crew
-            .each(&all, |&(_, place)| self.ambient(place, from));
+        let lit = self.crew.each(&all, |&(_, place)| {
+            let stays = stays.sample(place).is_some();
+            (!stays).then(|| self.ambient(place, from)).flatten()
+        });
         let mut samples = vec![Vec::new(); volumes.len()];
         for ((n, place), lit) in all.into_iter().zip(lit) {
-            let Some((cube, layers)) = lit else {
-                continue;
-            };
-            let light = ModelAmbient {
+            let lit = lit.map(|(cube, layers)| ModelAmbient {
                 cube,
                 styles: layers::of_cube(&layers, numbers),
                 ..Default::default()
-            };
-            samples[n].push((place, light));
+            });
+            let light = lit.or_else(|| stays.sample(place).cloned());
+            samples[n].extend(light.map(|light| (place, light)));
         }
         samples
     }

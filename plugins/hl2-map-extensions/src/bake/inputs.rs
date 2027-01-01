@@ -17,7 +17,7 @@ use modkit_core::{Brush, Entity, StyleSamples, StyledLightmap, Surface, World, l
 use std::hash::{Hash, Hasher};
 
 /// The version of the bake. Light of another one is baked again.
-pub(super) const VERSION: u32 = 4;
+pub(super) const VERSION: u32 = 6;
 
 /// A sum over words that is the same on every computer and with every compiler.
 #[derive(Clone)]
@@ -264,6 +264,12 @@ fn entities(world: &World, before: &Before, sum: &mut Sum) {
             model.brushes.iter().for_each(|brush| sum.brush(brush));
         }
     }
+}
+
+/// Each entity of the world, as a sum.
+pub(super) fn each_entity(world: &World) -> Vec<u64> {
+    let all = world.entities.iter();
+    all.map(|e| Sum::of(|sum| e.properties.hash(sum))).collect()
 }
 
 /// What the light of models and of rooms' samples is made from: that of the `faces`, and where

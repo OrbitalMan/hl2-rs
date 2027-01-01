@@ -8,12 +8,12 @@ use crate::{DESCRIPTORS, Library, MapExtensions};
 use modkit_core::lighting::{AmbientSample, LightLeaf};
 use serde_json::{Value, json};
 
-fn cube(x: f32, y: f32) -> Value {
+pub(super) fn cube(x: f32, y: f32) -> Value {
     json!({ "op": "add", "min": [x, y, 8], "max": [x + 32., y + 32., 40], "material": "a/box" })
 }
 
 /// A lamp that is half as bright at `half` and dark at `none`.
-fn light(at: [f32; 3], strength: u32, [half, none]: [f32; 2]) -> Value {
+pub(super) fn light(at: [f32; 3], strength: u32, [half, none]: [f32; 2]) -> Value {
     json!({ "op": "add", "class": "light", "origin": at, "keys": {
         "_light": format!("255 255 255 {strength}"), "_fifty_percent_distance": half.to_string(),
         "_zero_percent_distance": none.to_string() } })
@@ -21,14 +21,14 @@ fn light(at: [f32; 3], strength: u32, [half, none]: [f32; 2]) -> Value {
 
 /// Two rooms with a door between them on open ground of the map, a circuit's lamp in the first
 /// and a plain one in the second.
-fn two_rooms() -> Value {
+pub(super) fn two_rooms() -> Value {
     let lamp = json!([{ "fixture": "lamp.ceiling.dome" }]);
     let switched = json!([{ "fixture": "lamp.ceiling.dome", "circuit": "hall" }]);
     rooms(&[switched, lamp], json!({ "hall": { "on": true } }))
 }
 
 /// Ground of the map in tiles of 128 from -1024 to 1024.
-fn ground() -> World {
+pub(super) fn ground() -> World {
     ground_with(None)
 }
 
@@ -107,7 +107,7 @@ fn follow(mut files: Vec<Value>, style: &str, ground: &World, edits: Vec<Edit>) 
 }
 
 /// Puts a value in a file, with the key if there is none.
-fn set(file: &mut Value, place: &str, value: Value) {
+pub(super) fn set(file: &mut Value, place: &str, value: Value) {
     let (object, key) = place.rsplit_once('/').unwrap();
     let object = file
         .pointer_mut(object)

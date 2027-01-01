@@ -1,5 +1,48 @@
 # Performance measurements - 2026-10-05
 
+## Edits of a map extension that show before their light is finished (2027-01-01)
+
+Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load
+average 9 to 13. `d1_trainstation_02`; from the command to the edit on screen, about 0.08 s of which is the script asking. "Before"
+an edit came with its finished light. "Back" undoes the edit before it, whose light is in memory.
+
+| Edit | Style | Before: shown | Now: shown | Now: finished | Longest frame |
+|---|---|---:|---:|---:|---:|
+| A lamp of a circuit moved | default | 5.21 s | 0.55 to 0.58 s | 6.75 to 7.02 s | 38 to 41 ms |
+| | night | 8.98 s | 1.01 to 1.10 s | 11.27 to 11.93 s | 79 ms |
+| A column widened | default | 3.12 s | 0.49 to 0.53 s | 4.15 to 4.27 s | 41 ms |
+| | night | 5.73 s | 0.66 to 0.72 s | 7.51 to 7.97 s | 44 ms |
+| A street lamp of the night moved | night | 3.10 s | 0.87 to 0.97 s | 4.49 to 4.75 s | 99 ms |
+| A box added | default | 0.33 s, finished 1.26 s | 0.39 to 0.43 s | 1.16 to 1.39 s | 25 ms |
+| | night | 1.10 s, finished 5.95 s | 0.64 to 0.77 s | 4.87 to 5.50 s | 64 ms |
+| Back, any of them | default | 0.28 s | 0.24 to 0.30 s | the same | not taken apart |
+| | night | 0.33 to 0.55 s | 0.33 to 0.55 s | the same | 106 ms (street lamp) |
+
+- **Five edits in a row**, 0.3 s apart: each shown after 0.44 to 0.55 s (default) and 0.83 to 1.05 s (night); the finished light came once, 6.65
+  and 11.39 s after the last. Memory went from 3.0 to 3.4 GB and from 3.2 to 3.9 GB, within what single edits take.
+- **An edit while the load's own light is made**, with a lamp off and a door open: shown after 0.89 s (default) and 2.36 s (night, a
+  coarse draft, as there is no finished light yet), finished after 10.56 and 24.10 s.
+- **Memory:** default 3.0 to 3.5 GB (before 3.1 to 3.5), night 3.2 to 4.5 GB (before 3.5 to 4.2).
+- **The finished light comes later than before** (by 1.1 to 1.7 s in the default, 1.4 to 3.0 s at night): the draft is made first, and the light on
+  six cores beside the game instead of ten.
+- **The draft alone**, ten cores: default 0.25 to 0.28 s, night 0.37 to 0.59 s. Big trees of boxes are built in two halves at once.
+- Not tested: a visible window, fewer cores, Windows, Linux.
+
+### Finishing first what the player sees: measured, not built
+
+The night with no light kept, whose 7,059 lit faces have 626,336 texels. Seen faces by rays from the eye, doors and props
+left out, from eleven places; "off" is the share of the picture whose brightness on screen differs between draft and finished light.
+
+| | In view | All around the eye |
+|---|---:|---:|
+| Share of the texels on faces that are seen | 1.1 to 17.7% | 4.2 to 29.3% |
+| Off by more than 0.05 of full brightness | 0 to 4% | 0 to 4% |
+| Off by more than 0.15 | 0% | 0% |
+
+Pictures of draft and finished light from six of the places look the same side by side, with NPC AI off and the television of
+the arrival hall on in both. Pages whose light did not change are not uploaded already; at night all of the map's change, so each more step
+would cost one more frame of 96 to 101 ms. Time until the view would be finished: not tested, as nothing makes it.
+
 ## The night's light from nothing (2027-01-01)
 
 Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load

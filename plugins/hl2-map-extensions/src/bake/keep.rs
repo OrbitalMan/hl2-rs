@@ -71,6 +71,7 @@ fields!(Models {
 });
 
 /// The settled light of the new faces.
+#[derive(Default)]
 pub(super) struct Handing {
     pub(super) plain: Vec<Vec3>,
     pub(super) solved: Solved,
@@ -178,6 +179,14 @@ impl Baked {
     }
 }
 
+/// The last bake of a file.
+pub(super) struct Past {
+    pub(super) light: Baked,
+    /// The entities there were, as sums, and the first that the file added.
+    pub(super) entities: Vec<u64>,
+    pub(super) first: usize,
+}
+
 /// The last ones used of a kind, by what they were made from.
 struct Last<T, const N: usize = KEPT>(Mutex<VecDeque<(u64, Arc<T>)>>);
 
@@ -225,12 +234,11 @@ pub(super) struct Kept {
 pub(super) trait Bakes {
     /// What its light is made from.
     fn keys(&self) -> Keys;
-    /// Whether it takes long although the last bake of the same file is known.
-    fn starts_over(&self) -> bool {
-        false
-    }
-    /// A coarse light that stands in for the finished one. It is never kept.
-    fn draft(&self, place: Place) -> Baked;
+    /// A light that stands in for the finished one, from the last of the same file if that is
+    /// known. It is never kept.
+    fn draft(&self, place: Place, last: Option<&Past>) -> Baked;
+    /// The world's entities, as sums, and the first that the file added.
+    fn entities(&self) -> (Vec<u64>, usize);
     /// The faces' light and the looks that the next bake may use, after the last bake of the same
     /// file and its looks, of which some may still hold.
     fn faces(&mut self, last: (Option<&Faces>, Option<&Looks>)) -> (Faces, Option<Looks>);
@@ -243,7 +251,7 @@ pub(crate) struct Cache {
     faces: Last<Faces>,
     models: Last<Models>,
     /// The last bake of each file by its name, as a sum.
-    files: Last<Faces>,
+    files: Last<Past>,
     /// Its looks. They take far more room than all the rest.
     looks: Last<Looks, 2>,
     store: OnceLock<Store>,
@@ -324,9 +332,9 @@ impl Cache {
         Kept { faces, models }
     }
 
-    /// Whether the last bake of a file is known, so that another needs only what changed.
-    pub(super) fn knows(&self, name: &Name) -> bool {
-        self.files.get(name.sum()).is_some()
+    /// The last bake of a file: another needs only what changed.
+    pub(super) fn last(&self, name: &Name) -> Option<Arc<Past>> {
+        self.files.get(name.sum())
     }
 
     /// The light asked for, of what is kept of it and of bakes of the rest.
@@ -339,13 +347,13 @@ impl Cache {
         let (keys, file) = (asked.keys, asked.name.sum());
         let faces = faces.unwrap_or_else(|| {
             let last = (self.files.get(file), self.looks.get(file));
-            let (faces, looks) = bakes.faces((last.0.as_deref(), last.1.as_deref()));
+            let faces = last.0.as_ref().map(|last| &*last.light.faces);
+            let (faces, looks) = bakes.faces((faces, last.1.as_deref()));
             if let Some(looks) = looks {
                 self.looks.put(file, &Arc::new(looks));
             }
             Arc::new(faces)
         });
-        self.files.put(file, &faces);
         self.faces.put(keys.0, &faces);
         let models = models.unwrap_or_else(|| Arc::new(bakes.models(&faces)));
         self.models.put(keys.1, &models);
@@ -354,6 +362,13 @@ impl Cache {
             faces,
             models,
         };
+        let (entities, first) = bakes.entities();
+        let past = Past {
+            light: baked.clone(),
+            entities,
+            first,
+        };
+        self.files.put(file, &Arc::new(past));
         if let Some(store) = self.store.get() {
             store.keep(asked.name, keys, &baked);
         }

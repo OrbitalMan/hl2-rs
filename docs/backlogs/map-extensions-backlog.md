@@ -234,7 +234,7 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
 - **2D sky:** the name of an installed sky (six materials, `skybox/<name>rt` and so on), or the path of one material for all six sides.
 - **Sun disc:** `disc` is the map's `env_sun`, with its second sprite as `glare`; `false` takes either out, and a map without a sun gets one from `disc`. `position` moves the disc and the light. `disc.position` moves the disc alone, because maps set the two apart: the station's disc stands 25 degrees high and its light comes from 35. It stays an optional key (owner, 2027-01-01); without it the disc stands at `position`. Its colour is scaled to full strength when drawn, so a dark colour does not dim it; `brightness` does.
 - **Fog:** the world's and, as `fog.sky`, the 3D skybox's. `color2` is what it is looking the other way, as many maps have it; `color` alone is that all round. `false` takes it out.
-- **Shadows** under moving things fall away from `position`. A map that has them steeper than its light keeps that slant, so they stay beside what casts them; none is flatter than 15 degrees. A map without `shadow_control` keeps shadows straight down, and the console says so.
+- **Shadows** under moving things fall away from `position`. Since `fa648535` they take the height of `position` too, also on a map that has them steeper than its light, as the station has (80 degrees); none is flatter than 15 degrees. Indoors that is wrong: F3. A map without `shadow_control` keeps shadows straight down, and the console says so.
 - **Layers:** the installed map, then its files, then the style, key by key inside `{ }` too; `null` takes a key back to the map's.
 - **Command:** `map_ext style` prints the running map's sky, sun and fog as these keys. Loaded as printed they change nothing.
 - **How:** `ext/outdoors.rs` rewrites the map's own entities, so a load needs nothing more. A live swap carries changed `env_sun`, `env_fog_controller`, `sky_camera`, `shadow_control` and sky name (`host/world_swap/outdoors.rs`); what inputs made of them in play (`TurnOff`, a colour, a fog change) stays where the map says the same as before.
@@ -473,14 +473,107 @@ What the night style of the station showed. Each item is one piece of work.
 | A3 | Ropes kept the light of the style before | done |
 | B1 | Night lamps were too bright on models: walls got them dimmed with the daylight, models in full | done: the light is dimmed between the base file's bake and the style's, the map's own lamps alike for walls and models; models get a spot's light as the walls do; static props took what floors and walls hand on from the light as compiled, never dimmed, and now take it from the map's samples; grass takes the light of the style it is loaded with |
 | B2 | Lamp strengths in the map file made up for B1 | done: set again, with a faint light under each plaza lamp for what its cone leaves black. Detail grass gets no light of lamps, only the tint: it stays dark in their pools |
-| B3 | Black doors at night | done, two causes. Doors and boards of brushes were no walls to the bake, so a style's lamps never lit them (the door at `64 46 2`). The map's light samples had no lamp light handed on by floors and walls, which is all that a door with its middle inside a wall gets (the `noexit` doors of the station) |
+| B3 | Black doors at night | open again for the `noexit` doors: F1. Two causes are fixed. Doors and boards of brushes were no walls to the bake, so a style's lamps never lit them (the door at `64 46 2`). The map's light samples had no lamp light handed on by floors and walls, which is all that a door with its middle inside a wall gets (the `noexit` doors of the station) |
 | B4 | Wires flicker from afar | done. The guess was wrong: it was worst without MSAA, where a wire under a pixel wide broke into dots that moved with the eye; x4 wavered a little. Each pixel now gets the part the wire covers. Ropes whose material has no `_back` (`cable/rope`, chains) are as before |
 | B5 | Rough edges of light on the cobbles (`-2535 -4867 0`, `-1637 -1891 0`) | done: without the night lamps there were none, so the lamps made them. Their light was cut 512 units away and where it was faint beside the undimmed day. What is left is the old sun's: the lit corner of the wall at the first place, the light band under the arcade at the second. That is E |
 | C | The tint of the debug drone only darkened and also tinted its glow | done: `color` is twice the colour times the stock textures, `glow` (the one word for it) shows as given, and the drawn eye with `eye` and `eye_size` is removed |
 | D1 | The first night swap took 84.7 s beside the game, nearly all of it the bake | done: 7.9 s, and the default's first bake 7.7 s instead of 23.3 s ([performance.md](../performance.md)) |
 | D2 | Every swap read the map and built both versions | done: the version on screen is kept (23 to 33 MB), so an unchanged reload takes 0.04 s instead of 0.4 to 0.6 s, one edited object 0.2 s instead of 0.4 s once its light is baked (7.4 s the first time, as before), a style 0.3 to 0.45 s instead of 0.9 s ([performance.md](../performance.md)) |
-| D3-D5 | The bake was kept in memory only, four of them, and the oldest went even if it was just used. A map load bakes before it goes on, so a first load of the night bakes the default and then the night | D3 done: the light of a map file and of each style is kept on disk, side by side, and read in 0.1 to 0.3 s; what changes no light (an NPC, a comment) bakes nothing, a moved model only models, and a moved lamp or brush what it reaches: in the game 3 s in the default (was 8) and 7 s at night, which bakes two files (was 15), 9 to 10 s for the first one after a start ([performance.md](../performance.md)). D4 done for light that is kept: a load of the station takes 0.8 s (default) and 1.0 s (night), was 8.1 and 14.3, and 0.55 s with no extension. D5, loads, done: with no light kept the station loads in 1.3 s (default) and 2.2 s (night), was 8.1 and 14.3, with a coarse draft of its light, and the finished light comes in 15 and 25 s later while the player plays; nobody and nothing on the map is disturbed by it. Open, D5: an edit still waits for its light, and what the player sees is not finished first |
+| D3-D5 | The bake was kept in memory only, four of them, and the oldest went even if it was just used. A map load bakes before it goes on, so a first load of the night bakes the default and then the night | D3 done: the light of a map file and of each style is kept on disk, side by side, and read in 0.1 to 0.3 s; what changes no light (an NPC, a comment) bakes nothing, a moved model only models, and a moved lamp or brush what it reaches: in the game 3 s in the default (was 8) and 7 s at night, which bakes two files (was 15), 9 to 10 s for the first one after a start ([performance.md](../performance.md)). D4 done for light that is kept: a load of the station takes 0.8 s (default) and 1.0 s (night), was 8.1 and 14.3, and 0.55 s with no extension. D5, loads, done: with no light kept the station loads in 1.3 s (default) and 2.2 s (night), was 8.1 and 14.3, with a coarse draft of its light, and the finished light comes in 15 and 25 s later while the player plays; nobody and nothing on the map is disturbed by it. D5, edits, done: an edit shows within 0.3 to 0.6 s (default) and 0.4 to 1.1 s (night), was up to 5.2 and 9.0 s, with the last finished light and what the edit changes straight away; its finished light comes 1 to 12 s later. Closed without being built: finishing first what the player sees. Little is seen (up to 18% of the light in view, 29% all around), but draft and finished light look the same there (at most 4% of a picture off by 0.05 of full brightness), and at night each more step costs a frame of about 100 ms ([performance.md](../performance.md)) |
 | E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | done (2027-01-01): all light of the night is made from nothing with the moon where its disc stands, 23.5 degrees; walls, ground, the 3D skybox, characters, props and moving shadows follow it. `disc.position` stays an optional key that moves the disc alone; the night does not use it |
+
+### Reported in the game (2027-01-01, evening)
+
+Five reports of the owner, style `night`, build of `fa648535` (release, macOS, Apple M1 Pro). None is reproduced yet. "Times
+less light" is worked out from the report's picture and the average colour of the installed textures, so it is rough. Do F1
+before F4: a red-brown door under cold light looks darker still.
+
+| ID | Priority | Item | Status |
+|---|---|---|---|
+| F1 | P2 | The `noexit` doors of the hall are still too dark | open |
+| F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | open |
+| F3 | P2 | Long shadows only where moon or sun reach, night and day | open |
+| F4 | P3 | The two big lamps of the hall: cold, and stronger than the lanterns | open |
+| F5 | P3 | A real lamp over the station's entrance, in both styles | open |
+
+**F1. The `noexit` doors** (`prop_door_rotating` 739 and 740, hammerid 865683 and 865688, `models/props_c17/door01a_skin3`)
+
+- **Seen:** `setpos -3603.813477 -1713.849487 64.031250; setang 0.555614 -342.587402 0`. The doors are nearly black beside
+  a well lit wall; so is the underside of the recess above them. Picture: `artifacts/reports/night-noexit-door.png`.
+- **Not the texture alone:** the door gets at least 2.5 times less light than the wall, even if the wall were white. Yet
+  `debug_light` finds five lamps that reach the place just in front of it. The lamps' own light seems not to reach the model.
+- **Cause (read and worked out, not run):** both doors' light points lie in a solid leaf of one unit, inside brush 482
+  (`tools/toolsnodraw`). `LightingData::open_sample` takes that leaf for unusable, tries `+x` first and moves the point behind the brush,
+  which then stops all lamps of the hall. From the unmoved point they arrive. The compiler named a leaf whose samples this one
+  borrows, so the point can stay. Static props go the same way: four barricades near `-928 -1604 124` would get sun by day
+  in the stock look, so leave them out until retail shows it. The dark underside of the recess is another thing: the lamps hang above it.
+- **Before:** called fixed twice, in MODLOG 2026-12-29 "Fix black stock doors" and as B3.
+- **Done when:** the doors are as bright as their texture under the light of the wall beside them, by day and at night, and
+  `station_entrance` and the other doors of the map look as before or better.
+
+**F2. The ladder** (`station_west_ladder.metal_1_0`, `ladder.metal`, `models/props_c17/metalladder002`)
+
+- **Seen:** `setpos -3309.061035 -894.446350 192.031250; setang -0.632174 -1621.940552 0`. Picture:
+  `artifacts/reports/station-west-ladder.png`.
+- **Two parts:** its texture is about six times darker than the plaster, and it gets about five times less light than the wall
+  right behind it, lit by the same lamp (`corridor.station_west_lamp.ceiling.dome_20_light`, 180 units away). Only the second is a fault.
+- **Asked too (owner, same evening):** light and shadow on the ladder as the flashlight makes them. Seen from above with the lamp of the
+  attic on and that of the corridor off, `setpos -3356.714355 -889.174194 320.031250; setang 64.444000 -2698.730225 0`: the edge of
+  the hatch leaves the wall black below it, yet the ladder stays as bright there as above, and no rung has a shadow on the
+  wall. Wanted: `setpos -3345.539062 -869.033813 320.031250; setang 45.897968 -2689.359619 0` with the flashlight. Pictures:
+  `artifacts/reports/station-west-ladder-hatch-now.webp` and `-wanted.webp`.
+- **Cause of the one brightness (read and worked out, not run):** the ladder is lit at twelve heights (`_lightingspan`, `Gather::model`), which
+  worked on 2026-12-21. The brightest height and the twelve levels are taken from the light without switched lamps, and since the
+  switches of 2026-12-28 both lamps here have one. What is left is noise; it picked the top, inside the hatch. Each lamp needs
+  levels of its own, put together when one is switched: with one set for all, the ladder glows below the hatch while the
+  corridor is dark. Not the same path as F1.
+- **No shadow on the wall:** models of the kit stop no light in the bake (`casters`, `ext/bake/scene.rs`, knows doors' panels and
+  brushes), and the ladder has `disableshadows`. A rung is thinner than a texel of the wall's light.
+- **First:** look at it in `default` too, and with each of the two lamps off and on.
+- **Done when:** the ladder gets the light of the wall behind it at each height, with either lamp, both or none; the hatch's
+  shadow crosses ladder and wall at the same height; rails and rungs have a soft shadow on the wall that fits the lamp that
+  is on. If it still looks too dark then, a `look` with a lighter tint is a choice for the owner.
+
+**F3. Long shadows only where moon or sun reach**
+
+- **Seen:** `setpos -3411.153076 -1019.346497 64.031250; setang 43.257687 -600.713318 0`: the bucket `station_west_bucket_15` has a
+  shadow more than twice its height, away from the moon, in a closed room. Picture: `artifacts/reports/night-indoor-shadow.png`.
+- **Cause:** a map has one direction for all its moving shadows (`shadow_control`), indoors too. The installed one is 80 degrees steep, so
+  by day shadows stay under things. The night sets it to the moon's 23.5 degrees (`turn_shadows`, `ext/outdoors.rs`), and a shadow
+  becomes 2.3 times as long as its caster is high.
+- **Do:** a caster that the moon does not reach keeps the map's own steep direction. A ray towards the moon, not "sees sky", and against
+  the walls that a map file adds too. Asked again when the caster has moved some units, not each frame, and the
+  direction swings over instead of jumping.
+- **By day too** (owner, 2027-01-01): in `default` a caster in the sun gets a shadow along the baked sunlight (`light_environment`, 35 degrees
+  high, 1.4 times its height), one in the shade keeps the steep one. The map file asks for it; HL2 without a map file stays as the
+  original, and does no such work.
+- **Mind:** buildings shade about nine tenths of the plaza from a moon so low, so most things out there get the steep shadow too. The edge
+  of moonlight, where the direction changes, is on the plaza (`y -1700`, `x` about `-1530`), not at the station's door. By day the sun reaches
+  half of the plaza, and lays narrow stripes through the high windows of the hall, where a shadow must not swing to and fro.
+- **Done when:** nothing in the shade throws a long shadow, at night or by day, people and crates in moonlight or sunlight do, and a walk across
+  the edge of the light or through the hall's stripes shows no jump and no swinging.
+
+**F4. The big lamps of the hall** (the map file only)
+
+- **Asked:** both lamps in a colder colour, glass and light, like the lamp in the corridor's corner, and stronger in the hall than the warm
+  lanterns. Seen from `setpos -4095.968750 -2039.921631 64.031250; setang -29.210384 -403.110382 0`. Picture:
+  `artifacts/reports/night-hall-lamps.png`.
+- **Where:** style `night`: the two `look_static_props` of `light_256ceilingMounted001a` at `-3808 -2312 501` and `-3808 -1772 501` (tint
+  `255 224 168`), and the two `light_spot` under them at z 302 (`255 214 150 32`). The lanterns on the wall have `255 210 140 38`, so
+  colour alone does not do it: the big lamps must be stronger, the lanterns perhaps weaker.
+- **The colour meant:** most likely the Combine spotlight at `-3224 -2600 220` (hammerid 855983, `147 226 240`).
+- **Done when:** the hall is lit cold from above with warm spots at the lanterns. Look at the cop, the boards and F1's doors again.
+
+**F5. A lamp over the entrance** (the map file only)
+
+- **Asked:** a real wall lamp in place of the light without one that shines on the doors `station_entrance`, by day and at night. Seen
+  from `setpos -3149.200195 -2051.008545 64.031250; setang -49.802364 -718.720276 0`, the doors behind. Picture:
+  `artifacts/reports/night-entrance-lamp.png`.
+- **Where:** the light is the `light_spot` at `-3120 -2048 224` in style `night`. The lamp goes on the inner side of the arch (static prop
+  601, `trainstation_arch001`) at `-3008.3 -2047.9 294.9`, facing `-x`, at the top level of the file so that both styles have it.
+- **Mind:** it is 112 units farther from the doors, so strength and cone are set anew. The model is our choice:
+  `light_cagelight02_on`, as in `lamp.wall.cage`, fits the arch, which is 64 units high.
+- **Done when:** the lamp is seen to hang on the arch and to light the doors and the roof above, and the light without a lamp is gone.
 
 ## Where map styles are going (owner's draft idea, 2026-12-22; nothing decided, no task yet)
 

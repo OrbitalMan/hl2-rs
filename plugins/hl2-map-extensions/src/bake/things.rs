@@ -6,7 +6,7 @@ use super::packed::{Packed, fields};
 use super::scene::Changed;
 use crate::geometry::Aabb;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 
 fields!(Aabb { min, max });
 
@@ -34,12 +34,8 @@ pub(super) struct Apart {
 impl Things {
     /// These with those there were `before` the file, and with what the file changes.
     pub(super) fn with(&self, before: &Self, changed: &Changed) -> Self {
-        let changes = changed.boxes.iter().map(|b| {
-            let mut sum = Sum::default();
-            [b.min, b.max].into_iter().for_each(|p| sum.place(p));
-            (sum.finish(), *b)
-        });
-        let mut solid = both(&self.solid, &before.solid);
+        let changes = changed.boxes.iter().map(change);
+        let mut solid = both(&once(&self.solid), &once(&before.solid));
         solid.extend(changes);
         Self {
             rest: self.rest,
@@ -59,12 +55,66 @@ impl Things {
         let anywhere = self.rest != last.rest || apart.all().any(far);
         (!anywhere).then_some(apart)
     }
+
+    /// Which of these solid things the `last` bake did not have, and those it had that are gone.
+    /// `all` is what these come to with those `before` the file.
+    pub(super) fn turned(
+        &self,
+        (before, all): (&Self, &Self),
+        last: &Self,
+    ) -> (Vec<bool>, Vec<Thing>) {
+        let sums = |things: &Self| -> HashSet<u64> {
+            let all = things.solid.iter();
+            all.map(|(sum, _)| *sum).collect()
+        };
+        let (had, has, map) = (sums(last), sums(all), sums(before));
+        let own = self.solid.iter();
+        let come = own.map(|(sum, _)| {
+            let often = [1, u32::from(map.contains(sum))];
+            !had.contains(&counted(*sum, often))
+        });
+        let come: Vec<bool> = come.collect();
+        // What only comes back was not there, though its room is known from before the file.
+        let back = |room: &Aabb| {
+            let mut own = self.solid.iter().zip(&come);
+            own.any(|((_, place), come)| *come && (place.min, place.max) == (room.min, room.max))
+        };
+        let gone = last.solid.iter().filter(|(sum, room)| {
+            // A change is no more than room: a hole is one too.
+            !has.contains(sum) && !back(room) && *sum != change(room).0
+        });
+        let gone = gone.copied().collect();
+        (come, gone)
+    }
 }
 
 impl Apart {
     pub(super) fn all(&self) -> impl Iterator<Item = &Aabb> {
         self.solid.iter().chain(&self.faces)
     }
+}
+
+/// The room of a change as a thing.
+fn change(room: &Aabb) -> Thing {
+    let sum = |sum: &mut Sum| [room.min, room.max].into_iter().for_each(|p| sum.place(p));
+    (Sum::of(sum), *room)
+}
+
+/// Each once: a second one in the same place stops no more light.
+fn once(things: &[Thing]) -> Vec<Thing> {
+    let mut known = HashSet::new();
+    let things = things.iter().filter(|(sum, _)| known.insert(*sum));
+    things.copied().collect()
+}
+
+/// The sum of a thing that is there so often.
+fn counted(sum: u64, often: [u32; 2]) -> u64 {
+    Sum::of(|all| (sum, often).hash(all))
+}
+
+/// The sum among such of a thing that the file adds.
+pub(super) fn added(sum: u64) -> u64 {
+    counted(sum, [1, 0])
 }
 
 /// What is in the one, in the other or in both, each once with how often it is there.
@@ -75,9 +125,7 @@ fn both(now: &[Thing], before: &[Thing]) -> Vec<Thing> {
             all.entry(*sum).or_insert((*place, [0; 2])).1[n] += 1;
         }
     }
-    let counted = |(sum, (place, often)): (u64, (Aabb, [u32; 2]))| {
-        (Sum::of(|all| (sum, often).hash(all)), place)
-    };
+    let counted = |(sum, (place, often))| (counted(sum, often), place);
     let mut all: Vec<Thing> = all.into_iter().map(counted).collect();
     all.sort_by_key(|(sum, _)| *sum);
     all
@@ -97,8 +145,8 @@ fn others(a: &[Thing], b: &[Thing]) -> Vec<Aabb> {
     others.map(|(_, place)| *place).collect()
 }
 
-/// What is in one of two lists alone, or more often than in the other: for a few.
-pub(super) fn alone<T: Clone + PartialEq>(a: &[T], b: &[T]) -> Vec<T> {
+/// What is in each of two lists alone, or more often than in the other: for a few.
+pub(super) fn each_alone<T: Clone + PartialEq>(a: &[T], b: &[T]) -> [Vec<T>; 2] {
     let (mut alone, mut left) = (Vec::new(), b.to_vec());
     for one in a {
         match left.iter().position(|other| other == one) {
@@ -106,14 +154,44 @@ pub(super) fn alone<T: Clone + PartialEq>(a: &[T], b: &[T]) -> Vec<T> {
             None => alone.push(one.clone()),
         }
     }
-    alone.extend(left);
-    alone
+    [alone, left]
+}
+
+/// The same of both together.
+pub(super) fn alone<T: Clone + PartialEq>(a: &[T], b: &[T]) -> Vec<T> {
+    each_alone(a, b).concat()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use glam::Vec3;
+
+    /// So a draft does not take its shadow off once more.
+    #[test]
+    fn one_that_is_there_twice_since_did_not_come() {
+        let place = |x: f32| Aabb {
+            min: Vec3::splat(x),
+            max: Vec3::splat(x + 1.),
+        };
+        let of = |solid: &[u64]| Things {
+            solid: solid.iter().map(|n| (*n, place(*n as f32))).collect(),
+            ..Things::default()
+        };
+        let none = Changed::of(Vec::new());
+        let before = of(&[1]);
+        let turned = |last: &[u64], now: &[u64]| {
+            let (last, now) = (of(last).with(&before, &none), of(now));
+            let all = now.with(&before, &none);
+            let (come, gone) = now.turned((&before, &all), &last);
+            (come, gone.len())
+        };
+        assert_eq!(turned(&[1, 5], &[1, 5, 5]), (vec![false; 3], 0));
+        assert_eq!(turned(&[1, 5, 5], &[1, 5]), (vec![false; 2], 0));
+        assert_eq!(turned(&[1, 5], &[1, 6]), (vec![false, true], 1));
+        // One of the map that the file had taken out comes back.
+        assert_eq!(turned(&[5], &[1, 5]), (vec![true, false], 0));
+    }
 
     #[test]
     fn one_of_two_alike_that_goes_is_a_change() {

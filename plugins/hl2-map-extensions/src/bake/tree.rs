@@ -3,12 +3,17 @@
 use crate::geometry::Aabb;
 use glam::Vec3;
 
+/// More boxes than these are worth a thread of their own.
+const LONG: usize = 1024;
+
 /// Boxes in a tree, for rays.
+#[derive(Clone)]
 pub(super) struct Tree {
     nodes: Vec<Node>,
     order: Vec<u32>,
 }
 
+#[derive(Clone)]
 struct Node {
     bounds: Aabb,
     /// Its two children, or the span of `order` it holds.
@@ -41,14 +46,47 @@ impl Tree {
             leaf: true,
         });
         if order.len() > 4 {
+            let long = order.len() > LONG;
             let half = cut(boxes, order);
             let (low, high) = order.split_at_mut(half);
-            let low = self.split(boxes, low, first);
-            let high = self.split(boxes, high, first + half as u32);
+            let middle = first + half as u32;
+            let (low, high) = match long {
+                true => self.split_in_two(boxes, (low, first), (high, middle)),
+                false => (
+                    self.split(boxes, low, first),
+                    self.split(boxes, high, middle),
+                ),
+            };
             self.nodes[me].span = (low, high);
             self.nodes[me].leaf = false;
         }
         me as u32
+    }
+
+    /// The same for two halves at once: the higher one as a tree of its own, whose nodes then
+    /// come after those of the lower one, as if made after them.
+    fn split_in_two(
+        &mut self,
+        boxes: &[Aabb],
+        low: (&mut [u32], u32),
+        high: (&mut [u32], u32),
+    ) -> (u32, u32) {
+        let mut higher = Self {
+            nodes: Vec::new(),
+            order: Vec::new(),
+        };
+        let low = std::thread::scope(|scope| {
+            scope.spawn(|| higher.split(boxes, high.0, high.1));
+            self.split(boxes, low.0, low.1)
+        });
+        let first = self.nodes.len() as u32;
+        self.nodes.extend(higher.nodes.into_iter().map(|mut node| {
+            if !node.leaf {
+                node.span = (node.span.0 + first, node.span.1 + first);
+            }
+            node
+        }));
+        (low, first)
     }
 
     /// Whether any box passes `test`, which one that holds such a box has to pass too.
@@ -152,5 +190,43 @@ fn union(a: Aabb, b: Aabb) -> Aabb {
     Aabb {
         min: a.min.min(b.min),
         max: a.max.max(b.max),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tree whose halves were made at once finds what looking at each box finds.
+    #[test]
+    fn a_ray_finds_the_nearest_of_very_many_boxes() {
+        let number = |n: usize, k: usize| ((n * 7919 + k * 104_729) % 4001) as f32 - 2000.;
+        let boxes = (0..4 * LONG).map(|n| {
+            let min = Vec3::new(number(n, 1), number(n, n % 13), number(n, n % 7));
+            Aabb {
+                min,
+                max: min + 200.,
+            }
+        });
+        let boxes: Vec<Aabb> = boxes.collect();
+        let tree = Tree::new(&boxes);
+        let mut all = tree.order.clone();
+        all.sort_unstable();
+        assert!(all.into_iter().eq(0..boxes.len() as u32));
+        let mut found = 0;
+        for n in 0..200 {
+            let from = Vec3::new(number(n, 3), number(n, 5), number(n, 11));
+            let along = (Vec3::new(number(n, 17), number(n, 19), number(n, 23))).normalize();
+            let entry = |b: &Aabb| b.ray_entry(from, along, 9000.);
+            let nearest = boxes.iter().filter_map(entry).reduce(f32::min);
+            let mut hit = None;
+            tree.ray((from, along), 9000., |i, _| {
+                hit = entry(&boxes[i]).into_iter().chain(hit).reduce(f32::min);
+                hit.unwrap_or(9000.)
+            });
+            assert_eq!(hit, nearest, "ray {n}");
+            found += usize::from(hit.is_some());
+        }
+        assert!(found > 50, "{found}");
     }
 }

@@ -1,11 +1,9 @@
 //! Light that can be switched, each style's in a layer of its own beside the plain light: direct
 //! light from its lamps plus radiosity bounce between new faces.
 
-use super::cull::Extent;
 use super::doors::{New, Numbers, Open, Solved};
 use super::lights::Light;
 use super::page::{Normals, Texel};
-use super::relight::Changed;
 use super::{Gather, Lit, add, level, shine, uncover};
 use crate::circuits::FIRST_STYLE;
 use glam::Vec3;
@@ -14,7 +12,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// A face whose layer is nowhere brighter than this has none.
-const SHOWS: f32 = 0.004;
+pub(super) const SHOWS: f32 = 0.004;
 
 /// The light one style gives a face's texels.
 #[derive(Clone)]
@@ -31,8 +29,29 @@ pub(super) struct Key {
     pub(super) open: Open,
 }
 
+impl Key {
+    /// The least there can be of it: with doors open there may be less than with them closed.
+    pub(super) fn least(self) -> Vec3 {
+        match self.open {
+            Open::NO => Vec3::ZERO,
+            _ => Vec3::MIN,
+        }
+    }
+}
+
 /// What a texel gets of each layer that reaches it.
 pub(super) type Parts = Vec<(Key, Texel)>;
+
+/// Adds so much of a light to that of its layer.
+pub(super) fn add_part(parts: &mut Parts, (key, light): (Key, Texel), by: f32) {
+    let known = parts.iter().position(|(own, _)| *own == key);
+    let n = known.unwrap_or_else(|| {
+        parts.push((key, Texel::default()));
+        parts.len() - 1
+    });
+    let sums = parts[n].1.iter_mut().zip(light);
+    sums.for_each(|(sum, light)| *sum += light * by);
+}
 
 impl Gather<'_> {
     /// The switched light at a texel's points.
@@ -59,10 +78,7 @@ impl Gather<'_> {
                     of: light.style,
                     open,
                 };
-                match parts.iter_mut().find(|(k, _)| *k == key) {
-                    Some((_, sum)) => sum.iter_mut().zip(arrives).for_each(|(sum, l)| *sum += l),
-                    None => parts.push((key, arrives)),
-                }
+                add_part(&mut parts, (key, arrives), 1.);
             }
         }
         parts
@@ -204,6 +220,16 @@ pub(super) fn gathered<'a>(
     layers
 }
 
+/// Has the layers of a face begin with its plain light, if there are any.
+pub(super) fn begin_with(layers: &mut Vec<Layer>, plain: &[Texel]) {
+    layers.retain(|layer| layer.style != 0);
+    layers.sort_by_key(|layer| layer.style);
+    if !layers.is_empty() {
+        let light = plain.to_vec();
+        layers.insert(0, Layer { style: 0, light });
+    }
+}
+
 /// The record of a face with `layers`, all it has, whose first texel is at `from` on a page.
 pub(super) fn styled(
     layers: &[Layer],
@@ -263,15 +289,6 @@ pub(super) fn alike(a: &[&Layer], b: &[&Layer]) -> bool {
         && a.iter()
             .zip(b)
             .all(|(a, b)| a.style == b.style && a.light.iter().zip(&b.light).all(close))
-}
-
-/// Whether the switched light of a face may be other than before: one of the lamps that reach it
-/// shows, and is new or has a change in its way. Light gathered anew lacks what new faces hand
-/// on, so a face is not looked at again for less.
-pub(super) fn reach(lights: &[&Light], place: &Extent, changed: &Changed) -> bool {
-    lights.iter().any(|light| {
-        light.most(place.face) > SHOWS && (light.added || changed.between(&light.shaft(place)))
-    })
 }
 
 /// The layers of a cube of light by style, from those of its sides; what shows on none is left

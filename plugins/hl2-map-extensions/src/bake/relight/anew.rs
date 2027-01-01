@@ -2,7 +2,7 @@
 //! (`again`).
 
 use super::super::Gather;
-use super::super::again::{Candidate, Known, Record, Runs, Shown, Since, Stays, Trail};
+use super::super::again::{Candidate, FaceSum, Known, Record, Runs, Shown, Since, Stays, Trail};
 use super::super::doors::{Numbers, Solved};
 use super::super::keep::Faces;
 use super::super::layers::{Key, Layer};
@@ -11,7 +11,7 @@ use super::super::page::Texel;
 use super::super::props::Props;
 use super::super::scene::{Changed, Scene, Shape};
 use super::super::things::Things;
-use super::{Before, Causes, Face, Now, Patch, Relight, SHOWS, faces};
+use super::{Before, Causes, Face, Now, Patch, Relight, SHOWS, Was, faces};
 use crate::geometry::Aabb;
 use glam::Vec3;
 use modkit_core::World;
@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 /// What a face is, as a sum, and what it keeps of the last bake, with the texels that a changed
 /// lamp shines on, if any. `None`: it is lit anew.
 struct Kept<'a> {
-    sum: u64,
+    sum: FaceSum,
     stays: Option<(Stays<'a>, Option<Vec<bool>>)>,
 }
 
@@ -33,7 +33,8 @@ pub(in super::super) fn changed(
     (gather, things, last): (&Gather, &Things, Option<&Faces>),
     (plain, solved, numbers): (&[Vec3], &Solved, &mut Numbers),
 ) -> (Vec<Patch>, Record) {
-    let relight = Relight::new(world, (before, props), gather, (plain, solved));
+    let was = Was::new(world, before, props);
+    let relight = Relight::new((world, before), was, gather, (plain, solved));
     let faces = faces(world);
     let lights = gather.lights.iter().chain(&gather.switched).cloned();
     let was = relight.before.scene.things(things.rest);
@@ -100,13 +101,8 @@ fn keep_patches(
     }
 }
 
-impl<'a> Relight<'a> {
-    fn new(
-        world: &'a World,
-        (before, props): (&Before, &Props),
-        gather: &'a Gather<'a>,
-        (plain, solved): (&'a [Vec3], &'a Solved),
-    ) -> Self {
+impl<'a> Was<'a> {
+    pub(in super::super) fn new(world: &'a World, before: &Before, props: &Props) -> Self {
         let entities = before.count.1;
         // Where only props went, the map's faces and brushes are what they were.
         let shape = match before.brushes.is_empty() {
@@ -126,12 +122,24 @@ impl<'a> Relight<'a> {
                 ..Shape::of(world)
             },
         };
-        let changed = {
-            let gone = before.removed(world).into_iter();
-            let left = gone.flat_map(|prop| props.boxes(prop));
-            let before = (shape.brushes, shape.materials);
-            Changed::new(world, before, (&world.entities[entities..], left))
-        };
+        let gone = before.removed(world).into_iter();
+        let left = gone.flat_map(|prop| props.boxes(prop));
+        let brushes = (shape.brushes, shape.materials);
+        Self {
+            changed: Changed::new(world, brushes, (&world.entities[entities..], left)),
+            scene: Scene::new(world, (&shape, props), &[]),
+        }
+    }
+}
+
+impl<'a> Relight<'a> {
+    pub(super) fn new(
+        (world, before): (&'a World, &Before),
+        was: Was<'a>,
+        gather: &'a Gather<'a>,
+        (plain, solved): (&'a [Vec3], &'a Solved),
+    ) -> Self {
+        let Was { scene, changed } = was;
         let lamps = gather.lights.iter().filter(|l| l.added);
         let lamps = lamps.map(|l| Aabb {
             min: l.origin,
@@ -143,7 +151,7 @@ impl<'a> Relight<'a> {
             faint: SHOWS.1 * dimmed.element_sum() / 3.,
             world,
             gather,
-            before: gather.before(Scene::new(world, (&shape, props), &[])),
+            before: gather.before(scene),
             changed,
             plain,
             solved,
@@ -167,7 +175,7 @@ impl<'a> Relight<'a> {
                 let mut lights = self.gather.lights_at(place);
                 lights.extend(self.gather.switched_at(place));
                 let mut stays = since.stays(&Candidate {
-                    sum,
+                    sum: sum.whole,
                     place,
                     lights: &lights,
                     passed: passed(face),

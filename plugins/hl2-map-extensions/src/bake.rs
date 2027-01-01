@@ -3,10 +3,12 @@
 //! world, and what every lit face hands on, the map's own with the light it was compiled with.
 
 mod again;
+mod carried;
 mod crew;
 mod cull;
 mod doors;
 mod draft;
+mod edit;
 mod handed;
 mod inputs;
 mod keep;
@@ -28,6 +30,7 @@ mod volumes;
 mod work;
 
 use again::Trail;
+use carried::{Stays, Styles};
 pub(crate) use crew::Crew;
 use crew::in_parallel;
 use doors::{Open, Solved};
@@ -279,10 +282,18 @@ impl Gather<'_> {
 
     /// What comes from the lamps of a style to each model with light of its own that was there
     /// `before` it.
-    fn more(&self, world: &World, before: &Before, solved: &Solved) -> keep::Cubes {
+    fn more(
+        &self,
+        world: &World,
+        before: &Before,
+        (solved, stays): (&Solved, &Stays),
+    ) -> keep::Cubes {
         let own = world.model_ambient.range(..before.count.1);
         let own: Vec<usize> = own.map(|(i, _)| *i).collect();
         let lit = self.crew.each(&own, |&i| {
+            if let Some(more) = stays.more.get(&i) {
+                return Some((i, *more));
+            }
             let (light, _) = self.model(&world.entities[i], (&[], solved, &[]))?;
             let handed = self.handed_to(self.clear_of(world.entities[i].origin())?);
             Some((i, std::array::from_fn(|k| light.cube[k] + handed[k])))

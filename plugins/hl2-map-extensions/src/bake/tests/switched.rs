@@ -201,3 +201,35 @@ fn switched_light_bounces_onto_faces_turned_away_from_the_lamp() {
         "expected bounced switched light on away-facing wall, got {bounced}"
     );
 }
+
+/// Two walls with a lamp between them hand its light to each other. A later file's post by the lamp
+/// takes the lamp's light where its shadow falls, and nothing of what the walls hand on.
+#[test]
+fn what_an_earlier_file_s_walls_hand_on_stays_as_a_later_file_shades_them() {
+    let mut world = World::default();
+    let reflects = Vec3::splat(0.8);
+    world.reflectivity.insert("a/wall".into(), reflects);
+    for (at, sign) in [(-64f32, 1.), (64., -1.)] {
+        let behind = at - sign * 16.;
+        let (low, high) = (behind.min(at), behind.max(at));
+        solid(&mut world, [low, -128., 0.], [high, 128., 128.], "a/wall");
+        let all = Rect {
+            min: Vec2::new(-128., 0.),
+            max: Vec2::new(128., 128.),
+        };
+        let facing = Facing { axis: 0, sign };
+        world.surfaces.push(quad("a/wall", facing, at, all, 64.));
+    }
+    world.entities.push(on(FIRST_STYLE, [0., 0., 64.]));
+    let mut before = Before::new(&world, true);
+    before.count = (0, 0);
+    lit(&mut world, &models(), &before);
+    let was = layers(&world);
+    let post = |w: &mut World| solid(w, [20., -60., 20.], [24., -44., 108.], "a/box");
+    assert_eq!(changed(&mut world, post, &[]).1, 1);
+    let is = layers(&world);
+    assert_eq!(was.len(), is.len(), "{was:?} {is:?}");
+    for ((_, was), (_, is)) in was.iter().zip(&is) {
+        assert!((was - is).abs() < 1e-3, "{was} before the post, {is} now");
+    }
+}

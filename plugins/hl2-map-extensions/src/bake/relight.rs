@@ -3,7 +3,7 @@
 //! shadows of static props that are gone. Everything else keeps the light it was compiled with,
 //! and what changes keeps it too, less what came before and more what comes now.
 
-use super::again::Trail;
+use super::again::{FaceSum, Trail};
 use super::cull::Extent;
 use super::doors::{Open, Solved};
 use super::inputs::Sum;
@@ -361,8 +361,8 @@ impl Face {
     }
 
     /// What it is and the light it has, wherever that is kept.
-    fn sum(&self, world: &World, keys: &BTreeMap<u16, Key>) -> u64 {
-        Sum::of(|sum| {
+    fn sum(&self, world: &World, keys: &BTreeMap<u16, Key>) -> FaceSum {
+        let plain = Sum::of(|sum| {
             let places = self.corners.iter().flatten().chain(&self.normals);
             places.for_each(|p| sum.place(*p));
             let corner = Vec2::new(self.from.0 as f32, self.from.1 as f32);
@@ -378,6 +378,9 @@ impl Face {
                 let light = self.light(world, n as usize);
                 light.iter().for_each(|light| sum.place(*light));
             }
+        });
+        let whole = Sum::of(|sum| {
+            plain.hash(sum);
             for layer in &self.layers {
                 // Those of light through doors by the doors: their numbers may be others.
                 match keys.get(&layer.style) {
@@ -387,7 +390,8 @@ impl Face {
                 let light = layer.light.iter().flatten();
                 light.for_each(|light| sum.place(*light));
             }
-        })
+        });
+        FaceSum { whole, plain }
     }
 
     fn extent(&self) -> Extent {
@@ -572,6 +576,12 @@ enum Now {
     /// Inside something solid that was not there.
     Buried,
     Lit(Texel),
+}
+
+/// The world before the file, and where the file changes it.
+pub(super) struct Was<'a> {
+    scene: Scene<'a>,
+    changed: Changed,
 }
 
 struct Relight<'a> {
@@ -767,10 +777,12 @@ impl Relight<'_> {
 }
 
 mod anew;
+mod edited;
 mod lamps;
 mod scratch;
 mod switch;
 pub(super) use anew::changed;
+pub(super) use edited::{Edits, edited, edits};
 pub(super) use lamps::lamps;
 pub(crate) use scratch::from_nothing;
 #[cfg(test)]

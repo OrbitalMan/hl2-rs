@@ -2,6 +2,7 @@
 //! of ten. What is straight from the sun and the lamps is as in the finished light; what faces hand
 //! on is of few looks; doors are walls. The map's own faces get only what added lamps bring.
 
+use super::carried::Stays;
 use super::doors::{New, Numbers, Solved};
 use super::keep::{Baked, Faces};
 use super::packed;
@@ -37,7 +38,8 @@ impl Work<'_> {
         let plain = gathered.shown(&light);
         let old = relight::lamps(world, &gather);
         let samples = gather.of_lamps(before, |lamps| lamps.handed_to_samples(world, None));
-        let models = self.lit_models(&mut gather, (&plain, &solved, &bounced), numbers);
+        let from = (&plain[..], &solved, &bounced[..]);
+        let models = self.lit_models(&mut gather, (from, &Stays::default()), numbers);
         let faces = Faces {
             new: packed::Texels(light),
             layers,

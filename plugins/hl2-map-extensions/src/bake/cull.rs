@@ -3,6 +3,7 @@
 
 use super::Gather;
 use super::lights::Light;
+use super::scene::Scene;
 use crate::geometry::Aabb;
 use glam::Vec3;
 
@@ -97,6 +98,13 @@ impl Gather<'_> {
     /// Whether one solid alone keeps a light from a whole face. The shadow of a convex solid is
     /// convex: a box with all its corners in it has no point outside.
     pub(super) fn hidden(&self, light: &Light, place: &Extent) -> bool {
+        self.scene.hides(light, place)
+    }
+}
+
+impl Scene<'_> {
+    /// The same of what stands in this scene.
+    pub(super) fn hides(&self, light: &Light, place: &Extent) -> bool {
         if light.is_sun() {
             return false;
         }
@@ -107,10 +115,10 @@ impl Gather<'_> {
         };
         let mut from = (min + max) / 2.;
         for _ in 0..TRIES {
-            let Some(solid) = self.scene.between(from, light.origin) else {
+            let Some(solid) = self.between(from, light.origin) else {
                 return false;
             };
-            let shaded = |p: &Vec3| self.scene.is_between(solid, *p, light.origin);
+            let shaded = |p: &Vec3| self.is_between(solid, *p, light.origin);
             match (0..8).map(corner).find(|p| !shaded(p)) {
                 // What shades this one may shade them all.
                 Some(p) => from = p,

@@ -18,18 +18,10 @@ impl Scene<'_> {
     /// What stops light, and the faces that hand it on. Of the map's own the light is part of
     /// it, not of the new ones: that is not known yet. `rest`: the sum of all else.
     pub(in super::super) fn things(&self, rest: u64) -> Things {
-        let solid = |solid: &Solid, door: Option<u16>| {
-            Sum::of(|sum| {
-                solid.sum(sum);
-                let sky = solid.sides.iter().map(|(_, _, sky)| *sky);
-                sky.for_each(|sky| sky.hash(sum));
-                (solid.prop, door).hash(sum);
-            })
-        };
         let solids = self.solids.iter().zip(&self.solid_boxes);
-        let solids = solids.map(|(own, b)| (solid(own, None), *b));
+        let solids = solids.map(|(own, b)| (own.thing(None), *b));
         let leaves = self.leaves.iter();
-        let leaves = leaves.map(|(door, own, b)| (solid(own, Some(*door)), *b));
+        let leaves = leaves.map(|(door, own, b)| (own.thing(Some(*door)), *b));
         let records: BTreeMap<usize, u64> = (self.passages.values().flatten())
             .map(|&n| (n, self.record(n)))
             .collect();
@@ -99,6 +91,18 @@ impl Scene<'_> {
     /// The space the 3D skybox takes.
     pub(in super::super) fn skybox(&self) -> Option<Aabb> {
         self.skybox.as_ref().map(|(_, space)| *space)
+    }
+}
+
+impl Solid {
+    /// What it is, as a sum, for the leaf of a `door` with that.
+    pub(super) fn thing(&self, door: Option<u16>) -> u64 {
+        Sum::of(|sum| {
+            self.sum(sum);
+            let sky = self.sides.iter().map(|(_, _, sky)| *sky);
+            sky.for_each(|sky| sky.hash(sum));
+            (self.prop, door).hash(sum);
+        })
     }
 }
 

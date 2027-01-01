@@ -1,9 +1,10 @@
 //! One bake of what a file adds and changes, step by step. The finished light (`Bakes`) and the
 //! coarse one that stands in for it (`draft`) are made of the same steps.
 
+use super::carried::Stays;
 use super::crew::Crew;
 use super::doors::{New, Numbers, Solved};
-use super::keep::{Baked, Bakes, Faces, Handing, Keys, Models};
+use super::keep::{Baked, Bakes, Faces, Handing, Keys, Models, Past};
 use super::layers::{self, Circuit, Layer, Parts};
 use super::lights;
 use super::looks::{KeptLooks, Looks};
@@ -13,7 +14,7 @@ use super::props::Props;
 use super::relight::{self, Before};
 use super::scene::{self, Scene, Shape};
 use super::supply::Place;
-use super::{Gather, LOOKS, Lit, inputs, lit_by_itself, looks, settle, uncover};
+use super::{Gather, LOOKS, Lit, handed, inputs, lit_by_itself, looks, settle, uncover};
 use glam::Vec3;
 use modkit_core::World;
 use modkit_core::world_extension::ModelAmbient;
@@ -55,6 +56,10 @@ impl<'a> Work<'a> {
             props,
             gather: None,
         }
+    }
+
+    pub(super) fn props(&self) -> &Props {
+        &self.props
     }
 
     fn gathers(&mut self) -> Gather<'a> {
@@ -99,6 +104,16 @@ impl<'a> Work<'a> {
 
     /// What comes to each texel of the new faces but from one another, with the looks `kept`.
     pub(super) fn gathered(&self, gather: &Gather, kept: Option<&KeptLooks>) -> Gathered {
+        self.gathered_but(gather, kept, &|_, _| None)
+    }
+
+    /// The same but for the texels that are `given`, by their face and their number on it.
+    pub(super) fn gathered_but(
+        &self,
+        gather: &Gather,
+        kept: Option<&KeptLooks>,
+        given: &(dyn Fn(usize, usize) -> Option<Lit> + Sync),
+    ) -> Gathered {
         let (world, slots) = (self.world, self.slots);
         let texels: Vec<At> = (slots.iter().enumerate())
             .flat_map(|(n, slot)| {
@@ -106,7 +121,11 @@ impl<'a> Work<'a> {
                 (0..h).flat_map(move |j| (0..w).map(move |i| (n as u32, i as u16, j as u16)))
             })
             .collect();
-        let lights = gather.crew.each(slots, |slot| {
+        let all: Vec<(usize, &Slot)> = slots.iter().enumerate().collect();
+        let lights = gather.crew.each(&all, |&(n, slot)| {
+            if given(n, 0).is_some() {
+                return Default::default();
+            }
             let place = slot.extent(&world.surfaces[slot.surface]);
             let mut lights = (gather.lights_at(&place), gather.switched_at(&place));
             lights.0.retain(|l| !gather.hidden(l, &place));
@@ -115,7 +134,8 @@ impl<'a> Work<'a> {
         });
         let lit = gather.crew.each(&texels, |&(n, i, j)| {
             let (n, at) = (n as usize, (usize::from(i), usize::from(j)));
-            gather.texel((n, at), &lights[n], kept)
+            let given = given(n, at.1 * slots[n].luxels.0 + at.0);
+            given.unwrap_or_else(|| gather.texel((n, at), &lights[n], kept))
         });
         let shines: Vec<Option<f32>> = (slots.iter())
             .map(|slot| scene::shines(&world.surfaces[slot.surface]))
@@ -143,9 +163,8 @@ impl<'a> Work<'a> {
     /// Has no texel inside something solid show dark at its face's edge.
     pub(super) fn uncovered(&self, lit: &[Lit], light: &mut [Texel]) {
         for slot in self.slots {
-            let buried = |n: usize| lit[slot.first + n].buried;
-            let texels = &mut light[slot.first..][..slot.texels()];
-            uncover(texels, slot.luxels, buried, buried);
+            let own = slot.first..slot.first + slot.texels();
+            slot.uncovered(&lit[own.clone()], &mut light[own]);
         }
     }
 
@@ -157,42 +176,60 @@ impl<'a> Work<'a> {
         numbers: &mut Numbers,
     ) -> Vec<Vec<Layer>> {
         let layers = self.slots.iter().map(|slot| {
-            let own = slot.first..slot.first + slot.texels();
-            let parts = lit[own.clone()].iter().zip(&parts[own]);
-            let parts = parts.map(|(l, parts)| (!l.buried).then_some(parts));
-            let mut layers = layers::gathered(parts, slot.luxels, numbers);
-            if !layers.is_empty() {
-                let light = light[slot.first..][..slot.texels()].to_vec();
-                layers.insert(0, Layer { style: 0, light });
-            }
-            layers
+            let own = || slot.first..slot.first + slot.texels();
+            slot.layered((&lit[own()], &light[own()], &parts[own()]), numbers)
         });
         layers.collect()
     }
 
-    /// The light of models and of rooms' samples, `from` what the faces hand on.
+    /// The light of models and of rooms' samples, `from` what the faces hand on, but for what
+    /// `stays`.
     pub(super) fn lit_models(
         &self,
         gather: &mut Gather,
-        from: (&[Vec3], &Solved, &[Circuit]),
+        (from, stays): ((&[Vec3], &Solved, &[Circuit]), &Stays),
         mut numbers: Numbers,
     ) -> Models {
         let (world, before) = (self.world, self.before);
         let own = solve_models(
             &world.entities[before.count.1..],
             gather,
-            from,
+            (from, stays),
             &mut numbers,
         );
         let volumes = &world.ambient_volumes[before.volumes..];
-        let volumes = gather.volumes(volumes, from, &mut numbers);
-        let more = gather.of_lamps(before, |lamps| lamps.more(world, before, from.1));
+        let volumes = gather.volumes(volumes, (from, stays), &mut numbers);
+        let more = gather.of_lamps(before, |lamps| lamps.more(world, before, (from.1, stays)));
         Models {
             own,
             more: more.unwrap_or_default(),
             volumes,
             numbers: numbers.given(),
         }
+    }
+}
+
+impl Slot {
+    /// As `Work::uncovered`, for the texels of this one.
+    pub(super) fn uncovered(&self, lit: &[Lit], light: &mut [Texel]) {
+        let buried = |n: usize| lit[n].buried;
+        uncover(light, self.luxels, buried, buried);
+    }
+
+    /// As `Work::layered`.
+    pub(super) fn layered(
+        &self,
+        (lit, light, parts): (&[Lit], &[Texel], &[Parts]),
+        numbers: &mut Numbers,
+    ) -> Vec<Layer> {
+        let parts = lit.iter().zip(parts);
+        let parts = parts.map(|(l, parts)| (!l.buried).then_some(parts));
+        let mut layers = layers::gathered(parts, self.luxels, numbers);
+        if !layers.is_empty() {
+            let light = light.to_vec();
+            layers.insert(0, Layer { style: 0, light });
+        }
+        layers
     }
 }
 
@@ -210,8 +247,13 @@ impl Bakes for Work<'_> {
         (faces, inputs::models(self.world, self.before, faces))
     }
 
-    fn draft(&self, place: Place) -> Baked {
-        self.coarse(place)
+    fn entities(&self) -> (Vec<u64>, usize) {
+        (inputs::each_entity(self.world), self.before.count.1)
+    }
+
+    fn draft(&self, place: Place, last: Option<&Past>) -> Baked {
+        let edited = self.edited(place, last);
+        edited.unwrap_or_else(|| self.coarse(place))
     }
 
     /// The light of every texel of `slots`, in their order, and of the map's that changed.
@@ -245,7 +287,10 @@ impl Bakes for Work<'_> {
             (&gather, &looks.things, last),
             (&plain, &solved, &mut numbers),
         );
-        let last = last.and_then(|last| Some((&last.samples, record.lamps_since(&last.record)?)));
+        let others = last.and_then(|last| record.lamps_since(&last.record));
+        let lit = |around| others.iter().flatten().any(|lamp| lamp.hands_on(around));
+        let last = last.filter(|_| others.is_some());
+        let last = last.map(|last| (&last.samples, &lit as handed::Another));
         let samples = gather.of_lamps(before, |lamps| lamps.handed_to_samples(world, last));
         let looked = gathered.lit.into_iter();
         let looked = looked.map(|lit| (!lit.buried).then_some(lit.looked));
@@ -279,7 +324,7 @@ impl Bakes for Work<'_> {
         let handing: Handing = packed::whole(&faces.handing).expect("packed by `faces`");
         let from = (&handing.plain[..], &handing.solved, &handing.bounced[..]);
         let numbers = Numbers::known(self.world, &faces.numbers);
-        let models = self.lit_models(&mut gather, from, numbers);
+        let models = self.lit_models(&mut gather, (from, &Stays::default()), numbers);
         self.gather = Some(gather);
         models
     }
@@ -288,7 +333,7 @@ impl Bakes for Work<'_> {
 fn solve_models(
     entities: &[modkit_core::Entity],
     gather: &Gather<'_>,
-    from: (&[Vec3], &Solved, &[Circuit]),
+    (from, stays): ((&[Vec3], &Solved, &[Circuit]), &Stays),
     numbers: &mut Numbers,
 ) -> Vec<(usize, ModelAmbient)> {
     let all: Vec<_> = entities.iter().enumerate().collect();
@@ -296,10 +341,16 @@ fn solve_models(
         if !lit_by_itself(e) {
             return None;
         }
-        Some((i, gather.model(e, from)?))
+        if let Some(light) = stays.own.get(&i) {
+            return Some((i, light.clone(), None));
+        }
+        let (light, layers) = gather.model(e, from)?;
+        Some((i, light, Some(layers)))
     });
-    let styled = |(i, (mut light, layers)): (usize, (ModelAmbient, _))| {
-        light.styles = layers::of_cube(&layers, numbers);
+    let styled = |(i, mut light, layers): (usize, ModelAmbient, Option<_>)| {
+        if let Some(layers) = layers {
+            light.styles = layers::of_cube(&layers, numbers);
+        }
         (i, light)
     };
     lit.into_iter().flatten().map(styled).collect()
