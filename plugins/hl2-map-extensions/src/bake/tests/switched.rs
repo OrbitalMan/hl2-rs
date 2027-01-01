@@ -47,11 +47,7 @@ fn a_new_face_has_a_layer_of_each_style_and_plain_light_without_them() {
         world.entities = lamps.to_vec();
         let mut before = Before::new(&world, true);
         before.count = (0, 0);
-        light(
-            &mut world,
-            &models(),
-            (&before, &Cache::default(), &Name::default()),
-        );
+        lit(&mut world, &models(), &before);
         world
     };
     let dark = bake(&[]);
@@ -188,11 +184,7 @@ fn switched_light_bounces_onto_faces_turned_away_from_the_lamp() {
     world.entities.push(on(FIRST_STYLE, [-32., 0., 64.]));
     let mut before = Before::new(&world, true);
     before.count = (0, 0);
-    light(
-        &mut world,
-        &models(),
-        (&before, &Cache::default(), &Name::default()),
-    );
+    lit(&mut world, &models(), &before);
     let away = &world.surfaces[1];
     let page = away.lightmap.expect("baked lightmap");
     let bounced = world

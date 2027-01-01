@@ -8,6 +8,7 @@ use super::looks::Looks;
 use super::packed::{Packed, Texels, fields};
 use super::relight::Patch;
 use super::store::{Name, Store};
+use super::supply::Place;
 use glam::Vec3;
 use modkit_core::world_extension::ModelAmbient;
 use modkit_core::{Entity, World};
@@ -131,12 +132,23 @@ impl Models {
 }
 
 /// What one bake came to.
+#[derive(Clone)]
 pub(crate) struct Baked {
+    pub(super) place: Place,
     pub(super) faces: Arc<Faces>,
     pub(super) models: Arc<Models>,
 }
 
 impl Baked {
+    #[cfg(test)]
+    pub(super) fn dark(place: Place) -> Self {
+        Self {
+            place,
+            faces: Arc::new(Faces::dark(place.new.1, place.new.0)),
+            models: Arc::default(),
+        }
+    }
+
     /// Lights what has no texels; `first`: the entities and volumes there were before.
     pub(super) fn light_models(&self, world: &mut World, first: (usize, usize)) {
         self.models.add(world, first);
@@ -238,6 +250,15 @@ impl Cache {
             .map(|n| n.load(std::sync::atomic::Ordering::Relaxed))
     }
 
+    /// Lets go of all that is in memory.
+    #[cfg(test)]
+    pub(crate) fn forget(&self) {
+        self.faces.all().clear();
+        self.models.all().clear();
+        self.files.all().clear();
+        self.looks.all().clear();
+    }
+
     /// How many texels of new faces looked again in the last bake, and how many faces of the
     /// map were lit again, each with how many there are.
     #[cfg(test)]
@@ -268,13 +289,13 @@ impl Cache {
         self.store.get()
     }
 
-    /// The light made from `keys`, of so many faces and texels: from memory, from the file of this
+    /// The light made from `keys` for this `place`: from memory, from the file of this
     /// name, or baked.
     pub(super) fn get(
         &self,
         name: &Name,
         keys: Keys,
-        size: (usize, usize),
+        place: Place,
         bakes: &mut dyn Bakes,
     ) -> Baked {
         let mut faces = self.faces.get(keys.0);
@@ -285,7 +306,7 @@ impl Cache {
             faces = faces.or(read.0.map(Arc::new));
             models = models.or(read.1.map(Arc::new));
         }
-        let faces = faces.filter(|faces| faces.fits(size));
+        let faces = faces.filter(|faces| faces.fits(place.new));
         #[cfg(test)]
         for (made, known) in self.made.iter().zip([faces.is_some(), models.is_some()]) {
             made.fetch_add(usize::from(!known), std::sync::atomic::Ordering::Relaxed);
@@ -301,7 +322,11 @@ impl Cache {
         let models = models.unwrap_or_else(|| Arc::new(bakes.models(&faces)));
         self.faces.put(keys.0, &faces);
         self.models.put(keys.1, &models);
-        let baked = Baked { faces, models };
+        let baked = Baked {
+            place,
+            faces,
+            models,
+        };
         if let Some(store) = store {
             store.keep(name, keys, &baked);
         }

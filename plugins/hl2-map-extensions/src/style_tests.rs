@@ -512,9 +512,10 @@ fn the_brushes_of_a_style_are_told_from_the_others() {
         (DEFAULT, vec![]),
     ] {
         let library = styled(styles.clone(), used).unwrap();
-        let bakes = crate::bake::Cache::default();
+        let (bakes, none) = Default::default();
+        let mut supply = crate::bake::Supply::new(&bakes, &none);
         let on = ("hl2", "m");
-        let applied = library.apply(on, &mut installed(), (&bakes, &NO_MODELS));
+        let applied = library.apply(on, &mut installed(), (&mut supply, &NO_MODELS));
         assert_eq!(
             applied.styled.into_iter().collect::<Vec<_>>(),
             own,

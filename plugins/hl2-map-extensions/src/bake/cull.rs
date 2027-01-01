@@ -182,7 +182,7 @@ mod tests {
         for (half, hides) in [(40., true), (24., false)] {
             let mut world = wall(half);
             world.entities.push(entity.clone());
-            let props = super::super::Props::new(&world, &crate::NO_MODELS);
+            let props = crate::bake::props::Props::new(&world, &crate::NO_MODELS);
             let shape = super::super::scene::Shape::of(&world);
             let (lights, sky) = super::super::lights::all(&world, 0);
             let gather = Gather {

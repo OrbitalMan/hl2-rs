@@ -76,11 +76,7 @@ pub(super) fn baked(world: &World, state: Option<&[&str]>) -> World {
     let lent = leaf::lend(&mut world, &leaves);
     let mut before = Before::new(&world, true);
     before.count = (0, 0);
-    light(
-        &mut world,
-        &models(),
-        (&before, &Cache::default(), &Name::default()),
-    );
+    lit(&mut world, &models(), &before);
     world.surfaces.truncate(world.surfaces.len() - lent.len());
     world
 }
@@ -493,7 +489,7 @@ fn a_door_has_walk_points_on_both_sides() {
 #[test]
 fn a_lamp_is_seen_through_as_many_open_doors_as_are_followed() {
     let world = built(&rooms(&vec![json!([]); 4], json!({})));
-    let props = Props::new(&world, &NO_MODELS);
+    let props = crate::bake::props::Props::new(&world, &NO_MODELS);
     let scene = Scene::new(&world, (&Shape::of(&world), &props), &[]);
     assert_eq!(scene.doors(), 3);
     let clear = |room: usize, y: f32| {

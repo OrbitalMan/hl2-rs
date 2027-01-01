@@ -505,10 +505,12 @@ impl WorldExtension for MapExtensions {
     }
     fn extend(&self, game: &str, map: &str, world: &mut World, models: &dyn ModelShapes) -> usize {
         let library = self.current();
-        let applied = library.apply((game, map), world, (&self.bakes, models));
+        let none = bake::Lights::new();
+        let mut supply = bake::Supply::new(&self.bakes, &none);
+        let applied = library.apply((game, map), world, (&mut supply, models));
         let edits = applied.edits;
         library.tidy_light((game, map), &self.bakes);
-        self.note_edits((game, map), library, applied);
+        self.note_edits((game, map), library, (applied, supply.given));
         edits
     }
     fn fingerprint(&self, game: &str, map: &str) -> Option<u64> {
@@ -599,7 +601,7 @@ impl Library {
         &self,
         (game, map): (&str, &str),
         world: &mut World,
-        (bakes, models): (&bake::Cache, &dyn ModelShapes),
+        (supply, models): (&mut bake::Supply, &dyn ModelShapes),
     ) -> Applied {
         // Each with the one whose light its own is kept beside.
         let mut files: Vec<_> = self.maps.iter().map(|file| (file, file)).collect();
@@ -649,7 +651,7 @@ impl Library {
                 standing::lend(world, &mut before);
             }
             let lent = leaf::lend(world, &leaves);
-            let (moved, faint) = bake::light(world, models, (&before, bakes, &name));
+            let (moved, faint) = bake::light(world, models, (&before, supply, &name));
             applied.faint += faint;
             leaf::take_back(world, &lent);
             before.end_standing(world);

@@ -3,7 +3,7 @@
 //! map file pushed as JSON. Automatic loading is off by default.
 //! A set that fails to parse or check is reported and the previous one kept.
 
-use crate::bake::Cache;
+use crate::bake::{Cache, Lights, Supply};
 use crate::format::MapExtension;
 use crate::styles::{self, DEFAULT};
 #[cfg(feature = "bevy")]
@@ -32,6 +32,8 @@ pub(crate) struct Shown {
     light: BTreeMap<u32, Vec<Lit>>,
     faint: usize,
     bakes: Arc<Cache>,
+    /// The light that is on screen: built again, the map has that one.
+    lights: Lights,
     /// What the console was told of it.
     told: Vec<String>,
     /// The brushes that the style in use added or changed.
@@ -48,8 +50,9 @@ impl WorldExtension for Shown {
         ID
     }
     fn extend(&self, game: &str, map: &str, world: &mut World, models: &dyn ModelShapes) -> usize {
+        let mut supply = Supply::new(&self.bakes, &self.lights);
         self.library
-            .apply((game, map), world, (&self.bakes, models))
+            .apply((game, map), world, (&mut supply, models))
             .edits
     }
     fn fingerprint(&self, game: &str, map: &str) -> Option<u64> {
@@ -195,7 +198,7 @@ impl MapExtensions {
         &self,
         (game, map): (&str, &str),
         library: Arc<Library>,
-        applied: Applied,
+        (applied, lights): (Applied, Lights),
     ) {
         let Applied {
             edits,
@@ -225,6 +228,7 @@ impl MapExtensions {
             light,
             faint,
             bakes: self.bakes.clone(),
+            lights,
             #[cfg(feature = "bevy")]
             styled: Arc::new(styled),
         });

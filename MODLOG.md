@@ -1,5 +1,17 @@
 # MODLOG
 
+## 2027-01-01 - The map on screen keeps the light it shows
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed: `bake/supply.rs` (new) is the one place that says where a map file's light comes from. What a file got goes
+  with the map on screen, and that map built again, as a swap does, gets it again without asking what is kept.
+- Why: step 2 of "Map loads never wait for the light bake" (docs/DESIGN.md): what is on screen may be a draft, which no
+  cache holds.
+- Tested how (Apple M1 Pro, macOS): a test with an emptied cache, which fails with either fault put back; the plugin's tests.
+- Result: the version on screen is made again with no bake.
+- Still broken or not tested: not seen in the game by itself; that comes with step 3.
+- Next: a load that starts on a draft of its light.
+
 ## 2027-01-01 - Light alone changes a running map without disturbing it
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

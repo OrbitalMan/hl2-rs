@@ -17,6 +17,7 @@ mod props;
 mod relight;
 mod scene;
 mod store;
+mod supply;
 #[cfg(test)]
 mod tests;
 mod things;
@@ -27,7 +28,6 @@ mod work;
 use again::Trail;
 use doors::{Open, Solved};
 use glam::{Vec2, Vec3};
-use keep::Baked;
 pub(crate) use keep::Cache;
 use layers::{Circuit, Parts};
 use lights::Light;
@@ -36,13 +36,12 @@ use modkit_core::lighting::CUBE_AXES;
 use modkit_core::world_extension::{ModelAmbient, ModelShapes, VerticalLight};
 use modkit_core::{Surface, World};
 use page::{Normals, Slot, Texel};
-use props::Props;
 pub(crate) use relight::Before;
 pub(crate) use scene::CASTS;
 use scene::{Glow, Scene, Seen};
 use std::sync::Arc;
 pub(crate) use store::{Known, Name};
-use work::Work;
+pub(crate) use supply::{Lights, Supply};
 
 /// Looks from each texel into the half space before it.
 const LOOKS: usize = 256;
@@ -69,11 +68,11 @@ struct Lit {
 /// Bakes the unlit faces added since `before`, by the map's lights and those of the entities added
 /// since, and the map's own light where the changes reach it; returns the faces to add for the
 /// parts of the map's that changed, and how many pairs of doors let too little light through to
-/// see. `cache` may have it already; `name` is that of the file it is kept in.
+/// see. The light is what `supply` has for the file of this `name`.
 pub(crate) fn light(
     world: &mut World,
     models: &dyn ModelShapes,
-    (before, cache, name): (&Before, &Cache, &Name),
+    (before, supply, name): (&Before, &mut Supply, &Name),
 ) -> (Vec<Surface>, usize) {
     let unlit = |&i: &usize| {
         let surface = &world.surfaces[i];
@@ -87,11 +86,8 @@ pub(crate) fn light(
         lights::publish(world, before.entities());
         return (Vec::new(), 0);
     }
-    let Baked { faces, models } = &baked(world, models, &slots, (before, cache, name));
-    let light = Baked {
-        faces: faces.clone(),
-        models: models.clone(),
-    };
+    let light = supply.light((world, models), (before, &slots), name);
+    let faces = &light.faces;
     let (passages, faint) = light.passages(world);
     lights::publish(world, before.entities());
     light.light_models(world, (before.count.1, before.volumes));
@@ -115,28 +111,6 @@ pub(crate) fn light(
     world.lightmap_styles.extend(styled);
     world.entities.extend(passages);
     (moved, faint)
-}
-
-/// The light of `slots` and of all else the file changes, kept or made now.
-fn baked(
-    world: &World,
-    models: &dyn ModelShapes,
-    slots: &[Slot],
-    (before, cache, name): (&Before, &Cache, &Name),
-) -> Baked {
-    let size = (slots.len(), slots.iter().map(Slot::texels).sum());
-    #[cfg(test)]
-    if cache.dark {
-        return Baked {
-            faces: Arc::new(keep::Faces::dark(size.1, size.0)),
-            models: Arc::default(),
-        };
-    }
-    let props = Props::new(world, models);
-    let faces = inputs::faces(world, before, &props, slots);
-    let keys = (faces, inputs::models(world, before, faces));
-    let mut work = Work::new(world, (before, slots), &props);
-    cache.get(name, keys, size, &mut work)
 }
 
 /// Whether the bake gives a model light of its own.

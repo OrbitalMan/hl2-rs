@@ -159,12 +159,13 @@ fn a_switch_whose_model_has_no_shape_is_reported() {
     let extensions =
         parse(&json!([{ "fixture": "console", "controls": ["hall"], "switch": true }]));
     let mut world = World::default();
-    let bakes = crate::bake::Cache::default();
-    let applied =
-        extensions
-            .unwrap()
-            .current()
-            .apply(("hl2", "m"), &mut world, (&bakes, &crate::NO_MODELS));
+    let (bakes, none) = Default::default();
+    let mut supply = crate::bake::Supply::new(&bakes, &none);
+    let applied = extensions.unwrap().current().apply(
+        ("hl2", "m"),
+        &mut world,
+        (&mut supply, &crate::NO_MODELS),
+    );
     assert_eq!(
         applied.problems,
         ["switch b_console_0_button has no shape to press"]

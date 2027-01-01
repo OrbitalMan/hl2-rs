@@ -213,6 +213,33 @@ fn what_was_used_last_stays() {
 }
 
 #[test]
+fn the_map_on_screen_has_its_light_again_whatever_is_kept() {
+    let (own, ground) = (extensions(None), compiled(2.));
+    let (shown, _) = built(&own, set(&file("")), &ground);
+    own.on_screen("m");
+    let again = || {
+        own.bakes.forget();
+        let before = own.bakes.made();
+        let mut world = ground.clone();
+        let shown = own.shown().unwrap();
+        shown.extend("hl2", "m", &mut world, &models());
+        (world, own.bakes.made()[0] - before[0])
+    };
+    let (world, made) = again();
+    assert_eq!((light_of(&world), made), (light_of(&shown), 0));
+    // Its files changed since: another face has no place for that light.
+    let more = file("").replace(
+        r#"[{ "op": "add", "min""#,
+        r#"[{ "op": "add", "min": [64, 64, 0], "max": [72, 72, 8], "material": "a/box" },
+            { "op": "add", "min""#,
+    );
+    own.state().shown.as_mut().unwrap().library = Arc::new(set(&more));
+    let (world, made) = again();
+    let (fresh, _) = built(&own, set(&more), &ground);
+    assert_eq!((light_of(&world), made), (light_of(&fresh), 1));
+}
+
+#[test]
 fn a_game_started_again_reads_the_light() {
     let (folder, ground) = (Folder::new("again"), compiled(2.));
     let text = file("");

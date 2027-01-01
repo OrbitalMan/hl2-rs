@@ -126,11 +126,14 @@ fn bake(world: &mut World) {
 fn added(world: &mut World, surfaces: usize, entities: usize) {
     let mut before = Before::new(world, true);
     before.count = (surfaces, entities);
-    light(
-        world,
-        &models(),
-        (&before, &Cache::default(), &Name::default()),
-    );
+    lit(world, &models(), &before);
+}
+
+/// Bakes what came since `before`, with nothing kept.
+fn lit(world: &mut World, models: &dyn ModelShapes, before: &Before) -> (Vec<Surface>, usize) {
+    let (bakes, none) = Default::default();
+    let mut supply = Supply::new(&bakes, &none);
+    light(world, models, (before, &mut supply, &Name::default()))
 }
 
 /// Where `p` lies on a rectangle's lightmap page.
@@ -409,11 +412,7 @@ fn changed(
 ) -> (Vec<f32>, usize) {
     let before = Before::new(world, true);
     change(world);
-    let (moved, _) = light(
-        world,
-        &models(),
-        (&before, &Cache::default(), &Name::default()),
-    );
+    let (moved, _) = lit(world, &models(), &before);
     let faces = moved.len();
     world.surfaces.extend(moved);
     let ground = world.surfaces.iter().rfind(|s| !s.indices.is_empty());
@@ -765,11 +764,7 @@ fn owned_station_faces_bake_as_compiled() {
         let faces = first..world.surfaces.len();
         let mut before = Before::new(&world, true);
         before.count = (first, entities);
-        light(
-            &mut world,
-            vfs,
-            (&before, &Cache::default(), &Name::default()),
-        );
+        lit(&mut world, vfs, &before);
         let took = start.elapsed();
         let mut ratios = Vec::new();
         for (face, compiled) in world.surfaces[faces].iter().zip(&compiled) {
@@ -807,7 +802,7 @@ fn cellar_stairs_see_no_sky_through_inter_storey_slab() {
         &mut world,
         &crate::NO_MODELS,
     );
-    let props = Props::new(&world, &crate::NO_MODELS);
+    let props = crate::bake::props::Props::new(&world, &crate::NO_MODELS);
     let scene = Scene::new(&world, (&Shape::of(&world), &props), &[]);
     let looks = looks(LOOKS);
     for (p, n) in [
