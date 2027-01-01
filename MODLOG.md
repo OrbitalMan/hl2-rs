@@ -1,5 +1,32 @@
 # MODLOG
 
+## 2027-01-01 - The station's night: walls and models in the same light, no black doors, steady wires
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - A style's `"light"` dims what there is between the base file's bake and the style's own: daylight, its way through
+    doors, and the lamps no circuit switches, for walls and models alike. The style's lamps are baked after, in full.
+  - Models get a spot with the cosine the bake gives it, fitted into the cone and exponent they are lit by (within 8% of
+    its strength).
+  - A style's lamps light as far as they shine (was 512 units), also where the dimmed light is faint.
+  - `standing.rs` (new): doors and boards that stood before a style get its lamps, in place on their pages.
+    `bake/handed.rs` (new): so do models with light of their own and the map's light samples, by way of lit faces.
+  - Lamp strengths of the night set again in the map file; a faint light under each of the five plaza lamps.
+  - Grass takes the tint of the world it is loaded with; it took that of the world before.
+  - `rope.wesl`: a wire is drawn by the part of each pixel it covers, with the look of its own material to the edge.
+- Why: owner request (B1 to B5 of "Found at night" in the map extension backlog).
+- Tested how (Apple M1 Pro, macOS): new tests, each seen to fail with its fault put back (the rope's reads the shader's
+  text only). The owned-map tests of the bake and the styles. Packaged muted background game: seven views of night and
+  default before and after, the station's doors, the revolver, the hall's lamp off and on, swaps both ways, wires in
+  steps of one unit with MSAA off and x4, `d1_trainstation_03` for a rope of an untouched map, open doors. Full validation.
+- Result: the default's baked light is the same at 40,847 vertices (compared before light was handed to models
+  and samples, which only a style does). At night the door that was black (2 3 9 beside a
+  wall of 17 13 13) is 27 20 16 beside 26 15 10; the hall's bench is 50 45 26 on a floor of 44 31 18 (was 77 89 66 on
+  39 37 30). First night bake and frame times as before: docs/performance.md.
+- Still broken or not tested: grass gets no light of lamps. Edges of the old sun's light stay until E. Ropes without a
+  `_back` material are not smoothed. Windows and Linux at run time are not tested.
+- Next: D2 to D5 and E of "Found at night".
+
 ## 2027-01-01 - The first bake of the station's night takes 8 s instead of 85
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

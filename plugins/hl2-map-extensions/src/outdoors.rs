@@ -8,6 +8,8 @@ use glam::Vec3;
 use modkit_core::{Entity, World, lighting::EmitType, parse_vec3};
 use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
+use std::hash::Hasher;
 
 /// The keys of a map file and of a style.
 pub(crate) const KEYS: [&str; 4] = ["skybox", "sun", "fog", "light"];
@@ -123,8 +125,9 @@ struct Fog {
     sky: Part<Box<Fog>>,
 }
 
-/// Scales and tints the map's baked daylight (sun and sky), leaving switched lamps and local
-/// lights bright.
+/// Scales and tints the steady light there is, on walls and for models alike: the daylight and the
+/// lamps that are not switched, of the map and of the files before a style. What a style adds is lit
+/// after that, and shines in full, as switched lamps do.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Light {
@@ -226,10 +229,19 @@ impl Outdoors {
             edits += sun.apply(world, &mut notes);
         }
         edits += self.fog.apply(world, &mut notes);
-        if let Some(light) = &self.light {
-            edits += light.apply(world);
-        }
         (edits, notes)
+    }
+
+    /// Dims the light the world has now, and has `made`, the key of what is lit after it, tell
+    /// that; counts the edits.
+    pub(crate) fn dim(&self, world: &mut World, made: &mut impl Hasher) -> usize {
+        let Some(light) = &self.light else {
+            return 0;
+        };
+        for part in light.scale().to_array() {
+            made.write_u32(part.to_bits());
+        }
+        light.apply(world)
     }
 
     /// Where the file says the sun is.
@@ -466,10 +478,19 @@ fn scale_rgba16f(rgba: &mut [u16], scale: Vec3) {
     }
 }
 
-fn scale_style_zero(styles: &mut modkit_core::StyleSamples, scale: Vec3) {
+/// The styles of steady light: the plain one, and those of what comes of it through open doors.
+fn steady(world: &World) -> BTreeSet<u16> {
+    let passages = world.entities.iter().filter_map(|e| {
+        let (_, of) = crate::circuits::passage(e)?;
+        crate::circuits::style(e).filter(|_| of == 0)
+    });
+    passages.chain([0]).collect()
+}
+
+fn scale_steady(styles: &mut modkit_core::StyleSamples, scale: Vec3, steady: &BTreeSet<u16>) {
     let s = scale.to_array();
     for (style, samples) in styles {
-        if *style == 0 {
+        if steady.contains(style) {
             for rgb in samples {
                 for c in 0..3 {
                     rgb[c] *= s[c];
@@ -496,6 +517,7 @@ impl Light {
         if (scale - Vec3::ONE).abs().max_element() < 1e-6 {
             return 0;
         }
+        let steady = steady(world);
         for page in &mut world.lightmaps {
             scale_rgba16f(&mut page.rgba, scale);
             if let Some(bump) = &mut page.bump {
@@ -505,17 +527,17 @@ impl Light {
             }
         }
         for styled in &mut world.lightmap_styles {
-            scale_style_zero(&mut styled.styles, scale);
+            scale_steady(&mut styled.styles, scale, &steady);
             if let Some(bump) = &mut styled.bump_styles {
                 for sub in bump.iter_mut() {
-                    scale_style_zero(sub, scale);
+                    scale_steady(sub, scale, &steady);
                 }
             }
         }
         if let Some(lighting) = &mut world.lighting {
             let lighting = std::sync::Arc::make_mut(lighting);
             for light in &mut lighting.lights {
-                if matches!(light.kind, EmitType::Sky | EmitType::SkyAmbient) {
+                if light.style == 0 {
                     light.intensity *= scale;
                 }
             }
@@ -537,17 +559,15 @@ impl Light {
                         .is_none_or(|b| b.contents & SOLID_OR_MOVEABLE != 0)
                 });
             }
+            lighting.build_index();
         }
-        for ambient in world.model_ambient.values_mut() {
-            for face in &mut ambient.cube {
-                *face *= scale;
-            }
-        }
-        for volume in &mut world.ambient_volumes {
-            for (_, ambient) in &mut volume.samples {
-                for face in &mut ambient.cube {
-                    *face *= scale;
-                }
+        let volumes = world.ambient_volumes.iter_mut();
+        let samples = volumes.flat_map(|v| v.samples.iter_mut().map(|(_, ambient)| ambient));
+        for ambient in world.model_ambient.values_mut().chain(samples) {
+            let layers = ambient.styles.iter_mut();
+            let layers = layers.filter(|(style, _)| steady.contains(style));
+            for cube in layers.map(|(_, c)| c).chain([&mut ambient.cube]) {
+                cube.iter_mut().for_each(|face| *face *= scale);
             }
         }
         let next = match world.light_tint {

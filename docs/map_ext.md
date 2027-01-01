@@ -420,8 +420,9 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
                           that of the sun, "glare": false or { "material", "color", "size" } }
   "fog"                   the map's; false or { "color": [r, g, b], "color2": none, seen looking the other way, "start",
                           "end", "density": 0 to 1, "sky": the same keys for the 3D skybox }
-  "light"                 the map's; { "color": [r, g, b], "brightness": 0 to 10 }: scales and tints baked daylight
-                          (lightmaps, style 0, sky lights and ambient cubes), keeping switched lamps and local lights bright
+  "light"                 the map's; { "color": [r, g, b], "brightness": 0 to 10 }: scales and tints the steady
+                          light there is, on walls and models alike: daylight, and the lamps of the map and of the file
+                          that no circuit switches. Switched lamps and what a style adds shine in full
   "styles"                [{ "style": "night", ... }]: other looks of the map. "map_ext reload night" shows one,
                           "map_ext reload" the file as it is without one. Each has
     "style"               required; its name

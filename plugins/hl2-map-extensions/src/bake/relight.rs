@@ -40,6 +40,10 @@ pub(crate) struct Before {
     pub(super) count: (usize, usize),
     /// How many ambient volumes there were.
     pub(super) volumes: usize,
+    /// The faces lent of brush entities that were there, by their places among the world's.
+    pub(super) standing: std::ops::Range<usize>,
+    /// The file is a style: what was there gets the light of its lamps.
+    pub(super) style: bool,
 }
 
 impl Before {
@@ -58,6 +62,8 @@ impl Before {
                 removed,
                 count,
                 volumes,
+                standing: 0..0,
+                style: false,
             },
             false => Self {
                 surfaces,
@@ -67,6 +73,20 @@ impl Before {
                 ..Self::default()
             },
         }
+    }
+
+    /// Has the faces that `standing::lend` put at `first` be there before too.
+    pub(crate) fn stand(&mut self, faces: &[Surface], first: usize) {
+        self.surfaces.extend_from_slice(faces);
+        self.standing = first..first + faces.len();
+        self.style = true;
+    }
+
+    /// Takes the lent faces out of both again.
+    pub(crate) fn end_standing(&mut self, world: &mut World) {
+        let lent = std::mem::take(&mut self.standing);
+        self.surfaces.truncate(self.surfaces.len() - lent.len());
+        world.surfaces.drain(lent);
     }
 
     /// How many entities there were.
@@ -89,8 +109,9 @@ impl Before {
 /// A map face whose light changed: the triangles it has, and the texels they use on their page
 /// with the light they have now.
 pub(super) struct Patch {
-    surface: usize,
+    pub(super) surface: usize,
     triangles: Vec<usize>,
+    page: usize,
     from: (usize, usize),
     pub(super) texels: (usize, usize),
     light: Vec<Texel>,
@@ -103,6 +124,7 @@ impl Patch {
         Self {
             surface: face.surface,
             triangles: face.triangles.clone(),
+            page: face.page,
             from: face.from,
             texels: face.texels,
             light,
@@ -125,6 +147,25 @@ impl Patch {
         if !face.compiled && !self.layers.is_empty() {
             let light = self.light.clone();
             self.layers.insert(0, Layer { style: 0, light });
+        }
+    }
+
+    /// Writes its light where it is: a brush entity keeps its faces.
+    pub(super) fn stay(&self, world: &mut World) {
+        page::set(
+            &mut world.lightmaps[self.page],
+            self.from,
+            self.texels,
+            &self.light,
+        );
+        if let Some(styled) = self.styled((self.page, self.from)) {
+            let apart = |a: usize, w: usize, b: usize, x: usize| a + w <= b || b + x <= a;
+            world.lightmap_styles.retain(|s| {
+                s.page != self.page
+                    || apart(s.x, s.width, self.from.0, self.texels.0)
+                    || apart(s.y, s.height, self.from.1, self.texels.1)
+            });
+            world.lightmap_styles.push(styled);
         }
     }
 
@@ -166,7 +207,7 @@ impl Patch {
 }
 
 /// Takes the patches' triangles out of the surfaces they were on.
-pub(super) fn take_out(patches: &[Patch], surfaces: &mut [Surface]) {
+pub(super) fn take_out(patches: &[&Patch], surfaces: &mut [Surface]) {
     let mut gone = BTreeMap::<usize, HashSet<usize>>::new();
     for patch in patches {
         gone.entry(patch.surface)
@@ -458,6 +499,8 @@ struct Relight<'a> {
     changed: Changed,
     /// Every change and every added lamp.
     places: Vec<Aabb>,
+    /// What does not show on a dark face: less where the light was dimmed.
+    faint: f32,
     /// Light of the new faces, and all they have with doors open.
     plain: &'a [Vec3],
     solved: &'a Solved,
@@ -511,8 +554,11 @@ pub(super) fn changed(
         min: l.origin,
         max: l.origin,
     });
+    let dimmed = world.light_tint.map_or(Vec3::ONE, Vec3::from_array);
+    let dimmed = dimmed.min(Vec3::ONE);
     let relight = Relight {
         places: changed.boxes.iter().copied().chain(lamps).collect(),
+        faint: SHOWS.1 * dimmed.element_sum() / 3.,
         world,
         gather,
         before: gather.before(Scene::new(world, (&shape, props), &[])),
@@ -522,11 +568,11 @@ pub(super) fn changed(
         sun: sun.and_then(|l| Some(l.arrive(Vec3::ZERO, (0., 0.))?.toward)),
     };
     let faces = faces(world);
-    let texels: Vec<(u32, u32)> = (faces.iter().enumerate())
-        .filter(|(_, face)| !face.compiled && relight.reaches(face))
-        .flat_map(|(f, face)| face.numbers().map(move |n| (f as u32, n)))
-        .collect();
     let causes = super::in_parallel(&faces, |face| relight.causes(face));
+    let texels: Vec<(u32, u32)> = (faces.iter().zip(&causes).enumerate())
+        .filter(|(_, (face, causes))| !face.compiled && relight.reaches(face, causes))
+        .flat_map(|(f, (face, _))| face.numbers().map(move |n| (f as u32, n)))
+        .collect();
     let now = super::in_parallel(&texels, |&(f, n)| {
         relight.texel((&faces[f as usize], &causes[f as usize]), n as usize)
     });
@@ -544,12 +590,14 @@ pub(super) fn changed(
 }
 
 impl Relight<'_> {
-    /// Whether any of a face may have other light than before.
-    fn reaches(&self, face: &Face) -> bool {
+    /// Whether any of a face may have other light than before. Lamps reach as far as they shine.
+    fn reaches(&self, face: &Face, causes: &Causes) -> bool {
         let near = face.bounds.expanded(REACH);
         let meets = |b: &Aabb| b.min.cmple(near.max).all() && b.max.cmpge(near.min).all();
         let sunny = |sun: Vec3| !face.ground.is_empty() || sun.dot(face.normals[0]) > 0.;
-        self.sun.is_some_and(sunny) || self.places.iter().any(meets)
+        !causes.added.is_empty()
+            || self.sun.is_some_and(sunny)
+            || self.changed.boxes.iter().any(meets)
     }
 
     fn causes(&self, face: &Face) -> Causes<'_> {
@@ -572,8 +620,11 @@ impl Relight<'_> {
         let p = *p;
         let sunny = self.sun.filter(|sun| sun.dot(normals[0]) > 0.);
         let near = |b: &Aabb| (p.clamp(b.min, b.max)).distance_squared(p) < REACH * REACH;
-        let near = self.places.iter().any(near);
-        if !near && !sunny.is_some_and(|sun| self.changed.meets((p, sun), FAR)) {
+        let near = self.changed.boxes.iter().any(near);
+        if !near
+            && causes.added.is_empty()
+            && !sunny.is_some_and(|sun| self.changed.meets((p, sun), FAR))
+        {
             return Now::Same;
         }
         let points = self.gather.open(|by| face.point(n, by));
@@ -585,7 +636,7 @@ impl Relight<'_> {
         }
         let old = face.light(self.world, n);
         let shows =
-            |change: Vec3| change.abs().max_element() > SHOWS.0 * old[0].max_element() + SHOWS.1;
+            |change: Vec3| change.abs().max_element() > SHOWS.0 * old[0].max_element() + self.faint;
         let lamps = self.added(&causes.added, &points, normals);
         let change = self.change((&points, normals), causes, near && causes.looks);
         if !shows(lamps[0] + change[0]) {

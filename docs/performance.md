@@ -1,5 +1,16 @@
 # Performance measurements - 2026-10-05
 
+## Wires by the pixels they cover (2027-01-01)
+
+Apple M1 Pro, macOS Metal, release build, `test` profile, 1920x1080, uncapped, background. Same executable, only
+`rope.wesl` differs. `d1_trainstation_02`, camera still at (-2537.87, -1472.07, 60), yaw 25.08, pitch -48.28, a dozen
+wires in view, 450 ticks. Means of three runs a side by turns, after one discarded run a side.
+
+| Scene | Before, mean / p95 / p99 | After, mean / p95 / p99 |
+|---|---:|---:|
+| MSAA off | 3.51 / 4.19 / 4.84 ms | 3.54 / 4.22 / 4.80 ms |
+| x4 MSAA | 3.58 / 4.29 / 4.81 ms | 3.57 / 4.25 / 4.83 ms |
+
 ## Merging `main` at `34d1355d` (2026-12-31)
 
 Apple M1 Pro CPU and GPU, macOS Metal, release builds with the owner's plugins
@@ -4239,6 +4250,10 @@ game window, load average 11 to 15). The same without the game, so that it can b
 
 Reading the map's files and building both versions is 0.06 s (default) and 0.15 s (night) with the light kept, without
 the host's part. The steps were timed with probes that are not in the source, the whole without them.
+
+With a style's lamps lighting doors, models and the map's 15,428 light samples too, and reaching past 512 units (later
+that day, without the game, old and new build by turns): first night bake 6.75, 7.13, 6.82 s before, 6.87, 6.88, 6.70 s
+after; default 7.6 s both.
 
 Where the night's time went: of 241,303 texels that the 32 new lamps change, each was baked anew with all 1,973 lights
 and 256 looks, only to bound the change (476 of 488 million looks at a lamp), and the layers asked every light for

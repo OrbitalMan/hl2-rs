@@ -92,6 +92,7 @@ mod reference_tests;
 mod round_tests;
 mod seats;
 mod slide;
+mod standing;
 #[cfg(test)]
 mod station_tests;
 mod steps;
@@ -547,6 +548,7 @@ impl Library {
             bake::source(text).hash(&mut made);
         }
         bake::hash_lights(world, &mut made);
+        let outdoors = self.outdoors(game, map);
         let mut plain = None;
         for (i, (file, text)) in files.into_iter().enumerate() {
             if !file.is_for(game, map) {
@@ -554,6 +556,9 @@ impl Library {
             }
             if i >= own && plain.is_none() {
                 plain = Some((world.brushes.clone(), world.brush_side_materials.clone()));
+                // Between what the style found and what it adds: the first keeps the bake it shares
+                // with the others, and the second is not dimmed with it.
+                applied.edits += outdoors.dim(world, &mut made);
             }
             Some(bake::source(text)).hash(&mut made);
             file.walls.hash(&mut made);
@@ -565,7 +570,7 @@ impl Library {
                 || !file.models.is_empty()
                 || !file.brushes.sky.is_empty()
                 || file.brushes.iter().any(|edit| edit.relights(world));
-            let before = bake::Before::new(world, relights);
+            let mut before = bake::Before::new(world, relights);
             let (edits, uncut, leaves) =
                 compose::apply(file, file.local.as_deref().unwrap_or(&self.catalog), world);
             applied.edits += edits;
@@ -580,14 +585,21 @@ impl Library {
             let shapeless = switches::fit(world, before.entities(), &file.circuits, models);
             applied.problems.extend(shapeless);
             let sides = applied.edit_brushes(file, world);
+            if i >= own {
+                standing::lend(world, &mut before);
+            }
             let lent = leaf::lend(world, &leaves);
             let (moved, faint) = bake::light(world, models, (&before, bakes, made.finish()));
             applied.faint += faint;
             leaf::take_back(world, &lent);
+            before.end_standing(world);
             world.surfaces.extend(moved);
             if !before.is_same(world) {
                 overlays::follow(world, &before.surfaces, &sides);
             }
+        }
+        if plain.is_none() {
+            applied.edits += outdoors.dim(world, &mut made);
         }
         if let Some((brushes, materials)) = plain {
             let shape = |b: &modkit_core::Brush| {
@@ -609,8 +621,8 @@ impl Library {
         let on = (game, map);
         applied.edits += self.reflect(on, world, &installed);
         applied.edits += self.materials(game, map).dress(world);
-        let (outdoors, notes) = self.outdoors(game, map).apply(world);
-        applied.edits += outdoors;
+        let (edits, notes) = outdoors.apply(world);
+        applied.edits += edits;
         applied.problems.extend(notes);
         applied
     }

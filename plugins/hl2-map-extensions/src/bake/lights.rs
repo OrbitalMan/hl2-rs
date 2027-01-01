@@ -190,13 +190,10 @@ impl Light {
                 inner,
                 outer,
                 exponent,
-            } => (
-                EmitType::Spot,
-                safe_terms(falloff),
-                *inner,
-                *outer,
-                *exponent,
-            ),
+            } => {
+                let (inner, exponent) = with_cosine((*inner, *outer), *exponent);
+                (EmitType::Spot, safe_terms(falloff), inner, *outer, exponent)
+            }
             Shape::Sun { .. } | Shape::Area => return None,
         };
         Some(WorldLight {
@@ -225,6 +222,11 @@ impl Light {
             Shape::Point(falloff) | Shape::Spot { falloff, .. } => falloff.at(distance),
         };
         self.color.max_element() * strength
+    }
+
+    /// Whether any point there may get light of it with nothing in the way.
+    pub(super) fn comes_to(&self, bounds: Aabb) -> bool {
+        self.is_sun() || self.most(bounds) > FAINT
     }
 
     /// Whether any point of a face may get light of it with nothing in the way.
@@ -292,15 +294,7 @@ impl Light {
                 if facing <= *outer {
                     return None;
                 }
-                let edge = ((facing - outer) / (inner - outer).max(1e-6)).min(1.);
-                let edge = match *exponent {
-                    0. | 1. => edge,
-                    e => edge.powf(e),
-                };
-                // Standard spotlights (_cone <= 90°, outer >= 0) apply Lambert cosine (`facing`);
-                // wide-angle lanterns (_cone > 90°, outer < 0) emit omnidirectionally within their cone.
-                let angular = if *outer < 0. { edge } else { facing * edge };
-                falloff.at(distance) * angular
+                falloff.at(distance) * angular(facing, (*inner, *outer), *exponent)
             }
         };
         let color = self.color * strength;
@@ -310,6 +304,45 @@ impl Light {
             source: Some(self.origin),
         })
     }
+}
+
+/// What a spot gives off its middle, by the cosine of the way: its edge, and up to half a turn
+/// wide the cosine itself.
+fn angular(facing: f32, (inner, outer): (f32, f32), exponent: f32) -> f32 {
+    let edge = ((facing - outer) / (inner - outer).max(1e-6)).clamp(0., 1.);
+    let edge = match exponent {
+        0. | 1. => edge,
+        e => edge.powf(e),
+    };
+    // Standard spotlights (_cone <= 90°, outer >= 0) apply Lambert cosine (`facing`);
+    // wide-angle lanterns (_cone > 90°, outer < 0) emit omnidirectionally within their cone.
+    if outer < 0. { edge } else { facing * edge }
+}
+
+/// The inner cosine and the exponent by which a spot without that cosine, as models are lit, comes
+/// nearest to one with it.
+fn with_cosine((inner, outer): (f32, f32), exponent: f32) -> (f32, f32) {
+    const STEPS: usize = 32;
+    if outer < 0. {
+        return (inner, exponent);
+    }
+    let part = |n: usize| (n as f32 + 0.5) / STEPS as f32;
+    let off = |&(own, e): &(f32, f32)| {
+        let ways = (0..STEPS).map(|n| outer + (1. - outer) * part(n));
+        let off = ways.map(|facing| {
+            let edge = ((facing - outer) / (own - outer)).clamp(0., 1.).powf(e);
+            (edge - angular(facing, (inner, outer), exponent)).powi(2)
+        });
+        off.sum::<f32>()
+    };
+    // Past 1 it never comes to all of it.
+    let wider = (0..=STEPS).map(|n| inner + (1.3 - inner) * n as f32 / STEPS as f32);
+    let all = wider.filter(|own| own - outer > 1e-3).flat_map(|own| {
+        let steeper = (0..=STEPS).map(move |n| exponent.max(0.5) + n as f32 * 0.125);
+        steeper.map(move |e| (own, e))
+    });
+    all.min_by(|a, b| off(a).total_cmp(&off(b)))
+        .unwrap_or((inner, exponent))
 }
 
 /// The shape and way of a `light_spot`: its pitch, yaw and roll, and the degrees from the
@@ -357,10 +390,16 @@ pub(super) fn all(world: &World, added: usize) -> (Vec<Light>, Vec3) {
     };
     let entities = world.entities.iter().enumerate();
     let entities = entities.filter(|(i, e)| *i >= added || circuits::is_light(e) && !known(e));
+    // What was there is dimmed as the record is.
+    let dimmed = world.light_tint.map_or(Vec3::ONE, Vec3::from_array);
     let entities = entities.filter_map(|(i, e)| {
+        let light = Light::of_entity(e)?;
+        let added = i >= added;
+        let scale = if added { Vec3::ONE } else { dimmed };
         Some(Light {
-            added: i >= added,
-            ..Light::of_entity(e)?
+            added,
+            color: light.color * scale,
+            ..light
         })
     });
     (
@@ -409,22 +448,8 @@ pub(super) fn publish(world: &mut World, added: usize) {
         return;
     };
     let lighting = std::sync::Arc::make_mut(lighting);
-    // Skip lights that duplicate an existing BSP Point/Spot light (e.g. night re-bakes of stock
-    // indoor lamps whose world lights were not dimmed by `outdoors`).
-    const DUP_SQ: f32 = 24. * 24.;
-    let existing = lighting.lights.len();
-    for light in extra {
-        let dup = lighting.lights[..existing].iter().any(|old| {
-            matches!(old.kind, EmitType::Point | EmitType::Spot)
-                && old.origin.distance_squared(light.origin) < DUP_SQ
-        });
-        if !dup {
-            lighting.lights.push(light);
-        }
-    }
-    if lighting.lights.len() > existing {
-        lighting.build_index();
-    }
+    lighting.lights.extend(extra);
+    lighting.build_index();
 }
 
 #[cfg(test)]
@@ -518,6 +543,30 @@ mod tests {
     }
 
     #[test]
+    fn a_spot_without_the_cosine_comes_near_one_with_it() {
+        for (inner, outer, exponent) in [
+            (10., 55., 2.),
+            (22., 68., 1.5),
+            (18., 45., 1.5),
+            (35., 80., 1.),
+        ] {
+            let cone = [inner, outer].map(|d: f32| d.to_radians().cos());
+            let (own, e) = with_cosine((cone[0], cone[1]), exponent);
+            for deg in 0..90 {
+                let facing = (deg as f32).to_radians().cos();
+                let edge = ((facing - cone[1]) / (own - cone[1])).clamp(0., 1.).powf(e);
+                let off = edge - angular(facing, (cone[0], cone[1]), exponent);
+                assert!(off.abs() < 0.075, "{inner} {outer} at {deg}: {off}");
+            }
+        }
+        assert_eq!(
+            with_cosine((-0.4, -0.8), 1.2),
+            (-0.4, 1.2),
+            "a lantern has none"
+        );
+    }
+
+    #[test]
     fn publish_adds_always_on_lights_to_world_lighting_and_skips_circuits() {
         let mut world = World {
             lighting: Some(std::sync::Arc::new(
@@ -557,8 +606,30 @@ mod tests {
         assert_eq!(lighting.lights[0].origin, Vec3::new(10., 20., 30.));
         assert!(lighting.lights[0].stopdot2 < 0.);
         assert!(lighting.index.is_some());
-        // Calling publish again skips lights that duplicate existing BSP/published Point/Spot lights.
-        publish(&mut world, 0);
-        assert_eq!(world.lighting.as_ref().unwrap().lights.len(), 1);
+    }
+
+    /// A lamp that no record has, such as one whose compiled light was taken out.
+    #[test]
+    fn a_lamp_from_before_a_style_is_dimmed_as_the_record_is() {
+        let lamp = || Entity {
+            properties: [
+                ("classname", "light"),
+                ("_light", "255 255 255 200"),
+                ("_fifty_percent_distance", "100"),
+            ]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .into(),
+        };
+        let world = World {
+            entities: vec![lamp(), lamp()],
+            light_tint: Some([0.1, 0.2, 0.3]),
+            ..Default::default()
+        };
+        let (lights, _) = all(&world, 1);
+        let [old, new] = [0, 1].map(|i| lights[i].color);
+        assert!(
+            old.abs_diff_eq(new * Vec3::new(0.1, 0.2, 0.3), 1e-5),
+            "{old} {new}"
+        );
     }
 }

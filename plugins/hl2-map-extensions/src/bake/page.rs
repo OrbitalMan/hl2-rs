@@ -208,6 +208,24 @@ pub(super) fn put(
     }
 }
 
+/// Writes light over that of some texels, of a page of any size.
+pub(super) fn set(
+    page: &mut Lightmap,
+    from: (usize, usize),
+    (w, h): (usize, usize),
+    light: &[Texel],
+) {
+    let wide = usize::from(page.width);
+    let bumps = page.bump.as_deref_mut().into_iter().flatten();
+    for (k, layer) in std::iter::once(&mut page.rgba).chain(bumps).enumerate() {
+        for (n, texel) in light.iter().enumerate().take(w * h) {
+            let at = ((from.1 + n / w) * wide + from.0 + n % w) * 4;
+            let light = texel[k].to_array().map(half);
+            layer[at..at + 3].copy_from_slice(&light);
+        }
+    }
+}
+
 /// Writes the faces' light to `pages`, which go after the map's `base`, and points the faces at
 /// them; `layers` has each face's switched light. Returns the records of faces that have any.
 pub(super) fn write(

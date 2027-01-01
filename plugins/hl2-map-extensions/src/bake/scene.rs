@@ -94,7 +94,7 @@ pub(super) enum Glow {
 
 pub(super) struct Face {
     corners: [Vec3; 3],
-    normal: Vec3,
+    pub(super) normal: Vec3,
     pub(super) glow: Glow,
     /// Share of the light it gives back.
     pub(super) reflects: Vec3,
@@ -423,6 +423,25 @@ impl<'a> Scene<'a> {
             }
         });
         found
+    }
+
+    /// The first lit face along a look, and where, if it faces the look. No brush stops one, as the
+    /// compiler looks for a leaf's sample (Source SDK `utils/vrad/vraddetailprops.cpp`): there are
+    /// such samples behind a wall of `nodraw`.
+    pub(super) fn lit_face(&self, (from, along): (Vec3, Vec3)) -> Option<(&Face, Vec3)> {
+        let mut found = None;
+        self.face_tree.ray((from, along), FAR, |i, limit| {
+            let face = &self.faces[i];
+            let hit = face.hit(from, along).filter(|_| !face.blocks);
+            match hit.filter(|t| (0.01..limit).contains(t)) {
+                Some(t) => {
+                    found = Some((face, from + along * t));
+                    t
+                }
+                None => limit,
+            }
+        });
+        found.filter(|(face, _)| face.normal.dot(along) < 0.)
     }
 
     /// How far a ray gets.

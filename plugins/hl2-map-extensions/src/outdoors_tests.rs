@@ -351,8 +351,9 @@ fn fogs(world: &World) -> impl Iterator<Item = &Entity> {
     world.entities[2..4].iter()
 }
 
-#[test]
-fn light_scales_daylight_and_keeps_switched_lamps_bright() {
+/// A world with each kind of light a style can find: faces, models, lamps and daylight through a
+/// door (style 65, of no lamp) beside a switched lamp's own (64) and its light through one (66).
+fn lit_world() -> World {
     use modkit_core::lighting::{AmbientSample, WorldLight};
     use modkit_core::world_extension::ModelAmbient;
     use modkit_core::{Lightmap, StyledLightmap};
@@ -371,9 +372,17 @@ fn light_scales_daylight_and_keeps_switched_lamps_bright() {
         y: 0,
         width: 1,
         height: 1,
-        styles: vec![(0, vec![[1., 1., 1.]]), (64, vec![[2., 1., 0.5]])],
+        styles: vec![
+            (0, vec![[1., 1., 1.]]),
+            (64, vec![[2., 1., 0.5]]),
+            (65, vec![[1., 1., 1.]]),
+        ],
         bump_styles: None,
     });
+    // Daylight that comes through an open door, and a lamp's.
+    let passes = crate::circuits::passes;
+    world.entities.push(passes(&["door"], 0, 65));
+    world.entities.push(passes(&["door"], 64, 66));
     let mut lighting = (*world.lighting.take().unwrap()).clone();
     lighting.lights.push(WorldLight {
         kind: EmitType::Point,
@@ -407,13 +416,17 @@ fn light_scales_daylight_and_keeps_switched_lamps_bright() {
         0,
         ModelAmbient {
             cube: [glam::Vec3::ONE; 6],
-            styles: vec![(64, [glam::Vec3::splat(2.); 6])],
+            styles: [64, 65, 66].map(|s| (s, [glam::Vec3::splat(2.); 6])).into(),
             ..Default::default()
         },
     );
+    world
+}
 
+#[test]
+fn light_dims_all_steady_light_and_keeps_switched_lamps_bright() {
     let keys = json!({ "light": { "color": [0, 255, 255], "brightness": 0.5 } });
-    let (world, _) = made(world, keys, DEFAULT);
+    let (world, _) = made(lit_world(), keys, DEFAULT);
 
     let px: Vec<f32> = world.lightmaps[0].rgba[..3]
         .iter()
@@ -427,14 +440,22 @@ fn light_scales_daylight_and_keeps_switched_lamps_bright() {
     let s64 = world.lightmap_styles[0].styles[1].1[0];
     assert!(s0[0] < 1e-4 && (s0[1] - 0.5).abs() < 1e-4);
     assert_eq!(s64, [2., 1., 0.5], "switched lamp stays bright");
+    let door = world.lightmap_styles[0].styles[2].1[0];
+    assert!(door[0] < 1e-4 && (door[1] - 0.5).abs() < 1e-4, "{door:?}");
     let lighting = world.lighting.as_ref().unwrap();
     assert!(lighting.lights[0].intensity.x < 1e-4);
-    assert_eq!(lighting.lights[1].intensity, glam::Vec3::new(3., 2., 1.));
+    let lamp = lighting.lights[1].intensity;
+    assert!(
+        lamp.abs_diff_eq(glam::Vec3::new(0., 1., 0.5), 1e-4),
+        "as the walls it shines on: {lamp}"
+    );
     assert!((lighting.ambient[0].cube[0].y - 0.5).abs() < 1e-4);
     assert_eq!(lighting.leaves[0].brushes, vec![0]);
     let ma = &world.model_ambient[&0];
     assert!(ma.cube[0].x < 1e-4 && (ma.cube[0].y - 0.5).abs() < 1e-4);
-    assert_eq!(ma.styles[0].1[0], glam::Vec3::splat(2.));
+    let layer = |n: usize| ma.styles[n].1[0];
+    assert_eq!([layer(0), layer(2)], [glam::Vec3::splat(2.); 2]);
+    assert!((layer(1).y - 1.).abs() < 1e-4);
     let tint = world.light_tint.expect("light_tint set");
     assert!(
         tint[0] < 1e-4 && (tint[1] - 0.5).abs() < 1e-4 && (tint[2] - 0.5).abs() < 1e-4,
