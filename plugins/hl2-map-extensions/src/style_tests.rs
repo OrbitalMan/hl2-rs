@@ -425,7 +425,7 @@ fn a_style_s_rooms_use_the_descriptors_of_its_file() {
 }
 
 /// A style that comes and goes leaves nothing behind: not on the walls, their variants for reflections, the map's own brush
-/// entities or the baked light.
+/// entities or the baked light. One that only shows other materials changes no light; the station's own night does.
 #[test]
 #[ignore = "needs the owned installation"]
 fn owned_station_is_the_same_after_a_style() {
@@ -443,11 +443,11 @@ fn owned_station_is_the_same_after_a_style() {
         .unwrap();
     let mut models = installed.brush_models.iter().flat_map(|m| &m.surfaces);
     let entity = models.find(|s| variant(&s.material).is_none()).unwrap();
-    let night = json!({ "game": "hl2", "map": STATION, "name": "more", "styles": [{ "style": "night",
+    let more = json!({ "game": "hl2", "map": STATION, "name": "more", "styles": [{ "style": "swatches",
         "materials": { wall.as_str(): "c/wall", entity.material.as_str(): "c/entity" } }] });
-    let night = night.to_string();
+    let more = more.to_string();
     let extensions = |used: &str| {
-        let library = Library::parse(DESCRIPTORS, &[crate::MAPS[0], &night]).unwrap();
+        let library = Library::parse(DESCRIPTORS, &[crate::MAPS[0], &more]).unwrap();
         MapExtensions::of(library.using(used).unwrap())
     };
     let build = |extensions: &MapExtensions| {
@@ -459,9 +459,12 @@ fn owned_station_is_the_same_after_a_style() {
     let plain = build(&extensions(DEFAULT));
     let slab = "maps/d1_trainstation_02/concrete/concretefloor019a_-2790_-988_73";
     assert_eq!(plain.reflections[slab], 1.);
-    let live = extensions("night");
-    let dark = build(&live);
-    assert_eq!(whole(&dark).1, whole(&plain).1);
+    let live = extensions("swatches");
+    let shown = build(&live);
+    assert!(
+        whole(&shown).1 == whole(&plain).1,
+        "other materials, other light"
+    );
     let count = |world: &World, name: &str| {
         let models = world.brush_models.iter().flat_map(|m| &m.surfaces);
         world
@@ -471,16 +474,26 @@ fn owned_station_is_the_same_after_a_style() {
             .filter(|s| s.material == name)
             .count()
     };
-    assert!(count(&dark, "c/wall") > 0 && count(&dark, "c/entity") > 0);
-    let left = dark
+    assert!(count(&shown, "c/wall") > 0 && count(&shown, "c/entity") > 0);
+    let left = shown
         .surfaces
         .iter()
         .filter(|s| variant(&s.material).as_ref() == Some(&wall));
     assert_eq!(left.count(), 0);
-    // The same instance shows the default again, with what it baked for the other.
-    let library = Library::clone(&live.current());
-    live.state().library = std::sync::Arc::new(library.using(DEFAULT).unwrap());
-    assert!(whole(&build(&live)) == whole(&plain));
+    // The same instance shows the night and then the default again, with what it baked for the others.
+    let turn = |used: &str| {
+        let library = Library::clone(&live.current());
+        live.state().library = std::sync::Arc::new(library.using(used).unwrap());
+        build(&live)
+    };
+    assert!(
+        whole(&turn("night")).1 != whole(&plain).1,
+        "the night is as bright as the day"
+    );
+    assert!(
+        whole(&turn(DEFAULT)) == whole(&plain),
+        "the night left something behind"
+    );
 }
 
 /// The brushes a style added or changed are its own: the `edits` file goes before it.

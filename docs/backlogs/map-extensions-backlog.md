@@ -199,8 +199,6 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
 
 ### 15. Map styles and `map_ext reload [style]` (waits for 17)
 
-- **Fault (found 2027-01-01):** the installed-game test `owned_station_is_the_same_after_a_style` fails: with another style loaded from the start the station's baked light differs from that without one. It also fails at `cec11de8`. Either a style now changes light on purpose, and the test is out of date, or the bake has a fault.
-
 - A map file lists other looks of its map. What it has at its top level is the look without a style, called `default` in commands:
 
   ```jsonc

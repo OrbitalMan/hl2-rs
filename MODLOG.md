@@ -1,5 +1,17 @@
 # MODLOG
 
+## 2027-01-01 - The test of a style that comes and goes has a style of its own
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed: `owned_station_is_the_same_after_a_style` shows its two materials in a style `swatches`. It used `night`, which
+  the station file has too and which has had moonlight since `1dc87505`, so it compared that with daylight and failed.
+  It also turns the station's night on and off now: the light differs at night and is the same as before after it.
+- Why: owner request. The test was out of date; the game's light is right.
+- Tested how (Apple M1 Pro, macOS): that test on the installed game (passed, 243 s), full validation.
+- Result: no change to the game.
+- Still broken or not tested: nothing known here.
+- Plugin rules read: yes; exceptions: none.
+
 ## 2027-01-01 - Map files take their walls from the map's template
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
