@@ -19,6 +19,36 @@ times_of_the_styles -- --ignored --nocapture`. One run a side.
 - Files: default 25.1 MB, night 17.4 MB. Written by a thread of their own.
 - A lamp or something solid that moved still baked all then: 7.3 and 7.1 s (default), 6.5 s (night).
 
+### Map loads with an extension (2027-01-01)
+
+`d1_trainstation_02` loaded from `d1_trainstation_01` in a hidden muted game at 960x540, from the `map` command to the
+map being loaded, each in a game of its own. Two runs, old and new build by turns, load average 7 to 16.
+
+| Load | Before light was kept on disk | After, none kept | After, light kept |
+|---|---:|---:|---:|
+| no extension | 550, 550 ms | 545, 541 ms | |
+| default | 8,077, 8,209 ms | 8,119, 7,735 ms | 772, 786 ms |
+| night | 14,267, 14,349 ms | 14,412, 14,684 ms | 953, 965 ms |
+
+- With light kept the extension costs 0.23 s (default) and 0.42 s (night): composing its edits and reading the light.
+- A load with none kept still waits for the bake.
+- The night read after a start, from `map_ext load` to the running map changed: 2.0 s.
+
+Edits in the game, measured the same way: one game of each build, the same row of edits, load average 15 and 14. The
+night bakes two files, the default and the night. The lamp is the hall's, moved by 152 units; the column is made four
+times as wide. Memory is the game's physical footprint after the step.
+
+| Step | Before | Memory | After | Memory |
+|---|---:|---:|---:|---:|
+| no extension | | 2.21 GB | | 2.24 GB |
+| night, none kept | 15.7 s | 3.00 GB | 15.7 s | 3.06 GB |
+| night, lamp | 14.6 s | 3.33 GB | 6.6 s | 3.38 GB |
+| night, column | 14.7 s | 4.16 GB | 7.2 s | 3.67 GB |
+| default, lamp | 7.9 s | 4.22 GB | 2.9 s | 3.88 GB |
+| default, column | 7.6 s | 4.23 GB | 3.1 s | 3.93 GB |
+
+The first lamp edit after a start takes 9.4 to 9.8 s at night: looks are not on disk. An edit taken back: 0.5 s.
+
 ### An edit bakes only what it reaches (2027-01-01)
 
 Same machine, test and map, load average 11 to 17, one run. Before is the version above; each edit is made to the built-in

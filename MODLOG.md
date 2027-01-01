@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2027-01-01 - Map loads with kept light measured
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed: documentation alone. Map loads build extensions through the same cache as reloads, so the light kept on disk
+  serves them with no code of their own.
+- Why: owner request (D4 of "Found at night").
+- Tested how (Apple M1 Pro, macOS): packaged muted background games, the build before light was kept on disk and this one
+  by turns, two runs of each load. Then one game played through: night, quit, start again, a lamp moved, a column
+  widened, back to the default, with pictures of the hall, the pool and the street at each step. The edited night and the
+  default were compared with the same made with no light kept: the same but for a person who walks there.
+  The night was compared with the build before too: no difference to see at the three places. Full validation.
+- Result: default 8.1 -> 0.8 s, night 14.3 -> 1.0 s, 0.55 s with no extension. Edits in the game: a lamp 7.9 -> 2.9 s in
+  the default and 14.6 -> 6.6 s at night, 9.4 to 9.8 s for the first one after a start. docs/performance.md.
+- Still broken or not tested: a load with no light kept waits for the bake. Going on without it is not simple: nothing has
+  light to show meanwhile. Windows and Linux at run time are not tested.
+- Next: a load that starts before its light is baked (D5 of "Found at night").
+
 ## 2027-01-01 - An edited lamp or object of a map extension bakes only what it reaches
 
 - Agent/model: Claude Code, `claude-opus-5-6`. One subagent (same model) reviewed the diff.
