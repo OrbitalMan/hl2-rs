@@ -6,6 +6,7 @@ mod finished;
 mod kept;
 mod night;
 mod nothing;
+mod shade;
 mod switched;
 mod tall;
 

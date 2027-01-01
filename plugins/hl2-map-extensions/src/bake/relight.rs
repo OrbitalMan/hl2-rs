@@ -254,11 +254,17 @@ impl Patch {
 
 /// Takes the patches' triangles out of the surfaces they were on.
 pub(super) fn take_out(patches: &[&Patch], surfaces: &mut [Surface]) {
+    let all = patches
+        .iter()
+        .map(|patch| (patch.surface, &patch.triangles));
+    take_out_of(all, surfaces);
+}
+
+/// Takes triangles, by their numbers, out of each of these surfaces.
+fn take_out_of<'a>(all: impl Iterator<Item = (usize, &'a Vec<usize>)>, surfaces: &mut [Surface]) {
     let mut gone = BTreeMap::<usize, HashSet<usize>>::new();
-    for patch in patches {
-        gone.entry(patch.surface)
-            .or_default()
-            .extend(&patch.triangles);
+    for (surface, triangles) in all {
+        gone.entry(surface).or_default().extend(triangles);
     }
     for (surface, gone) in gone {
         let indices = &mut surfaces[surface].indices;
@@ -394,6 +400,19 @@ impl Face {
         FaceSum { whole, plain }
     }
 
+    /// The parts that `cut` leaves of its triangles.
+    fn cut(
+        &self,
+        world: &World,
+        cut: impl Fn([Vertex; 3]) -> Vec<[Vertex; 3]>,
+    ) -> Vec<[Vertex; 3]> {
+        let surface = &world.surfaces[self.surface];
+        let all = surface.indices.as_chunks::<3>().0;
+        let whole = self.triangles.iter().map(|&n| all[n]);
+        let whole = whole.map(|t| t.map(|i| surface.vertices[i as usize].clone()));
+        whole.flat_map(cut).collect()
+    }
+
     fn extent(&self) -> Extent {
         let flat = self.ground.is_empty();
         let plane = flat.then_some((self.corners[0][0], self.normals[0]));
@@ -516,15 +535,14 @@ fn hills(world: &World) -> Hills {
 
 /// The map's lit faces but those of its 3D skybox.
 fn faces(world: &World) -> Vec<Face> {
-    faces_of(world, |surface| !surface.background)
+    faces_of(world, &hills(world), |_, surface| !surface.background)
 }
 
-/// The lit faces of the surfaces that `count`.
-fn faces_of(world: &World, count: impl Fn(&Surface) -> bool) -> Vec<Face> {
-    let hills = hills(world);
+/// The lit faces of the surfaces that `count`, by their number.
+fn faces_of(world: &World, hills: &Hills, count: impl Fn(usize, &Surface) -> bool) -> Vec<Face> {
     let mut faces = Vec::new();
     for (n, surface) in world.surfaces.iter().enumerate() {
-        let lit = surface.lightmap.is_some() && count(surface);
+        let lit = surface.lightmap.is_some() && count(n, surface);
         if !lit || surface.vertices.first().is_none_or(|v| v.skin.is_some()) {
             continue;
         }
@@ -545,7 +563,7 @@ fn faces_of(world: &World, count: impl Fn(&Surface) -> bool) -> Vec<Face> {
             groups.entry(root(&mut first, t)).or_default().push(t);
         }
         let groups = groups.into_values();
-        faces.extend(groups.filter_map(|g| Face::new(world, n, g, &hills)));
+        faces.extend(groups.filter_map(|g| Face::new(world, n, g, hills)));
     }
     for face in &mut faces {
         let switched = world.lightmap_styles.iter().find(|s| {
@@ -780,6 +798,7 @@ mod anew;
 mod edited;
 mod lamps;
 mod scratch;
+pub(super) mod shade;
 mod switch;
 pub(super) use anew::changed;
 pub(super) use edited::{Edits, edited, edits};

@@ -2,7 +2,7 @@
 //! compiler did, for a style whose sun stands elsewhere than the map's. Nothing of the compiled
 //! light is used. The files of the map are lit over it as over compiled light.
 
-use super::{Before, Face, Patch, faces_of};
+use super::{Before, Face, Patch, faces_of, hills};
 use crate::bake::handed::{cube_of, places};
 use crate::bake::inputs::{self, Sum};
 use crate::bake::keep::{Baked, Bakes, Cubes, Faces, Keys, Models, Past};
@@ -114,7 +114,7 @@ type At = (u32, u32);
 
 impl Scratch<'_> {
     fn light(&self, care: &Care) -> Faces {
-        let faces = faces_of(self.world, |_| true);
+        let faces = faces_of(self.world, &hills(self.world), |_, _| true);
         let all = faces.iter().enumerate();
         let texels: Vec<At> = all
             .flat_map(|(f, face)| face.numbers().map(move |n| (f as u32, n)))

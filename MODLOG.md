@@ -1,5 +1,24 @@
 # MODLOG
 
+## 2027-01-02 - The ladder's rails and rungs throw a shadow (F2, second half)
+
+- Agent/model: Claude Code, `claude-opus-5-6`.
+- Changed:
+  - A fixed model of a map file with the key `_lightingshadow` (units per texel) throws a shadow on flat faces up to 48 units behind it, from
+    each lamp that map files add (`hl2-map-extensions`, `bake/relight/shade.rs`). The part of a face that it falls on becomes a face of its own
+    with finer texels: the light it had, less what the model keeps out, in the plain light and in each switched lamp's layer.
+  - `ModelShapes::triangles` gives the drawn triangles of a model; the default takes its collision pieces.
+  - The kit's `ladder.metal` has the key, one unit per texel.
+- Why: owner report: no rung had a shadow on the wall, as the flashlight makes them. A rung is thinner than a texel of the wall, and models of the kit stop no light in the bake.
+- Tested how (Apple M1 Pro, macOS): five unit tests (place and width, moving along with the model, each lamp's own layer, no gap and no change beside the
+  strip, the same faces whatever light is handed on, nothing without the key), each seen to fail with a
+  fault put in; the crate's 430 tests. In a hidden game the ladder from above and below with each lamp, both, none
+  and the flashlight, at night and by day; edits near it, as shown at once and as finished.
+- Result: rungs and rails have soft shadows that follow the lamp that is on. No frame time; 42 ms each time the map is put together (docs/performance.md).
+- Still broken or not tested: lamps are points, so the softness comes from the texels. The map's own lamps throw none, and stains on the wall stay lit as
+  before inside it. Of two such models whose shadows cross, the second leaves the first one's strip alone. Alpha-tested textures count as solid. Windows and Linux: **not tested**.
+- Next: shadows along the sun only where it reaches (F3).
+
 ## 2027-01-01 - A tall model has the light of each lamp at its own heights (F2, first half)
 
 - Agent/model: Claude Code, `claude-opus-5-6`.

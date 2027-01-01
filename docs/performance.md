@@ -1,5 +1,22 @@
 # Performance measurements - 2026-10-05
 
+## The shadow of the ladder in `station_west` (2027-01-01)
+
+Apple M1 Pro (10 cores), macOS, packaged builds of one revision with and without `_lightingshadow` on the ladder. Three strips of finer
+texels: 32x9 and 32x121 on the wall, 14x61 on the floor.
+
+| | Without | With |
+|---|---:|---:|
+| Frame, from above the hatch (A-B-B-A, maxed settings, uncapped) | 4.06 ms | 4.12 ms |
+| Frame, from below | 4.51 ms | 4.46 ms |
+| The step itself, each time the map is put together (release, ten cores) | 0 | 42 ms |
+| An edit of a lamp at night, until it shows / is finished | 1.09 / 11.58 s | 1.10 / 11.43 s |
+| A column, a street lamp, a box: until they show | 0.72 / 0.94 / 0.71 s | 0.73 / 1.00 / 0.73 s |
+| Memory after eight edits at night | 4157 MB | 4080 MB |
+
+All differences but the step itself lie within what runs differ by. Nothing of it runs per frame: a switched lamp takes the same way as
+before. Not tested: Windows, Linux.
+
 ## Edits of a map extension that show before their light is finished (2027-01-01)
 
 Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load

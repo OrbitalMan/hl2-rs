@@ -251,6 +251,14 @@ LOOKS OF MODELS
             blocks baked light, and the pieces of one that breaks have no look. For the map's static props:
             "look_static_props" below
 
+LIGHT OF TALL OR THIN FIXED MODELS, among the "keyvalues" of an entity descriptor, as in entities/ladder.metal.model.json
+  "_lightingspan"    none; units. The model is lit at twelve heights over this length, so that a shadow crosses it as it
+                     crosses the wall behind it
+  "_lightingheight", "_lightingforward"  0; units from its origin up and forward to where the light is taken
+  "_lightingshadow"  none; 0.25 to 16, the units that a texel covers: the model throws a shadow on flat faces behind it, up
+                     to 48 units away, from each lamp that map files add. Not from the map's own lamps, not onto other
+                     models or overlays. Finer texels cost memory and time at each load: 1 for a ladder's rungs
+
 MATERIALS, wherever one is named: its path, or a look of it, for this place alone:
     { "base": "wood/wooddoor015a", "tint": [160, 60, 50], "opacity": 1, "gloss": 0.2, "glow": 0 }
     "base"      required; its path. Every other key left out is as the material has it

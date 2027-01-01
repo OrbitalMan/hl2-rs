@@ -156,6 +156,17 @@ pub trait ModelShapes {
     /// The convex pieces a model's shape is made of, in its own space; empty for one that is not
     /// installed.
     fn pieces(&self, model: &str) -> Vec<ConvexPiece>;
+    /// The triangles a model is drawn with, in its own space; those of its pieces where that is
+    /// all there is.
+    fn triangles(&self, model: &str) -> Vec<[Vec3; 3]> {
+        let pieces = self.pieces(model).into_iter();
+        let corners = |piece: ConvexPiece| {
+            let triangles = piece.indices.into_iter();
+            let corners = move |t: [u32; 3]| t.map(|i| piece.vertices[i as usize]);
+            triangles.map(corners).collect::<Vec<_>>()
+        };
+        pieces.flat_map(corners).collect()
+    }
 }
 
 /// Shapes by model name.
@@ -370,5 +381,30 @@ mod ambient_volume_tests {
         assert!(volume.holds(Vec3::splat(50.)) && !volume.holds(Vec3::splat(101.)));
         let near = volume.at(Vec3::splat(1.), |_| 1.).expect("samples");
         assert!(near.cube[0].x > 0.9, "{:?}", near.cube[0]);
+    }
+
+    /// A box of two triangles a side.
+    #[test]
+    fn a_model_without_a_mesh_is_drawn_as_its_pieces() {
+        let corner = |n: u32| Vec3::new((n & 1) as f32, (n >> 1 & 1) as f32, (n >> 2) as f32);
+        let sides = [
+            [0, 1, 3, 2],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 3, 7, 6],
+            [0, 2, 6, 4],
+            [1, 3, 7, 5],
+        ];
+        let halves = |[a, b, c, d]: [u32; 4]| [[a, b, c], [a, c, d]];
+        let piece = ConvexPiece {
+            vertices: (0..8).map(corner).collect(),
+            indices: sides.into_iter().flat_map(halves).collect(),
+        };
+        let models = std::collections::BTreeMap::from([("a/box.mdl".to_owned(), vec![piece])]);
+        let triangles = models.triangles("a/box.mdl");
+        let area = |[a, b, c]: &[Vec3; 3]| (*b - *a).cross(*c - *a).length() / 2.;
+        assert_eq!(triangles.len(), 12);
+        assert_eq!(triangles.iter().map(area).sum::<f32>(), 6.);
+        assert!(models.triangles("a/other.mdl").is_empty());
     }
 }

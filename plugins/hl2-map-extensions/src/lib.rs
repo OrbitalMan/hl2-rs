@@ -679,7 +679,7 @@ impl Library {
         let installed = world.reflections.clone();
         let mut applied = Applied::default();
         let outdoors = self.outdoors(game, map);
-        let suns = outdoors::suns(world);
+        let (suns, first) = (outdoors::suns(world), world.entities.len());
         let day = self.turn_day(&outdoors, world, ((game, map), supply, models));
         applied.edits += usize::from(day.is_some());
         let mut plain = None;
@@ -739,6 +739,7 @@ impl Library {
                 overlays::follow(world, &before.surfaces, &sides);
             }
         }
+        supply.shade(world, models, first);
         match day {
             // What is not lit by the bake is dimmed as the sun is: reflections, grass.
             Some(day) => world.light_tint = Some(day.sun.to_array()),

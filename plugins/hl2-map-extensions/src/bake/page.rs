@@ -45,16 +45,20 @@ pub(super) struct Slot {
 }
 
 impl Slot {
-    fn new(surface: usize, face: &Surface, first: usize) -> Option<Self> {
+    /// With a texel for every `luxel` units, or as many as `most` a side.
+    pub(super) fn new(
+        (surface, face): (usize, &Surface),
+        first: usize,
+        (luxel, most): (f32, usize),
+    ) -> Option<Self> {
         let vertex = face.vertices.first()?;
         let normal = vertex.normal;
-        let axis = normal.abs().max_position();
-        let axes = Facing { axis, sign: 1. }.tangents();
+        let axes = tangents(normal);
         let flat = |p: Vec3| Vec2::new(p[axes.0], p[axes.1]);
         let corners = face.vertices.iter().map(|v| flat(v.position));
         let (lo, hi) = corners.fold((Vec2::MAX, Vec2::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
         let size = (hi - lo).max(Vec2::splat(0.01));
-        let along = |size: f32| ((size / LUXEL).ceil() as usize + 1).min(PAGE.0 - 2);
+        let along = |size: f32| ((size / luxel).ceil() as usize + 1).min(most);
         Some(Self {
             surface,
             axes,
@@ -106,6 +110,12 @@ impl Slot {
         let at = (t.clamp(Vec2::ZERO, Vec2::ONE) * steps).round();
         self.first + at.y as usize * self.luxels.0 + at.x as usize
     }
+}
+
+/// The axes a face is measured along.
+pub(super) fn tangents(normal: Vec3) -> (usize, usize) {
+    let axis = normal.abs().max_position();
+    Facing { axis, sign: 1. }.tangents()
 }
 
 fn face_normals(face: &Surface, normal: Vec3) -> Normals {
@@ -171,15 +181,30 @@ impl Shelf {
     }
     /// Its pages, with nothing on them.
     pub(super) fn blank(&self) -> Vec<Lightmap> {
-        let texels = |height: &usize| vec![0u16; PAGE.0 * height * 4];
-        let page = |height: &usize| Lightmap {
-            width: PAGE.0 as u16,
-            height: *height as u16,
-            rgba: texels(height),
-            bump: Some(Box::new([texels(height), texels(height), texels(height)])),
-        };
-        self.heights.iter().map(page).collect()
+        let heights = self.heights.iter();
+        heights.map(|height| blank((PAGE.0, *height))).collect()
     }
+}
+
+fn blank((width, height): (usize, usize)) -> Lightmap {
+    let texels = || vec![0u16; width * height * 4];
+    Lightmap {
+        width: width as u16,
+        height: height as u16,
+        rgba: texels(),
+        bump: Some(Box::new([texels(), texels(), texels()])),
+    }
+}
+
+/// Gives the slots places one above the other on a page of their own, no wider than the widest.
+pub(super) fn stack(slots: &mut [Slot]) -> Lightmap {
+    let (mut width, mut height) = (0, 0);
+    for slot in slots {
+        (slot.page, slot.corner) = (0, (0, height));
+        width = width.max(slot.luxels.0 + 2);
+        height += slot.luxels.1 + 2;
+    }
+    blank((width, height))
 }
 
 /// Which texel being lit each texel of the map's pages is.
@@ -223,7 +248,8 @@ pub(super) fn lay_out(surfaces: &[Surface], faces: &[usize]) -> (Vec<Slot>, Shel
     let mut slots = Vec::new();
     let mut first = 0;
     for &surface in faces {
-        let Some(mut slot) = Slot::new(surface, &surfaces[surface], first) else {
+        let Some(mut slot) = Slot::new((surface, &surfaces[surface]), first, (LUXEL, PAGE.0 - 2))
+        else {
             continue;
         };
         (slot.page, slot.corner) = shelf.place(slot.luxels);
@@ -241,12 +267,13 @@ pub(super) fn put(
     (w, h): (usize, usize),
     light: &[Texel],
 ) {
+    let wide = usize::from(page.width);
     let [a, b, c] = page.bump.as_deref_mut().expect("bumped");
     let mut layers = [&mut page.rgba, a, b, c];
     for j in 0..h + 2 {
         for i in 0..w + 2 {
             let (x, y) = (i.clamp(1, w) - 1, j.clamp(1, h) - 1);
-            let at = ((corner.1 + j) * PAGE.0 + corner.0 + i) * 4;
+            let at = ((corner.1 + j) * wide + corner.0 + i) * 4;
             for (layer, color) in layers.iter_mut().zip(&light[y * w + x]) {
                 for (c, value) in color.to_array().into_iter().chain([1.]).enumerate() {
                     layer[at + c] = half(value);

@@ -491,7 +491,7 @@ before F4: a red-brown door under cold light looks darker still.
 | ID | Priority | Item | Status |
 |---|---|---|---|
 | F1 | P2 | The `noexit` doors of the hall are still too dark | done (2027-01-01): at night as bright as the wall beside them, by day as before |
-| F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | light at each height done (2027-01-01); shadow open |
+| F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | done (2027-01-01) |
 | F3 | P2 | Long shadows only where moon or sun reach, night and day | open |
 | F4 | P3 | The two big lamps of the hall: cold, and stronger than the lanterns | open |
 | F5 | P3 | A real lamp over the station's entrance, in both styles | open |
@@ -526,6 +526,10 @@ before F4: a red-brown door under cold light looks darker still.
   `artifacts/reports/station-west-ladder-hatch-now.webp` and `-wanted.webp`.
 - **Light done:** each lamp has levels of its own (`ModelAmbient::levels`), put together from those that are on. Seen in both styles with either
   lamp, both and none.
+- **Shadow done:** a model that asks for it (`_lightingshadow`) takes its share out of each lamp's light on the faces behind it, in texels of one
+  unit (`ext/bake/relight/shade.rs`). It lies in each lamp's own layer, so it follows the lamp that is on. Seen in both styles with either lamp,
+  both, none and the flashlight; an edit's draft and finished light show it alike. Limits: only lamps of map files throw it, and it
+  does not fall on models or stains (overlays).
 - **Cause of the one brightness:** the ladder is lit at twelve heights (`_lightingspan`, `Gather::model`), which
   worked on 2026-12-21. The brightest height and the twelve levels are taken from the light without switched lamps, and since the
   switches of 2026-12-28 both lamps here have one. What is left is noise; it picked the top, inside the hatch. Each lamp needs

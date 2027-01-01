@@ -329,16 +329,8 @@ impl Gather<'_> {
         }
     }
 
-    /// The points spread over a texel that are not inside something solid, the one nearest to
-    /// its middle first. `at` gives the point off the middle by (-0.5 to 0.5 of a texel).
     fn open(&self, at: impl Fn(Vec2) -> Vec3) -> Vec<Vec3> {
-        let part = |n: usize| (n as f32 + 0.5) / ACROSS as f32 - 0.5;
-        let mut parts: Vec<Vec2> = (0..ACROSS * ACROSS)
-            .map(|n| Vec2::new(part(n % ACROSS), part(n / ACROSS)))
-            .collect();
-        parts.sort_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
-        let points = parts.into_iter().map(at);
-        points.filter(|p| !self.scene.buried(*p)).collect()
+        open(&self.scene, at)
     }
 
     /// A fixture pivot can sit on a wall or the floor. Sample just clear of
@@ -540,6 +532,18 @@ fn level(light: Texel) -> Texel {
         light[2] * level,
         light[3] * level,
     ]
+}
+
+/// The points spread over a texel that are not inside something solid, the one nearest to
+/// its middle first. `at` gives the point off the middle by (-0.5 to 0.5 of a texel).
+fn open(scene: &Scene, at: impl Fn(Vec2) -> Vec3) -> Vec<Vec3> {
+    let part = |n: usize| (n as f32 + 0.5) / ACROSS as f32 - 0.5;
+    let mut parts: Vec<Vec2> = (0..ACROSS * ACROSS)
+        .map(|n| Vec2::new(part(n % ACROSS), part(n / ACROSS)))
+        .collect();
+    parts.sort_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+    let points = parts.into_iter().map(at);
+    points.filter(|p| !scene.buried(*p)).collect()
 }
 
 /// Adds to the light that comes with these doors open.

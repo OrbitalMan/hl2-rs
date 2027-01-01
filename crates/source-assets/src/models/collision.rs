@@ -111,6 +111,15 @@ impl modkit_core::world_extension::ModelShapes for Vfs {
         });
         hulls.collect()
     }
+    fn triangles(&self, model: &str) -> Vec<[glam::Vec3; 3]> {
+        let meshes = super::read_model(self, model, 0).unwrap_or_default();
+        let corners = |mesh: &modkit_core::Surface| {
+            let at = |i: u32| mesh.vertices[i as usize].position;
+            let triangles = mesh.indices.as_chunks::<3>().0.iter();
+            triangles.map(|t| t.map(at)).collect::<Vec<_>>()
+        };
+        meshes.iter().flat_map(corners).collect()
+    }
 }
 
 /// A static prop's collision for the map loader, counted in `report`: None without a .phy or

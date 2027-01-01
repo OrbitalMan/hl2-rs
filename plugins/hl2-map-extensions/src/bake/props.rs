@@ -54,12 +54,15 @@ impl Props {
     }
 }
 
+/// Pitch, yaw and roll in degrees as a rotation.
+pub(super) fn turn(angles: Vec3) -> Mat3 {
+    let turn = angles * std::f32::consts::PI / 180.;
+    Mat3::from_rotation_z(turn.y) * Mat3::from_rotation_y(turn.x) * Mat3::from_rotation_x(turn.z)
+}
+
 /// A piece where its prop stands.
 fn stand(piece: &ConvexPiece, prop: &ModelInstance) -> Option<(Solid, Aabb)> {
-    let turn = prop.angles * std::f32::consts::PI / 180.;
-    let turn = Mat3::from_rotation_z(turn.y)
-        * Mat3::from_rotation_y(turn.x)
-        * Mat3::from_rotation_x(turn.z);
+    let turn = turn(prop.angles);
     let at = |p: &Vec3| turn * (*p * prop.scale) + prop.origin;
     let corners: Vec<Vec3> = piece.vertices.iter().map(at).collect();
     let middle = corners.iter().sum::<Vec3>() / corners.len().max(1) as f32;
