@@ -19,6 +19,7 @@
 !/.agents/skills/hl2-prompt/SKILL.md
 !/.agents/skills/hl2-reports/SKILL.md
 !/.agents/skills/hl2-reports/scripts/*.py
+!/.claude/skills/hl2-reports/SKILL.md
 !/plugins/hl2-debug/src/prompt/*.md
 !/.agents/skills/hl2-map-ext/SKILL.md
 !/.agents/skills/hl2-map-ext/scripts/*.py

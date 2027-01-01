@@ -87,6 +87,9 @@ class TestReports(unittest.TestCase):
 
     def test_the_skill_names_what_exists(self):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        stub = (REPO / ".claude/skills/hl2-reports/SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(text.split("---")[1], stub.split("---")[1])
+        self.assertIn(".agents/skills/hl2-reports/SKILL.md", stub)
         for backlog in re.findall(r"`([a-z-]+\.md)`", text):
             if backlog != "report.md":
                 self.assertTrue((REPO / "docs/backlogs" / backlog).is_file(), backlog)

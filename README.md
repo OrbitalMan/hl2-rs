@@ -312,7 +312,7 @@ plan charges. The agent can also edit the running map's extension files. Set it 
 
 With `debug-tools`, `report <text>` in the developer console saves a bug report or a wish in
 `reports/<date-time>/`: your words, the build's commit, pictures, both logs and dumps of the map, NPCs, geometry,
-light and settings at that moment. Nothing is sent anywhere. The `.agents/skills/hl2-reports` skill has an AI coding assistant turn
+light and settings at that moment. Nothing is sent anywhere. In an AI coding assistant, `/hl2-reports` turns
 the saved reports into backlog items and removes their folders. Details:
 [non-retail features](docs/non-retail-features.md) "Reports".
 

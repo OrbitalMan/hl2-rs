@@ -10,7 +10,7 @@
     and is sent nowhere. Reports stay until somebody removes them.
   - The snapshot of `say` gained the local time, the build (commit, branch, uncommitted changes),
     `console.log` and `terminal.log` (200 lines, secrets removed) and `light.txt`.
-  - The `hl2-reports` skill turns reports into backlog items and removes their folders.
+  - The `/hl2-reports` skill turns reports into backlog items and removes their folders.
   - Core: `terminal_log::TerminalLog` keeps the last 512 KB of the log as the terminal shows it;
     `state_report::StateReports` gives the state of `--report` while the game runs.
   - The state of a run names the map extension files and style in use (`simulation.map_extensions`).
