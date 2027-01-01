@@ -3,8 +3,9 @@
 ## Edits of a map extension that show before their light is finished (2027-01-01)
 
 Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load
-average 9 to 13. `d1_trainstation_02`; from the command to the edit on screen, about 0.08 s of which is the script asking. "Before"
-an edit came with its finished light. "Back" undoes the edit before it, whose light is in memory.
+average 9 to 13 (falling from 29 to 13 in the last runs). `d1_trainstation_02`; the first edit comes right after a start with light from disk.
+From the command to the edit on screen, about 0.08 s of which is the script asking. "Before" an edit came with its
+finished light. "Back" undoes the edit before it, whose light is in memory.
 
 | Edit | Style | Before: shown | Now: shown | Now: finished | Longest frame |
 |---|---|---:|---:|---:|---:|
