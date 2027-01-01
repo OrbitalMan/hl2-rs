@@ -263,10 +263,10 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
     default and night after each other with nothing kept
     ([performance.md](../performance.md), "Light of a style from nothing").
 - **Fixes first, before it is turned on for the night:**
-  1. *How high the moon's light stands, for the owner.* At 23.5 degrees the station shades the plaza: the moon reaches
-     6% of its ground, against 43% for the day's sun. From 35 degrees, where the map's own sunlight comes from, it is
-     40%. Recommended: light from 35 degrees and the disc left where it is, which the map itself does (35 and 25) and
-     the file can say already (`disc.position`). The third column of the night sheet shows it.
+  1. *How high the moon's light stands: decided (owner, 2027-01-01).* Its light comes from 35 degrees, the disc stays at
+     23.5, which the map itself does (35 and 25) and the file can say already (`disc.position`). At 23.5 degrees the
+     station shades the plaza: the moon reaches 6% of its ground, against 43% for the day's sun and 40% from 35. The
+     third column of the night sheet shows it.
   2. *Which lit faces are daylight.* 1,889 of the 1,907 recorded ones are window panes that glow with the day. The trial
      puts them out by their colour, which holds for this map alone. A rule is needed, for example that a lit face
      whose material the style replaces shines as the new one does.
@@ -458,7 +458,7 @@ What the night style of the station showed. Each item is one piece of work.
 | D1 | The first night swap took 84.7 s beside the game, nearly all of it the bake | done: 7.9 s, and the default's first bake 7.7 s instead of 23.3 s ([performance.md](../performance.md)) |
 | D2 | Every swap read the map and built both versions | done: the version on screen is kept (23 to 33 MB), so an unchanged reload takes 0.04 s instead of 0.4 to 0.6 s, one edited object 0.2 s instead of 0.4 s once its light is baked (7.4 s the first time, as before), a style 0.3 to 0.45 s instead of 0.9 s ([performance.md](../performance.md)) |
 | D3-D5 | The bake was kept in memory only, four of them, and the oldest went even if it was just used. A map load bakes before it goes on, so a first load of the night bakes the default and then the night | D3 done: the light of a map file and of each style is kept on disk, side by side, and read in 0.1 to 0.3 s; what changes no light (an NPC, a comment) bakes nothing, a moved model only models, and a moved lamp or brush what it reaches: in the game 3 s in the default (was 8) and 7 s at night, which bakes two files (was 15), 9 to 10 s for the first one after a start ([performance.md](../performance.md)). D4 done for light that is kept: a load of the station takes 0.8 s (default) and 1.0 s (night), was 8.1 and 14.3, and 0.55 s with no extension. Open, D5: a load with no light kept still waits for the bake. To go on without it, the map needs light to show meanwhile, and the swap of a running map has to take the baked light in later |
-| E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | E1, the trial, done: with all light made from nothing the old sun's shadows are gone and the moon throws its own. Not in the game yet: the owner decides on E2 (characters, props, kept light), and how high the moon's light stands |
+| E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | E1, the trial, done: with all light made from nothing the old sun's shadows are gone and the moon throws its own. The owner decided (2027-01-01): build it (E2: faces, characters, props, kept light), with the moon's light from 35 degrees and its disc left at 23.5. Not in the game yet; after D5 |
 
 ## Where map styles are going (owner's draft idea, 2026-12-22; nothing decided, no task yet)
 
