@@ -2,7 +2,7 @@
 //! their light from there, with the layers of lamps and doors as the walls have them.
 
 use super::doors::{Numbers, Solved};
-use super::{Gather, layers};
+use super::{Gather, in_parallel, layers};
 use glam::Vec3;
 use modkit_core::world_extension::{AmbientVolume, ModelAmbient};
 
@@ -19,23 +19,23 @@ impl Gather<'_> {
         from: (&[Vec3], &Solved, &[(u16, Solved)]),
         numbers: &mut Numbers,
     ) -> Vec<Vec<(Vec3, ModelAmbient)>> {
-        let samples = volumes.iter().map(|volume| {
-            let lit = places(volume).into_iter().filter_map(|place| {
-                let (cube, layers) = self.ambient(place, from)?;
-                Some((place, cube, layers))
-            });
-            let lit: Vec<_> = lit.collect();
-            let ambient = lit.into_iter().map(|(place, cube, layers)| {
-                let light = ModelAmbient {
-                    cube,
-                    styles: layers::of_cube(&layers, numbers),
-                    ..Default::default()
-                };
-                (place, light)
-            });
-            ambient.collect()
-        });
-        samples.collect()
+        let all = volumes.iter().enumerate();
+        let all = all.flat_map(|(n, volume)| places(volume).into_iter().map(move |p| (n, p)));
+        let all: Vec<(usize, Vec3)> = all.collect();
+        let lit = in_parallel(&all, |&(_, place)| self.ambient(place, from));
+        let mut samples = vec![Vec::new(); volumes.len()];
+        for ((n, place), lit) in all.into_iter().zip(lit) {
+            let Some((cube, layers)) = lit else {
+                continue;
+            };
+            let light = ModelAmbient {
+                cube,
+                styles: layers::of_cube(&layers, numbers),
+                ..Default::default()
+            };
+            samples[n].push((place, light));
+        }
+        samples
     }
 }
 

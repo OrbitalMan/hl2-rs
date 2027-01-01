@@ -1,8 +1,10 @@
 //! What light meets in the edited world: the solid brushes (with the sky their sides show), the
 //! terrain, the static props, and the lit faces that hand light on.
 
+use super::cull::Shaft;
 use super::doors::{Doors, Numbers, Open};
 use super::props::Props;
+use super::tree::Tree;
 use crate::geometry::Aabb;
 use crate::miniature::Miniature;
 use glam::{Vec2, Vec3};
@@ -18,138 +20,6 @@ const SKIN: f32 = 2.;
 pub(super) const FAR: f32 = 1e5;
 /// A brush entity with this key casts shadows, as the map compiler has it.
 pub(crate) const CASTS: &str = "vrad_brush_cast_shadows";
-
-/// Boxes in a tree, for rays.
-struct Tree {
-    nodes: Vec<Node>,
-    order: Vec<u32>,
-}
-
-struct Node {
-    bounds: Aabb,
-    /// Its two children, or the span of `order` it holds.
-    span: (u32, u32),
-    leaf: bool,
-}
-
-impl Tree {
-    fn new(boxes: &[Aabb]) -> Self {
-        let mut tree = Self {
-            nodes: Vec::new(),
-            order: (0..boxes.len() as u32).collect(),
-        };
-        if !boxes.is_empty() {
-            let mut order = std::mem::take(&mut tree.order);
-            tree.split(boxes, &mut order, 0);
-            tree.order = order;
-        }
-        tree
-    }
-
-    fn split(&mut self, boxes: &[Aabb], order: &mut [u32], first: u32) -> u32 {
-        let bounds = order.iter().map(|&i| boxes[i as usize]);
-        let bounds = bounds.reduce(union).expect("a box");
-        let me = self.nodes.len();
-        let end = first + order.len() as u32;
-        self.nodes.push(Node {
-            bounds,
-            span: (first, end),
-            leaf: true,
-        });
-        if order.len() > 4 {
-            let half = cut(boxes, order);
-            let (low, high) = order.split_at_mut(half);
-            let low = self.split(boxes, low, first);
-            let high = self.split(boxes, high, first + half as u32);
-            self.nodes[me].span = (low, high);
-            self.nodes[me].leaf = false;
-        }
-        me as u32
-    }
-
-    /// Offers `visit` every box the ray enters before `limit`, which it returns anew.
-    fn ray(
-        &self,
-        (from, along): (Vec3, Vec3),
-        mut limit: f32,
-        mut visit: impl FnMut(usize, f32) -> f32,
-    ) {
-        let enters = |node: u32, limit: f32| {
-            let bounds = self.nodes[node as usize].bounds;
-            bounds.ray_entry(from, along, limit)
-        };
-        let mut stack = Vec::with_capacity(64);
-        if !self.nodes.is_empty() && enters(0, limit).is_some() {
-            stack.push((0, 0.));
-        }
-        while let Some((node, at)) = stack.pop() {
-            if at > limit {
-                continue;
-            }
-            let node = &self.nodes[node as usize];
-            if node.leaf {
-                for &i in &self.order[node.span.0 as usize..node.span.1 as usize] {
-                    limit = visit(i as usize, limit);
-                }
-                continue;
-            }
-            let (a, b) = node.span;
-            let mut next = [(a, enters(a, limit)), (b, enters(b, limit))];
-            // The nearer one comes off the stack first.
-            if next[0].1 < next[1].1 {
-                next.swap(0, 1);
-            }
-            for (child, at) in next {
-                stack.extend(at.map(|at| (child, at)));
-            }
-        }
-    }
-}
-
-/// Sorts boxes along the axis and returns the place to part them where rays will meet the fewest:
-/// the least surface times boxes on both sides.
-fn cut(boxes: &[Aabb], order: &mut [u32]) -> usize {
-    let sort = |order: &mut [u32], axis: usize| {
-        let middle = |i: u32| boxes[i as usize].min[axis] + boxes[i as usize].max[axis];
-        order.sort_unstable_by(|&a, &b| middle(a).total_cmp(&middle(b)).then(a.cmp(&b)));
-    };
-    let surface = |b: Aabb| {
-        let size = b.max - b.min;
-        size.x * size.y + size.y * size.z + size.z * size.x
-    };
-    let mut best = (f32::MAX, 0, order.len() / 2);
-    for axis in 0..3 {
-        sort(order, axis);
-        let sides = |ids: &mut dyn Iterator<Item = &u32>| -> Vec<f32> {
-            let grown = ids.scan(None, |all: &mut Option<Aabb>, &i| {
-                let b = boxes[i as usize];
-                let b = all.map_or(b, |a| union(a, b));
-                *all = Some(b);
-                Some(surface(b))
-            });
-            grown.collect()
-        };
-        let (low, high) = (sides(&mut order.iter()), sides(&mut order.iter().rev()));
-        for at in 1..order.len() {
-            let rest = order.len() - at;
-            // Boxes in one place part in the middle.
-            let uneven = 1. + 1e-3 * (at.abs_diff(rest) as f32 / order.len() as f32);
-            let cost = (low[at - 1] * at as f32 + high[rest - 1] * rest as f32) * uneven;
-            if cost < best.0 {
-                best = (cost, axis, at);
-            }
-        }
-    }
-    sort(order, best.1);
-    best.2
-}
-
-fn union(a: Aabb, b: Aabb) -> Aabb {
-    Aabb {
-        min: a.min.min(b.min),
-        max: a.max.max(b.max),
-    }
-}
 
 /// A brush or a piece of a static prop, which stops light.
 #[derive(Clone)]
@@ -283,6 +153,9 @@ pub(super) struct Scene<'a> {
     passages: BTreeMap<usize, Vec<usize>>,
     faces: Vec<Face>,
     face_tree: Tree,
+    /// Those of them that stop light by themselves, with their boxes' tree.
+    ground: Vec<usize>,
+    ground_tree: Tree,
     /// Faces that glow and are seen through: they stop no ray and add their light to it.
     lamps: Vec<Face>,
     /// Reflectivity of a material the map has none for: the middle of those it has.
@@ -352,6 +225,8 @@ impl<'a> Scene<'a> {
             faces: Vec::new(),
             lamps: Vec::new(),
             face_tree: Tree::new(&[]),
+            ground: Vec::new(),
+            ground_tree: Tree::new(&[]),
             usual: middle(world.reflectivity.values()),
             skybox: skybox(world),
         };
@@ -381,7 +256,12 @@ impl<'a> Scene<'a> {
             min: f.corners[0].min(f.corners[1]).min(f.corners[2]) - 0.1,
             max: f.corners[0].max(f.corners[1]).max(f.corners[2]) + 0.1,
         });
-        scene.face_tree = Tree::new(&boxes.collect::<Vec<_>>());
+        let boxes: Vec<Aabb> = boxes.collect();
+        scene.face_tree = Tree::new(&boxes);
+        let blocks = |i: &usize| scene.faces[*i].blocks;
+        scene.ground = (0..scene.faces.len()).filter(blocks).collect();
+        let ground: Vec<Aabb> = scene.ground.iter().map(|&i| boxes[i]).collect();
+        scene.ground_tree = Tree::new(&ground);
         scene
     }
 
@@ -459,6 +339,13 @@ impl<'a> Scene<'a> {
         leaves.any(|(_, _, bounds)| bounds.ray_entry(from, along, limit).is_some())
     }
 
+    /// Whether a ray of those in `shaft` may meet a closed leaf.
+    pub(super) fn leaf_between(&self, shaft: &Shaft) -> bool {
+        self.leaves
+            .iter()
+            .any(|(_, _, bounds)| shaft.meets(*bounds))
+    }
+
     /// The nearest thing that stops the ray before `limit` with every door closed: how far, and
     /// whether it is the sky.
     fn stop(&self, ray: (Vec3, Vec3), limit: f32) -> Option<(f32, bool)> {
@@ -483,9 +370,8 @@ impl<'a> Scene<'a> {
             }
         });
         let limit = found.map_or(limit, |(t, _)| t);
-        self.face_tree.ray(ray, limit, |i, limit| {
-            let face = &self.faces[i];
-            let hit = face.blocks.then(|| face.hit(ray.0, ray.1)).flatten();
+        self.ground_tree.ray(ray, limit, |i, limit| {
+            let hit = self.faces[self.ground[i]].hit(ray.0, ray.1);
             match hit.filter(|t| (0.01..limit).contains(t)) {
                 Some(t) => {
                     found = Some((t, false));
@@ -507,15 +393,14 @@ impl<'a> Scene<'a> {
         found.map(|(t, sky)| (t, sky && self.met(ray, t, open).is_none(), shut))
     }
 
-    /// The doors that have to be open for a ray to get to the sky, or to `limit`; `None` if it
-    /// does not then either.
-    pub(super) fn passes(&self, ray: (Vec3, Vec3), limit: Option<f32>) -> Option<Open> {
+    /// The doors that have to be open for a ray to get to the sky; `None` if it does not then
+    /// either.
+    fn to_sky(&self, ray: (Vec3, Vec3)) -> Option<Open> {
         let mut open = Open::NO;
         loop {
-            match self.stop_past(ray, limit.unwrap_or(FAR), open) {
-                None => return limit.map(|_| open),
-                Some((_, true, _)) => return limit.is_none().then_some(open),
-                Some((_, _, door)) => open = open.with(door?)?,
+            match self.stop_past(ray, FAR, open)? {
+                (_, true, _) => return Some(open),
+                (_, _, door) => open = open.with(door?)?,
             }
         }
     }
@@ -547,7 +432,7 @@ impl<'a> Scene<'a> {
 
     /// The doors that have to be open for a ray to reach the sky, if it can.
     pub(super) fn sees_sky(&self, from: Vec3, along: Vec3) -> Option<Open> {
-        let open = self.passes((from, along), None)?;
+        let open = self.to_sky((from, along))?;
         (!self.hidden_by_skybox(from, along)).then_some(open)
     }
 
@@ -558,17 +443,72 @@ impl<'a> Scene<'a> {
             return false;
         };
         let inside = from.cmpge(space.min).all() && from.cmple(space.max).all();
-        !inside && self.passes((camera.placed(from), along), None).is_none()
+        !inside && self.to_sky((camera.placed(from), along)).is_none()
     }
 
     /// The doors that have to be open for nothing to stand between two points, if that can be.
-    pub(super) fn clear(&self, from: Vec3, to: Vec3) -> Option<Open> {
+    /// `last` is the solid that stood between the two before, which is tried first.
+    pub(super) fn clear(&self, from: Vec3, to: Vec3, last: &mut Option<usize>) -> Option<Open> {
         let way = to - from;
         let length = way.length();
         if length < 1. {
             return Some(Open::NO);
         }
-        self.passes((from, way / length), Some(length - 1.))
+        let (ray, limit) = ((from, way / length), length - 1.);
+        if self.blocked(ray, limit, last) {
+            return None;
+        }
+        let mut open = Open::NO;
+        for (door, leaf, bounds) in &self.leaves {
+            let meets = !open.has(*door)
+                && bounds.ray_entry(ray.0, ray.1, limit).is_some()
+                && leaf.entry(ray.0, ray.1, limit).is_some();
+            if meets {
+                open = open.with(*door)?;
+            }
+        }
+        Some(open)
+    }
+
+    /// A brush or a piece of a prop between two points, if there is one.
+    pub(super) fn between(&self, from: Vec3, to: Vec3) -> Option<usize> {
+        let mut by = None;
+        let way = to - from;
+        let length = way.length();
+        self.blocked((from, way / length), length - 1., &mut by);
+        by
+    }
+
+    /// Whether this one is between them, and not close to the second.
+    pub(super) fn is_between(&self, solid: usize, from: Vec3, to: Vec3) -> bool {
+        let way = to - from;
+        let length = way.length();
+        let entry = self.solids[solid].entry(from, way / length, length - 2.);
+        entry.is_some()
+    }
+
+    /// Whether anything but a door stops the ray before `limit`, whichever is found first.
+    fn blocked(&self, ray: (Vec3, Vec3), limit: f32, last: &mut Option<usize>) -> bool {
+        let stops = |i: usize| self.solids[i].entry(ray.0, ray.1, limit).is_some();
+        if last.is_some_and(stops) {
+            return true;
+        }
+        // Nothing is nearer than behind it: the search ends.
+        let (mut by, mut ground) = (None, false);
+        self.solid_tree.ray(ray, limit, |i, limit| {
+            by = by.or_else(|| stops(i).then_some(i));
+            if by.is_some() { -1. } else { limit }
+        });
+        if by.is_some() {
+            *last = by;
+            return true;
+        }
+        self.ground_tree.ray(ray, limit, |i, limit| {
+            let hit = self.faces[self.ground[i]].hit(ray.0, ray.1);
+            ground |= hit.is_some_and(|t| (0.01..limit).contains(&t));
+            if ground { -1. } else { limit }
+        });
+        ground
     }
 
     /// Whether `p` is inside something solid.
@@ -671,6 +611,8 @@ pub(super) fn shown(light: Vec3, shines: Option<f32>) -> Vec3 {
 /// what glows otherwise.
 pub(super) struct Changed {
     pub(super) boxes: Vec<Aabb>,
+    /// The same with what is near them.
+    wide: Vec<Aabb>,
     tree: Tree,
 }
 
@@ -726,7 +668,7 @@ impl Changed {
         boxes.extend(lit);
         let wide: Vec<_> = boxes.iter().map(|b| b.expanded(Self::NEAR)).collect();
         let tree = Tree::new(&wide);
-        Self { boxes, tree }
+        Self { boxes, wide, tree }
     }
 
     /// Whether any of it is in a box.
@@ -736,12 +678,16 @@ impl Changed {
         self.boxes.iter().any(meets)
     }
 
+    /// Whether a ray of those in `shaft` may meet any of it.
+    pub(super) fn between(&self, shaft: &Shaft) -> bool {
+        self.tree.any(&self.wide, |b| shaft.meets(b))
+    }
+
     /// Whether a ray meets any of it before `limit`.
     pub(super) fn meets(&self, ray: (Vec3, Vec3), limit: f32) -> bool {
         let mut met = false;
         self.tree.ray(ray, limit, |i, limit| {
-            let b = self.boxes[i].expanded(Self::NEAR);
-            met |= b.ray_entry(ray.0, ray.1, limit).is_some();
+            met |= self.wide[i].ray_entry(ray.0, ray.1, limit).is_some();
             // Nothing is nearer than behind it: the search ends.
             if met { -1. } else { limit }
         });

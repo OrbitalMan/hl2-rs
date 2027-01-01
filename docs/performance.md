@@ -4223,6 +4223,44 @@ Swaps of the whole station file (2027-01-01, same Mac and map, 960x540 backgroun
 
 Before that day the last two loaded the map again (1.7 and 1.9 s in all).
 
+The first bake of the night, later that day: 84.7 s became 7.9 s beside the game (145.3 ms in it, one run, same
+game window, load average 11 to 15). The same without the game, so that it can be repeated, by
+`cargo test --release --locked -p hl2-map-extensions times_of_the_styles -- --ignored --nocapture` (Apple M1 Pro,
+10 threads, load average 10 to 12, one run each; about 20 s in all):
+
+| Step | Default before | after | Night before | after |
+|---|---:|---:|---:|---:|
+| New faces (36,590 and 2,700 texels), their own light | 3.41 s | 1.87 s | 0.23 s | 0.12 s |
+| Light between new faces, doors and circuits | 2.08 s | 1.95 s | 0.01 s | 0.01 s |
+| The map's own faces (484,485 and 607,253 texels looked at) | 2.60 s | 1.81 s | 63.72 s | 5.26 s |
+| Their layers of circuits and doors | 12.64 s | 1.04 s | 15.26 s | 0.83 s |
+| Models and rooms' samples | 2.37 s | 0.28 s | 0.02 s | 0.00 s |
+| Whole build of the map's extensions | 23.3 s | 7.7 s | 79.5 s | 6.8 s |
+
+Reading the map's files and building both versions is 0.06 s (default) and 0.15 s (night) with the light kept, without
+the host's part. The steps were timed with probes that are not in the source, the whole without them.
+
+Where the night's time went: of 241,303 texels that the 32 new lamps change, each was baked anew with all 1,973 lights
+and 256 looks, only to bound the change (476 of 488 million looks at a lamp), and the layers asked every light for
+every texel (4.5 billion questions, nearly all answered no). What changed:
+
+- Only what changed in the way of old light is bounded by a bake anew; the light of an added lamp is added as it is.
+- Each face has a list of the lights that can reach it: in front of it, strong enough, and for a change one that lies
+  between. What one solid shades whole is left out.
+- A ray to a lamp ends at the first solid found, and tries the one that stopped the ray before first.
+- Models and samples are lit on all cores.
+
+Left of the night's 6.8 s: 5.3 s are 106 million rays to lamps and 8.7 million looks from the map's faces. Cutting
+faces into tiles of 8 texels with a short list of solids each gained nothing (5.4 s) and was not kept. No light has a
+cut-off by strength that it had not before.
+
+Same light: every sample of the default (855,051 on all lit faces) is the same bit for bit. Of the night's 861,452,
+84% are the same, none is more than 5% darker, and 1.3% are more than 5% brighter before the style dims them, the most
++74% on a ceiling at `-3338 -2050 256`: the bound had taken lamp light away where the bake finds less light than the
+map's compiler did. Keeping it cost 32.9 s in the game. 0.3% of the samples of circuits' layers differ from before
+(2,169 brighter, 243 darker), and each of them is now what the default has there: faces that no change reaches keep
+their layers, where they had got them anew without the light handed on between new faces.
+
 On d1_canals_06 (293 pieces of terrain, 19,072 triangles) a box added over a slope took 525 ms
 beside the game and 2.8 ms in it, and idle frames 19.25 ms after it against 19.10 ms before.
 

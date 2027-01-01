@@ -1,8 +1,9 @@
 //! New lightmap pages: where each face lies on them and the texels written to them, plain and
 //! in the three directions of a bumped material.
 
+use super::cull::Extent;
 use super::layers::{self, Layer};
-use crate::geometry::Facing;
+use crate::geometry::{Aabb, Facing};
 use glam::{Vec2, Vec3};
 use modkit_core::{Lightmap, StyledLightmap, Surface, Vertex};
 
@@ -64,6 +65,12 @@ impl Slot {
             page: 0,
             corner: (0, 0),
         })
+    }
+    /// Where its texels are, on its `face`.
+    pub(super) fn extent(&self, face: &Surface) -> Extent {
+        let all = face.vertices.iter().map(|v| v.position);
+        let (min, max) = all.fold((Vec3::MAX, Vec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
+        Extent::new(Aabb { min, max }, Some((self.plane, self.normal)))
     }
     pub(super) fn texels(&self) -> usize {
         self.luxels.0 * self.luxels.1

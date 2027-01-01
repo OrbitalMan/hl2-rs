@@ -1,7 +1,10 @@
 //! What shines: the lights the map's compiler recorded and the `light` entities an extension
 //! adds, with the falloff the compiler gives them (Source SDK `utils/vrad/lightmap.cpp`).
 
+use super::cull::{Extent, Shaft};
+use super::scene::FAR;
 use crate::circuits;
+use crate::geometry::Aabb;
 use glam::Vec3;
 use modkit_core::lighting::{EmitType, WorldLight};
 use modkit_core::{Entity, World};
@@ -211,10 +214,49 @@ impl Light {
         })
     }
 
-    /// The most light it gives at `p`, on a face turned to it with nothing in the way.
-    pub(super) fn brightest(&self, p: Vec3) -> f32 {
-        let arrives = self.arrive(p, (0., 0.));
-        arrives.map_or(0., |ray| ray.color.max_element())
+    /// No point of a box gets more than this, whichever way it is turned.
+    pub(super) fn most(&self, bounds: Aabb) -> f32 {
+        let near = self.origin.clamp(bounds.min, bounds.max);
+        let distance = near.distance(self.origin);
+        let strength = match &self.shape {
+            Shape::Sun { .. } => 1.,
+            _ if self.radius > 0. && distance > self.radius => 0.,
+            Shape::Area => 1. / (distance * distance).max(1.),
+            Shape::Point(falloff) | Shape::Spot { falloff, .. } => falloff.at(distance),
+        };
+        self.color.max_element() * strength
+    }
+
+    /// Whether any point of a face may get light of it with nothing in the way.
+    pub(super) fn may_reach(&self, place: &Extent) -> bool {
+        if self.is_sun() {
+            return true;
+        }
+        let bounds = place.bounds;
+        // A lit face and a spot of up to half a turn shine only forward.
+        let forward = match self.shape {
+            Shape::Area => true,
+            Shape::Spot { outer, .. } => outer >= 0.,
+            _ => false,
+        };
+        let front = || {
+            let ahead = self.normal.cmpgt(Vec3::ZERO);
+            let corner = Vec3::select(ahead, bounds.max, bounds.min);
+            (corner - self.origin).dot(self.normal) > 0.
+        };
+        let before = |(p, normal): (Vec3, Vec3)| (self.origin - p).dot(normal) > 0.;
+        place.plane.is_none_or(before) && (!forward || front()) && self.most(bounds) > FAINT
+    }
+
+    /// All ways its light may take to a face.
+    pub(super) fn shaft(&self, place: &Extent) -> Shaft {
+        match self.shape {
+            // Made whole again, a way that is off by the spread may be off by a little more.
+            Shape::Sun { spread } => {
+                Shaft::along(place.bounds, -self.normal, (spread * 2. + 1e-3, FAR))
+            }
+            _ => Shaft::to_point(place.bounds, self.origin),
+        }
     }
 
     /// The light at `p`, if any would arrive there with nothing in the way. `part` (0 to 1 each)
@@ -445,6 +487,34 @@ mod tests {
         let narrow_down = narrow.arrive(at_angle(0.), (0., 0.)).expect("narrow down");
         let narrow_45 = narrow.arrive(at_angle(45.), (0., 0.)).expect("narrow 45");
         assert!(narrow_45.color.x < narrow_down.color.x * 0.8);
+    }
+
+    #[test]
+    fn a_spot_reaches_a_face_it_lights_beside_its_nearest_point() {
+        let mut spot = Light {
+            origin: Vec3::new(0., 0., 64.),
+            normal: Vec3::new(1., 0., -0.2).normalize(),
+            color: Vec3::splat(1000.),
+            radius: 0.,
+            shape: Shape::Spot {
+                falloff: Falloff::between(100., 400.),
+                inner: 10f32.to_radians().cos(),
+                outer: 20f32.to_radians().cos(),
+                exponent: 1.,
+            },
+            added: true,
+            style: 0,
+        };
+        let floor = |from: f32, to: f32| {
+            let (min, max) = (Vec3::new(from, -32., 0.), Vec3::new(to, 32., 0.));
+            Extent::new(Aabb { min, max }, Some((Vec3::ZERO, Vec3::Z)))
+        };
+        assert!(spot.arrive(Vec3::ZERO, (0., 0.)).is_none(), "not under it");
+        assert!(spot.arrive(Vec3::new(320., 0., 0.), (0., 0.)).is_some());
+        assert!(spot.may_reach(&floor(0., 400.)));
+        assert!(!spot.may_reach(&floor(-400., -100.)), "behind it");
+        spot.origin.z = -8.;
+        assert!(!spot.may_reach(&floor(0., 400.)), "under the floor");
     }
 
     #[test]

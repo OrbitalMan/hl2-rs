@@ -466,6 +466,17 @@ fn a_new_lamp_shines_on_the_maps_own_ground() {
     assert!((light[0] - 0.7).abs() < 0.03, "{light:?}");
 }
 
+/// Light of the map that no light of its own explains takes nothing from a lamp that is added.
+#[test]
+fn a_new_lamp_shines_in_full_where_the_map_is_brighter_than_its_lights() {
+    let mut world = compiled(1.);
+    world.lighting = None;
+    let add = |w: &mut World| w.entities.push(lamp([0., 0., 128.]));
+    let was = at(&world, &world.surfaces[0], Vec2::ZERO)[0];
+    let (light, _) = changed(&mut world, add, &[[0., 0.]]);
+    assert!((light[0] - was - 0.5).abs() < 0.03, "{was} {light:?}");
+}
+
 #[test]
 fn static_props_shade_what_is_new_and_take_their_shadows_along() {
     let mut world = open_ground(2., 0.2);

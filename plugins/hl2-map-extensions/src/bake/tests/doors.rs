@@ -485,3 +485,24 @@ fn a_door_has_walk_points_on_both_sides() {
     let between = |p: &Vec3| lit.holds(*p + Vec3::Z) && dark.holds(*p + Vec3::Z);
     assert!(world.nav.fill.iter().any(between));
 }
+
+#[test]
+fn a_lamp_is_seen_through_as_many_open_doors_as_are_followed() {
+    let world = built(&rooms(&vec![json!([]); 4], json!({})));
+    let props = Props::new(&world, &NO_MODELS);
+    let scene = Scene::new(&world, (&Shape::of(&world), &props), &[]);
+    assert_eq!(scene.doors(), 3);
+    let clear = |room: usize, y: f32| {
+        let to = Vec3::new(room as f32 * 264. + 40., y, 90.);
+        let mut last = None;
+        let first = scene.clear(Vec3::new(40., y, 90.), to, &mut last);
+        // What stood in the way is tried first then, and changes nothing.
+        assert_eq!(scene.clear(Vec3::new(40., y, 90.), to, &mut last), first);
+        first.map(|open| open.doors().count())
+    };
+    assert_eq!(
+        [0, 1, 2, 3].map(|room| clear(room, 128.)),
+        [Some(0), Some(1), Some(2), None]
+    );
+    assert_eq!(clear(1, 40.), None, "the wall beside the door");
+}

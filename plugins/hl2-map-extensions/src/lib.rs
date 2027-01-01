@@ -69,6 +69,8 @@ mod model_part;
 mod nav;
 #[cfg(feature = "bevy")]
 mod nav_status;
+#[cfg(test)]
+mod night_tests;
 mod offered;
 #[cfg(test)]
 mod opening_tests;

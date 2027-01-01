@@ -2,6 +2,7 @@
 //! `utils/vrad`): light straight from the sun, the sky and the lamps, shadowed by the edited
 //! world, and what every lit face hands on, the map's own with the light it was compiled with.
 
+mod cull;
 mod doors;
 mod layers;
 mod lights;
@@ -11,6 +12,7 @@ mod relight;
 mod scene;
 #[cfg(test)]
 mod tests;
+mod tree;
 mod volumes;
 
 use doors::{Crossing, Numbers, Open, Solved};
@@ -287,8 +289,16 @@ fn solve(world: &World, models: &dyn ModelShapes, slots: &[Slot], before: &Befor
             (0..h).flat_map(move |j| (0..w).map(move |i| (n as u32, i as u16, j as u16)))
         })
         .collect();
+    let lights = in_parallel(slots, |slot| {
+        let place = slot.extent(&world.surfaces[slot.surface]);
+        let mut lights = (gather.lights_at(&place), gather.switched_at(&place));
+        lights.0.retain(|l| !gather.hidden(l, &place));
+        lights.1.retain(|l| !gather.hidden(l, &place));
+        lights
+    });
     let lit = in_parallel(&texels, |&(n, i, j)| {
-        gather.texel(&slots[n as usize], (usize::from(i), usize::from(j)))
+        let (slot, lights) = (&slots[n as usize], &lights[n as usize]);
+        gather.texel(slot, (usize::from(i), usize::from(j)), lights)
     });
     let shines: Vec<Option<f32>> = (slots.iter())
         .map(|slot| scene::shines(&world.surfaces[slot.surface]))
@@ -364,23 +374,24 @@ fn solve_models(
     from: (&[Vec3], &Solved, &[(u16, Solved)]),
     numbers: &mut Numbers,
 ) -> Vec<(usize, ModelAmbient)> {
-    entities
-        .iter()
-        .enumerate()
-        .filter_map(|(i, e)| {
-            // Of what moves with another only a handle: it keeps the light of its closed leaf.
-            if !matches!(
-                e.class(),
-                "prop_dynamic" | "prop_dynamic_override" | crate::format::MODEL_DOOR
-            ) || (e.get("parentname").is_some() && e.get(crate::model_part::KEY).is_none())
-                || e.get("lightingorigin").is_some()
-            {
-                return None;
-            }
-            let light = gather.model(e, from, numbers);
-            light.map(|light| (i, light))
-        })
-        .collect()
+    let all: Vec<_> = entities.iter().enumerate().collect();
+    let lit = in_parallel(&all, |&(i, e)| {
+        // Of what moves with another only a handle: it keeps the light of its closed leaf.
+        if !matches!(
+            e.class(),
+            "prop_dynamic" | "prop_dynamic_override" | crate::format::MODEL_DOOR
+        ) || (e.get("parentname").is_some() && e.get(crate::model_part::KEY).is_none())
+            || e.get("lightingorigin").is_some()
+        {
+            return None;
+        }
+        Some((i, gather.model(e, from)?))
+    });
+    let styled = |(i, (mut light, layers)): (usize, (ModelAmbient, _))| {
+        light.styles = layers::of_cube(&layers, numbers);
+        (i, light)
+    };
+    lit.into_iter().flatten().map(styled).collect()
 }
 
 /// Runs `work` on every item on all cores; the results keep the items' order.
@@ -447,12 +458,12 @@ impl<'a> Gather<'a> {
 }
 
 impl Gather<'_> {
+    /// The light of a model, and its layers by the sides of the cube.
     fn model(
         &self,
         e: &modkit_core::Entity,
         from: (&[Vec3], &Solved, &[(u16, Solved)]),
-        numbers: &mut Numbers,
-    ) -> Option<ModelAmbient> {
+    ) -> Option<(ModelAmbient, [Parts; 6])> {
         if e.class() == crate::format::MODEL_DOOR {
             // The hinge can be inside the jamb. Each direction of the ambient
             // cube samples the side facing it, just clear of the panel.
@@ -464,11 +475,11 @@ impl Gather<'_> {
             let offset = rotation * across * (half.dot(across) + 0.5);
             let side = |axis: Vec3| centre + offset * axis.dot(offset).signum();
             let (cube, layers) = self.cube(side, from);
-            return Some(ModelAmbient {
+            let light = ModelAmbient {
                 cube,
-                styles: layers::of_cube(&layers, numbers),
                 ..Default::default()
-            });
+            };
+            return Some((light, layers));
         }
         let number = |key| {
             e.get(key)
@@ -517,12 +528,16 @@ impl Gather<'_> {
                 });
             }
         }
-        light.styles = layers::of_cube(&layers, numbers);
-        Some(light)
+        Some((light, layers))
     }
 
     /// The light of a texel of a new face.
-    fn texel(&self, slot: &Slot, at: (usize, usize)) -> Lit {
+    fn texel(
+        &self,
+        slot: &Slot,
+        at: (usize, usize),
+        (lights, switched): &(Vec<&Light>, Vec<&Light>),
+    ) -> Lit {
         let points = self.open(|by| slot.point(at, by));
         match points.is_empty() {
             true => Lit {
@@ -530,8 +545,8 @@ impl Gather<'_> {
                 ..Lit::default()
             },
             false => Lit {
-                switched: self.switched(&points, &slot.normals),
-                ..self.gather(&points, &slot.normals)
+                switched: self.switched_by(&points, &slot.normals, switched),
+                ..self.gather_by((&points, &slot.normals), lights, &ALL)
             },
         }
     }
@@ -591,14 +606,20 @@ impl Gather<'_> {
 
     /// The light of a texel with these points.
     fn gather(&self, points: &[Vec3], normals: &Normals) -> Lit {
-        self.gather_by(points, normals, &ALL)
+        let lights: Vec<&Light> = self.lights.iter().collect();
+        self.gather_by((points, normals), &lights, &ALL)
     }
 
-    /// The same of nothing but the rays that count, each with how far it goes.
-    fn gather_by(&self, points: &[Vec3], normals: &Normals, counts: &Counts) -> Lit {
+    /// The same of these lights, and of nothing but the rays that count, each with how far it goes.
+    fn gather_by(
+        &self,
+        (points, normals): (&[Vec3], &Normals),
+        lights: &[&Light],
+        counts: &Counts,
+    ) -> Lit {
         let mut settled = Texel::default();
         let mut through = Vec::new();
-        for light in &self.lights {
+        for light in lights {
             let lamp = |ray, limit| (counts.lamp)(light, ray, limit);
             let (arrives, more) = shine_by(light, &self.scene, (points, normals), &lamp);
             for (sum, light) in settled.iter_mut().zip(arrives) {
@@ -781,6 +802,7 @@ fn shine_by(
     counts: &dyn Fn(Ray, f32) -> bool,
 ) -> (Texel, Vec<(Open, Texel)>) {
     let (mut shut, mut through) = (Texel::default(), Vec::new());
+    let mut last = None;
     for (n, &p) in points.iter().enumerate() {
         let spread = ((n as f32 + 0.5) / points.len() as f32, n as f32 * 0.618_034);
         let Some(ray) = light.arrive(p, spread) else {
@@ -795,7 +817,7 @@ fn shine_by(
             continue;
         }
         let arrives = match ray.source {
-            Some(source) => scene.clear(p, source),
+            Some(source) => scene.clear(p, source, &mut last),
             None => scene.sees_sky(p, ray.toward),
         };
         let Some(open) = arrives else {

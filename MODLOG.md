@@ -1,5 +1,29 @@
 # MODLOG
 
+## 2027-01-01 - The first bake of the station's night takes 8 s instead of 85
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - `bake/cull.rs` (new): each face gets a list of the lights that can reach it and of those with a change or a door in
+    their way; a lamp that one solid hides from a whole face is left out.
+  - A ray to a lamp ends at the first solid found instead of the nearest. Terrain has a tree of its own, `bake/tree.rs`
+    (moved out of `scene.rs`).
+  - The light of an added lamp is added as it is. It was bounded by a whole bake of the texel, which cost most of the
+    time and took lamp light away where that bake is darker than the map's compiler.
+  - Faces whose circuits' lamps nothing changed keep their layers instead of getting them anew without handed on light.
+  - Models and the samples of added rooms are lit on all cores.
+- Why: owner request (D1 of "Found at night" in the map extension backlog).
+- Tested how (Apple M1 Pro, macOS): new tests of the lists, hidden lamps, open doors in a row and an added lamp on ground
+  brighter than its lights; the owned-map tests of the bake and the styles; `times_of_the_styles` (new, prints times).
+  Light compared at 855,051 samples of the default and 861,452 of the night. Packaged muted background game: pictures of
+  the night at four places before and after, and of the ceiling that changed most. Full validation.
+- Result: first night swap 84.7 s -> 7.9 s beside the game; first default bake 23.3 s -> 7.7 s without the game. The
+  default's light is the same bit for bit. The night looks the same at the four places; the ceiling in the station's
+  passage is a little brighter beside its lamps. Split and counts: docs/performance.md.
+- Still broken or not tested: a map load of the night with no light kept was not timed; Windows and Linux at run time.
+  The bake stops looking for lamp light 512 units from a lamp, a likely cause of the rough edges (B5), left as it was.
+- Next: B1 to B5, then D2 to D5 and E of "Found at night".
+
 ## 2027-01-01 - The debug drone's colour brightens too, leaves its glow alone, and the eye sprite is gone
 
 - Agent/model: Claude Code, `claude-sonnet-5-6`. No subagents.

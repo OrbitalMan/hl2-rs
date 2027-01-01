@@ -1,13 +1,13 @@
 //! Light that can be switched, each style's in a layer of its own beside the plain light: direct
 //! light from its lamps plus radiosity bounce between new faces.
 
+use super::cull::Extent;
 use super::doors::{Numbers, Open};
 use super::lights::Light;
 use super::page::{Normals, Texel};
 use super::relight::Changed;
 use super::{Gather, LOOKS, Lit, SETTLED, add, in_parallel, level, shine, uncover};
 use crate::circuits::FIRST_STYLE;
-use crate::geometry::Aabb;
 use glam::Vec3;
 use modkit_core::{StyleSamples, StyledLightmap};
 use std::collections::BTreeSet;
@@ -38,8 +38,19 @@ pub(super) type Parts = Vec<(Key, Texel)>;
 impl Gather<'_> {
     /// The switched light at a texel's points.
     pub(super) fn switched(&self, points: &[Vec3], normals: &Normals) -> Parts {
+        let lights: Vec<&Light> = self.switched.iter().collect();
+        self.switched_by(points, normals, &lights)
+    }
+
+    /// The same of these lights, in the order of their styles.
+    pub(super) fn switched_by(
+        &self,
+        points: &[Vec3],
+        normals: &Normals,
+        lights: &[&Light],
+    ) -> Parts {
         let mut parts = Parts::new();
-        for light in &self.switched {
+        for light in lights {
             let (shut, through) = shine(light, &self.scene, points, normals);
             for (open, arrives) in [(Open::NO, shut)].into_iter().chain(through) {
                 if arrives[0] == Vec3::ZERO {
@@ -258,21 +269,12 @@ pub(super) fn alike(a: &[&Layer], b: &[&Layer]) -> bool {
             .all(|(a, b)| a.style == b.style && a.light.iter().zip(&b.light).all(close))
 }
 
-/// Whether the switched light of a flat face, or of terrain (no `plane`: a point of it and its normal), may be other than
-/// before: a new lamp reaches it, or something changed between it and one that was there.
-pub(super) fn reach(
-    lights: &[Light],
-    (bounds, plane): (Aabb, Option<(Vec3, Vec3)>),
-    changed: &Changed,
-) -> bool {
+/// Whether the switched light of a face may be other than before: one of the lamps that reach it
+/// shows, and is new or has a change in its way. Light gathered anew lacks what new faces hand
+/// on, so a face is not looked at again for less.
+pub(super) fn reach(lights: &[&Light], place: &Extent, changed: &Changed) -> bool {
     lights.iter().any(|light| {
-        let near = light.origin.clamp(bounds.min, bounds.max);
-        let before = plane.is_none_or(|(p, n)| (light.origin - p).dot(n) > 0.);
-        let between = || {
-            let (min, max) = (bounds.min.min(light.origin), bounds.max.max(light.origin));
-            changed.within(Aabb { min, max })
-        };
-        before && light.brightest(near) > SHOWS && (light.added || between())
+        light.most(place.face) > SHOWS && (light.added || changed.between(&light.shaft(place)))
     })
 }
 
