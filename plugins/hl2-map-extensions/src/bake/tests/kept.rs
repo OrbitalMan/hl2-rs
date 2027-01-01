@@ -8,17 +8,17 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// A folder of its own for a test, gone with it.
-struct Folder(PathBuf);
+pub(super) struct Folder(PathBuf);
 
 impl Folder {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let own = format!("hl2-map-ext-light-{}-{name}", std::process::id());
         let folder = std::env::temp_dir().join(own);
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         Self(folder)
     }
-    fn files(&self) -> Vec<String> {
+    pub(super) fn files(&self) -> Vec<String> {
         let files = fs::read_dir(&self.0).unwrap().flatten();
         let mut names: Vec<_> = files
             .map(|f| f.file_name().into_string().unwrap())
@@ -40,7 +40,7 @@ impl Drop for Folder {
 }
 
 /// A box over open ground, a circuit's lamp and a plain one, a model and what else `keys` say.
-fn file(keys: &str) -> String {
+pub(super) fn file(keys: &str) -> String {
     format!(
         r#"{{ "game": "hl2", "map": "m", "circuits": {{ "hall": {{ "on": true }} }}, "entities": [
         {{ "op": "add", "class": "light", "origin": [60, 0, 40],
@@ -51,7 +51,7 @@ fn file(keys: &str) -> String {
 }
 
 /// A set of this one map file.
-fn set(text: &str) -> crate::Library {
+pub(super) fn set(text: &str) -> crate::Library {
     crate::Library::parse(crate::DESCRIPTORS, &[text]).unwrap_or_else(|e| panic!("{e}: {text}"))
 }
 
@@ -69,7 +69,7 @@ fn built(
     (world, [after[0] - before[0], after[1] - before[1]])
 }
 
-fn extensions(folder: Option<&Folder>) -> MapExtensions {
+pub(super) fn extensions(folder: Option<&Folder>) -> MapExtensions {
     let extensions = MapExtensions::parse(crate::DESCRIPTORS, &[]).unwrap();
     folder
         .iter()
@@ -78,7 +78,7 @@ fn extensions(folder: Option<&Folder>) -> MapExtensions {
 }
 
 /// All the light a map shows.
-fn light_of(world: &World) -> String {
+pub(super) fn light_of(world: &World) -> String {
     let pages: Vec<_> = world.lightmaps.iter().map(|p| (&p.rgba, &p.bump)).collect();
     let samples = world.lighting.as_ref().map(|l| &l.ambient);
     format!(

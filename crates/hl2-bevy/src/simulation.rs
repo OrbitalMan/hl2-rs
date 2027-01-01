@@ -273,7 +273,7 @@ impl Simulation {
             options.width as f32 / options.height.max(1) as f32 > 4. / 3. + 1e-3,
         );
         for extension in &mut self.extensions {
-            extension.startup(&options.config);
+            extension.startup(&options.config, options.ends());
             extension.level_target(&target.map, target.background, wide);
         }
     }

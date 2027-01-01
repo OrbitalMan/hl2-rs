@@ -160,7 +160,7 @@ fn a_switch_whose_model_has_no_shape_is_reported() {
         parse(&json!([{ "fixture": "console", "controls": ["hall"], "switch": true }]));
     let mut world = World::default();
     let (bakes, none) = Default::default();
-    let mut supply = crate::bake::Supply::new(&bakes, &none);
+    let mut supply = crate::bake::Supply::new(&bakes, &none, Default::default());
     let applied = extensions.unwrap().current().apply(
         ("hl2", "m"),
         &mut world,

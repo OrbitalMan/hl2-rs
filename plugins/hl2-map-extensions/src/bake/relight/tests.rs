@@ -4,6 +4,21 @@ use crate::bake::props::Props;
 use crate::bake::scene::Shape;
 use source_assets::{bsp::Bsp, install, vpk::Vfs};
 
+/// A face of a brush entity is written where it lies, and so is the record of its switched light.
+#[test]
+fn a_face_that_stays_has_its_switched_light_where_it_lies() {
+    let mut world = crate::bake::tests::compiled(1.);
+    let face = faces(&world).remove(0);
+    let (w, h) = face.texels;
+    let mut patch = Patch::of(&face, vec![[Vec3::ONE; 4]; w * h]);
+    let light = patch.light.0.clone();
+    patch.layers = vec![Layer { style: 0, light }];
+    patch.stay(&mut world);
+    let record = world.lightmap_styles.last().unwrap();
+    assert_eq!((record.x, record.y), face.from);
+    assert_eq!((record.width, record.height), face.texels);
+}
+
 /// The slopes of installed maps: every lit one is found with the ground it lies on, and its light
 /// taken anew is what the map's compiler left there.
 #[test]
@@ -30,6 +45,7 @@ fn owned_slopes_bake_as_compiled() {
         let props = Props::new(&world, &vfs);
         let (lights, sky) = lights::all(&world, world.entities.len());
         let gather = Gather {
+            crew: &Default::default(),
             gives: Vec::new(),
             anew: Default::default(),
             scene: Scene::new(&world, (&Shape::of(&world), &props), &[]),

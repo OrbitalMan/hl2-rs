@@ -388,7 +388,7 @@ impl RuntimeExtension for State {
             let _ = listing.set(vfs.physics_prop_models());
         });
     }
-    fn startup(&mut self, config: &hl2_ui::config::Config) {
+    fn startup(&mut self, config: &hl2_ui::config::Config, _ends: bool) {
         if let Err(error) = self.start_agent_bootstrap() {
             bevy::log::warn!("Could not start automatic agent attachment: {error}");
         }

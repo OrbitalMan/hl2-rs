@@ -1,5 +1,31 @@
 # MODLOG
 
+## 2027-01-01 - A map load no longer waits for the light of its extension
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - `bake/draft.rs` (new): a coarse light in 0.6 s (night 1.6 s), of the same steps as the finished one. It is never kept.
+  - `finished.rs` and `bevy/light.rs` (new): the finished light of the map on screen is made beside the game and comes in as
+    another version of the map. Another set, map or quitting stops the bake. `map_ext status` tells how it gets on.
+  - `bake/crew.rs` (new): the parallel work of a bake, on three cores in five beside the game, and how it is called off.
+  - Runs that end by themselves wait for their light as before: `RuntimeExtension::startup` now tells them (core contract,
+    tested there with a fake contributor).
+  - `world_swap/pages.rs`: a page keeps its number if the faces of entities lie on it as before. Faces of the world no
+    longer count: the night's finished light moves some of them, and doors were made anew for it.
+  - Fixed: the record of switched light on a brush entity of the map lay one texel off, past the page at its edge (a crash
+    with the night's draft).
+  - `map_check.py` waits for the finished light before it looks.
+- Why: owner request, D5 of "Found at night"; step 3 of "Map loads never wait for the light bake" (docs/DESIGN.md).
+- Tested how (Apple M1 Pro, macOS): unit tests, each seen to fail with its fault put back. On the owned station, default and
+  night, the whole world with finished light after a draft is equal to that of one bake. Played in a hidden game with a
+  light folder of its own: walking and looking, a lamp and a door switched, a reload and two changes of style during the
+  bake, quitting in it, and pictures of the door and the lamp across the arrival, by day and at night.
+- Result: loads take 2.0 and 3.0 s (8.1 and 14.3 before). The door stays open, the lamp off and a citizen on their way.
+  While light is made one frame in thousands takes over 25 ms. Numbers: docs/performance.md.
+- Still broken or not tested: the frame in which the night's light comes in takes 92 ms. Windows, Linux, machines with
+  fewer cores and a visible window are not tested.
+- Next: edits that show at once, and what the player sees finished first.
+
 ## 2027-01-01 - The map on screen keeps the light it shows
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

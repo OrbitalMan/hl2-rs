@@ -1,8 +1,9 @@
 //! Where the files of a map get their light as it is built, one after another: what they are
 //! known to have, what is kept of an earlier bake, or a new one. It is decided here alone.
 
+use super::crew::Crew;
 use super::inputs;
-use super::keep::{Baked, Cache};
+use super::keep::{Asked, Baked, Cache};
 use super::page::Slot;
 use super::props::Props;
 use super::relight::Before;
@@ -37,22 +38,45 @@ impl Place {
     }
 }
 
+/// What a file gets that has no light yet.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Missing {
+    /// The finished light, which takes as long as it does.
+    #[default]
+    Bake,
+    /// A draft of it, unless the last bake of the file leaves little to do.
+    Draft,
+}
+
 pub(crate) struct Supply<'a> {
     cache: &'a Cache,
     known: &'a Lights,
+    missing: Missing,
+    crew: Crew,
     /// What the files got so far.
     pub(crate) given: Lights,
+    /// One of them got a draft, and so did all after it: the finished light of a file is not to
+    /// be made from the draft of another.
+    pub(crate) drafted: bool,
 }
 
 impl<'a> Supply<'a> {
     /// The files that are `known` to have some light get that one again, whatever they would be
     /// given by now.
-    pub(crate) fn new(cache: &'a Cache, known: &'a Lights) -> Self {
+    pub(crate) fn new(cache: &'a Cache, known: &'a Lights, missing: Missing) -> Self {
         Self {
             cache,
             known,
+            missing,
+            crew: Crew::default(),
             given: Lights::new(),
+            drafted: false,
         }
+    }
+
+    /// With a crew that may be called off.
+    pub(crate) fn of_crew(self, crew: Crew) -> Self {
+        Self { crew, ..self }
     }
 
     /// The light of `slots` and of all else the file of this `name` changes.
@@ -70,10 +94,20 @@ impl<'a> Supply<'a> {
                 return Baked::dark(place);
             }
             let props = Props::new(world, models);
+            let mut work = Work::new(&self.crew, world, (before, slots), &props);
+            if self.drafted {
+                return work.draft(place);
+            }
             let faces = inputs::faces(world, before, &props, slots);
             let keys = (faces, inputs::models(world, before, faces));
-            let mut work = Work::new(world, (before, slots), &props);
-            self.cache.get(name, keys, place, &mut work)
+            let asked = Asked { name, keys, place };
+            let kept = self.cache.kept(&asked);
+            let long = kept.faces.is_none() && !self.cache.knows(name);
+            if long && self.missing == Missing::Draft {
+                self.drafted = true;
+                return work.draft(place);
+            }
+            self.cache.complete(&asked, kept, &mut work)
         });
         self.given.insert(file, baked.clone());
         baked

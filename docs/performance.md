@@ -1,5 +1,34 @@
 # Performance measurements - 2026-10-05
 
+## Map loads that do not wait for their light (2027-01-01)
+
+Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load
+average 7 to 13. `d1_trainstation_02` loaded from `d1_trainstation_01`, from the `map` command to the map's report in
+the console. That is about 0.4 s more than to the end of the load alone, which the tables further down measure.
+
+| Load | No light kept, before (to the end of the load) | No light kept, now | Light kept, now |
+|---|---:|---:|---:|
+| default | 8.1, 8.2 s | 2.02, 1.92 s | 1.31, 1.16 s |
+| night | 14.3, 14.3 s | 3.11, 2.82 s | 1.57, 1.41 s |
+
+The finished light is on screen 15.5 s (default) and 24.8 s (night) after the load. Its step takes 0.25 and 0.51 s beside
+the game and 12 and 44 ms in it.
+
+Frames (`--profile` with a print of each, not in the source) while the player walks, looks, switches a lamp and opens a
+door, then stands until the light is there. Without the bake the median is 4.2 ms.
+
+| Cores that bake | Median, moving | Longest | Over 25 ms | Light after |
+|---|---:|---:|---:|---:|
+| default, all 10 | 12.0 ms | 121 ms | 48 of 395 | 12.8 s |
+| default, 8 | 9.3 ms | 69 ms | 23 of 625 | 13.4 s |
+| default, 6 (in use) | 5.5 ms | 35 ms | 1 of 1,769 | 15.4 s |
+| default, 4 | 4.5 ms | 37 ms | 2 of 2,843 | 19.2 s |
+| night, all 10 | 11.6 ms | 131 ms | 83 of 963 | 20.0 s |
+| night, 6 (in use) | 5.5 ms | 50 ms | 1 of 3,461 | 24.9 s |
+
+One run each. The frame in which the night's light comes in took 92 ms, the default's 35 ms at most. With a reload and two
+changes of style during the bake 35 of 4,055 frames took over 25 ms, the longest 245 ms, all style swaps included.
+
 ## Light of map extensions kept on disk (2027-01-01)
 
 Apple M1 Pro, macOS, release build of the plugin's tests, `d1_trainstation_02` with the station's file, load average 2

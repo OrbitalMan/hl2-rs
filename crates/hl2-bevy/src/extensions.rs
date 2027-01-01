@@ -92,8 +92,9 @@ pub trait RuntimeExtension: Send + Sync + 'static {
         _vfs: &std::sync::Arc<source_assets::vpk::Vfs>,
     ) {
     }
-    /// The stored settings, before the first `level_target`.
-    fn startup(&mut self, _config: &hl2_ui::config::Config) {}
+    /// The stored settings, before the first `level_target`, and whether the run ends by itself
+    /// (a replay, a capture), with nobody to see what comes in late.
+    fn startup(&mut self, _config: &hl2_ui::config::Config, _ends: bool) {}
     fn level_target(&mut self, _map: &str, _background: bool, _widescreen: bool) {}
     fn config_changed(&mut self, _context: &mut Context<'_>, _config: &hl2_ui::config::Config) {}
     fn action(&mut self, _context: &mut Context<'_>, _action: &serde_json::Value) -> bool {
@@ -308,8 +309,11 @@ mod tests {
     #[derive(Default)]
     struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
     impl RuntimeExtension for Recorder {
-        fn startup(&mut self, _config: &hl2_ui::config::Config) {
-            self.0.lock().unwrap().push("startup".into());
+        fn startup(&mut self, _config: &hl2_ui::config::Config, ends: bool) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("startup, ends: {ends}"));
         }
         fn map_changed(&mut self, _simulation: &mut Simulation) {
             self.0.lock().unwrap().push("map_changed".into());
@@ -338,6 +342,29 @@ mod tests {
             .push(Box::new(Recorder(std::sync::Arc::clone(&log))));
         sim.change_map(&modkit_core::World::default(), glam::Vec3::ZERO, true);
         assert_eq!(*log.lock().unwrap(), ["map_changed"]);
+    }
+
+    #[test]
+    fn a_contributor_is_told_whether_the_run_ends_by_itself() {
+        for (args, told) in [
+            (&[][..], "startup, ends: false"),
+            (&["--frames", "90"], "startup, ends: true"),
+        ] {
+            let args = args.iter().map(|arg| (*arg).to_owned());
+            let args = ["--map".to_owned(), "m".to_owned()].into_iter().chain(args);
+            let (options, _) = crate::Options::parse_from(args, Default::default()).unwrap();
+            let target = crate::startup::StartupTarget {
+                game: "hl2".into(),
+                map: "m".into(),
+                background: false,
+            };
+            let log = std::sync::Arc::default();
+            let mut sim = simulation();
+            sim.extensions
+                .push(Box::new(Recorder(std::sync::Arc::clone(&log))));
+            sim.apply_startup_settings(&options, &target);
+            assert_eq!(*log.lock().unwrap(), [told]);
+        }
     }
 
     #[test]

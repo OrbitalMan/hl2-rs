@@ -46,12 +46,14 @@ impl Live {
             return;
         };
         self.swapping = false;
+        let finishing = std::mem::take(&mut self.finishing);
         let states = std::mem::take(&mut self.circuits);
         let mut lines = self.extensions.take_report();
         let refused = outcome.is_err();
         match outcome {
             Ok(swapped) => {
                 self.extensions.on_screen(&map);
+                self.light_waits = true;
                 if let Some(game) = context.gameplay.as_deref_mut() {
                     settle_circuits(game, &states);
                     let doors = DoorLight::of(&game.world, Some(&self.door_light), leaf(game));
@@ -67,8 +69,14 @@ impl Live {
                     Some(own) => swapped.pages.get(own).copied().unwrap_or(page),
                     None => page,
                 };
-                lines.push(summary(&swapped));
+                lines.push(summary(&swapped, finishing));
                 lines.extend(self.follow_records(context, &map, page));
+            }
+            // The light is kept and there at the next load; nothing else would be new.
+            Err(why) if finishing => {
+                lines.push(format!(
+                    "map_ext: the finished light waits for a load: {why}"
+                ));
             }
             Err(why) => lines.push(format!("map_ext: loading the map again: {why}")),
         }
@@ -76,7 +84,7 @@ impl Live {
             return;
         };
         lines.into_iter().for_each(|line| ui.source.log(line));
-        if refused {
+        if refused && !finishing {
             self.reload_in_place(context.simulation, context.gameplay.as_deref(), ui);
         }
     }
@@ -121,7 +129,7 @@ impl Live {
     }
 }
 
-fn summary(swapped: &Swapped) -> String {
+fn summary(swapped: &Swapped, finishing: bool) -> String {
     let [came, went, stayed] = swapped.entities;
     let [back, taken] = swapped.props;
     let changes = [
@@ -144,8 +152,9 @@ fn summary(swapped: &Swapped) -> String {
         true => "nothing differs".to_owned(),
         false => changes.join(", "),
     };
+    let what = if finishing { "finished light" } else { "live" };
     format!(
-        "map_ext: live: {changes}; {stayed} entities kept ({:.0} ms beside the game, {:.1} ms in it)",
+        "map_ext: {what}: {changes}; {stayed} entities kept ({:.0} ms beside the game, {:.1} ms in it)",
         swapped.worker_ms, swapped.install_ms
     )
 }
@@ -156,14 +165,17 @@ mod tests {
 
     #[test]
     fn a_swap_is_reported_by_what_it_changed() {
-        let nothing = summary(&Swapped::default());
+        let nothing = summary(&Swapped::default(), false);
         assert!(nothing.contains("nothing differs"), "{nothing}");
-        let some = summary(&Swapped {
-            surfaces: 12,
-            entities: [2, 0, 5],
-            reflections: 1,
-            ..Default::default()
-        });
+        let some = summary(
+            &Swapped {
+                surfaces: 12,
+                entities: [2, 0, 5],
+                reflections: 1,
+                ..Default::default()
+            },
+            false,
+        );
         let expected =
             "live: 12 surfaces changed, 2 entities added, 1 reflections changed; 5 entities kept";
         assert!(some.contains(expected), "{some}");

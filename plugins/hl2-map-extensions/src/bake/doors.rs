@@ -6,7 +6,7 @@
 use super::inputs::Sum;
 use super::layers::{Circuit, Key, Parts};
 use super::page::{Normals, Texel};
-use super::{Gather, Handed, Lit, SETTLED, Weights, add, in_parallel, level};
+use super::{Gather, Handed, Lit, SETTLED, Weights, add, level};
 use crate::circuits;
 use glam::Vec3;
 use modkit_core::{Entity, World};
@@ -431,7 +431,7 @@ impl Gather<'_> {
             scale: [1. / self.looks.len() as f32; 4],
         };
         let texels = new.behind(open);
-        let enters = in_parallel(&texels, |&n| {
+        let enters = self.crew.each(&texels, |&n| {
             let n = n as usize;
             self.enters(&new.lit[n], &up, (&parts, open, of))[0] * new.takes(n)
         });
@@ -460,7 +460,7 @@ impl Gather<'_> {
         let all: Vec<(usize, &Vec3)> = first.iter().enumerate().collect();
         let mut light = first.clone();
         for _ in 0..BOUNCES {
-            let next = in_parallel(&all, |&(n, first)| *first + gets(n, &light));
+            let next = self.crew.each(&all, |&(n, first)| *first + gets(n, &light));
             let changes = next.iter().zip(&light);
             let changes = changes.map(|(a, b)| (*a - *b).abs().max_element());
             let most = changes.fold(0., f32::max);
@@ -738,7 +738,7 @@ impl Gather<'_> {
         if leaf_texels.is_empty() {
             return;
         }
-        let updates = in_parallel(&leaf_texels, |&(idx, n, i, j, leaf_idx)| {
+        let updates = self.crew.each(&leaf_texels, |&(idx, n, i, j, leaf_idx)| {
             let deltas = self.open_leaf_deltas(
                 &leaves[leaf_idx],
                 &self.slots[n],

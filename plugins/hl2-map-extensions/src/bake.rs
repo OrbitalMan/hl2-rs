@@ -3,8 +3,10 @@
 //! world, and what every lit face hands on, the map's own with the light it was compiled with.
 
 mod again;
+mod crew;
 mod cull;
 mod doors;
+mod draft;
 mod handed;
 mod inputs;
 mod keep;
@@ -26,6 +28,8 @@ mod volumes;
 mod work;
 
 use again::Trail;
+pub(crate) use crew::Crew;
+use crew::in_parallel;
 use doors::{Open, Solved};
 use glam::{Vec2, Vec3};
 pub(crate) use keep::Cache;
@@ -41,7 +45,7 @@ pub(crate) use scene::CASTS;
 use scene::{Glow, Scene, Seen};
 use std::sync::Arc;
 pub(crate) use store::{Known, Name};
-pub(crate) use supply::{Lights, Supply};
+pub(crate) use supply::{Lights, Missing, Supply};
 
 /// Looks from each texel into the half space before it.
 const LOOKS: usize = 256;
@@ -123,32 +127,6 @@ fn lit_by_itself(e: &modkit_core::Entity) -> bool {
         && e.get("lightingorigin").is_none()
 }
 
-/// Runs `work` on every item on all cores; the results keep the items' order.
-fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let chunk = items.len().div_ceil(cores * 128).max(1);
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut parts = std::thread::scope(|scope| {
-        let worker = || {
-            let mut done = Vec::new();
-            loop {
-                let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(part) = items.chunks(chunk).nth(n) else {
-                    return done;
-                };
-                done.push((n, part.iter().map(&work).collect::<Vec<R>>()));
-            }
-        };
-        let workers: Vec<_> = (0..cores).map(|_| scope.spawn(worker)).collect();
-        let done = workers
-            .into_iter()
-            .flat_map(|w| w.join().expect("a light worker"));
-        done.collect::<Vec<_>>()
-    });
-    parts.sort_by_key(|(n, _)| *n);
-    parts.into_iter().flat_map(|(_, part)| part).collect()
-}
-
 /// Evenly spread directions about +z, as many toward it as light counts there: every texel
 /// looks the same ways, so that neighbours agree.
 fn looks(count: usize) -> Vec<Vec3> {
@@ -162,6 +140,7 @@ fn looks(count: usize) -> Vec<Vec3> {
 }
 
 struct Gather<'a> {
+    crew: &'a Crew,
     scene: Scene<'a>,
     slots: &'a [Slot],
     lights: Vec<Light>,
@@ -181,6 +160,7 @@ impl<'a> Gather<'a> {
     fn before(&self, scene: Scene<'a>) -> Self {
         let old = |lights: &[Light]| lights.iter().filter(|l| !l.added).cloned().collect();
         Self {
+            crew: self.crew,
             scene,
             slots: self.slots,
             lights: old(&self.lights),
@@ -295,7 +275,7 @@ impl Gather<'_> {
     fn more(&self, world: &World, before: &Before, solved: &Solved) -> keep::Cubes {
         let own = world.model_ambient.range(..before.count.1);
         let own: Vec<usize> = own.map(|(i, _)| *i).collect();
-        let lit = in_parallel(&own, |&i| {
+        let lit = self.crew.each(&own, |&i| {
             let (light, _) = self.model(&world.entities[i], (&[], solved, &[]))?;
             let handed = self.handed_to(self.clear_of(world.entities[i].origin())?);
             Some((i, std::array::from_fn(|k| light.cube[k] + handed[k])))
@@ -499,7 +479,7 @@ impl Gather<'_> {
         bounced: &[Circuit],
     ) -> Vec<Parts> {
         let all: Vec<_> = lit.iter().zip(texels).collect();
-        in_parallel(&all, |(lit, (n, ..))| {
+        self.crew.each(&all, |(lit, (n, ..))| {
             self.layers_of(lit, &self.slots[*n as usize].normals, solved, bounced)
         })
     }
@@ -668,7 +648,7 @@ fn settle(lit: &[Lit], shines: &[Option<f32>], gather: &Gather) -> Vec<Vec3> {
             let falls = t.settled[0] + handed.sum::<Vec3>() / looks;
             scene::shown(falls, **own)
         };
-        let next = in_parallel(&all, pass);
+        let next = gather.crew.each(&all, pass);
         let change = next
             .iter()
             .zip(&light)

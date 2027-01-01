@@ -2,6 +2,7 @@
 //! player's eye: `brush`) and makes the running map what the changed set makes of it (`swap`).
 
 mod brush;
+mod light;
 mod placed;
 mod swap;
 mod template;
@@ -31,6 +32,8 @@ pub fn runtime(extensions: Arc<MapExtensions>) -> Box<dyn RuntimeExtension> {
         grid: 1.,
         changed_while_loading: false,
         swapping: false,
+        light_waits: false,
+        finishing: false,
         restore: false,
         queued: VecDeque::new(),
         vfs: None,
@@ -59,6 +62,10 @@ struct Live {
     changed_while_loading: bool,
     /// The running map is being changed to match the set.
     swapping: bool,
+    /// The map on screen may show a draft of its light.
+    light_waits: bool,
+    /// The change under way is the finished light alone.
+    finishing: bool,
     /// The next change also brings back what was broken or killed in play (`reload`).
     restore: bool,
     /// Commands that came while a map loaded or changed, run one a frame after it.
@@ -78,7 +85,11 @@ struct Live {
 }
 
 impl RuntimeExtension for Live {
-    fn startup(&mut self, config: &hl2_ui::config::Config) {
+    fn startup(&mut self, config: &hl2_ui::config::Config, ends: bool) {
+        // What a run that ends by itself shows is to be the same each time.
+        if !ends {
+            self.extensions.draft_light();
+        }
         if auto_load(config)
             && let Err(error) = self.extensions.enable_defaults()
         {
@@ -104,6 +115,7 @@ impl RuntimeExtension for Live {
         self.restore_placed(context);
         self.finish_swap(context);
         self.run_queued(context);
+        self.finish_light(context);
         self.tell_templates(context);
         if let Some(game) = context.gameplay.as_deref_mut() {
             self.open_light(game);
@@ -116,7 +128,8 @@ impl RuntimeExtension for Live {
         let check = move |material: &str| brush::check_swatch(&content, material);
         self.extensions.check_materials_with(Arc::new(check));
         self.placed.map_installed();
-        self.swapping = false;
+        (self.swapping, self.finishing) = (false, false);
+        self.light_waits = true;
         self.restore = false;
         self.extensions.on_screen(&game.world.name);
         self.extensions.check_styles();
@@ -372,7 +385,7 @@ mod tests {
         assert!(!auto_load(&config));
 
         let off = Arc::new(MapExtensions::unloaded().unwrap());
-        runtime(off.clone()).startup(&config);
+        runtime(off.clone()).startup(&config, false);
         assert!(off.status().contains("no map files"));
 
         config.extensions.set_bool(AUTO_LOAD, true);
@@ -382,7 +395,7 @@ mod tests {
 
         let on = Arc::new(MapExtensions::unloaded().unwrap());
         let mut live = runtime(on.clone());
-        live.startup(&loaded);
+        live.startup(&loaded, false);
         assert!(!on.status().contains("no map files"));
         // The state of a run tells the files in use.
         let report = live.report().unwrap();

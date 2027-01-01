@@ -186,6 +186,7 @@ mod tests {
             let shape = super::super::scene::Shape::of(&world);
             let (lights, sky) = super::super::lights::all(&world, 0);
             let gather = Gather {
+                crew: &Default::default(),
                 gives: Vec::new(),
                 anew: Default::default(),
                 scene: super::super::Scene::new(&world, (&shape, &props), &[]),

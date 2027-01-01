@@ -7189,8 +7189,9 @@ beside the game.
 1. **A swap of light alone disturbs nothing** (host, `world_swap`).
    - Baked light is no part of an added entity's content: one that only got other light stays as it
      is in play and gets it.
-   - A page of the same size whose faces lie on it as before keeps its number, and its light is
-     replaced in place (`world_swap/pages.rs`).
+   - A page of the same size on which the faces of entities lie as before keeps its number, and its
+     light is replaced in place (`world_swap/pages.rs`). Faces of the world do not count: the
+     finished light of a style moves some of them to other pages.
    - The light samples and the light of the map's own models follow whenever they differ, and keep the
      light styles' present values. Walk links that are the same are not set again.
    - In the plugin, changed map faces start on a page of their own, and layers of light through doors
@@ -7204,11 +7205,11 @@ beside the game.
      (`bake/draft.rs`) has direct light as finished, 32 looks of an even set of its own, circuits'
      light with its bounce, closed doors as walls, and on map faces only what added steady lamps
      bring. It never reaches the cache, and no finished light is made from it.
-   - `bake::Crew` runs the parallel work: how its threads are set up, and whether the work is still
-     wanted. Unwanted work unwinds to the job, so nothing behind it can be kept.
-   - `baker.rs` bakes the files of the map on screen on the bare world that the load kept. Only what
+   - `bake::Crew` runs the parallel work on all cores, beside the game on three in five, until it is
+     called off. That unwinds to the job, so nothing behind it can be kept.
+   - `finished.rs` bakes the files of the map on screen on the bare world that the load kept. Only what
      is on screen decides: a job for other files is dropped and the next one starts.
-   - Taken in on the main thread with no load or swap under way: the counter goes up, the finished
+   - Taken in on the main thread (`bevy/light.rs`) with no load or swap under way: the counter goes up, the finished
      light is handed over, `swap_world` runs. A refused step says so once and never loads the map.
    - Runs that end by themselves (`RuntimeExtension::startup` tells) wait for their light as
      before, and so does a file with a last bake in memory. Behind the menu the light goes to the
@@ -7217,5 +7218,6 @@ beside the game.
 A style whose light is all made from nothing fits in: `draft` and `Bakes` are all that differ between
 lights, and the step that takes finished light in does not ask how much of the map it covers.
 
-**Stop:** with a frame over 125 ms while light is made, the crew leaves two cores free.
+**Cores:** with all ten busy the longest frame was 131 ms and 48 took over 25 ms; with six it was
+35 ms and one did, and the light came 2.6 s later.
 **Not in this step:** edits that show at once, and what the player sees first.

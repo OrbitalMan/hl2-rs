@@ -3,7 +3,7 @@
 
 use super::doors::{Numbers, Solved};
 use super::layers::Circuit;
-use super::{Gather, in_parallel, layers};
+use super::{Gather, layers};
 use glam::Vec3;
 use modkit_core::world_extension::{AmbientVolume, ModelAmbient};
 
@@ -23,7 +23,9 @@ impl Gather<'_> {
         let all = volumes.iter().enumerate();
         let all = all.flat_map(|(n, volume)| places(volume).into_iter().map(move |p| (n, p)));
         let all: Vec<(usize, Vec3)> = all.collect();
-        let lit = in_parallel(&all, |&(_, place)| self.ambient(place, from));
+        let lit = self
+            .crew
+            .each(&all, |&(_, place)| self.ambient(place, from));
         let mut samples = vec![Vec::new(); volumes.len()];
         for ((n, place), lit) in all.into_iter().zip(lit) {
             let Some((cube, layers)) = lit else {

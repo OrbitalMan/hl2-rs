@@ -1,6 +1,7 @@
 //! Which faces of the map are lit again, and which keep what the last bake of the file gave them
 //! (`again`).
 
+use super::super::Gather;
 use super::super::again::{Candidate, Known, Record, Runs, Shown, Since, Stays, Trail};
 use super::super::doors::{Numbers, Solved};
 use super::super::keep::Faces;
@@ -10,7 +11,6 @@ use super::super::page::Texel;
 use super::super::props::Props;
 use super::super::scene::{Changed, Scene, Shape};
 use super::super::things::Things;
-use super::super::{Gather, in_parallel};
 use super::{Before, Causes, Face, Now, Patch, Relight, SHOWS, faces};
 use crate::geometry::Aabb;
 use glam::Vec3;
@@ -160,7 +160,7 @@ impl<'a> Relight<'a> {
         let keys: BTreeMap<u16, Key> = keys.collect();
         let steady = |layer: &Layer| keys.get(&layer.style).is_some_and(|key| key.of == 0);
         let passed = |face: &Face| face.layers.iter().any(steady);
-        let mut all = in_parallel(faces, |face| {
+        let mut all = self.gather.crew.each(faces, |face| {
             let (place, sum) = (&face.extent(), face.sum(self.world, &keys));
             let stays = since.and_then(|since| {
                 let mut lights = self.gather.lights_at(place);
@@ -181,7 +181,7 @@ impl<'a> Relight<'a> {
         let texels = (0..faces.len()).filter(|f| lamps(*f).is_some_and(|l| !l.is_empty()));
         let texels = texels.flat_map(|f| faces[f].numbers().map(move |n| (f, n as usize)));
         let texels: Vec<(usize, usize)> = texels.collect();
-        let lit = in_parallel(&texels, |&(f, n)| {
+        let lit = self.gather.crew.each(&texels, |&(f, n)| {
             self.shone((&faces[f], n), lamps(f).expect("kept"))
         });
         let mut lit = &lit[..];
@@ -226,7 +226,7 @@ impl<'a> Relight<'a> {
         trails: &[Trail],
     ) -> (BTreeMap<usize, Patch>, Vec<Option<Runs>>) {
         let all: Vec<_> = faces.iter().zip(kept).zip(trails).collect();
-        let causes = in_parallel(&all, |((face, kept), trail)| {
+        let causes = self.gather.crew.each(&all, |((face, kept), trail)| {
             let whole = kept.stays.as_ref().is_some_and(|(_, lit)| lit.is_none());
             let causes = (!whole && !face.compiled).then(|| self.causes(face, trail));
             causes.filter(|causes| kept.stays.is_some() || causes.any())
@@ -240,7 +240,7 @@ impl<'a> Relight<'a> {
                 own.map(move |n| (f as u32, n))
             })
             .collect();
-        let now = in_parallel(&texels, |&(f, n)| {
+        let now = self.gather.crew.each(&texels, |&(f, n)| {
             let f = f as usize;
             let causes: &Causes = causes[f].as_ref().expect("looked for");
             self.texel((&faces[f], causes), n as usize)

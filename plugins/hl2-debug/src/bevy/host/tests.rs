@@ -579,7 +579,7 @@ fn the_saved_artwork_choice_does_not_count_as_a_change_at_startup() {
         .video
         .extensions
         .set_bool(crate::standard_background::SETTING, true);
-    state.startup(&config);
+    state.startup(&config, false);
     state.background_debug.fov = Some(65.);
     state.config_changed(
         &mut Context {

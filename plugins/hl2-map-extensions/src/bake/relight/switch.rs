@@ -8,7 +8,7 @@ use super::super::doors::{Numbers, Open, Solved};
 use super::super::layers::{self, Key, Layer, Parts};
 use super::super::lights::Light;
 use super::super::page::{Normals, Texel};
-use super::super::{Counts, Gather, in_parallel};
+use super::super::{Counts, Gather};
 use super::{Changed, FAR, Face, Patch, REACH, Relight, switched};
 use crate::circuits::FIRST_STYLE;
 use crate::geometry::Aabb;
@@ -53,7 +53,7 @@ impl Relight<'_> {
         let all: Vec<_> = all
             .filter_map(|(n, (face, t))| Some((n, face, (*t)?)))
             .collect();
-        let again = in_parallel(&all, |&(n, face, trail)| {
+        let again = self.gather.crew.each(&all, |&(n, face, trail)| {
             let place = face.extent();
             let mut lamps = self.gather.switched_at(&place);
             let hidden = |light: &Light| self.gather.hidden(light, &place);
@@ -80,7 +80,7 @@ impl Relight<'_> {
             .flat_map(|a| faces[a.face].numbers().map(move |n| (a, n)))
             .collect();
         let was = self.solved.without_new();
-        let found = in_parallel(&texels, |&(again, n)| {
+        let found = self.gather.crew.each(&texels, |&(again, n)| {
             let face = &faces[again.face];
             let had = face.layers.iter().any(|l| steady.contains_key(&l.style));
             let light = patches.get(&again.face).map(|p| p.light.0[n as usize]);

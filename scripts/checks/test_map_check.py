@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 SKILL = REPO / ".agents" / "skills" / "hl2-map-ext"
@@ -33,6 +34,14 @@ class MapCheckTests(unittest.TestCase):
                 for storey in building.get("storeys", []):
                     for room in storey["rooms"]:
                         map_check.place_view(data, room["room_id"])
+
+    def test_places_are_looked_at_in_finished_light(self):
+        said = ["light: a draft, the finished one is under way"] * 2 + ["light: finished"]
+        game = map_check.Game(Path("nowhere"))
+        game.send = lambda line: said.pop(0)
+        with mock.patch.object(map_check.time, "sleep"):
+            game.lit()
+        self.assertEqual(said, [])
 
     def test_an_opening_is_seen_from_the_street_on_every_side(self):
         # The middle of the opening is 110 along the wall, to the right as seen from the street.

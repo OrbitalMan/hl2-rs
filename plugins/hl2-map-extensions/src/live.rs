@@ -3,7 +3,8 @@
 //! map file pushed as JSON. Automatic loading is off by default.
 //! A set that fails to parse or check is reported and the previous one kept.
 
-use crate::bake::{Cache, Lights, Supply};
+use crate::bake::{Cache, Missing, Supply};
+use crate::finished::{Later, Light};
 use crate::format::MapExtension;
 use crate::styles::{self, DEFAULT};
 #[cfg(feature = "bevy")]
@@ -27,13 +28,13 @@ pub(crate) const MAX_FILE_BYTES: u64 = 1 << 20;
 /// A map the extensions built, and the set it shows with its live edits.
 #[derive(Clone)]
 pub(crate) struct Shown {
-    name: (String, String),
+    pub(crate) name: (String, String),
     pub(crate) library: Arc<Library>,
-    light: BTreeMap<u32, Vec<Lit>>,
+    lifted: BTreeMap<u32, Vec<Lit>>,
     faint: usize,
     bakes: Arc<Cache>,
     /// The light that is on screen: built again, the map has that one.
-    lights: Lights,
+    pub(crate) light: Light,
     /// What the console was told of it.
     told: Vec<String>,
     /// The brushes that the style in use added or changed.
@@ -50,13 +51,13 @@ impl WorldExtension for Shown {
         ID
     }
     fn extend(&self, game: &str, map: &str, world: &mut World, models: &dyn ModelShapes) -> usize {
-        let mut supply = Supply::new(&self.bakes, &self.lights);
+        let mut supply = Supply::new(&self.bakes, &self.light.lights, Missing::Bake);
         self.library
             .apply((game, map), world, (&mut supply, models))
             .edits
     }
     fn fingerprint(&self, game: &str, map: &str) -> Option<u64> {
-        Some(self.library.fingerprint(game, map))
+        Some(self.light.version(self.library.fingerprint(game, map)))
     }
 }
 
@@ -94,6 +95,8 @@ pub struct State {
     pub(crate) before: Option<crate::borrowed::Before>,
     /// Changes made to `edits` files, newest last, for `undo`.
     pub(crate) history: Vec<crate::edits::Step>,
+    /// The finished light of maps that start with a draft.
+    pub(crate) later: Later,
 }
 
 impl State {
@@ -115,6 +118,7 @@ impl State {
             pushed: BTreeSet::new(),
             before: None,
             history: Vec::new(),
+            later: Later::default(),
         }
     }
 }
@@ -198,12 +202,12 @@ impl MapExtensions {
         &self,
         (game, map): (&str, &str),
         library: Arc<Library>,
-        (applied, lights): (Applied, Lights),
+        (applied, light): (Applied, Light),
     ) {
         let Applied {
             edits,
             problems,
-            light,
+            light: lifted,
             faint,
             #[cfg(feature = "bevy")]
             styled,
@@ -216,19 +220,21 @@ impl MapExtensions {
         told.extend(problems);
         let mut state = self.state();
         let name = (game.to_owned(), map.to_owned());
-        state.light = light.clone();
+        state.light = lifted.clone();
         state.faint = faint;
         state.last = Some(name.clone());
         state.built.retain(|built| built.name != name);
-        state.report.extend(told.iter().cloned());
+        if !light.finishes {
+            state.report.extend(told.iter().cloned());
+        }
         state.built.push(Shown {
             name,
             told,
             library,
-            light,
+            lifted,
             faint,
             bakes: self.bakes.clone(),
-            lights,
+            light,
             #[cfg(feature = "bevy")]
             styled: Arc::new(styled),
         });
@@ -255,7 +261,7 @@ impl MapExtensions {
         let mut built = built.filter(|b| b.name.1.eq_ignore_ascii_case(map));
         state.shown = built.next();
         if let Some(shown) = state.shown.clone() {
-            (state.last, state.light) = (Some(shown.name), shown.light);
+            (state.last, state.light) = (Some(shown.name), shown.lifted);
         }
     }
 
@@ -509,8 +515,10 @@ impl MapExtensions {
             format!("\nlight kept on disk: {files} files, {mb:.1} MB")
         });
         let kept = kept.unwrap_or_default();
+        let light = state.light_status();
+        let light = light.map(|line| format!("\n{line}")).unwrap_or_default();
         format!(
-            "map_ext: {descriptors} descriptors, {maps} map files ({files}); source: {source}{style}{faint}{kept}"
+            "map_ext: {descriptors} descriptors, {maps} map files ({files}); source: {source}{style}{faint}{light}{kept}"
         )
     }
 }

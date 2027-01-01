@@ -513,7 +513,7 @@ fn the_brushes_of_a_style_are_told_from_the_others() {
     ] {
         let library = styled(styles.clone(), used).unwrap();
         let (bakes, none) = Default::default();
-        let mut supply = crate::bake::Supply::new(&bakes, &none);
+        let mut supply = crate::bake::Supply::new(&bakes, &none, Default::default());
         let on = ("hl2", "m");
         let applied = library.apply(on, &mut installed(), (&mut supply, &NO_MODELS));
         assert_eq!(

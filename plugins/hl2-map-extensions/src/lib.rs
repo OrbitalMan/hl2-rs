@@ -26,6 +26,7 @@ mod compose;
 mod contents;
 mod edits;
 mod effects;
+pub mod finished;
 mod fixtures;
 pub mod format;
 mod habits;
@@ -505,16 +506,17 @@ impl WorldExtension for MapExtensions {
     }
     fn extend(&self, game: &str, map: &str, world: &mut World, models: &dyn ModelShapes) -> usize {
         let library = self.current();
-        let none = bake::Lights::new();
-        let mut supply = bake::Supply::new(&self.bakes, &none);
+        let ahead = self.ahead(&library, (game, map), world);
+        let mut supply = ahead.supply(&self.bakes);
         let applied = library.apply((game, map), world, (&mut supply, models));
+        let light = (supply.given, supply.drafted);
         let edits = applied.edits;
         library.tidy_light((game, map), &self.bakes);
-        self.note_edits((game, map), library, (applied, supply.given));
+        self.note_edits((game, map), library, (applied, ahead.light(light)));
         edits
     }
     fn fingerprint(&self, game: &str, map: &str) -> Option<u64> {
-        Some(self.current().fingerprint(game, map))
+        Some(self.version(&self.current(), (game, map)))
     }
     fn stays(&self, _game: &str, _map: &str) {
         self.note_same();

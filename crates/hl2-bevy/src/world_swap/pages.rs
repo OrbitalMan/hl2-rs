@@ -7,7 +7,7 @@ use anyhow::{Result, bail};
 use bevy::prelude::{Assets, Image};
 use modkit_core::lighting::LightingData;
 use modkit_core::world_extension::ModelAmbient;
-use modkit_core::{Lightmap, Surface, World};
+use modkit_core::{Lightmap, World};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
@@ -37,39 +37,35 @@ pub(super) fn changed_pages(old: &World, new: &World, base: usize) -> ChangedPag
     changed.map(|i| (i, new.lightmaps[i].clone())).collect()
 }
 
-/// What lies on each page from `base` on, whatever its light: the page's size and its triangles
-/// with their places on it, in any order.
-fn layouts(version: &Version, base: usize) -> BTreeMap<usize, (u16, u16, bool, u64)> {
-    let world = &version.world;
-    let mut faces = BTreeMap::<usize, u64>::new();
-    let mut lay = |surface: &Surface| {
-        let Some(page) = surface.lightmap.filter(|page| *page >= base) else {
-            return;
+/// What a page past the map's own must have for another to take its number: its size, and the faces
+/// of entities where they lie on it. An entity whose face got another number would be another one
+/// and come anew; the faces of the world are replaced without anyone noticing.
+type Layout = (u16, u16, bool, u64);
+
+/// The layouts of all pages from `base` on.
+fn layouts(version: &Version, base: usize) -> Vec<Layout> {
+    let pages = &version.world.lightmaps[base..];
+    let sizes = pages
+        .iter()
+        .map(|p| (p.width, p.height, p.bump.is_some(), 0));
+    let mut layouts: Vec<Layout> = sizes.collect();
+    let models = version.entities.iter().filter_map(|e| e.brush.as_ref());
+    for surface in models.flat_map(|m| &m.surfaces) {
+        let page = surface.lightmap.and_then(|page| page.checked_sub(base));
+        let Some((.., sum)) = page.and_then(|page| layouts.get_mut(page)) else {
+            continue;
         };
-        let sum = faces.entry(page).or_default();
         for triangle in surface.indices.as_chunks::<3>().0 {
             let mut one = DefaultHasher::new();
             for v in triangle.map(|i| &surface.vertices[i as usize]) {
                 v.position.to_array().map(f32::to_bits).hash(&mut one);
                 v.light_uv.to_array().map(f32::to_bits).hash(&mut one);
             }
+            // In any order.
             *sum = sum.wrapping_add(one.finish());
         }
-    };
-    world
-        .surfaces
-        .iter()
-        .chain(&world.overlays)
-        .for_each(&mut lay);
-    version.layered.iter().for_each(|(s, _)| lay(s));
-    let models = version.entities.iter().filter_map(|e| e.brush.as_ref());
-    models.flat_map(|m| &m.surfaces).for_each(&mut lay);
-    let of = |(page, sum): (usize, u64)| {
-        let light = &world.lightmaps[page];
-        let bumps = light.bump.is_some();
-        (page, (light.width, light.height, bumps, sum))
-    };
-    faces.into_iter().map(of).collect()
+    }
+    layouts
 }
 
 /// The pages of both versions past the map's own, in the live map's numbers.
@@ -100,23 +96,22 @@ pub(super) fn number_pages(
     let same: Vec<Option<usize>> = (base..base + count).map(same).collect();
     let mut relit = Vec::new();
     let mut added = Vec::new();
-    // Of the pages that go, those whose faces a new page has.
-    let mut free = HashMap::new();
+    // The pages that go, the first last.
+    let mut free = HashMap::<Layout, Vec<usize>>::new();
+    let mut wanted = Vec::new();
     if same.iter().any(Option::is_none) {
-        let gone = layouts(old, base).into_iter().rev();
-        let gone = gone.filter(|(page, _)| !same.contains(&Some(page - base)));
-        free.extend(gone.map(|(page, lies)| (lies, old_pages[page - base])));
+        let gone = layouts(old, base).into_iter().enumerate().rev();
+        for (i, layout) in gone.filter(|(i, _)| !same.contains(&Some(*i))) {
+            free.entry(layout).or_default().push(old_pages[i]);
+        }
+        wanted = layouts(new, base);
     }
-    let lies = match free.is_empty() {
-        true => BTreeMap::new(),
-        false => layouts(new, base),
-    };
     let pages = same.iter().zip(base..).map(|(same, page)| {
         if let Some(same) = same {
             return old_pages[*same];
         }
         let light = new.world.lightmaps[page].clone();
-        if let Some(live) = lies.get(&page).and_then(|lies| free.remove(lies)) {
+        if let Some(live) = free.get_mut(&wanted[page - base]).and_then(Vec::pop) {
             relit.push((live, light));
             return live;
         }
@@ -194,8 +189,9 @@ pub(super) fn relight(
 
 #[cfg(test)]
 mod tests {
+    use super::super::entities::Added;
     use super::*;
-    use modkit_core::{StyledLightmap, Vertex};
+    use modkit_core::{BrushModel, StyledLightmap, Surface, Vertex};
 
     fn page(texel: u16) -> Arc<Lightmap> {
         Arc::new(Lightmap {
@@ -243,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_whose_switched_light_alone_changes_is_a_new_one() {
+    fn a_page_whose_switched_light_alone_changes_takes_it() {
         let lit = |page: usize, light: f32| StyledLightmap {
             page,
             styles: vec![(0, vec![[1.; 3]]), (64, vec![[light; 3]])],
@@ -255,41 +251,67 @@ mod tests {
         // The same light in another order, one of them switched otherwise.
         let new = version(&[0, 2, 1], vec![lit(1, 1.), lit(2, 0.5)]);
         let numbered = number_pages((&old, &new), live()).unwrap();
-        assert_eq!((numbered.old, numbered.new), (vec![5, 7], vec![7, 9]));
-        assert_eq!((numbered.added.len(), numbered.relit.len()), (1, 0));
+        assert_eq!((numbered.old, numbered.new), (vec![5, 7], vec![7, 5]));
+        let relit = |numbered: &[(usize, Arc<Lightmap>)]| {
+            let relit = numbered.iter().map(|(at, _)| *at);
+            relit.collect::<Vec<_>>()
+        };
+        assert_eq!((numbered.added.len(), relit(&numbered.relit)), (0, vec![5]));
         let plain = version(&[0, 2, 1], vec![lit(1, 1.)]);
-        assert_eq!(number_pages((&old, &plain), live()).unwrap().new, [7, 9]);
+        let numbered = number_pages((&old, &plain), live()).unwrap();
+        assert_eq!(
+            (numbered.new, relit(&numbered.relit)),
+            (vec![7, 5], vec![5])
+        );
         assert!(number_pages((&old, &new), (None, 1, 9)).is_err());
     }
 
-    /// New light where the faces lie as they did is no reason to make them anew; the light of
-    /// other faces, or of a page of another size, is.
+    /// New light is no reason to make an entity anew whose faces lie as they did; other faces on
+    /// its page, or a page of another size, are.
     #[test]
-    fn a_page_with_the_same_faces_keeps_its_number_and_takes_the_light() {
+    fn a_page_with_the_same_faces_of_entities_keeps_its_number_and_takes_the_light() {
         let with = |pages: &[u16], faces: &[(usize, f32)]| {
             let mut version = version(pages, Vec::new());
-            let faces = faces.iter().map(|(page, at)| face(*page, *at));
-            version.world.surfaces = faces.collect();
+            let door = |(page, at): &(usize, f32)| Added {
+                brush: Some(BrushModel {
+                    surfaces: vec![face(*page, *at)],
+                    ..BrushModel::default()
+                }),
+                entity: modkit_core::Entity {
+                    properties: Vec::new(),
+                },
+                background: false,
+                instance: None,
+                ambient: None,
+            };
+            version.entities = faces.iter().map(door).collect();
             version
         };
         let old = with(&[0, 1, 2], &[(1, 0.1), (1, 0.2), (2, 0.3)]);
-        let live = || (Some(vec![5, 7]), 1, 9);
-        let number = |new: &Version| {
-            let numbered = number_pages((&old, new), live()).unwrap();
+        let number = |old: &Version, new: &Version| {
+            let numbered = number_pages((old, new), (Some(vec![5, 7]), 1, 9)).unwrap();
             let relit = numbered.relit.iter().map(|(at, page)| (*at, page.rgba[0]));
             (numbered.new, relit.collect::<Vec<_>>())
         };
         // The faces of both, in another order.
-        let relit = with(&[0, 8, 9], &[(1, 0.3), (2, 0.2), (2, 0.1)]);
-        assert_eq!(number(&relit), (vec![7, 5], vec![(7, 8), (5, 9)]));
+        let mut relit = with(&[0, 8, 9], &[(1, 0.3), (2, 0.2), (2, 0.1)]);
+        let both = (vec![7, 5], vec![(7, 8), (5, 9)]);
+        assert_eq!(number(&old, &relit), both);
+        // A wall that comes to a page makes no difference.
+        relit.world.surfaces.push(face(2, 0.9));
+        assert_eq!(number(&old, &relit), both);
         let moved = with(&[0, 8, 2], &[(1, 0.1), (1, 0.25), (2, 0.3)]);
-        assert_eq!(number(&moved), (vec![9, 7], vec![]));
+        assert_eq!(number(&old, &moved), (vec![9, 7], vec![]));
         let mut wider = with(&[0, 8, 2], &[(1, 0.1), (1, 0.2), (2, 0.3)]);
         Arc::make_mut(&mut wider.world.lightmaps[1]).width = 2;
-        assert_eq!(number(&wider), (vec![9, 7], vec![]));
+        assert_eq!(number(&old, &wider), (vec![9, 7], vec![]));
         // Two with the same faces: one place can be given once.
         let twice = with(&[0, 8, 9], &[(1, 0.3), (2, 0.3)]);
-        assert_eq!(number(&twice), (vec![7, 9], vec![(7, 8)]));
+        assert_eq!(number(&old, &twice), (vec![7, 9], vec![(7, 8)]));
+        // Pages of walls alone take each other's in their order.
+        let walls = [with(&[0, 1, 2], &[]), with(&[0, 8, 9], &[])];
+        let in_order = (vec![5, 7], vec![(5, 8), (7, 9)]);
+        assert_eq!(number(&walls[0], &walls[1]), in_order);
     }
 
     /// Light of samples or of the map's own models alone is enough to be taken.

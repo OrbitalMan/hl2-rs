@@ -199,7 +199,9 @@ impl Patch {
             self.texels,
             &self.light.0,
         );
-        if let Some(styled) = self.styled((self.page, self.from)) {
+        // Its corner is that of the border around its texels.
+        let corner = (self.from.0 - 1, self.from.1 - 1);
+        if let Some(styled) = self.styled((self.page, corner)) {
             let apart = |a: usize, w: usize, b: usize, x: usize| a + w <= b || b + x <= a;
             world.lightmap_styles.retain(|s| {
                 s.page != self.page
@@ -757,7 +759,9 @@ impl Relight<'_> {
 }
 
 mod anew;
+mod lamps;
 mod switch;
 pub(super) use anew::changed;
+pub(super) use lamps::lamps;
 #[cfg(test)]
 mod tests;

@@ -2,7 +2,7 @@
 //! samples: what stands in the shade of a lamp, or has its middle inside a wall, has only that.
 
 use super::keep::Cubes;
-use super::{Gather, Light, in_parallel, shine};
+use super::{Gather, Light, shine};
 use crate::geometry::Aabb;
 use glam::Vec3;
 use modkit_core::World;
@@ -50,7 +50,7 @@ impl Gather<'_> {
         }
         let (had, others) = last.unzip();
         let had: BTreeMap<usize, [Vec3; 6]> = had.into_iter().flatten().copied().collect();
-        let lit = in_parallel(&all, |&(i, p)| {
+        let lit = self.crew.each(&all, |&(i, p)| {
             let lit = |lamp: &Light| lamp.added && lamp.style == 0 && lamp.comes_to(around(p));
             let same = (others.as_ref()).is_some_and(|others| !others.iter().any(lit));
             match same {

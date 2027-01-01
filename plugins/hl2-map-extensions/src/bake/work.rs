@@ -1,6 +1,7 @@
 //! One bake of what a file adds and changes, step by step. The finished light (`Bakes`) and the
 //! coarse one that stands in for it (`draft`) are made of the same steps.
 
+use super::crew::Crew;
 use super::doors::{New, Numbers, Solved};
 use super::keep::{Bakes, Faces, Handing, Models};
 use super::layers::{self, Circuit, Layer, Parts};
@@ -11,13 +12,14 @@ use super::page::{Slot, Texel};
 use super::props::Props;
 use super::relight::{self, Before};
 use super::scene::{self, Scene, Shape};
-use super::{Gather, LOOKS, Lit, in_parallel, inputs, lit_by_itself, looks, settle, uncover};
+use super::{Gather, LOOKS, Lit, inputs, lit_by_itself, looks, settle, uncover};
 use glam::Vec3;
 use modkit_core::World;
 use modkit_core::world_extension::ModelAmbient;
 
 /// A bake, whose parts may be kept already.
 pub(super) struct Work<'a> {
+    crew: &'a Crew,
     pub(super) world: &'a World,
     pub(super) before: &'a Before,
     pub(super) slots: &'a [Slot],
@@ -39,11 +41,13 @@ pub(super) struct Gathered {
 
 impl<'a> Work<'a> {
     pub(super) fn new(
+        crew: &'a Crew,
         world: &'a World,
         (before, slots): (&'a Before, &'a [Slot]),
         props: &'a Props,
     ) -> Self {
         Self {
+            crew,
             world,
             before,
             slots,
@@ -71,6 +75,7 @@ impl<'a> Work<'a> {
             std::iter::repeat_n(gives, slot.texels())
         });
         Gather {
+            crew: self.crew,
             gives: gives.collect(),
             scene,
             slots: self.slots,
@@ -92,14 +97,14 @@ impl<'a> Work<'a> {
                 (0..h).flat_map(move |j| (0..w).map(move |i| (n as u32, i as u16, j as u16)))
             })
             .collect();
-        let lights = in_parallel(slots, |slot| {
+        let lights = gather.crew.each(slots, |slot| {
             let place = slot.extent(&world.surfaces[slot.surface]);
             let mut lights = (gather.lights_at(&place), gather.switched_at(&place));
             lights.0.retain(|l| !gather.hidden(l, &place));
             lights.1.retain(|l| !gather.hidden(l, &place));
             lights
         });
-        let lit = in_parallel(&texels, |&(n, i, j)| {
+        let lit = gather.crew.each(&texels, |&(n, i, j)| {
             let (n, at) = (n as usize, (usize::from(i), usize::from(j)));
             gather.texel((n, at), &lights[n], kept)
         });
@@ -269,7 +274,7 @@ fn solve_models(
     numbers: &mut Numbers,
 ) -> Vec<(usize, ModelAmbient)> {
     let all: Vec<_> = entities.iter().enumerate().collect();
-    let lit = in_parallel(&all, |&(i, e)| {
+    let lit = gather.crew.each(&all, |&(i, e)| {
         if !lit_by_itself(e) {
             return None;
         }

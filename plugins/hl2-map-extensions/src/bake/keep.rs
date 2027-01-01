@@ -208,6 +208,19 @@ impl<T, const N: usize> Last<T, N> {
 /// What light is made from: for the faces, and for the models.
 pub(super) type Keys = (u64, u64);
 
+/// The light of the file of this name that is made from `keys`, for a `place`.
+pub(super) struct Asked<'a> {
+    pub(super) name: &'a Name,
+    pub(super) keys: Keys,
+    pub(super) place: Place,
+}
+
+/// What is there of it.
+pub(super) struct Kept {
+    pub(super) faces: Option<Arc<Faces>>,
+    models: Option<Arc<Models>>,
+}
+
 /// Bakes what is not kept.
 pub(super) trait Bakes {
     /// The faces' light and their looks, after the last bake of the same file and its looks, of
@@ -289,29 +302,33 @@ impl Cache {
         self.store.get()
     }
 
-    /// The light made from `keys` for this `place`: from memory, from the file of this
-    /// name, or baked.
-    pub(super) fn get(
-        &self,
-        name: &Name,
-        keys: Keys,
-        place: Place,
-        bakes: &mut dyn Bakes,
-    ) -> Baked {
-        let mut faces = self.faces.get(keys.0);
-        let mut models = self.models.get(keys.1);
+    /// What is kept of the light asked for, in memory or in its file.
+    pub(super) fn kept(&self, asked: &Asked) -> Kept {
+        let keys = asked.keys;
+        let (mut faces, mut models) = (self.faces.get(keys.0), self.models.get(keys.1));
         let store = self.store.get();
         if let Some(store) = store.filter(|_| faces.is_none() || models.is_none()) {
-            let read = store.read(name, keys);
+            let read = store.read(asked.name, keys);
             faces = faces.or(read.0.map(Arc::new));
             models = models.or(read.1.map(Arc::new));
         }
-        let faces = faces.filter(|faces| faces.fits(place.new));
+        let faces = faces.filter(|faces| faces.fits(asked.place.new));
+        Kept { faces, models }
+    }
+
+    /// Whether the last bake of a file is known, so that another needs only what changed.
+    pub(super) fn knows(&self, name: &Name) -> bool {
+        self.files.get(name.sum()).is_some()
+    }
+
+    /// The light asked for, of what is kept of it and of bakes of the rest.
+    pub(super) fn complete(&self, asked: &Asked, kept: Kept, bakes: &mut dyn Bakes) -> Baked {
+        let Kept { faces, models } = kept;
         #[cfg(test)]
         for (made, known) in self.made.iter().zip([faces.is_some(), models.is_some()]) {
             made.fetch_add(usize::from(!known), std::sync::atomic::Ordering::Relaxed);
         }
-        let file = name.sum();
+        let (keys, file) = (asked.keys, asked.name.sum());
         let faces = faces.unwrap_or_else(|| {
             let last = (self.files.get(file), self.looks.get(file));
             let (faces, looks) = bakes.faces((last.0.as_deref(), last.1.as_deref()));
@@ -319,16 +336,16 @@ impl Cache {
             Arc::new(faces)
         });
         self.files.put(file, &faces);
-        let models = models.unwrap_or_else(|| Arc::new(bakes.models(&faces)));
         self.faces.put(keys.0, &faces);
+        let models = models.unwrap_or_else(|| Arc::new(bakes.models(&faces)));
         self.models.put(keys.1, &models);
         let baked = Baked {
-            place,
+            place: asked.place,
             faces,
             models,
         };
-        if let Some(store) = store {
-            store.keep(name, keys, &baked);
+        if let Some(store) = self.store.get() {
+            store.keep(asked.name, keys, &baked);
         }
         baked
     }

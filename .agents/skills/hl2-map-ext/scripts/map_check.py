@@ -322,6 +322,15 @@ class Game:
             self.stop()
             self.start(exe, game_map)
 
+    def lit(self) -> None:
+        """Waits for the finished light, which comes in after the map."""
+        deadline = time.monotonic() + 120
+        while "is under way" in self.send("map_ext status"):
+            if time.monotonic() > deadline:
+                raise CheckError("no finished light in 120 s")
+            time.sleep(0.2)
+        time.sleep(0.5)  # It is put in with the next frames.
+
     def aim(self, view: tuple) -> None:
         x, y, z, yaw, pitch = view
         self.send(f"setpos {x:.1f} {y:.1f} {z - EYE:.1f}")
@@ -391,6 +400,8 @@ def check(args: argparse.Namespace, game: Game) -> int:
         print(f"> {line}" + (f"\n{reply}" if reply else ""))
     if args.do:
         time.sleep(args.wait)
+    if views:
+        game.lit()
     for place, view in views:
         print("\n".join(game.look_at(view, place, args.shot, args.plain)))
     return 0

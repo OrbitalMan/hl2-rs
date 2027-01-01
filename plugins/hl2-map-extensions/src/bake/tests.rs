@@ -1,6 +1,7 @@
 mod again;
 mod door_edits;
 mod doors;
+mod finished;
 mod kept;
 mod night;
 mod switched;
@@ -132,7 +133,7 @@ fn added(world: &mut World, surfaces: usize, entities: usize) {
 /// Bakes what came since `before`, with nothing kept.
 fn lit(world: &mut World, models: &dyn ModelShapes, before: &Before) -> (Vec<Surface>, usize) {
     let (bakes, none) = Default::default();
-    let mut supply = Supply::new(&bakes, &none);
+    let mut supply = Supply::new(&bakes, &none, Missing::Bake);
     light(world, models, (before, &mut supply, &Name::default()))
 }
 
@@ -397,7 +398,7 @@ fn the_same_world_bakes_to_the_same_texels() {
 }
 
 /// Open ground with light of its own on a page, as a map has it: what `bake` gives it.
-fn compiled(sun: f32) -> World {
+pub(super) fn compiled(sun: f32) -> World {
     let mut world = open_ground(sun, 0.2);
     bake(&mut world);
     world
