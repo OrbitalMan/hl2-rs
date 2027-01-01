@@ -1,5 +1,20 @@
 # MODLOG
 
+## 2027-01-01 - Sharper message pictures; `chat_mode` is 0, 1, 2
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed: the picture of a `say` or `prompt` is shrunk to about 1.25 million pixels and never
+  below 720 lines (1920x1080 becomes 1491x839), by averaging what each pixel covers; before, a
+  whole factor made it 960x540. `chat_mode` 2 is `prompt `; 3, its former number, still selects it.
+- Why: owner requests; details were lost in the smaller picture.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug --features bevy`, full
+  validation, and messages typed by a script into a packaged muted background game at 1920x1080.
+- Result: `view.png` and the size in `geometry.json` are 1491x839.
+- Still broken or not tested: Windows; a very wide window (32:9) gives a picture over 5 MB of
+  base64, which a service may refuse.
+- Plugin rules read: yes; exceptions: none.
+- Next: none.
+
 ## 2027-01-01 - The player's `say` takes the snapshot; `say_context` is gone
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

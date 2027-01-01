@@ -180,7 +180,7 @@ commands over the retail `-condebug` console log and `-usercon` Source RCON serv
   loaded first; one with its own `model` needs an NPC with that model there). Bringing back an
   NPC of the map, or changing other point entities, loads the map again where you stand;
   `map_ext clear` brings the originals back.
-- `chat_mode <0|1|3>` selects no prefix, `say ` or `prompt `. Erase the prefix to enter a command. 2 was the prefix of the former `say_context`; a key bound to it now selects 1.
+- `chat_mode <0|1|2>` selects no prefix, `say ` or `prompt `. Erase the prefix to enter a command. 3, the former number of `prompt `, still selects it.
 - `agent_status [--speaker <name>] <thinking|waiting|clear|text>`: updates or clears the replaceable inline console status line (`thinking` / `waiting` presets or custom status text, pinned as the last line beneath incoming console output until replaced, cleared, or superseded by a remote `say`; `agent_status` is omitted from `sv_rcon_log` output).
   The name labels the console status and its gameplay caption. Pass `--speaker <name>` to the
   RCON helper for an agent-sent status. The watcher sends its automatic notices as `Console:`.
@@ -293,7 +293,7 @@ The folder holds:
 
 Folders are numbered on from the highest in `<temp>/hl2rs-agent-session/messages/`, so they
 survive a restart of the game. Without that folder they are in `agent-messages/` beside the
-settings file. The newest 50 are kept; pictures are not compressed, but one wider than 1600 pixels is shrunk by a whole factor, as an agent's service takes a few megabytes at most (1.6 MB at 1920x1080, drawn at 960x540). `screenshot` keeps the full size. Clean-up
+settings file. The newest 50 are kept; pictures are not compressed, but large ones are shrunk to about 1.25 million pixels, as an agent's service takes a few megabytes at most, and never below 720 lines (1920x1080 becomes 1491x839, 3.8 MB). `screenshot` keeps the full size. Clean-up
 touches only folders with the feature's marker file, and only files it wrote. Nothing is written
 into the installed game, and no password or launch argument of the game is saved. The pictures
 need the offscreen game frame and are left out while the window is being resized.

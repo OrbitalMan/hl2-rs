@@ -1092,8 +1092,8 @@ the folder and the agent opens what it needs, as with `prompt`, so one command i
   that left cannot be told from a silent one.
 - **Command.** `say` from a bound key takes the ordinary command path. A typed line goes through
   the plugin's local-submit route, which keeps quotes and semicolons and keeps the line out of
-  the saved history. `chat_mode` sets the prefill (0 empty, 1 `say `, 3 `prompt `; 2, the former
-  `say_context `, selects 1). Without text the spot is marked.
+  the saved history. `chat_mode` sets the prefill (0 empty, 1 `say `, 2 `prompt `; 3, its former
+  number, still selects it). Without text the spot is marked.
 - **One moment.** A small second runtime extension queues the message. A system in `PostUpdate`,
   after transform propagation, takes it: the camera about to draw this frame, entity poses and
   states, NPC AI and UI state are copied there, and the picture is of that same frame. The

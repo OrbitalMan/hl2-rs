@@ -6,38 +6,34 @@ use hl2_ui::console::Console;
 use hl2_ui::extensions::{Extensions, LocalSubmit};
 
 const OWNER: &str = "hl2-debug";
-/// Number, owner of the submission handler and prefix. Keys bound to 3 keep meaning `prompt`.
-const MODES: [(usize, &str, &str); 3] = [
-    (0, OWNER, ""),
-    (1, "hl2-debug chat", "say "),
-    (3, "hl2-debug prompt", "prompt "),
+/// Owner of the submission handler and prefix of each mode.
+const MODES: [(&str, &str); 3] = [
+    (OWNER, ""),
+    ("hl2-debug chat", "say "),
+    ("hl2-debug prompt", "prompt "),
 ];
-/// Chat with a snapshot, before `say` took one itself: keys bound to it choose `say`.
-const RETIRED: usize = 2;
+/// The former number of `prompt`; keys bound to it go on opening it.
+const OLD_PROMPT: usize = 3;
 
 pub(super) fn install(extensions: &mut Extensions) -> Result<(), String> {
     extensions.set_local_submit(OWNER, Some(route as LocalSubmit))
 }
 
 pub(super) fn current(console: &Console) -> Option<usize> {
-    active(console).map(|(number, _)| number)
-}
-
-/// The mode's number and owner.
-fn active(console: &Console) -> Option<(usize, &'static str)> {
-    let mut modes = MODES.iter();
-    let found = modes.find(|(_, owner, _)| console.extensions.has_local_submit(owner));
-    found.map(|&(number, owner, _)| (number, owner))
+    MODES
+        .iter()
+        .position(|(owner, _)| console.extensions.has_local_submit(owner))
 }
 
 pub(super) fn configure(console: &mut Console, mode: Option<usize>) -> Result<(), String> {
-    let (mut selected, before) = active(console).ok_or("missing local chat handler")?;
-    if let Some(mode) = mode {
-        let mode = if mode == RETIRED { 1 } else { mode };
-        let found = MODES.iter().find(|(number, ..)| *number == mode);
-        let &(number, owner, prefix) = found.ok_or("invalid chat mode")?;
-        selected = number;
-        console.extensions.set_local_submit(before, None)?;
+    let current = current(console).ok_or("missing local chat handler")?;
+    let mode = mode.map(|mode| if mode == OLD_PROMPT { 2 } else { mode });
+    let selected = mode.unwrap_or(current);
+    if mode.is_some() {
+        let &(owner, prefix) = MODES.get(selected).ok_or("invalid chat mode")?;
+        console
+            .extensions
+            .set_local_submit(MODES[current].0, None)?;
         console.extensions.set_local_submit(owner, Some(route))?;
         console.shell.panel.editor.set_prefill(prefix);
     }
@@ -111,7 +107,7 @@ mod tests {
     /// The prefix `say ` or `prompt ` changes nothing about it.
     #[test]
     fn without_an_agent_say_is_retails() {
-        for mode in ["chat_mode 0", "chat_mode 1", "chat_mode 3"] {
+        for mode in ["chat_mode 0", "chat_mode 1", "chat_mode 2"] {
             let mut console = console();
             console.submit_local(mode);
             console.submit_local("say hello");
@@ -155,19 +151,21 @@ mod tests {
         console.submit("chat_mode 1");
         assert_eq!(console.shell.panel.editor.text(), "say ");
         console.shell.panel.editor.insert("draft");
-        console.submit("chat_mode 3");
+        console.submit("chat_mode 2");
         assert_eq!(console.shell.panel.editor.text(), "say draft");
         console.submit("chat_mode 4");
         console.submit("chat_mode");
-        assert_eq!(last(&console), "chat_mode = 3");
-        console.submit("chat_mode 2");
-        assert_eq!(last(&console), "chat_mode = 1", "an old key");
+        assert_eq!(last(&console), "chat_mode = 2");
+        console.submit("incrementvar chat_mode 1 2 1");
+        assert_eq!(last(&console), "chat_mode = 1");
+        console.submit("chat_mode 3");
+        assert_eq!(last(&console), "chat_mode = 2", "an old key");
     }
 
     #[test]
     fn bound_commands_open_with_an_unsent_prefix() {
         let mut console = heard();
-        for (mode, prefix) in [(1, "say "), (2, "say "), (3, "prompt ")] {
+        for (mode, prefix) in [(1, "say "), (2, "prompt "), (3, "prompt ")] {
             let command = format!("chat_mode {mode}; showconsole");
             console.submit(&format!(r#"bind F7 "{command}""#));
             assert_eq!(console.config.keys[&command], "F7");

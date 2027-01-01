@@ -66,18 +66,20 @@ struct Pixels {
     data: Vec<u8>,
 }
 
-/// Wider pictures are shrunk by a whole factor: an agent's service takes a few megabytes at most,
-/// and every message keeps one.
-const WIDEST: u32 = 1600;
+/// Most pixels a file has: an agent's service takes up to 5 MB of base64 a picture, and every
+/// message keeps one.
+const PIXELS: f32 = 1_250_000.;
+/// No picture is shrunk below this height, whatever its shape: details would be lost.
+const LOWEST: f32 = 720.;
 
-/// The size of the file made from a picture of `size`, and the factor between them.
-fn file_size(size: [u32; 2]) -> ([u32; 2], u32) {
-    let factor = size[0].div_ceil(WIDEST).max(1);
-    let small = size.map(|side| side / factor);
-    if small.contains(&0) {
-        return (size, 1);
+/// The size of the file made from a picture of `size`.
+fn file_size(size: [u32; 2]) -> [u32; 2] {
+    let [width, height] = size.map(|side| side.max(1) as f32);
+    let scale = (PIXELS / (width * height)).sqrt().max(LOWEST / height);
+    if scale >= 1. {
+        return size;
     }
-    (small, factor)
+    size.map(|side| ((side as f32 * scale).round() as u32).max(1))
 }
 
 /// The pictures of one message, on their way.
@@ -90,7 +92,7 @@ pub(super) struct Pictures {
 impl Pictures {
     /// The size the files will have.
     pub fn file_size(&self) -> [u32; 2] {
-        file_size(self.size).0
+        file_size(self.size)
     }
 
     /// Waits for them; one that does not come is left out. PNG files with their names.
@@ -102,8 +104,8 @@ impl Pictures {
             let png = rgb(&data, self.size)
                 .ok_or_else(|| "unexpected size".to_owned())
                 .and_then(|rgb| {
-                    let (size, factor) = file_size(self.size);
-                    let rgb = shrunk(rgb, self.size[0], size, factor);
+                    let size = file_size(self.size);
+                    let rgb = shrunk(rgb, self.size, size);
                     source_assets::png::encode_rgb(size[0], size[1], &rgb)
                 });
             png.inspect_err(|error| bevy::log::warn!("agent message {name}: {error}"))
@@ -128,26 +130,51 @@ pub(in crate::bevy) fn rgb(data: &[u8], [width, height]: [u32; 2]) -> Option<Vec
     Some(out)
 }
 
-/// Every `factor` by `factor` square of pixels as their average.
-fn shrunk(rgb: Vec<u8>, width: u32, size: [u32; 2], factor: u32) -> Vec<u8> {
-    if factor < 2 {
+/// For each pixel of a side of `to`, the first one of `from` it covers and how much of it is
+/// made of that and the following ones.
+fn coverage(from: u32, to: u32) -> Vec<(usize, Vec<f32>)> {
+    let step = from as f32 / to as f32;
+    let covered = |index: u32| {
+        let (start, end) = (index as f32 * step, (index + 1) as f32 * step);
+        let first = start as u32;
+        let last = (end.ceil() as u32).clamp(first + 1, from);
+        let part = |pixel: u32| (end.min(pixel as f32 + 1.) - start.max(pixel as f32)).max(0.);
+        let parts: Vec<f32> = (first..last).map(part).collect();
+        let whole: f32 = parts.iter().sum();
+        (first as usize, parts.iter().map(|p| p / whole).collect())
+    };
+    (0..to).map(covered).collect()
+}
+
+/// A smaller picture, each pixel the average of what it covers.
+fn shrunk(rgb: Vec<u8>, from: [u32; 2], to: [u32; 2]) -> Vec<u8> {
+    if from == to {
         return rgb;
     }
-    let (width, factor) = (width as usize, factor as usize);
-    let mut out = Vec::with_capacity(size[0] as usize * size[1] as usize * 3);
-    for y in 0..size[1] as usize {
-        for x in 0..size[0] as usize {
-            for color in 0..3 {
-                let square = (0..factor).flat_map(|dy| (0..factor).map(move |dx| (dx, dy)));
-                let sum: usize = square
-                    .map(|(dx, dy)| {
-                        let pixel = (y * factor + dy) * width + x * factor + dx;
-                        usize::from(rgb[pixel * 3 + color])
-                    })
-                    .sum();
-                out.push((sum / (factor * factor)) as u8);
+    let columns = coverage(from[0], to[0]);
+    let narrow = |row: &[u8]| -> Vec<f32> {
+        let pixel = |(first, parts): &(usize, Vec<f32>)| {
+            let mut sum = [0.; 3];
+            for (pixel, part) in row[first * 3..].as_chunks::<3>().0.iter().zip(parts) {
+                for color in 0..3 {
+                    sum[color] += f32::from(pixel[color]) * part;
+                }
+            }
+            sum
+        };
+        columns.iter().flat_map(pixel).collect()
+    };
+    let rows: Vec<Vec<f32>> = rgb.chunks_exact(from[0] as usize * 3).map(narrow).collect();
+    let mut out = Vec::with_capacity(to[0] as usize * to[1] as usize * 3);
+    let mut sums = vec![0.; to[0] as usize * 3];
+    for (first, parts) in coverage(from[1], to[1]) {
+        sums.fill(0.);
+        for (row, part) in rows[first..].iter().zip(parts) {
+            for (sum, value) in sums.iter_mut().zip(row) {
+                *sum += value * part;
             }
         }
+        out.extend(sums.iter().map(|sum| sum.round() as u8));
     }
     out
 }
@@ -377,12 +404,27 @@ mod shrunk_tests {
     use super::{file_size, shrunk};
 
     #[test]
-    fn squares_become_their_average() {
+    fn pixels_become_the_average_of_what_they_cover() {
         let rgb = [[0, 0, 0], [8, 8, 8], [4, 4, 4], [4, 4, 4]].concat();
-        assert_eq!(shrunk(rgb.clone(), 2, [1, 1], 2), vec![4; 3]);
-        assert_eq!(shrunk(rgb.clone(), 2, [2, 2], 1), rgb);
-        assert_eq!(file_size([1600, 900]), ([1600, 900], 1));
-        assert_eq!(file_size([3456, 2168]), ([1152, 722], 3));
-        assert_eq!(file_size([0, 0]), ([0, 0], 1));
+        assert_eq!(shrunk(rgb.clone(), [2, 2], [1, 1]), vec![4; 3]);
+        assert_eq!(shrunk(rgb.clone(), [2, 2], [2, 2]), rgb);
+        // Three columns into two: each takes one and half of the middle one.
+        let row = [[0, 30, 90], [60, 30, 0], [90, 30, 30]].concat();
+        assert_eq!(shrunk(row, [3, 1], [2, 1]), [20, 30, 60, 80, 30, 20]);
+        let large = vec![7; 3456 * 2168 * 3];
+        let small = file_size([3456, 2168]);
+        let out = shrunk(large, [3456, 2168], small);
+        assert_eq!(out.len(), (small[0] * small[1] * 3) as usize);
+        assert!(out.iter().all(|&value| value == 7));
+    }
+
+    #[test]
+    fn a_picture_keeps_at_least_720_lines() {
+        assert_eq!(file_size([1280, 720]), [1280, 720]);
+        assert_eq!(file_size([1920, 1080]), [1491, 839]);
+        assert_eq!(file_size([3456, 2168]), [1412, 886]);
+        assert_eq!(file_size([5120, 1440]), [2560, 720]);
+        assert_eq!(file_size([800, 600]), [800, 600]);
+        assert_eq!(file_size([0, 0]), [0, 0]);
     }
 }

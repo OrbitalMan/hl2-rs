@@ -82,7 +82,7 @@ Ordinary motion blur, flight, spawning, camera behavior and simulation mechanism
 ### Local chat mode
 
 Ordinary launches start with `chat_mode 0`. The `hl2-session` greeting helper
-selects mode 1 before announcing the connection. Mode 1 prefills `say `, mode 3 `prompt `.
+selects mode 1 before announcing the connection. Mode 1 prefills `say `, mode 2 `prompt `.
 Type a message after it, or erase it to enter a command, `chat_mode 0` included.
 While an agent can be connected, what the player says is sent as typed, quotes and semicolons
 too, with a snapshot of what they see (docs/non-retail-features.md, "Messages with a snapshot").
