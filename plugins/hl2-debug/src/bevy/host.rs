@@ -204,7 +204,7 @@ impl RuntimeExtension for State {
         };
         match request {
             // `super::messages` and `super::drones` take these.
-            crate::commands::Request::AgentMessage(_)
+            crate::commands::Request::AgentMessage { .. }
             | crate::commands::Request::Prompt(_)
             | crate::commands::Request::PromptCancel { .. }
             | crate::commands::Request::Drone(_) => return false,

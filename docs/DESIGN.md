@@ -320,6 +320,9 @@ packaged run, and frame times with it closed and open on a full log.
 
 ## One request to an agent: `prompt` (2026-12-23)
 
+Since 2027-01-01 the player's `say` starts it while no agent session is active, and `prompt` is
+another name for `say` ("Messages with a snapshot").
+
 Map extension backlog task 19, all in `hl2-debug` (`prompt/` portable, `bevy/prompt*`). The
 game itself serves the agent's tools as a Model Context Protocol server over HTTP on
 loopback, only while a request runs, so no script, interpreter or RCON password is needed and
@@ -1083,17 +1086,22 @@ address the owner chooses.
 An agent answers up to a minute after a message, when the player stands elsewhere, so the
 player's `say` saves the situation with it. Until 2027-01-01 a separate `say_context` did this,
 because the picture and state were meant to be read with every message. Now the line only names
-the folder and the agent opens what it needs, as with `prompt`, so one command is enough.
+the folder and the agent opens what it needs, so one command is enough. `prompt` became another
+name for `say` the same day.
 
 - **Who.** `say` is retail's command and in core. Core offers `Extensions::select_player_chat`:
   one contributor may take what the player says, or leave it to the console. Core asks it only
   for the player's own lines (`Console::from_player`), never for scripts, map logic or RCON. The
-  plugin takes them while `rcon_password` is set, without which no agent can speak. An agent
-  that left cannot be told from a silent one.
+  plugin sends them to the active session, else to the `prompt_agent` as one request, else shows
+  them as retail's `say` does, with a hint to choose a `prompt_agent`.
+- **Session.** The game cannot see an agent, only commands over RCON, and a session may be silent
+  for long. So the watcher announces it for a limited time (`agent_session <seconds> [name]`) and
+  renews that while it runs. A wrong "active" loses a message, a wrong "ended" starts a request
+  that may cost money; hence two minutes under a streaming watcher and half an hour while an agent
+  works between two `--once` runs. The line names who got the message.
 - **Command.** `say` from a bound key takes the ordinary command path. A typed line goes through
   the plugin's local-submit route, which keeps quotes and semicolons and keeps the line out of
-  the saved history. `chat_mode` sets the prefill (0 empty, 1 `say `, 2 `prompt `; 3, its former
-  number, still selects it). Without text the spot is marked.
+  the saved history. `chat_mode` sets the prefill (0 empty, 1 `say `). Without text the spot is marked.
 - **One moment.** A small second runtime extension queues the message. A system in `PostUpdate`,
   after transform propagation, takes it: the camera about to draw this frame, entity poses and
   states, NPC AI and UI state are copied there, and the picture is of that same frame. The

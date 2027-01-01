@@ -317,6 +317,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             enabled = "chat_mode = 1" in send("chat_mode 1").splitlines()
             hint = ("Type a message after say in the console to talk to me, or erase it to enter a command. I can look at what you saw when you sent it." if enabled
                     else "Type say <message> in the console to talk to me.")
+            # The watcher renews it under this name, also after a restart. Older games do not know
+            # the command and need none.
+            if session_dir.is_dir():
+                (session_dir / "agent_name").write_text(args.greet + "\n", encoding="utf-8")
+            send(f"agent_session 120 {args.greet}")
             greeting = f"{args.greet} connected. {hint}"
             output = send(f"say_as {args.greet} {greeting}")
             if f"{args.greet}: {greeting}" not in output.splitlines():

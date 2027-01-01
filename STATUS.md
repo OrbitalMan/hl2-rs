@@ -833,7 +833,8 @@ Two checks timed out waiting for the screenshot log despite saved PNGs.
 Starting the checker with `RUST_LOG=hl2_bevy::capture=info` resolved both views.
 
 Player chat with a snapshot (2027-01-01): `say` took over from `say_context`, which is gone;
-`chat_mode` is 0, 1 (`say `) and 2 (`prompt `). See MODLOG.
+`prompt` is another name for `say`, which goes to the active session, else to the
+`prompt_agent`. `chat_mode` is 0 or 1 (`say `). See MODLOG.
 
 Chat shortcuts (2026-12-20): The macOS release accepted `chat_mode 1` (plain)
 and the session greeting selected 2 (snapshot). Six chat tests cover the

@@ -1,5 +1,5 @@
-//! Console prefixes for chat and prompts.
-//! What follows one is sent as typed, before command tokenization, and stays out of the saved
+//! The console's `say ` prefix.
+//! What follows it is sent as typed, before command tokenization, and stays out of the saved
 //! history; a line with the prefix erased is a command.
 use crate::{messages, prompt};
 use hl2_ui::console::Console;
@@ -7,13 +7,7 @@ use hl2_ui::extensions::{Extensions, LocalSubmit};
 
 const OWNER: &str = "hl2-debug";
 /// Owner of the submission handler and prefix of each mode.
-const MODES: [(&str, &str); 3] = [
-    (OWNER, ""),
-    ("hl2-debug chat", "say "),
-    ("hl2-debug prompt", "prompt "),
-];
-/// The former number of `prompt`; keys bound to it go on opening it.
-const OLD_PROMPT: usize = 3;
+const MODES: [(&str, &str); 2] = [(OWNER, ""), ("hl2-debug chat", "say ")];
 
 pub(super) fn install(extensions: &mut Extensions) -> Result<(), String> {
     extensions.set_local_submit(OWNER, Some(route as LocalSubmit))
@@ -27,7 +21,6 @@ pub(super) fn current(console: &Console) -> Option<usize> {
 
 pub(super) fn configure(console: &mut Console, mode: Option<usize>) -> Result<(), String> {
     let current = current(console).ok_or("missing local chat handler")?;
-    let mode = mode.map(|mode| if mode == OLD_PROMPT { 2 } else { mode });
     let selected = mode.unwrap_or(current);
     if mode.is_some() {
         let &(owner, prefix) = MODES.get(selected).ok_or("invalid chat mode")?;
@@ -42,18 +35,21 @@ pub(super) fn configure(console: &mut Console, mode: Option<usize>) -> Result<()
 }
 
 fn route(console: &mut Console, line: &str) -> bool {
-    // A typed `prompt` goes as written too.
-    if let Some(text) = prompt::typed(line) {
-        if let Some(effect) = prompt::start(console, text) {
-            console.defer(effect);
-        }
-        return true;
-    }
-    let Some(effect) = messages::typed(line).and_then(|text| messages::send(console, text)) else {
+    let Some(text) = messages::typed(line) else {
         return false;
     };
-    console.defer(effect);
-    true
+    // `prompt` answers for itself when no agent is there; `say` is then an ordinary command.
+    let answers = !text.is_empty() && !messages::is_say(line);
+    let effect = if answers {
+        prompt::say(console, text)
+    } else {
+        messages::send(console, text)
+    };
+    let sent = effect.is_some();
+    if let Some(effect) = effect {
+        console.defer(effect);
+    }
+    sent || answers
 }
 
 #[cfg(test)]
@@ -63,7 +59,8 @@ mod tests {
     use hl2_ui::console::{Console, Effect};
 
     fn message(text: &str) -> Effect {
-        Effect::Extension(serde_json::to_value(Request::AgentMessage(text.into())).unwrap())
+        let (to, text) = ("Claude".into(), text.into());
+        Effect::Extension(serde_json::to_value(Request::AgentMessage { to, text }).unwrap())
     }
 
     /// What the host is asked for with the next tick.
@@ -73,15 +70,24 @@ mod tests {
         effects.into_iter().filter(ours).collect()
     }
 
-    /// A console an agent can speak through.
+    /// A console an agent session follows.
     fn heard() -> Console {
         let mut console = console();
-        console.remote.rcon_password = "secret".into();
+        console.remote.from_rcon = true;
+        console.execute("agent_session 600 Claude");
+        console.remote.from_rcon = false;
         console
     }
 
     fn last(console: &Console) -> String {
         console.shell.panel.output.back().unwrap().text.clone()
+    }
+
+    fn last_two(console: &Console) -> [String; 2] {
+        let mut lines = console.shell.panel.output.iter().rev();
+        let mut next = || lines.next().unwrap().text.clone();
+        let last = next();
+        [next(), last]
     }
 
     #[test]
@@ -104,21 +110,48 @@ mod tests {
         assert_eq!(sent(&mut console), [message("a; b")]);
     }
 
-    /// The prefix `say ` or `prompt ` changes nothing about it.
     #[test]
     fn without_an_agent_say_is_retails() {
-        for mode in ["chat_mode 0", "chat_mode 1", "chat_mode 2"] {
+        for mode in ["chat_mode 0", "chat_mode 1"] {
             let mut console = console();
             console.submit_local(mode);
             console.submit_local("say hello");
-            assert_eq!(last(&console), "Player: hello");
+            let setup = console.resources().localization.text("#HL2RS_Prompt_Setup");
+            assert_eq!(last_two(&console), ["Player: hello", &setup]);
             assert!(console.execute_player("say key").is_empty());
-            assert_eq!(last(&console), "Player: key");
+            assert_eq!(last_two(&console), ["Player: key", &setup]);
+            // Nobody to warn: a script.
+            console.execute("say script");
+            assert_eq!(last(&console), "Player: script");
             console.submit_local("say one; echo two");
             assert_eq!(last(&console), "two");
             console.submit_local("say");
             assert!(last(&console).contains("say <text>"));
+            console.submit_local("prompt one; echo two");
+            assert_eq!(last_two(&console), ["Player: one; echo two", &setup]);
             assert!(sent(&mut console).is_empty());
+        }
+    }
+
+    #[test]
+    fn say_goes_to_the_session_else_to_the_chosen_agent() {
+        for line in ["say a; b", "prompt a; b"] {
+            let mut console = heard();
+            console.submit_local("prompt_agent opencode");
+            console.submit_local(line);
+            assert_eq!(sent(&mut console), [message("a; b")]);
+            console.remote.from_rcon = true;
+            console.execute("agent_session 0");
+            console.remote.from_rcon = false;
+            console.submit_local(line);
+            assert_eq!(last(&console), "Player to OpenCode: a; b");
+            let request = serde_json::to_value(Request::Prompt("a; b".into())).unwrap();
+            assert_eq!(sent(&mut console), [Effect::Extension(request)]);
+            console.submit_local("say");
+            assert!(sent(&mut console).is_empty(), "nothing to do");
+            // Never from a script: it costs money.
+            assert!(console.execute("say x").is_empty());
+            assert_eq!(last(&console), "Player: x");
         }
     }
 
@@ -151,30 +184,23 @@ mod tests {
         console.submit("chat_mode 1");
         assert_eq!(console.shell.panel.editor.text(), "say ");
         console.shell.panel.editor.insert("draft");
-        console.submit("chat_mode 2");
+        console.submit("chat_mode 0");
         assert_eq!(console.shell.panel.editor.text(), "say draft");
-        console.submit("chat_mode 4");
+        console.submit("chat_mode 2");
         console.submit("chat_mode");
-        assert_eq!(last(&console), "chat_mode = 2");
-        console.submit("incrementvar chat_mode 1 2 1");
-        assert_eq!(last(&console), "chat_mode = 1");
-        console.submit("chat_mode 3");
-        assert_eq!(last(&console), "chat_mode = 2", "an old key");
+        assert_eq!(last(&console), "chat_mode = 0");
     }
 
     #[test]
     fn bound_commands_open_with_an_unsent_prefix() {
         let mut console = heard();
-        for (mode, prefix) in [(1, "say "), (2, "prompt "), (3, "prompt ")] {
-            let command = format!("chat_mode {mode}; showconsole");
-            console.submit(&format!(r#"bind F7 "{command}""#));
-            assert_eq!(console.config.keys[&command], "F7");
-            console.execute(&command);
-            assert!(console.console_open());
-            assert_eq!(console.shell.panel.editor.text(), prefix);
-            assert!(sent(&mut console).is_empty());
-            console.submit("hideconsole");
-        }
+        let command = "chat_mode 1; showconsole";
+        console.submit(&format!(r#"bind F7 "{command}""#));
+        assert_eq!(console.config.keys[command], "F7");
+        console.execute(command);
+        assert!(console.console_open());
+        assert_eq!(console.shell.panel.editor.text(), "say ");
+        assert!(sent(&mut console).is_empty());
     }
 
     /// Typed through the panel: a message goes after the prefill, a command after erasing it.

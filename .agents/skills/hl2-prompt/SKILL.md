@@ -1,12 +1,13 @@
 ---
 name: hl2-prompt
-description: Sets up the in-game `prompt` command of HL2-RS, with which an installed command line agent (Claude Code or OpenCode) carries out one request with console commands. Use when the user invokes /hl2-prompt or asks to set up `prompt` in the game.
+description: Sets up the installed command line agent (Claude Code or OpenCode) that carries out what the player says with `say` in HL2-RS as one request with console commands, while no agent session is active. Use when the user invokes /hl2-prompt or asks to set up `prompt` or `prompt_agent` in the game.
 disable-model-invocation: true
 ---
 
-# Set up `prompt`
+# Set up the agent for single requests
 
-This is done once. `prompt` then runs without this skill. For a long conversation that may also
+This is done once. `say <text>` in the game (`prompt` is another name for it) then runs without
+this skill, unless an `/hl2-session` is active, which gets the text instead. For a long conversation that may also
 change the code, use `/hl2-session` instead.
 
 1. Find the installed agents: `claude --version`, `opencode --version`. Neither: tell the user
@@ -17,13 +18,14 @@ change the code, use `/hl2-session` instead.
      this free model at medium, so no sign-in or API key is needed; without the pin OpenCode uses the
      player's default provider and model, which may need one)
 3. In the game's developer console: `prompt_agent claude` or `prompt_agent opencode`. It is
-   saved; `prompt_agent none` turns `prompt` off. For OpenCode, `prompt_agent opencode [model
+   saved; `prompt_agent none` turns it off. For OpenCode, `prompt_agent opencode [model
    [variant]]` also chooses the model and effort (for example `prompt_agent opencode muse high`;
    `muse` is Muse Ember 1.1 Free, a bare name is OpenCode's own model, or a full
    `provider/model`; `prompt_agent opencode default` resets to Muse Ember 1.1 Free at medium).
 4. Tell the user:
-   - `prompt make this wall brick` from the console, or a key: `bind F7 "prompt ..."`.
-     Scripts, config files, map logic and RCON are refused.
+   - `say make this wall brick` from the console, or a key: `bind F7 "say ..."`. The console shows
+     who got it: `Player to OpenCode: ...`. From now on ordinary chat starts a request too.
+     Scripts, config files, map logic and RCON start none.
    - The text goes to the agent's provider; the snapshot (position, angles, geometry), the
      console's recent lines and the commands list are offered on demand and upload only if the
      agent reads them (pictures via its `look` tool). Each request costs what the agent's plan charges.

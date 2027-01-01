@@ -1,5 +1,36 @@
 # MODLOG
 
+## 2027-01-01 - `say` and `prompt` are one command
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - What the player says goes to the agent session that follows the game, else to the agent of
+    `prompt_agent` as one request. With neither it shows as retail's chat, and a line below says
+    that no agent got it and how to choose one. `prompt` is another name for `say`.
+    The line names who got it: `Player to Claude #4: ...`, `Player to OpenCode: ...`.
+  - `agent_session <seconds> [name]` (RCON only) announces a session. The session's greeting and
+    watcher send it, and the watcher renews it every 30 s; one that broke off ends after two
+    minutes, or half an hour between two `--once` runs. Before, a set `rcon_password` counted as
+    a session. After a restart of the game the watcher announces the session again, with its
+    name. An agent of a single request may not run it.
+  - `chat_mode` is 0 or 1 (`say `); 2 and 3 are gone, and keys bound to them do nothing.
+  - `Extensions::select_player_chat`: the contributor may also deal with a line by itself.
+  - The `hl2-session` and `hl2-prompt` skills follow.
+- Why: owner request. Both took the same snapshot and differed only in who reads it.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug --features bevy` (255
+  passed), `python3 scripts/checks/test_hl2_session.py` (33 passed), full validation. Packaged
+  muted background game, text typed into the console by a script: with the watcher running it
+  reached the session; after the session ended the next one started the chosen agent, a stand-in
+  program that answered at once. After a
+  restart with the watcher running the next message reached the session under its name; with
+  neither, the line showed as retail's with the hint below.
+- Result: one command; ordinary chat starts a request when a `prompt_agent` is chosen and no
+  session is active.
+- Still broken or not tested: a real agent program through `say`; a physical key; Windows and
+  Linux at run time. A request cannot be started on purpose while a session is active.
+- Plugin rules read: yes; exceptions: none.
+- Next: none.
+
 ## 2027-01-01 - Sharper message pictures; `chat_mode` is 0, 1, 2
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

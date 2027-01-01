@@ -1,11 +1,12 @@
-//! `prompt <text>`: an installed command line agent carries out one request with console
-//! commands. This is the portable part: the commands, who may start one, what the agent may not
-//! run, how each agent is started ([`launch`]) and the protocol its tools speak ([`mcp`]).
+//! What the player says without an agent session (`crate::messages`): an installed command line
+//! agent carries out one request with console commands. This is the portable part: the commands,
+//! who may start one, what the agent may not run, how each agent is started ([`launch`]) and the protocol its tools speak ([`mcp`]).
 //! `crate::bevy::prompt` runs it in the game.
 use crate::commands::{Host, Request};
 use hl2_ui::console::commands::{Spec, command};
 use hl2_ui::console::{Console, Effect};
 use source_ui::console::command::Arg;
+use source_ui::console::panel::Level;
 
 pub(crate) mod backlog;
 pub mod launch;
@@ -128,7 +129,7 @@ pub fn limits(console: &Console) -> Limits {
 
 /// Commands the agent may not run: they end the game, outlast the request, get around this
 /// list or write files. `prompt*` and `sv_rcon_*` go by their prefix.
-const DENIED: [&str; 23] = [
+const DENIED: [&str; 24] = [
     "quit",
     "exit",
     "debug_quit",
@@ -144,6 +145,7 @@ const DENIED: [&str; 23] = [
     "on_map_loaded",
     "objectives",
     "agent_rcon",
+    "agent_session",
     "rcon_password",
     "hostport",
     "ip",
@@ -190,43 +192,42 @@ pub fn admit(
     Ok(commands)
 }
 
-/// The text of a typed `prompt` line as it was typed, quotes and semicolons too.
-pub fn typed(line: &str) -> Option<&str> {
-    let line = line.trim();
-    let (first, rest) = line.split_once(char::is_whitespace)?;
-    let rest = rest.trim();
-    (first.eq_ignore_ascii_case(COMMAND) && !rest.is_empty()).then_some(rest)
+/// Asks the host to have the chosen agent carry `text` out; `None` without one or without text.
+pub(crate) fn request(console: &mut Console, text: &str) -> Option<Effect> {
+    let agent = agent(console);
+    if agent == Agent::None || text.is_empty() {
+        return None;
+    }
+    // Shown as chat is; the console keeps the line for this run only.
+    let line = crate::messages::request_line(agent.speaker(), text);
+    console.print(Level::ChatLocal, line);
+    Some(<Console as Host>::effect(Request::Prompt(text.to_owned())))
 }
 
-/// Asks the host to carry `text` out, or says why not.
-pub(crate) fn start(console: &mut Console, text: &str) -> Option<Effect> {
-    let player = console.from_player();
-    if player {
-        // Shown as chat is; the console keeps the line for this run only.
-        console.say_local(text);
+/// `prompt`, the other name of `say`; from elsewhere than the player it is refused.
+pub(crate) fn say(console: &mut Console, text: &str) -> Option<Effect> {
+    if !console.from_player() {
+        let line = console.resources().localization.text("#HL2RS_Prompt_Local");
+        console.log(line);
+        return None;
     }
-    let token = if !player {
-        "#HL2RS_Prompt_Local"
-    } else if agent(console) == Agent::None {
-        "#HL2RS_Prompt_Setup"
-    } else {
-        return Some(<Console as Host>::effect(Request::Prompt(text.to_owned())));
-    };
-    let line = console.resources().localization.text(token);
-    console.log(line);
-    None
+    let sent = crate::messages::send(console, text);
+    if sent.is_none() {
+        crate::messages::unheard(console, text);
+    }
+    sent
 }
 
 pub const SPECS: [Spec; 5] = [
     command(
         COMMAND,
-        "prompt <text>: the agent of prompt_agent does this with console commands; the text and a picture of the view go to its provider",
+        "prompt <text>: the same as say: the agent session that follows the game gets it, else the agent of prompt_agent does it with console commands",
         &[Arg::Free],
         |console, spec, args| {
             if args.is_empty() {
                 return Err(spec.usage());
             }
-            Ok(start(console, &args.join(" ")))
+            Ok(say(console, &args.join(" ")))
         },
     ),
     command(

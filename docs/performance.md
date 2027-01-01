@@ -635,8 +635,8 @@ extensions off. Old is `033c5a68`, before the merge of main's sessions 80 to 82;
 macOS Metal, release, d1_trainstation_02, muted `--background` game. Copying the state took 0.82
 to 2.00 ms for six messages before (3456x2168), and 0.45 to 0.66 ms for three after (1920x1080);
 the copying code is the same. Pictures are now shrunk to about 1.25 million pixels, 3.8 MB, and
-never below 720 lines; one of 3456x2168 took 22.5 MB before. A `say` that no agent can
-hear copies nothing. Longest frames were not measured again.
+never below 720 lines; one of 3456x2168 took 22.5 MB before. A `say` that no agent
+gets copies nothing. Longest frames were not measured again.
 
 ## Messages with a snapshot, `say_context` (2026-12-20)
 

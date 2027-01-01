@@ -27,6 +27,8 @@ const AIM_RANGE: f32 = 8192.;
 /// A text, with where the player was when it was sent: a later command of the same frame can
 /// move them, while the camera follows on the next one.
 struct Sent {
+    /// The agent of the session.
+    to: String,
     text: String,
     player: Player,
     /// Taken for the `prompt` of this number: its folder goes to the agent and no line is printed.
@@ -44,8 +46,8 @@ struct Inbox {
 
 impl RuntimeExtension for Inbox {
     fn effect(&mut self, context: &mut Context<'_>, event: &serde_json::Value) -> bool {
-        let (text, prompt) = match serde_json::from_value(event.clone()) {
-            Ok(Request::AgentMessage(text)) => (text, None),
+        let (to, text, prompt) = match serde_json::from_value(event.clone()) {
+            Ok(Request::AgentMessage { to, text }) => (to, text, None),
             Ok(Request::Prompt(text)) => {
                 let Some(ui) = context.console.as_deref_mut() else {
                     return false;
@@ -53,7 +55,7 @@ impl RuntimeExtension for Inbox {
                 let Some(number) = self.prompt.send(ui, &text) else {
                     return true;
                 };
-                (text, Some(number))
+                (String::new(), text, Some(number))
             }
             Ok(Request::PromptCancel { all }) => {
                 if let Some(ui) = context.console.as_deref_mut() {
@@ -66,6 +68,7 @@ impl RuntimeExtension for Inbox {
         let player = player(context.simulation);
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         queue.push_back(Sent {
+            to,
             text,
             player,
             prompt,
@@ -96,6 +99,7 @@ impl Messages {
     pub(super) fn picture_for_prompt(&self, sim: &Simulation, number: u64) {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         queue.push_back(Sent {
+            to: String::new(),
             text: String::new(),
             player: player(sim),
             prompt: Some(number),
@@ -167,11 +171,12 @@ fn take_message(mut messages: ResMut<Messages>, mut scene: Scene, mut camera: pi
             .unwrap_or_else(PoisonError::into_inner);
         queue.pop_front()
     };
-    let Some(sent) = sent else {
+    let Some(mut sent) = sent else {
         return;
     };
     let start = std::time::Instant::now();
     let prompt = sent.prompt;
+    let to = std::mem::take(&mut sent.to);
     let view = (scene.camera.single().ok())
         .and_then(|(at, projection)| WorldView::of(at, projection))
         .filter(|_| scene.gameplay.is_some());
@@ -192,10 +197,11 @@ fn take_message(mut messages: ResMut<Messages>, mut scene: Scene, mut camera: pi
     let job = worker::Job {
         snapshot,
         pictures,
+        to: to.clone(),
         prompt,
     };
     if let Err(error) = messages.worker.send(job) {
-        let line = crate::messages::line(&text, &map, None, Err(&error.to_string()));
+        let line = crate::messages::line(&to, &text, &map, None, Err(&error.to_string()));
         scene.console.source.print(Level::ChatLocal, line);
     }
     bevy::log::debug!("agent message: copied the frame in {:?}", start.elapsed());

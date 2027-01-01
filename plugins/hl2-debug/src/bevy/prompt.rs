@@ -573,7 +573,9 @@ mod tests {
         let control = Control::default();
         assert_eq!(control.send(&mut ui, "one"), Some(1));
         assert_eq!(control.send(&mut ui, "two"), Some(2));
-        ui.source.remote.rcon_password = "secret".into();
+        ui.source.remote.from_rcon = true;
+        ui.source.execute("agent_session 60");
+        ui.source.remote.from_rcon = false;
         assert_eq!(ui.source.execute_player("say three").len(), 1);
         let output = ui.source.shell.panel.output.iter();
         assert_eq!(output.filter(|line| line.text == hint).count(), 1);

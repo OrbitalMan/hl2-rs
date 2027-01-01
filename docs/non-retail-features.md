@@ -171,7 +171,8 @@ commands over the retail `-condebug` console log and `-usercon` Source RCON serv
 - `getpos_feet` (debug tools only): prints the player feet origin as `setpos x y z; setang pitch yaw 0`, paste-ready for playtest plans. Retail `getpos` prints the eye, so pasting it into `setpos` lifts the player by the eye height; the F1 overlay footer prints the feet line.
 - `setpos_eyes <x> <y> [z]` (debug tools only, needs `sv_cheats 1`): moves the player so that the eye is at the point, so the numbers retail `getpos` prints can be pasted as they are. Without z the eye keeps its height.
 - `npc_dump [radius|id <entity>]`: prints nearby (default 512 units) or one entity's NPC AI, actbusy, and goal state as one `npc_dump {json}` line.
-- `say [text]`, when you say it and the remote console is open to an agent: the message goes with a snapshot of the moment Enter was pressed (see below). Otherwise `say` is retail's.
+- `say [text]`, when you say it: goes to the agent session that follows the game, else to your `prompt_agent` as one request, with a snapshot of the moment Enter was pressed (see below). With neither, `say` is retail's. `prompt` is another name for it.
+- `agent_session <seconds> [name]` (RCON only): an agent session follows the game for that long; 0 ends it. The session's watcher renews it.
 - A map file's `entities` list (at its top or in a style) removes, moves or changes the
   installed map's own entities by Hammer ID (`map_dump` shows them), keeping names and outputs,
   and adds new ones by class. Follow and lead goals (`ai_goal_follow`, `ai_goal_lead`) take
@@ -180,7 +181,7 @@ commands over the retail `-condebug` console log and `-usercon` Source RCON serv
   loaded first; one with its own `model` needs an NPC with that model there). Bringing back an
   NPC of the map, or changing other point entities, loads the map again where you stand;
   `map_ext clear` brings the originals back.
-- `chat_mode <0|1|2>` selects no prefix, `say ` or `prompt `. Erase the prefix to enter a command. 3, the former number of `prompt `, still selects it.
+- `chat_mode <0|1>` selects no prefix or `say `. Erase the prefix to enter a command.
 - `agent_status [--speaker <name>] <thinking|waiting|clear|text>`: updates or clears the replaceable inline console status line (`thinking` / `waiting` presets or custom status text, pinned as the last line beneath incoming console output until replaced, cleared, or superseded by a remote `say`; `agent_status` is omitted from `sv_rcon_log` output).
   The name labels the console status and its gameplay caption. Pass `--speaker <name>` to the
   RCON helper for an agent-sent status. The watcher sends its automatic notices as `Console:`.
@@ -263,21 +264,31 @@ console's font and size, which follow the screen height: 12 pixels at 720, 18 at
 The agent often reads a message a minute later, when you have walked on. `say make this
 door wider` therefore saves what you saw, and prints one line once it is saved:
 
-`Player to agent #4: make this door wider [d1_trainstation_02, func_door 212] -> <folder>`
+`Player to Claude #4: make this door wider [d1_trainstation_02, func_door 212] -> <folder>`
 
 Aim at what you mean, open the console, type, press Enter. Quotes and semicolons are kept, and
-the text stays out of the saved command history. Without text the spot is marked, so the command
-can be bound: `bind mouse4 say`. From a bound key the line is split like any other command, so a
+the text stays out of the saved command history. Without text the spot is marked for a session,
+so the command can be bound: `bind mouse4 say`. From a bound key the line is split like any other command, so a
 semicolon there ends it. With `chat_mode 1`, Enter on the bare prefill also marks the spot.
 
 The line says only where the snapshot is; the agent opens a file or picture of it when it needs
 one, and only then does it go to the agent's provider. The console says so once per run of the
-game, at the first `say` or `prompt` sent to an agent. Snapshots are taken only of what you say yourself, typed or on a key, and only while the
-remote console has a password (`rcon_password`; the session helper and `agent_rcon` set it), as no
-agent can answer without. The game cannot tell whether an agent still follows such a session. In
-every other case `say` is retail's: `Player: <text>`, a semicolon ends it, and without text it
-prints its usage. That holds for scripts, `+` startup lines, map logic and the remote console too,
-so an agent's own replies take no snapshot.
+game, at the first `say` to an agent.
+
+Who gets it:
+
+1. The agent session that follows the game (`/hl2-session`): `Player to Claude #4: ...`. Its
+   watcher renews it over RCON (`agent_session`), so one that broke off ends after two minutes, or
+   half an hour if its agent was at work without a watcher.
+2. Without a session, the agent of `prompt_agent`, as one request: `Player to OpenCode: ...`
+   ([below](#one-request-to-an-agent-prompt_agent)). That may cost money, also for ordinary chat;
+   `prompt_agent none` turns it off.
+3. With neither, `say` is retail's: `Player: <text>`, a semicolon ends it, and without text it
+   prints its usage. When you say it yourself, a line below tells that no agent got it and how to
+   choose one with `prompt_agent`.
+
+Only what you say yourself goes to an agent, typed or on a key. From scripts, `+` startup lines, map
+logic and the remote console `say` is always retail's, so an agent's replies take no snapshot.
 
 The folder holds:
 
@@ -298,9 +309,9 @@ touches only folders with the feature's marker file, and only files it wrote. No
 into the installed game, and no password or launch argument of the game is saved. The pictures
 need the offscreen game frame and are left out while the window is being resized.
 
-## One request to an agent (`prompt`)
+## One request to an agent (`prompt_agent`)
 
-`prompt make this wall brick and add a lamp over the door` starts an installed command line
+While no agent session is active, `say make this wall brick and add a lamp over the door` starts an installed command line
 agent, which does it with console commands in the running game, answers in one chat line and
 ends. Set it up once with the `.agents/skills/hl2-prompt` skill, or: `prompt_agent <none|claude|opencode|gemini|agy>` (saved,
 `none` by default). The agent's own program holds its sign-in. For OpenCode, which otherwise uses
@@ -319,11 +330,12 @@ only if the agent reads them; pictures come from its `look` tool. The prompt's o
 removed when the snapshot ages out of the store's last messages, not when the request ends.**
 
 - Only you start it: a line typed in the local console (sent as written, quotes and semicolons
-  too) or a key you bound (there a `;` ends the text, as for any command). Config files, `+`
-  startup lines, map logic, replays and RCON are refused, since it costs money.
-- "This" and "here" mean what you look at when you send it (the same snapshot as `say`). The
+  too) or a key you bound (there a `;` ends the text, as for any command), with `say` or its other
+  name `prompt`. Config files, `+` startup lines, map logic, replays and RCON start none, since it
+  costs money.
+- "This" and "here" mean what you look at when you send it (the snapshot above). The
   status line shows that it works; the commands it runs are printed as `prompt: ] ...`.
-- Your request shows in the console as chat does (`Player: ...`) and, like chat, is kept in the
+- Your request shows in the console as chat does (`Player to OpenCode: ...`) and, like chat, is kept in the
   console's history for that run only.
 - Its tools are served by the game on loopback for that one request behind its own token: run a
   console command, take new pictures of your view or of what its drone sees (to check its work), and list, read and edit the running map's

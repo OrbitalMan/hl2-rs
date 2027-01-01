@@ -65,7 +65,9 @@ fn only_the_player_starts_a_prompt_and_only_with_an_agent() {
     // It shows as chat does.
     let lines = console.shell.panel.shown_lines().into_iter();
     let said = lines.map(|(_, line)| console.shell.panel.shown_text(line));
-    let said: Vec<_> = said.filter(|l| l.contains("Player: make")).collect();
+    let said: Vec<_> = said
+        .filter(|l| l.contains("Player to Claude: make"))
+        .collect();
     assert_eq!(said.len(), 1, "once: {said:?}");
     // A bound key.
     let key = sent(&mut console, |c| c.execute_player("prompt add a lamp"));

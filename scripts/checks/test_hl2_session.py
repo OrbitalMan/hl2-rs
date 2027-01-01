@@ -325,9 +325,9 @@ class TestWatch(unittest.TestCase):
             self.assertEqual(out3.getvalue().strip(), "ERROR fatal failure")
 
     def test_messages_with_a_snapshot_name_their_folder(self):
-        line = "[ 12.50] Player to agent #4: why [this] -> here? [d1_trainstation_02, func_door 212] -> /tmp/a b/0004"
+        line = "[ 12.50] Player to Claude #4: why [this] -> here? [d1_trainstation_02, func_door 212] -> /tmp/a b/0004"
         self.assertEqual(watch.agent_message(line), {
-            "number": "4", "text": "why [this] -> here?",
+            "agent": "Claude", "number": "4", "text": "why [this] -> here?",
             "place": "d1_trainstation_02, func_door 212", "folder": "/tmp/a b/0004",
         })
         self.assertEqual(watch.classify_line(line), "player")
@@ -335,9 +335,10 @@ class TestWatch(unittest.TestCase):
             watch.player_event(line),
             f"{line}\n  snapshot: {Path('/tmp/a b/0004') / 'summary.json'}\n",
         )
-        unsaved = "Player to agent: hello [no map] (no snapshot: disk full)"
+        unsaved = "Player to Claude: hello [no map] (no snapshot: disk full)"
         self.assertEqual(watch.classify_line(unsaved), "player")
         self.assertEqual(watch.player_event(unsaved), unsaved + "\n")
+        self.assertIsNone(watch.classify_line("Player to OpenCode: a request of its own"))
 
     def test_older_lines_are_still_player_messages(self):
         for line in ("Player: hello", "[ 1.00] Player (chat mode): hello"):
@@ -345,6 +346,51 @@ class TestWatch(unittest.TestCase):
             self.assertIsNone(watch.agent_message(line))
             self.assertEqual(watch.player_event(line), line + "\n")
         self.assertEqual(watch.classify_line("Claude: hello"), "console")
+
+    def test_a_watcher_renews_the_session_and_covers_its_absence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session_dir = Path(tmp)
+            log = session_dir / "console.log"
+            log.write_text("", encoding="utf-8")
+            now, renewed = [0.0], []
+
+            def sleep(_):
+                now[0] += 20.0
+                if now[0] >= 100.0:
+                    log.write_text("AGENT_SESSION_EXIT 0\n", encoding="utf-8")
+
+            renew = lambda _, seconds: renewed.append((now[0], seconds)) is None
+            watch.watch_stream(session_dir, [str(log)], send=mock.Mock(), monotonic=lambda: now[0],
+                               sleep=sleep, out=io.StringIO(), renew=renew)
+            self.assertEqual(renewed, [(0.0, 120), (40.0, 120), (80.0, 120)])
+            renewed.clear()
+            (session_dir / "watch.cursor").write_text(json.dumps({str(log): 0}), encoding="utf-8")
+            log.write_text("Player to Codex #1: hi [m] -> /x\n", encoding="utf-8")
+            watch.watch_once(session_dir, [str(log)], send=mock.Mock(), out=io.StringIO(), renew=renew)
+            self.assertEqual([seconds for _, seconds in renewed], [120, 1800])
+
+    def test_a_restarted_game_hears_of_the_session_at_once_and_by_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session_dir = Path(tmp)
+            log = session_dir / "console.log"
+            log.write_text("", encoding="utf-8")
+            (session_dir / "agent_name").write_text("Codex\n", encoding="utf-8")
+            now, sent = [0.0], []
+            lines = iter(["AGENT_SESSION_RESTART --map x", "loading", "loading", "AGENT_SESSION_EXIT 0"])
+
+            def sleep(_):
+                now[0] += 1.0
+                with log.open("a", encoding="utf-8") as stream:
+                    stream.write(next(lines) + "\n")
+
+            def answer(_, command):
+                sent.append((now[0], command))
+                return None if now[0] == 2.0 else ""  # not listening yet
+
+            with mock.patch.object(watch, "send_command", side_effect=answer):
+                watch.watch_stream(session_dir, [str(log)], send=mock.Mock(), monotonic=lambda: now[0],
+                                   sleep=sleep, out=io.StringIO(), renew=watch.renew_session)
+            self.assertEqual(sent, [(at, "agent_session 120 Codex") for at in (0.0, 2.0, 3.0)])
 
     def test_stream_receives_immediate_reply_to_greeting(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -489,11 +535,11 @@ class TestSession(unittest.TestCase):
                 greeting = f"Codex connected. {hint}"
                 mode_reply = "chat_mode = 1\n" if supported else "Unknown command\n"
                 with tempfile.TemporaryDirectory() as tmp, \
-                     mock.patch.object(rcon, "wait_and_exec", side_effect=[mode_reply, f"Codex: {greeting}\n"]) as send, \
+                     mock.patch.object(rcon, "wait_and_exec", side_effect=[mode_reply, "", f"Codex: {greeting}\n"]) as send, \
                      redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(rcon.main(["--session", tmp, "--greet", "Codex"]), 0)
                     self.assertEqual([call.args[0] for call in send.call_args_list],
-                                     ["chat_mode 1", f"say_as Codex {greeting}"])
+                                     ["chat_mode 1", "agent_session 120 Codex", f"say_as Codex {greeting}"])
                     self.assertEqual(out.getvalue().strip(), f"Codex: {greeting}")
 
     def test_agent_status_can_be_named_while_watcher_notices_stay_generic(self):

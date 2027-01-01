@@ -36,8 +36,15 @@ pub struct Presentation {
 pub type LocalSubmit = fn(&mut Console, &str) -> bool;
 
 /// Takes what the player says (`say` typed or on a key; empty for `say` alone) to where a
-/// contributor wants it, or leaves it to the console with `None`.
-pub type PlayerChat = fn(&mut Console, &str) -> Option<crate::console::Effect>;
+/// contributor wants it, or leaves it to the console.
+pub type PlayerChat = fn(&mut Console, &str) -> Chat;
+
+/// What became of the player's chat.
+pub enum Chat {
+    /// The contributor dealt with it, its line in the console included.
+    Taken(Option<crate::console::Effect>),
+    Left,
+}
 
 /// Handles custom console panel keyboard shortcuts before retail editing runs.
 pub type ConsoleInputHook =
@@ -258,7 +265,7 @@ impl Extensions {
 
 #[cfg(test)]
 mod tests {
-    use super::Extensions;
+    use super::{Chat, Extensions};
     use crate::console::{commands::Spec, Console};
     use source_ui::console::command::{Arg, Outcome};
 
@@ -309,8 +316,11 @@ mod tests {
     fn only_what_the_player_says_goes_to_the_chat_contributor() {
         use crate::console::Effect;
         let mut console = Console::default();
-        let take =
-            |_: &mut Console, text: &str| (text != "mine").then(|| Effect::Extension(text.into()));
+        let take = |_: &mut Console, text: &str| match text {
+            "mine" => Chat::Left,
+            "nobody" => Chat::Taken(None),
+            _ => Chat::Taken(Some(Effect::Extension(text.into()))),
+        };
         console.extensions.select_player_chat(take).unwrap();
         assert!(console.extensions.select_player_chat(take).is_err());
         let last = |console: &Console| console.shell.panel.output.back().unwrap().text.clone();
@@ -321,6 +331,10 @@ mod tests {
         );
         assert_eq!(console.execute_player("say"), taken(""));
         assert_eq!(console.submit_local("say typed"), taken("typed"));
+        // Dealt with, nothing for the host to do.
+        let lines = console.shell.panel.output.len();
+        assert!(console.execute_player("say nobody").is_empty());
+        assert_eq!(console.shell.panel.output.len(), lines);
         // Left to the console.
         assert!(console.execute_player("say mine").is_empty());
         assert_eq!(last(&console), "Player: mine");

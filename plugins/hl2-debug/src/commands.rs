@@ -25,8 +25,12 @@ pub enum Request {
     BackgroundBlurOpacity(u8),
     BackgroundMapFov(Option<f32>),
     UiDump,
-    /// The player's `say`: a message with a snapshot (`crate::messages`).
-    AgentMessage(String),
+    /// The player's `say` to the agent whose session follows the game, with a snapshot
+    /// (`crate::messages`).
+    AgentMessage {
+        to: String,
+        text: String,
+    },
     /// `prompt` (`crate::prompt`): what the agent is to do.
     Prompt(String),
     /// `prompt_cancel`: the running one, or those that wait too.
@@ -403,7 +407,7 @@ pub const fn specs<C: Host>() -> [Spec<C>; 25] {
         command("mainmenu", "mainmenu: show the main menu", &[], mainmenu),
         cvar(
             "chat_mode",
-            "chat_mode <0|1|2>: no prefix, say, or prompt",
+            "chat_mode <0|1>: no prefix, or say",
             &[Arg::Values(CHAT_MODES)],
             chat_mode,
             chat_mode_value,
@@ -679,7 +683,7 @@ fn mainmenu<C: Host>(console: &mut C, spec: &Spec<C>, args: &[String]) -> Outcom
     Ok(None)
 }
 
-const CHAT_MODES: &[&str] = &["0", "1", "2"];
+const CHAT_MODES: &[&str] = &["0", "1"];
 
 fn chat_mode<C: Host>(console: &mut C, spec: &Spec<C>, args: &[String]) -> Outcome<C::Effect> {
     let mode = match args {

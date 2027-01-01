@@ -13,6 +13,7 @@ pub mod objectives;
 pub mod overlay;
 pub mod perf_record;
 pub mod prompt;
+mod session;
 pub mod shortcuts;
 pub mod spawn;
 pub mod spawn_panel;
@@ -46,7 +47,7 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         ("HL2RS_Console_ReverseSearch", "reverse-i-search"),
         (
             "HL2RS_Prompt_Setup",
-            "No agent for prompt. Choose an installed one: prompt_agent claude, opencode, gemini, or agy.",
+            "No agent got this. Choose an installed one to answer: prompt_agent claude, opencode, gemini, or agy. Or start a session with one.",
         ),
         (
             "HL2RS_Prompt_Local",
@@ -80,12 +81,13 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         perf_record::spec::<hl2_ui::console::Console>(),
         drone::spec::<hl2_ui::console::Console>(),
         gameplay_console::SPEC,
+        session::SPEC,
         gameplay_console::SHOW,
     ])?;
     extensions.commands(&prompt::SPECS)?;
     extensions.commands(&shortcuts::SPECS)?;
     chat_mode::install(extensions)?;
-    extensions.select_player_chat(messages::send)?;
+    extensions.select_player_chat(messages::chat)?;
     extensions.select_standard_background(standard_background::forced)?;
     extensions.select_console_input(
         "hl2-debug",
@@ -103,7 +105,9 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
     // `exec` and `objectives load` find scenario files (such as `cfg/manhack_trilogy.json`) beside the launch folder.
     extensions.script_folders.push(".".into());
     // The session watcher sets the agent status on every message: not worth a log line each.
-    extensions.quiet_remote.extend(["agent_status", "say_as"]);
+    extensions
+        .quiet_remote
+        .extend(["agent_status", "say_as", session::COMMAND]);
     Ok(())
 }
 /// Draws the overlays in the console's font at its size, which follows the screen height.

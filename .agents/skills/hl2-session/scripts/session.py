@@ -722,7 +722,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
     _atomic_write_text(session_dir / "console_log_path", f"{console_log_path(repo)}\n")
     _atomic_write_text(session_dir / "port", f"{port}\n")
     _atomic_write_text(session_dir / "hl2rs_dir", f"{repo}\n")
-    for stale in ("resume", "repackage", "watch.cursor", "game.log", "pid"):
+    for stale in ("resume", "repackage", "watch.cursor", "game.log", "pid", "agent_name"):
         (session_dir / stale).unlink(missing_ok=True)
 
     keep_env = os.environ.get("KEEP", "")

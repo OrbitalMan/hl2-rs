@@ -116,8 +116,8 @@ pub(super) fn say(console: &mut Console, spec: &Spec, args: &[String]) -> Outcom
         .player_chat()
         .filter(|_| console.from_player())
     {
-        if let Some(effect) = take(console, &text) {
-            return Ok(Some(effect));
+        if let crate::extensions::Chat::Taken(effect) = take(console, &text) {
+            return Ok(effect);
         }
     }
     if args.is_empty() {

@@ -12,6 +12,8 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 pub(super) struct Job {
     pub snapshot: Snapshot,
     pub pictures: Pictures,
+    /// The agent of the session it goes to.
+    pub to: String,
     /// For the `prompt` of this number: the folder comes back instead of a console line.
     pub prompt: Option<u64>,
 }
@@ -101,6 +103,7 @@ fn save(
     Job {
         mut snapshot,
         pictures,
+        to,
         prompt,
     }: Job,
 ) -> Finished {
@@ -146,6 +149,7 @@ fn save(
         return Finished::Folder(number, folder);
     }
     Finished::Line(crate::messages::line(
+        &to,
         &snapshot.text,
         snapshot.map_name(),
         label.as_deref(),
