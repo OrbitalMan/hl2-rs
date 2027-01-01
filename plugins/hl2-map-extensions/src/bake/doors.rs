@@ -6,7 +6,7 @@
 use super::inputs::Sum;
 use super::layers::{Circuit, Key, Parts};
 use super::page::{Normals, Texel};
-use super::{Gather, Handed, LOOKS, Lit, SETTLED, Weights, add, in_parallel, level};
+use super::{Gather, Handed, Lit, SETTLED, Weights, add, in_parallel, level};
 use crate::circuits;
 use glam::Vec3;
 use modkit_core::{Entity, World};
@@ -97,7 +97,7 @@ impl Numbers {
             }
             Some((Key { of, open }, circuits::style(e)?))
         });
-        let first = circuits::next_style(&world.entities);
+        let first = circuits::next_door(&world.entities);
         Self {
             known: known.collect(),
             first,
@@ -428,7 +428,7 @@ impl Gather<'_> {
         let parts = solved.parts(open);
         let up = Weights {
             normals: [Vec3::Z; 4],
-            scale: [1. / LOOKS as f32; 4],
+            scale: [1. / self.looks.len() as f32; 4],
         };
         let texels = new.behind(open);
         let enters = in_parallel(&texels, |&n| {
@@ -445,7 +445,7 @@ impl Gather<'_> {
             first[*n as usize] = light;
         }
         let light = self.settle_from(first, |n, light| {
-            passed(&new.lit[n], (light, &self.gives), open) / LOOKS as f32 * new.takes(n)
+            passed(&new.lit[n], (light, &self.gives), open) / self.looks.len() as f32 * new.takes(n)
         });
         (light, most)
     }

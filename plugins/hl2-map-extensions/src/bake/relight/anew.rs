@@ -121,6 +121,7 @@ impl<'a> Relight<'a> {
                 surfaces: &before.surfaces,
                 entities: &world.entities[..entities],
                 gone: &before.removed,
+                doors: true,
             },
         };
         let changed = {

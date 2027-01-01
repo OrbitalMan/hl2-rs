@@ -7175,3 +7175,47 @@ file for each map and style, side by side.
   show meanwhile, which is queue step D5.
 - **Validation:** kept, partly kept and fresh light of the owned map compared over a row of edits; each part of the key
   changed alone; damaged files; the removal rules in a temporary folder; times and sizes in performance.md.
+
+## Map loads never wait for the light bake (bounded plan, 2027-01-01)
+
+A load of `d1_trainstation_02` with no light kept waits 8 s, at night 14 s. Now it starts with a
+coarse draft; the finished light is made beside the game and comes in while it is played.
+
+**Proven first** (M1 Pro): the draft takes 0.60 s, at night 1.55 s with the default's. Beside
+the finished light it shows no black or wrong face by a window, in rooms, outdoors or at night.
+From five places 0 to 21% of the new texels are seen. The first swap after a load takes 0.58 s
+beside the game.
+
+1. **A swap of light alone disturbs nothing** (host, `world_swap`).
+   - Baked light is no part of an added entity's content: one that only got other light stays as it
+     is in play and gets it.
+   - A page of the same size whose faces lie on it as before keeps its number, and its light is
+     replaced in place (`world_swap/pages.rs`).
+   - The light samples and the light of the map's own models follow whenever they differ, and keep the
+     light styles' present values. Walk links that are the same are not set again.
+   - In the plugin, changed map faces start on a page of their own, and layers of light through doors
+     count from `circuits::FIRST_DOOR`, so that they do not shift the circuits' numbers. All kept
+     light is baked once more (`inputs::VERSION`).
+2. **The map on screen remembers its light.** `Shown` holds what was baked per file and replays it.
+   A counter of light steps is part of both fingerprints, so the same files with other light
+   are another version.
+3. **Draft and finish.**
+   - `bake/work.rs` has the steps of a bake, and both lights are made of them. The draft
+     (`bake/draft.rs`) has direct light as finished, 32 looks of an even set of its own, circuits'
+     light with its bounce, closed doors as walls, and on map faces only what added steady lamps
+     bring. It never reaches the cache, and no finished light is made from it.
+   - `bake::Crew` runs the parallel work: how its threads are set up, and whether the work is still
+     wanted. Unwanted work unwinds to the job, so nothing behind it can be kept.
+   - `baker.rs` bakes the files of the map on screen on the bare world that the load kept. Only what
+     is on screen decides: a job for other files is dropped and the next one starts.
+   - Taken in on the main thread with no load or swap under way: the counter goes up, the finished
+     light is handed over, `swap_world` runs. A refused step says so once and never loads the map.
+   - Runs that end by themselves (`RuntimeExtension::startup` tells) wait for their light as
+     before, and so does a file with a last bake in memory. Behind the menu the light goes to the
+     cache only. `map_ext status` tells whether light is under way.
+
+A style whose light is all made from nothing fits in: `draft` and `Bakes` are all that differ between
+lights, and the step that takes finished light in does not ask how much of the map it covers.
+
+**Stop:** with a frame over 125 ms while light is made, the crew leaves two cores free.
+**Not in this step:** edits that show at once, and what the player sees first.

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from architecture import CONCRETE_PLUGIN, text_bytes
+from architecture import CONCRETE_PLUGIN, test_mask, text_bytes
 
 
 class ConcretePlugin(unittest.TestCase):
@@ -28,3 +28,19 @@ class TextBytes(unittest.TestCase):
             crlf.write_bytes(b"- one rule\r\n- another\r\n")
             self.assertEqual(text_bytes(lf), 21)
             self.assertEqual(text_bytes(crlf), 21)
+
+
+class TestMask(unittest.TestCase):
+    def masked(self, *code):
+        mask = test_mask(Path("code.rs"), list(code))
+        return [line for line, test in zip(code, mask) if test]
+
+    def test_a_field_ends_at_its_comma(self):
+        field = ["#[cfg(test)]", "anew: Default::default(),"]
+        self.assertEqual(self.masked("Gather {", *field, "}", "fn next() {", "}"), field)
+
+    def test_an_item_goes_on_past_its_arguments(self):
+        item = ["#[cfg(test)]", "fn dark(", "texels: usize,", ") -> Self {", "}"]
+        self.assertEqual(self.masked(*item, "fn next() {", "}"), item)
+        self.assertEqual(self.masked("#[cfg(test)]", "mod tests;", "mod next;"),
+                         ["#[cfg(test)]", "mod tests;"])

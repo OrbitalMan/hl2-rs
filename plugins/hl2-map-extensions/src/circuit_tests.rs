@@ -151,6 +151,33 @@ fn each_circuit_of_a_map_has_its_own_style() {
     );
 }
 
+/// Light through doors that the bake of one file finds leaves the lamps of the next their styles.
+#[test]
+fn a_circuit_has_the_same_style_whatever_light_comes_through_doors() {
+    let light = |style: u16| circuits::passes(&["door"], 0, style);
+    let mut world = World::default();
+    let next = |world: &mut World| {
+        let from = world.entities.len();
+        let lamp = [
+            ("classname", "light"),
+            ("targetname", "lamp_light"),
+            (circuits::KEY, "hall"),
+        ];
+        world.entities.push(modkit_core::Entity {
+            properties: lamp.map(|(k, v)| (k.to_owned(), v.to_owned())).into(),
+        });
+        let circuit = serde_json::from_value(json!({})).unwrap();
+        circuits::wire(&[("hall".to_owned(), circuit)].into(), world, from);
+        circuits::style(&world.entities[from])
+    };
+    assert_eq!(next(&mut world), Some(FIRST_STYLE));
+    let door = circuits::next_door(&world.entities);
+    assert_eq!(door, circuits::FIRST_DOOR, "after a lamp's");
+    world.entities.push(light(door));
+    assert_eq!(circuits::next_door(&world.entities), door + 1);
+    assert_eq!(next(&mut world), Some(FIRST_STYLE + 1));
+}
+
 #[test]
 fn a_circuit_that_cannot_be_is_refused_where_it_stands() {
     let refused = |files: &[Value]| parse(files).expect_err("an error");

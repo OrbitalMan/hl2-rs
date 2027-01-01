@@ -37,7 +37,7 @@ fn owned_slopes_bake_as_compiled() {
             lights,
             switched: Vec::new(),
             sky,
-            looks: super::super::looks(),
+            looks: super::super::looks(super::super::LOOKS),
         };
         let texels: Vec<(usize, usize)> = (0..ground.len())
             .flat_map(|f| (0..ground[f].texels.0 * ground[f].texels.1).map(move |n| (f, n)))

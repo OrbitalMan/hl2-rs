@@ -133,6 +133,7 @@ pub(super) fn normals(triangle: Option<[&Vertex; 3]>, normal: Vec3) -> Normals {
 }
 
 /// Pages filled row by row.
+#[derive(Default)]
 pub(super) struct Shelf {
     /// How high each page is.
     heights: Vec<usize>,
@@ -162,6 +163,11 @@ impl Shelf {
         *height = (*height).max(corner.1 + h);
         (self.heights.len() - 1, corner)
     }
+    /// What comes next starts on a page of its own, so that no place on the pages before
+    /// depends on it.
+    pub(super) fn turn(&mut self) {
+        (self.at, self.row) = ((0, PAGE.1), 0);
+    }
     /// Its pages, with nothing on them.
     pub(super) fn blank(&self) -> Vec<Lightmap> {
         let texels = |height: &usize| vec![0u16; PAGE.0 * height * 4];
@@ -177,11 +183,7 @@ impl Shelf {
 
 /// Gives each of `faces` (indices into `surfaces`) a place.
 pub(super) fn lay_out(surfaces: &[Surface], faces: &[usize]) -> (Vec<Slot>, Shelf) {
-    let mut shelf = Shelf {
-        heights: Vec::new(),
-        at: (0, 0),
-        row: 0,
-    };
+    let mut shelf = Shelf::default();
     let mut slots = Vec::new();
     let mut first = 0;
     for &surface in faces {
@@ -303,5 +305,22 @@ pub(crate) fn whole(bits: u16) -> f32 {
     match exponent {
         0 => mantissa * 2f32.powi(-14),
         _ => (1. + mantissa) * 2f32.powi(exponent - 15),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Shelf;
+
+    #[test]
+    fn what_comes_after_a_turn_leaves_the_pages_before_as_they_are() {
+        let mut shelf = Shelf::default();
+        assert_eq!(shelf.place((6, 6)), (0, (0, 0)));
+        let before = shelf.heights.clone();
+        shelf.turn();
+        assert_eq!(shelf.heights, before, "no page without anything on it");
+        assert_eq!(shelf.place((6, 30)), (1, (0, 0)));
+        assert_eq!(shelf.place((6, 6)), (1, (8, 0)));
+        assert_eq!(shelf.heights[0], before[0]);
     }
 }

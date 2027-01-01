@@ -110,7 +110,7 @@ pub struct LightLeaf {
 }
 /// One leaf ambient sample: linear cube colors and a position as fractions
 /// (0..255) of its leaf bounds.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AmbientSample {
     pub cube: [Vec3; 6],
     pub position: [u8; 3],

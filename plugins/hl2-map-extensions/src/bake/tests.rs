@@ -6,6 +6,7 @@ mod night;
 mod switched;
 
 use super::page::sample;
+use super::scene::Shape;
 use super::*;
 use crate::geometry::{Aabb, Facing, Rect, quad, rect_minus};
 use modkit_core::lighting::{EmitType, LightingData, WorldLight};
@@ -808,7 +809,7 @@ fn cellar_stairs_see_no_sky_through_inter_storey_slab() {
     );
     let props = Props::new(&world, &crate::NO_MODELS);
     let scene = Scene::new(&world, (&Shape::of(&world), &props), &[]);
-    let looks = looks();
+    let looks = looks(LOOKS);
     for (p, n) in [
         (Vec3::new(-3220., -751.5, 80.), Vec3::Y),
         (Vec3::new(-3300., -751.5, 40.), Vec3::Y),

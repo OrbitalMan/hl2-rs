@@ -1,5 +1,23 @@
 # MODLOG
 
+## 2027-01-01 - Light alone changes a running map without disturbing it
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - `world_swap/pages.rs` (new): a lightmap page whose faces lie on it as before keeps its number and takes the new
+    light in place. The map's light samples and the light of its own models follow on their own account.
+  - An added entity that only got other baked light stays in play and takes it. Walk links that are the same are left.
+  - `bake/work.rs` (new): the steps of a bake, out of `bake.rs`. Layers of light through doors count from 1024, and changed
+    faces of the map start on a page of their own, so neither shifts the circuits' or the new faces' places.
+  - `scripts/checks/architecture.py`: a test-only field of a struct no longer hides the lines after it.
+- Why: step 1 of "Map loads never wait for the light bake" (docs/DESIGN.md), D5 of "Found at night".
+- Tested how (Apple M1 Pro, macOS): unit tests, and swaps on the owned map with a made-up extension whose light alone
+  changes, there and back. Each new test was seen to fail with its fault put back. Tests of the plugin and of
+  `world_swap`, Clippy. Full validation and the check in the game come with step 3.
+- Result: no face, brush, entity or page is made anew, and the light is the new one.
+- Still broken or not tested: all light kept on disk is baked once more (bake version 3). Windows and Linux are not tested.
+- Next: a load that starts on a draft of its light.
+
 ## 2027-01-01 - Trial: the station's light made from nothing for its night
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

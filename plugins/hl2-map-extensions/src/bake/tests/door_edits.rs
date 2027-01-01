@@ -88,7 +88,7 @@ fn rooms_changed_later_have_the_light_through_their_doors_of_a_bake_of_them() {
     let light = |w: &mut World| w.entities.push(lamp([128., 128., 60.]));
     let circuit = |w: &mut World| {
         let mut lamp = lamp([392., 200., 100.]);
-        let style = circuits::next_style(&w.entities).to_string();
+        let style = circuits::next_door(&w.entities).to_string();
         lamp.properties.push(("style".to_owned(), style));
         w.entities.push(lamp);
     };

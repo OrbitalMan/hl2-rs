@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// Baked diffuse light on one fixed model, in Source cube order.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub struct ModelAmbient {
     pub cube: [Vec3; 6],
     pub profile: Option<VerticalLight>,
@@ -72,11 +72,16 @@ impl NavSpace {
     pub fn is_empty(&self) -> bool {
         self.points.is_empty() && self.fill.is_empty() && self.ladders.is_empty()
     }
+
+    /// Whether characters may walk and climb in the same places, whoever climbs.
+    pub fn same_places(&self, other: &Self) -> bool {
+        (&self.points, &self.fill, &self.ladders) == (&other.points, &other.fill, &other.ladders)
+    }
 }
 
 /// A ladder, for characters that can climb: where one stands at its bottom and at its top,
 /// where it gets off, and the degrees it faces while climbing.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub struct NavLadder {
     pub foot: Vec3,
     pub head: Vec3,
@@ -131,7 +136,7 @@ impl AmbientVolume {
 }
 
 /// Relative light at evenly spaced world heights, from bottom to top.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VerticalLight {
     pub base: f32,
     pub step: f32,
@@ -221,6 +226,29 @@ mod tests {
     use std::sync::Arc;
 
     struct AddBrush;
+
+    #[test]
+    fn walks_are_the_same_by_their_places_and_not_by_who_climbs() {
+        let space = NavSpace {
+            points: vec![Vec3::X],
+            fill: vec![Vec3::Y],
+            ladders: vec![NavLadder::default()],
+            climbers: Vec::new(),
+        };
+        let mut other = space.clone();
+        other.climbers.push(NavClimber::default());
+        assert!(space.same_places(&other));
+        let changes: [fn(&mut NavSpace); 3] = [
+            |s| s.points[0].x = 2.,
+            |s| s.fill.clear(),
+            |s| s.ladders[0].yaw = 90.,
+        ];
+        for change in changes {
+            let mut other = space.clone();
+            change(&mut other);
+            assert!(!space.same_places(&other));
+        }
+    }
 
     #[test]
     fn model_light_adds_signed_layers_before_clamping_each_direction() {

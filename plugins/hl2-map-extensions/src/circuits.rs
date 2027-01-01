@@ -11,6 +11,9 @@ use std::collections::BTreeSet;
 
 /// Styles from here on are layers of extensions; the map's compiler numbers its own below.
 pub(crate) const FIRST_STYLE: u16 = 64;
+/// Styles from here on are layers of light through doors, which a bake finds. Apart from the
+/// lamps', so that a lamp keeps its number whatever light is baked.
+pub(crate) const FIRST_DOOR: u16 = 1024;
 /// The circuit an entity belongs to.
 pub(crate) const KEY: &str = "_circuit";
 
@@ -235,10 +238,21 @@ pub(crate) fn style(entity: &Entity) -> Option<u16> {
     style.trim().parse().ok().filter(|s| *s >= FIRST_STYLE)
 }
 
-/// The first style that none of them has.
-pub(crate) fn next_style(entities: &[Entity]) -> u16 {
-    let taken = entities.iter().filter_map(style);
+/// The first style that no lamp of them has.
+fn next_style(entities: &[Entity]) -> u16 {
+    let taken = entities
+        .iter()
+        .filter_map(style)
+        .filter(|s| *s < FIRST_DOOR);
     taken.max().map_or(FIRST_STYLE, |last| last + 1)
+}
+
+/// The first style of light through doors that none of them has.
+pub(crate) fn next_door(entities: &[Entity]) -> u16 {
+    let taken = entities.iter().filter_map(style);
+    taken
+        .max()
+        .map_or(FIRST_DOOR, |last| FIRST_DOOR.max(last + 1))
 }
 
 /// The name of a door that lets no light through when it is closed, by its leaf: for its light

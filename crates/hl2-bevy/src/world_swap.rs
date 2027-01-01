@@ -6,6 +6,7 @@
 mod build;
 mod entities;
 mod outdoors;
+mod pages;
 mod ropes;
 mod triangles;
 mod version;
@@ -244,12 +245,7 @@ fn install(
     }
     let first_page = game.world.lightmaps.len();
     let light_tint = new.world.light_tint;
-    let lights_changed = new.world.lighting.as_ref().map(|l| &l.lights)
-        != game.world.lighting.as_ref().map(|l| &l.lights);
-    let base_lighting = (!new.base_pages_changed.is_empty()
-        || light_tint != game.world.light_tint
-        || lights_changed)
-        .then(|| (new.world.lighting.clone(), new.world.model_ambient.clone()));
+    let own_light = pages::OwnLight::of(&new.world);
     let (gone, before) = (waters.gone(game), game.world.entities.len());
     let (mut swapped, follow) = game.install_swap(&mut new, extended, &mut host.sim.physics)?;
     if let Some(audio) = host.audio.as_deref_mut() {
@@ -279,21 +275,9 @@ fn install(
         None => {}
     }
     pages.append(&game.world.lightmaps[first_page..], images);
-    if let Some((lighting, model_ambient)) = base_lighting {
-        let world = std::sync::Arc::make_mut(&mut game.world);
-        for (index, page) in new.base_pages_changed.drain(..) {
-            if let Some(slot) = world.lightmaps.get_mut(index) {
-                *slot = page.clone();
-                pages.replace(index, &page, images);
-            }
-        }
-        world.lighting = lighting;
-        for (id, ambient) in model_ambient {
-            if let Some(slot) = world.model_ambient.get_mut(&id) {
-                *slot = ambient;
-            }
-        }
-    }
+    let relit = std::mem::take(&mut new.relit_pages);
+    pages::relight(relit, game, (&mut **pages, &mut **images));
+    own_light.install(game);
     pages.forget(&follow.unused_pages);
     for (index, layer) in follow.layers {
         let surface = &game.world.surfaces[index];

@@ -17,7 +17,7 @@ use modkit_core::{Brush, Entity, StyleSamples, StyledLightmap, Surface, World, l
 use std::hash::{Hash, Hasher};
 
 /// The version of the bake. Light of another one is baked again.
-pub(super) const VERSION: u32 = 2;
+pub(super) const VERSION: u32 = 3;
 
 /// A sum over words that is the same on every computer and with every compiler.
 #[derive(Clone)]

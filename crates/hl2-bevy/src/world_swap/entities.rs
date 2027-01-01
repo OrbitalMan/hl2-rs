@@ -63,15 +63,15 @@ pub(crate) struct Added {
 }
 
 impl Added {
-    /// Everything that tells it from another; a brush model counts by what it is, as its
-    /// number depends on the models before it.
+    /// Everything that tells it from another but its baked light, which one that stays is given;
+    /// a brush model counts by what it is, as its number depends on the models before it.
     fn content(&self) -> String {
         let own = self.entity.properties.iter();
         let own: Vec<_> = own
             .filter(|(k, v)| !(k.eq_ignore_ascii_case("model") && v.starts_with('*')))
             .collect();
         let brush = self.brush.as_ref().map(|b| (&b.surfaces, &b.brushes));
-        format!("{own:?}{brush:?}{:?}{}", self.ambient, self.background)
+        format!("{own:?}{brush:?}{}", self.background)
     }
 }
 
@@ -256,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn only_relit_models_need_new_draws() {
+    fn an_entity_with_other_light_stays() {
         let mut prop = added(&[("classname", "prop_dynamic")], 0.);
         prop.ambient = Some(modkit_core::world_extension::ModelAmbient {
             cube: [glam::Vec3::ONE; 6],
@@ -265,8 +265,8 @@ mod tests {
         let old = [prop.clone(), prop.clone()];
         prop.ambient.as_mut().unwrap().cube[4].x = 0.5;
         let result = line_up(&old, &[old[0].clone(), prop], &[]);
-        assert_eq!(result.kept, [Some(0), None]);
-        assert_eq!(result.gone, [1]);
+        assert_eq!(result.kept, [Some(0), Some(1)]);
+        assert!(result.gone.is_empty());
     }
 
     /// A door in a new place keeps its entity though its model has another number; a resized

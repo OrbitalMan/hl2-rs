@@ -5,6 +5,7 @@ use super::entities::{
     load_decal, refused,
 };
 use super::outdoors::{self, Outdoors};
+use super::pages::{ChangedPages, Pages, changed_pages, number_pages};
 use super::ropes;
 use super::triangles::Triangles;
 use super::version::{Base, Kept, Key, Version};
@@ -20,7 +21,7 @@ use crate::rendering::portal_windows::PortalWindows;
 use crate::runtime_materials::{self, Loaded};
 use anyhow::{Context, Result, bail};
 use modkit_core::{
-    Brush, BrushModel, BrushSet, Entity, Lightmap, ModelInstance, Surface, World,
+    Brush, BrushModel, BrushSet, Entity, ModelInstance, Surface, World,
     world_extension::WorldExtension,
 };
 use source_assets::{bsp::Bsp, vpk::Vfs};
@@ -28,9 +29,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 pub(super) type Extensions = Vec<Arc<dyn WorldExtension>>;
-type Pages = Vec<Arc<Lightmap>>;
-/// Lightmap pages by their places.
-type ChangedPages = Vec<(usize, Arc<Lightmap>)>;
 
 /// What the worker needs of the running map.
 pub(super) struct Input {
@@ -90,8 +88,9 @@ pub(crate) struct Prepared {
     /// The live number of each page the extensions add now; the new ones follow the last.
     pub(crate) pages: Vec<usize>,
     pub(crate) new_pages: Pages,
-    /// Base lightmap pages whose baked light changed (e.g. switching day/night styles).
-    pub(crate) base_pages_changed: ChangedPages,
+    /// The live pages that stay and have other light: the map's own (as by day and by night),
+    /// and those of the extensions with the same faces on them.
+    pub(crate) relit_pages: ChangedPages,
     /// Classes of the entities before, to check the live ones by.
     pub(crate) before: Vec<String>,
     pub(crate) entities: Vec<Added>,
@@ -319,52 +318,6 @@ fn retuned(input: &Input, old: &World, new: &World) -> BTreeMap<String, Reflecti
     changed.collect()
 }
 
-/// The switched light of a page: where each face lies on it and its styles' samples.
-fn switched(world: &World, page: usize) -> impl Iterator<Item = impl PartialEq + '_> {
-    let faces = world.lightmap_styles.iter().filter(move |f| f.page == page);
-    faces.map(|f| ((f.x, f.y, f.width, f.height), &f.styles, &f.bump_styles))
-}
-
-/// Whether page `a` of one world and `b` of another have the same light, switched light included.
-fn same_page((one, a): (&World, usize), (other, b): (&World, usize)) -> bool {
-    let (p, q) = (&one.lightmaps[a], &other.lightmaps[b]);
-    let alike = Arc::ptr_eq(p, q)
-        || (p.width, p.height) == (q.width, q.height) && p.rgba == q.rgba && p.bump == q.bump;
-    alike && switched(one, a).eq(switched(other, b))
-}
-
-/// Those of the map's own pages whose light differs, as the new version has them.
-fn changed_pages(old: &World, new: &World, base: usize) -> ChangedPages {
-    let changed = (0..base).filter(|&i| !same_page((old, i), (new, i)));
-    changed.map(|i| (i, new.lightmaps[i].clone())).collect()
-}
-
-/// The live numbers of the old pages and of the new ones past the map's own, and the pages the
-/// live map lacks.
-fn number_pages(
-    (old, new): (&World, &World),
-    live: (Option<Vec<usize>>, usize, usize),
-) -> Result<(Vec<usize>, Vec<usize>, Pages)> {
-    let (known, base, live_pages) = live;
-    let old_pages = known.unwrap_or_else(|| (base..live_pages).collect());
-    if old_pages.len() != old.lightmaps.len() - base {
-        bail!("the running map has other lightmap pages than its extensions make");
-    }
-    let mut added = Vec::new();
-    let mut pages = Vec::with_capacity(new.lightmaps.len() - base);
-    for page in base..new.lightmaps.len() {
-        let mut known = std::iter::zip(base.., &old_pages);
-        match known.find(|(i, _)| same_page((old, *i), (new, page))) {
-            Some((_, live)) => pages.push(*live),
-            None => {
-                pages.push(live_pages + added.len());
-                added.push(new.lightmaps[page].clone());
-            }
-        }
-    }
-    Ok((old_pages, pages, added))
-}
-
 /// Both versions, and what they are of.
 struct Versions {
     old: Version,
@@ -441,7 +394,7 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     } = Versions::build(input, cancel)?;
     let same = bsp.is_none();
     cancel.check()?;
-    let base_pages_changed = changed_pages(&old.world, &new.world, base.pages);
+    let mut relit_pages = changed_pages(&old.world, &new.world, base.pages);
     let own = match same {
         true => OwnChanges::default(),
         false => check_base(&old.world, &new.world)?,
@@ -449,13 +402,14 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let mut returning = own_entities(&own.returning, &new, map)?;
     let retuned = retuned(input, &old.world, &new.world);
     let live = (input.pages.clone(), base.pages, input.live_pages);
-    let (old_pages, pages, new_pages) = number_pages((&old.world, &new.world), live)?;
+    let numbered = number_pages((&old, &new), live)?;
+    relit_pages.extend(numbered.relit);
     let live_page = |own: &[usize], page: usize| match page.checked_sub(base.pages) {
         Some(i) => own[i],
         None => page,
     };
-    old.renumber(&|page| live_page(&old_pages, page));
-    new.renumber(&|page| live_page(&pages, page));
+    old.renumber(&|page| live_page(&numbered.old, page));
+    new.renumber(&|page| live_page(&numbered.new, page));
     let live_id = |i: usize| match &input.entities {
         Some(ids) => ids.get(i).copied(),
         None => Some(base.entities + i),
@@ -510,9 +464,9 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
         overlays,
         base_pages: base.pages,
         base_entities: base.entities,
-        pages,
-        new_pages,
-        base_pages_changed,
+        pages: numbered.new,
+        new_pages: numbered.added,
+        relit_pages,
         before,
         entities: new.entities,
         lineup,
@@ -657,7 +611,6 @@ fn load_audio(input: &Input, world: &World) -> PreparedLateAudio {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use modkit_core::StyledLightmap;
 
     #[test]
     fn unchanged_triangles_move_when_their_layer_changes() {
@@ -789,37 +742,6 @@ mod tests {
             assert_eq!(build(Some(then), Some(now)), (None, [0, 0]));
         }
         assert_eq!(build(None, None), (None, [0, 0]), "it does not tell");
-    }
-
-    #[test]
-    fn a_page_whose_switched_light_alone_changes_is_a_new_one() {
-        let page = |texel: u16| Lightmap {
-            width: 1,
-            height: 1,
-            rgba: vec![texel; 4],
-            bump: None,
-        };
-        let lit = |page: usize, light: f32| StyledLightmap {
-            page,
-            styles: vec![(0, vec![[1.; 3]]), (64, vec![[light; 3]])],
-            ..StyledLightmap::default()
-        };
-        let world = |pages: &[u16], switched: Vec<StyledLightmap>| World {
-            lightmaps: pages.iter().map(|t| page(*t).into()).collect(),
-            lightmap_styles: switched,
-            ..World::default()
-        };
-        // Page 0 is the map's own; the live map has the extensions' two as 5 and 7.
-        let old = world(&[0, 1, 2], vec![lit(1, 1.), lit(2, 1.)]);
-        let live = || (Some(vec![5, 7]), 1, 9);
-        // The same light in another order, one of them switched otherwise.
-        let new = world(&[0, 2, 1], vec![lit(1, 1.), lit(2, 0.5)]);
-        let (before, now, added) = number_pages((&old, &new), live()).unwrap();
-        assert_eq!((before, now), (vec![5, 7], vec![7, 9]));
-        assert_eq!(added.len(), 1);
-        let plain = world(&[0, 2, 1], vec![lit(1, 1.)]);
-        assert_eq!(number_pages((&old, &plain), live()).unwrap().1, [7, 9]);
-        assert!(number_pages((&old, &new), (None, 1, 9)).is_err());
     }
 
     #[test]

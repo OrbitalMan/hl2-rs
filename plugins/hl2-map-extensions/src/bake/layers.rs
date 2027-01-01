@@ -6,7 +6,7 @@ use super::doors::{New, Numbers, Open, Solved};
 use super::lights::Light;
 use super::page::{Normals, Texel};
 use super::relight::Changed;
-use super::{Gather, LOOKS, Lit, add, level, shine, uncover};
+use super::{Gather, Lit, add, level, shine, uncover};
 use crate::circuits::FIRST_STYLE;
 use glam::Vec3;
 use modkit_core::{StyleSamples, StyledLightmap};
@@ -148,7 +148,7 @@ impl Gather<'_> {
             let shut = self.settle_from(first, |n, light| {
                 let handed = new.lit[n].looked.open.iter();
                 let handed = handed.map(|link| self.given(light, link.texel()));
-                handed.sum::<Vec3>() / LOOKS as f32 * new.takes(n)
+                handed.sum::<Vec3>() / self.looks.len() as f32 * new.takes(n)
             });
             settled.push(Circuit {
                 style,

@@ -182,8 +182,8 @@ def scan(text):
 
 
 def test_mask(path, code):
-    """Which lines are test code: `#[cfg(test)]` items (a declaration, or a block to its closing
-    brace), or all of a `tests.rs` file."""
+    """Which lines are test code: `#[cfg(test)]` items (a declaration, a field or a block to its
+    closing brace), or all of a `tests.rs` file."""
     if path.name == "tests.rs" or "/tests/" in path.as_posix():
         return [True] * len(code)
     mask = [False] * len(code)
@@ -191,13 +191,16 @@ def test_mask(path, code):
     while i < len(code):
         stripped = code[i].strip()
         if stripped.startswith("#[cfg(test)]"):
-            j, depth, opened = i, 0, False
+            j, depth, inside, opened = i, 0, 0, False
             while j < len(code):
                 line = code[j] if j > i else stripped[len("#[cfg(test)]"):]
                 depth += line.count("{") - line.count("}")
+                inside += sum(line.count(c) for c in "([") - sum(line.count(c) for c in ")]")
                 opened = opened or "{" in line
                 mask[j] = True
-                if (opened and depth <= 0) or (not opened and line.rstrip().endswith(";")):
+                # A comma ends a field, but not an argument.
+                ends = line.rstrip().endswith((";", ",") if inside <= 0 else ";")
+                if (opened and depth <= 0) or (not opened and ends):
                     break
                 j += 1
             i = j + 1

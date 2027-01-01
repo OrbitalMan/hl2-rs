@@ -13,7 +13,7 @@ use hl2_simulation::physics::Physics;
 use modkit_core::movement::CollisionWorld;
 use modkit_core::{
     Brush, BrushModel, Entity, Lightmap, OpenedRegion, Surface, World,
-    world_extension::{ModelShapes, WorldExtension},
+    world_extension::{ModelAmbient, ModelShapes, WorldExtension},
 };
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -38,6 +38,8 @@ const WITHOUT_BREEN: usize = 7;
 const LIT: usize = 8;
 /// Version 1 with one of its crates elsewhere.
 const EDITED: usize = 9;
+/// Version 1 in another light: of its faces, and of its door.
+const RELIT: usize = 10;
 const PAINT: &str = "brick/brickwall031b";
 
 /// An extension with a little of everything, in one of its versions.
@@ -78,6 +80,30 @@ impl Fake {
         let samples = lighting.ambient.iter_mut().flat_map(|s| &mut s.cube);
         samples.for_each(|face| *face *= 0.2);
         world.light_tint = Some([0.1, 0.2, 0.3]);
+    }
+
+    fn take_breen_out(world: &mut World) {
+        for own in &mut world.entities {
+            if own.class() == "npc_breen" || own.is_named("plaza_music") {
+                own.properties = vec![("classname".into(), "info_null".into())];
+            } else if own.class() == "info_player_start" {
+                let keys = own.properties.iter_mut();
+                let mut origin = keys.filter(|(key, _)| key == "origin");
+                origin.next().unwrap().1 = "-3000 -1000 0".into();
+            }
+        }
+    }
+
+    /// Lights the door, entity `door`, and if `relit` it and the pages from `first` on otherwise.
+    fn light(world: &mut World, (first, door): (usize, usize), relit: bool) {
+        let ambient = ModelAmbient {
+            cube: [Vec3::splat(if relit { 2. } else { 1. }); 6],
+            ..Default::default()
+        };
+        world.model_ambient.insert(door, ambient);
+        for page in world.lightmaps.iter_mut().skip(first).filter(|_| relit) {
+            Arc::make_mut(page).rgba.iter_mut().for_each(|t| *t += 7);
+        }
     }
 
     /// Faces of the map that move by `by` and take a page of their own.
@@ -153,15 +179,7 @@ impl WorldExtension for Fake {
             return 1;
         }
         if version == WITHOUT_BREEN {
-            for own in &mut world.entities {
-                if own.class() == "npc_breen" || own.is_named("plaza_music") {
-                    own.properties = vec![("classname".into(), "info_null".into())];
-                } else if own.class() == "info_player_start" {
-                    let keys = own.properties.iter_mut();
-                    let mut origin = keys.filter(|(key, _)| key == "origin");
-                    origin.next().unwrap().1 = "-3000 -1000 0".into();
-                }
-            }
+            Self::take_breen_out(world);
             return 1;
         }
         if version == OUTDOORS {
@@ -183,7 +201,12 @@ impl WorldExtension for Fake {
             return 1;
         }
         let moved = f32::from(u8::from(version == EDITED)) * 24.;
-        let version = if version == EDITED { 1 } else { version };
+        let relit = version == RELIT;
+        let version = match version {
+            EDITED | RELIT => 1,
+            _ => version,
+        };
+        let (pages, entities) = (world.lightmaps.len(), world.entities.len());
         // Both versions make the first change, each its own second one.
         Self::move_faces(world, 101, Vec3::Z * 8.);
         Self::move_faces(world, 37 + version, Vec3::X * 8.);
@@ -217,6 +240,8 @@ impl WorldExtension for Fake {
         Self::entity(world, &[prop[0], prop[1], ("origin", &at)], 0.);
         let at = format!("-2900 -1000 {}", 40. + moved);
         Self::entity(world, &[prop[0], prop[1], ("origin", &at)], 0.);
+        world.nav.points.push(low);
+        Self::light(world, (pages, entities), relit);
         1
     }
 }
@@ -319,7 +344,7 @@ impl Live {
         let swap = (self.game).install_swap(&mut new, &mut self.extended, &mut self.physics);
         let (swapped, _) = swap.unwrap();
         let world = Arc::make_mut(&mut self.game.world);
-        for (page, light) in &new.base_pages_changed {
+        for (page, light) in &new.relit_pages {
             world.lightmaps[*page] = light.clone();
         }
         let before = world.lightmaps.clone();
@@ -458,7 +483,7 @@ fn same_change(kept: &Prepared, anew: &Prepared, same: bool) {
         assert!(a == b, "{what} differ from those of a version built again");
     }
     let pages = |new: &Prepared| {
-        let pages = new.base_pages_changed.iter();
+        let pages = new.relit_pages.iter();
         let pages = pages.map(|(i, page)| (*i, page.rgba.clone(), page.bump.clone()));
         pages.collect::<Vec<_>>()
     };
@@ -524,6 +549,31 @@ fn a_swap_leaves_what_a_load_gives() {
     let mut live = Live::new(loaded(&root, 2), 2);
     live.swap(1);
     live.check(&fresh[1], base);
+}
+
+/// Light alone changes: every face, brush, entity and page stays, with the light it has now.
+#[test]
+#[ignore = "requires an owned Half-Life 2 installation"]
+fn other_light_disturbs_nothing() {
+    let root = source_assets::install::discover().unwrap();
+    let mut live = Live::new(loaded(&root, 1), 1);
+    let first = live.swap(1);
+    let door = live.extended.entities.as_ref().unwrap()[0];
+    let count = live.game.world.lightmaps.len();
+    let texel = |live: &Live| live.game.world.lightmaps[first.pages[0]].rgba[0];
+    let before = texel(&live);
+    // Places to walk that are set again would come back.
+    live.game.npcs.set_nav_space(&Default::default());
+    for (version, light) in [(RELIT, 2.), (1, 1.)] {
+        let swapped = live.swap(version);
+        assert_eq!((swapped.surfaces, swapped.brushes), (0, 0));
+        assert_eq!((swapped.entities, swapped.props), ([0, 0, 4], [0, 0]));
+        assert_eq!(swapped.pages, first.pages);
+        assert!(live.game.npcs.nav_extension().is_none());
+        assert_eq!(live.game.world.lightmaps.len(), count);
+        assert_eq!(live.game.world.model_ambient[&door].cube[0].x, light);
+        assert_eq!(texel(&live), before + if version == RELIT { 7 } else { 0 });
+    }
 }
 
 /// The first swap of a map loaded as it is takes a door out, as a load does; others bring it

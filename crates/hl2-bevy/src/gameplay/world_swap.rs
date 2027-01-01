@@ -6,7 +6,8 @@ use crate::assets::DecalLayer;
 use crate::world_swap::{Added, NewFaces, Prepared, append, npc_kind, unchanged};
 use hl2_simulation::physics::Physics;
 use modkit_core::{
-    BrushSet, Lightmap, ModelInstance, Surface, World, world_extension::WorldExtension,
+    BrushSet, Lightmap, ModelInstance, Surface, World,
+    world_extension::{ModelAmbient, WorldExtension},
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -135,6 +136,7 @@ impl Gameplay {
         let mut brushes = Vec::new();
         let mut returned = Vec::new();
         let mut overlays = Vec::new();
+        let walks = !self.world.nav.same_places(&new.world.nav);
         let change = self.edit_world(physics, |world| {
             let count = world.brushes.len().max(new.world.brushes.len());
             let changed = |i: &usize| !unchanged(world, &new.world, *i);
@@ -179,7 +181,10 @@ impl Gameplay {
         let repainted = self.repaint_own(new, extended);
         physics.refresh_entity_queries();
         self.npcs.set_doors(&self.world);
-        self.npcs.set_nav_space(&self.world.nav);
+        // Setting the same again would have characters plan their ways anew.
+        if walks {
+            self.npcs.set_nav_space(&self.world.nav);
+        }
         let swapped = Swapped {
             pages: new.pages.clone(),
             base_pages: new.base_pages,
@@ -284,6 +289,7 @@ impl Gameplay {
         let mut spawned = Vec::new();
         for (added, kept) in new.entities.drain(..).zip(&new.lineup.kept) {
             if let Some(i) = *kept {
+                self.relight_entity(before[i], added.ambient);
                 live.push(before[i]);
                 continue;
             }
@@ -303,6 +309,18 @@ impl Gameplay {
         self.scene.follow_map_entities(&self.world, &gone, &spawned);
         extended.entities = Some(live);
         Ok([spawned.len(), gone.len(), stayed])
+    }
+
+    /// Gives an entity that stays the baked light it has now.
+    fn relight_entity(&mut self, id: usize, light: Option<ModelAmbient>) {
+        if self.world.model_ambient.get(&id) == light.as_ref() {
+            return;
+        }
+        let all = &mut Arc::make_mut(&mut self.world).model_ambient;
+        match light {
+            Some(light) => all.insert(id, light),
+            None => all.remove(&id),
+        };
     }
 
     /// Shows the map's own brush entities with the materials they have now, the stand-ins of
@@ -361,7 +379,7 @@ impl Gameplay {
         &mut self,
         id: usize,
         background: bool,
-        ambient: Option<modkit_core::world_extension::ModelAmbient>,
+        ambient: Option<ModelAmbient>,
     ) {
         if background {
             Arc::make_mut(&mut self.world).background_entities.push(id);

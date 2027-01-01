@@ -196,6 +196,8 @@ pub(super) struct Shape<'a> {
     pub(super) entities: &'a [Entity],
     /// Its static props that are gone.
     pub(super) gone: &'a BTreeSet<usize>,
+    /// Doors can open; else they are walls.
+    pub(super) doors: bool,
 }
 
 impl<'a> Shape<'a> {
@@ -206,6 +208,7 @@ impl<'a> Shape<'a> {
             surfaces: &world.surfaces,
             entities: &world.entities,
             gone: &world.removed_static_props,
+            doors: true,
         }
     }
 }
@@ -221,7 +224,10 @@ impl<'a> Scene<'a> {
         let materials = materials.chain(std::iter::repeat(&[][..]));
         let solids = shape.brushes.iter().zip(materials);
         let solids = solids.filter_map(|(b, m)| Solid::new(b, m, Vec3::ZERO));
-        let doors = Doors::of(&world.entities);
+        let doors = match shape.doors {
+            true => Doors::of(&world.entities),
+            false => Doors::default(),
+        };
         let is_door = |e: &&Entity| doors.number(e).is_some();
         let casters = shape.entities.iter().filter(|e| !is_door(e));
         let casters = casters.flat_map(|e| self::casters(world, e));
