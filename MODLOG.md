@@ -15,7 +15,8 @@
   glow, seen to fail before. Packaged muted background game on `d1_trainstation_02`: pictures of the drone in stock,
   white, mid grey, black and red, each with and without a green glow. Full validation.
 - Result: white is clearly lighter than stock, mid grey looks like stock, black is black but for its lamps, red reads
-  red, and the lamps look the same over every colour.
+  red, and the lamps keep their colour. Where the glow mask is partial (a thin strip and the rim of the top lamp), the
+  shell's colour shows through a little.
 - Still broken or not tested: a drone without `color` keeps its agent's tint, whose glow is now the stock one. The night
   style was not pictured. Windows and Linux at run time.
 - Next: B1 to B5, D and E of "Found at night".
