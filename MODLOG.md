@@ -14,13 +14,13 @@
   - A swap whose NPC could not be loaded is refused before anything is changed.
 - Why: owner request (the findings A1 to A3 of the night style; the others are listed in the map extension backlog).
 - Tested how (Apple M1 Pro, macOS): new unit tests and an owned-map test of Breen leaving and returning; those of the
-  skybox, the ropes, Breen, the sounds and the player start were seen to fail with their fix taken out. Packaged muted
+  skybox, the ropes, Breen, the sounds, the water's volume and the player start were seen to fail with their fix taken out. Packaged muted
   background game on `d1_trainstation_02`: default, night, default, `map_ext clear`, reload, clear, night, then a full load
-  of the night, with pictures of the sky, the wires, Breen's studio and the pool after each. Full validation.
+  of the night, with pictures of the sky, the wires, the gold ropes of the swings, Breen's studio and the pool after each. Full validation.
 - Result: after the first load of the file nothing loads the map again. The Citadel is in every picture, Breen sits and
-  plays his scene after each clear, and wires and pool look as after a full load. Times: docs/performance.md.
+  gestures after each clear, as in the untouched map, and wires and pool look as after a full load. Times: docs/performance.md.
 - Still broken or not tested: the first `map_ext load` of a file with water still loads the map again. A stereo looping
-  sound that first comes with a live swap may not loop (not tested). NPCs other than Breen coming back were not tried in
+  sound that first comes with a live swap may not loop (not tested). Breen's speech was not listened to (muted game). NPCs other than Breen coming back were not tried in
   the game. Windows and Linux at run time.
 - Next: B1 to E of "Found at night" in the map extension backlog.
 - Plugin rules read: yes; exceptions: none.

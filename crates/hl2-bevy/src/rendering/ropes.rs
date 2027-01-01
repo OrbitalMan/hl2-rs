@@ -699,6 +699,44 @@ mod tests {
         assert!(fragment.contains("if !covered { discard; }"));
     }
 
+    /// A rope that hangs takes its own light of another style, and keeps its shape.
+    #[test]
+    fn a_hanging_rope_is_shown_in_its_new_light() {
+        let points = [glam::Vec3::ZERO, glam::Vec3::X * 50.];
+        let (day, night) = (vec![glam::Vec3::ONE; 2], vec![glam::Vec3::splat(0.1); 2]);
+        let mut meshes = Assets::<Mesh>::default();
+        let (mesh, _) = build_rope_mesh(&points, &[0., 1.], &day, 2.);
+        let before = mesh.attribute(Mesh::ATTRIBUTE_POSITION).cloned();
+        let rope = RopeMotion {
+            place: 1,
+            source: None,
+            other_strip: None,
+            sim: RopeSim {
+                nodes: points.to_vec(),
+                previous: points.to_vec(),
+                link: 50.,
+                gravity: glam::Vec3::ZERO,
+                dangling: false,
+                subdiv: 0,
+                barbed: false,
+                wind: false,
+            },
+            gusts: Gusts::new(1),
+            mesh: meshes.add(mesh),
+            width: 2.,
+            pending: 0.,
+            resting: true,
+            background: false,
+            ends: [None, None],
+        };
+        rope.relight(&[day, night.clone()], &mut meshes);
+        let mesh = meshes.get(&rope.mesh).unwrap();
+        let shown = mesh.attribute(Mesh::ATTRIBUTE_COLOR).unwrap();
+        let expected = VertexAttributeValues::Float32x4(strip_colors(&night));
+        assert!(*shown == expected, "{shown:?}");
+        assert!(mesh.attribute(Mesh::ATTRIBUTE_POSITION) == before.as_ref());
+    }
+
     #[test]
     fn build_and_update_rope_mesh_keeps_strip_topology_and_updates_positions() {
         let pts = vec![

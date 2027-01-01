@@ -34,7 +34,7 @@ type TemplateDrawItem<'a> = bevy::ecs::query::ROQueryItem<'a, 'a, TemplateDraw<'
 /// Killed runtime entities (NPCs, props, dropped weapons) never come back: their hidden
 /// draws (model roots with their joints, meshes) are despawned once instead of staying
 /// until the map changes. Map entities keep theirs (scripts may show them again), and so does
-/// water, which a map file may bring back.
+/// water, which an extension may bring back.
 pub(crate) fn despawn_killed_runtime_draws(
     mut commands: Commands,
     mut game: ResMut<crate::gameplay::Gameplay>,

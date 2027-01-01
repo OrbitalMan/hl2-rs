@@ -1,6 +1,6 @@
-//! Water of a map file (`func_water_analog`) that comes back to the running map. What draws it
-//! is made by a load (its reflection, what an eye in it sees), so it stays, hidden, when the
-//! water goes, and is given to the same water again. Any other water needs a load.
+//! Water that an extension adds (`func_water_analog`), when it comes back to the running map. What
+//! draws it is made by a load (its reflection, what an eye in it sees), so it stays, hidden, when
+//! the water goes, and is given to the same water again. Any other water needs a load.
 
 use super::entities::Added;
 use crate::gameplay::Gameplay;
