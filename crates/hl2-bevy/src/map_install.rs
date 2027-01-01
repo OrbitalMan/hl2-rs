@@ -154,14 +154,14 @@ pub(crate) fn install_map(
     commands.insert_resource(console_host::MapEntityNames::of(&loaded.world.entities));
     sky::install(&loaded, commands, meshes, materials, images, target);
     laps.mark("sky");
-    rendering::detail_props::install(loaded.details, filtering.0, commands);
+    let details = (loaded.details, loaded.world.light_tint);
+    rendering::detail_props::install(details, filtering.0, commands);
     laps.mark("detail_props");
     let states = &loaded.gameplay.scene.states;
     let initial_poses = states.iter().map(|s| (s.origin, s.rotation)).collect();
     rendering::ropes::install(loaded.ropes, initial_poses, filtering, commands);
     laps.mark("ropes");
     drop_elsewhere::<sky::Sky>(commands);
-    let opened = loaded.world.opened.clone();
     commands.insert_resource(
         sky::Sky::new(
             loaded.bsp,
@@ -169,7 +169,7 @@ pub(crate) fn install_map(
             loaded.sky.as_ref(),
             loaded.volume_fog,
         )
-        .with_opened(opened),
+        .with_opened(loaded.world.opened.clone()),
     );
     effects::adopt(loaded.effects.sprites, loaded.effects.scripted, commands);
     audio::deferred::stage(commands, loaded.pending_audio);

@@ -373,8 +373,10 @@ struct Batch {
     cutoff: f32,
 }
 
+/// Spawns the sprites of a loaded map, in the `light_tint` of that map: the world in play is still
+/// the old one here.
 pub(crate) fn install(
-    prepared: PreparedDetails,
+    (prepared, light_tint): (PreparedDetails, Option<[f32; 3]>),
     filtering: hl2_ui::config::Filtering,
     commands: &mut Commands,
 ) {
@@ -384,10 +386,6 @@ pub(crate) fn install(
     commands.queue(move |world: &mut bevy::ecs::world::World| {
         let image = super::material::mip_image_filtered(&prepared.atlas, filtering);
         let texture = world.resource_mut::<Assets<Image>>().add(image);
-        let light_tint = world
-            .get_resource::<crate::gameplay::Gameplay>()
-            .and_then(|g| g.world.light_tint)
-            .unwrap_or([1.; 3]);
         let material = world
             .resource_mut::<Assets<DetailMaterial>>()
             .add(DetailMaterial {
@@ -398,7 +396,7 @@ pub(crate) fn install(
                     0.,
                     0.,
                 ),
-                tint: Vec4::new(light_tint[0], light_tint[1], light_tint[2], 1.),
+                tint: Vec3::from_array(light_tint.unwrap_or([1.; 3])).extend(1.),
             });
         for batch in prepared.batches {
             let mesh = world.resource_mut::<Assets<Mesh>>().add(batch.mesh);
@@ -523,5 +521,37 @@ mod tests {
             (lit[0] / own[0] - 2.).abs() < 0.05 && lit[1..] == own[1..],
             "{own:?} {lit:?}"
         );
+    }
+
+    #[test]
+    fn sprites_take_the_light_of_the_map_they_came_with() {
+        let mut world = bevy::ecs::world::World::new();
+        world.init_resource::<Assets<Image>>();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<DetailMaterial>>();
+        let prepared = PreparedDetails {
+            atlas: vec![vtf::Image {
+                width: 1,
+                height: 1,
+                rgba: vec![255; 4],
+                format: 0,
+                translucent: true,
+                mips: Vec::new(),
+            }],
+            batches: vec![Batch {
+                mesh: Mesh::from(bevy::prelude::Rectangle::default()),
+                centre: Vec3::ZERO,
+                bounds: Aabb::default(),
+                cutoff: 1.,
+            }],
+            report: DetailReport::default(),
+        };
+        let filtering = hl2_ui::config::Filtering::Trilinear;
+        let prepared = (prepared, Some([0.1, 0.2, 0.3]));
+        install(prepared, filtering, &mut world.commands());
+        world.flush();
+        let materials = world.resource::<Assets<DetailMaterial>>();
+        let tints: Vec<_> = materials.iter().map(|(_, m)| m.tint).collect();
+        assert_eq!(tints, [Vec4::new(0.1, 0.2, 0.3, 1.)]);
     }
 }
