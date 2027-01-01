@@ -9,9 +9,9 @@ on `AGENT_SESSION_EXIT`.
 One-shot mode (`--once` or `WATCH_ONCE=1`): tracks byte offsets in `<session>/watch.cursor`,
 sends `agent_status thinking` on the next player message, prints the event, and exits 0.
 
-`say_context` logs `Player to agent #4: make this door wider [d1_trainstation_02, func_door 212]
--> <folder>` once the message's snapshot is in that folder. The event printed for it has a second
-line that names the `summary.json` to read first.
+The player's `say` logs `Player to agent #4: make this door wider [d1_trainstation_02, func_door 212]
+-> <folder>` once the message's snapshot is in that folder. Nothing of it is in the event, whose
+second line names the `summary.json` to start from when the message needs it.
 """
 
 import argparse
@@ -122,7 +122,7 @@ def session_log_paths(session: Path) -> list[str]:
 
 
 def agent_message(line: str) -> Optional[dict[str, str]]:
-    """A `say_context` line's number, text, place and folder."""
+    """A message line's number, text, place and folder."""
     match = AGENT_MESSAGE.match(STAMP.sub("", line.rstrip("\r\n")))
     return match.groupdict() if match else None
 

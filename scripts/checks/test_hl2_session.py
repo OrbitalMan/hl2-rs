@@ -482,18 +482,18 @@ class TestSession(unittest.TestCase):
     def test_greet_enables_chat_before_sending_the_greeting(self):
         for supported in (True, False):
             with self.subTest(supported=supported):
-                hint = ("Type a message after say_context in the console to talk to me, "
+                hint = ("Type a message after say in the console to talk to me, "
                         "or erase it to enter a command. "
-                        "I get a picture and the state of what you see." if supported
+                        "I can look at what you saw when you sent it." if supported
                         else "Type say <message> in the console to talk to me.")
                 greeting = f"Codex connected. {hint}"
-                mode_reply = "chat_mode = 2\n" if supported else "Unknown command\n"
+                mode_reply = "chat_mode = 1\n" if supported else "Unknown command\n"
                 with tempfile.TemporaryDirectory() as tmp, \
                      mock.patch.object(rcon, "wait_and_exec", side_effect=[mode_reply, f"Codex: {greeting}\n"]) as send, \
                      redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(rcon.main(["--session", tmp, "--greet", "Codex"]), 0)
                     self.assertEqual([call.args[0] for call in send.call_args_list],
-                                     ["chat_mode 2", f"say_as Codex {greeting}"])
+                                     ["chat_mode 1", f"say_as Codex {greeting}"])
                     self.assertEqual(out.getvalue().strip(), f"Codex: {greeting}")
 
     def test_agent_status_can_be_named_while_watcher_notices_stay_generic(self):

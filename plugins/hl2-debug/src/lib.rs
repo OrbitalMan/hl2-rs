@@ -62,8 +62,8 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         ),
         ("HL2RS_Prompt_Next", "Next prompt"),
         (
-            "HL2RS_Prompt_Sent",
-            "Your words and a picture of this view go to the provider of the agent.",
+            "HL2RS_AgentUpload",
+            "Your words go to the agent's provider; a picture and the state of this view go only if the agent needs them.",
         ),
         ("HL2RS_Prompt_Cancelled", "Prompt cancelled."),
         ("HL2RS_Prompt_TimedOut", "Prompt stopped: it took too long."),
@@ -78,7 +78,6 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
     extensions.commands(&[
         objectives::command::spec::<hl2_ui::console::Console>(),
         perf_record::spec::<hl2_ui::console::Console>(),
-        messages::spec::<hl2_ui::console::Console>(),
         drone::spec::<hl2_ui::console::Console>(),
         gameplay_console::SPEC,
         gameplay_console::SHOW,
@@ -86,6 +85,7 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
     extensions.commands(&prompt::SPECS)?;
     extensions.commands(&shortcuts::SPECS)?;
     chat_mode::install(extensions)?;
+    extensions.select_player_chat(messages::send)?;
     extensions.select_standard_background(standard_background::forced)?;
     extensions.select_console_input(
         "hl2-debug",
@@ -103,10 +103,7 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
     // `exec` and `objectives load` find scenario files (such as `cfg/manhack_trilogy.json`) beside the launch folder.
     extensions.script_folders.push(".".into());
     // The session watcher sets the agent status on every message: not worth a log line each.
-    // A message prints its own line.
-    extensions
-        .quiet_remote
-        .extend(["agent_status", "say_as", messages::COMMAND]);
+    extensions.quiet_remote.extend(["agent_status", "say_as"]);
     Ok(())
 }
 /// Draws the overlays in the console's font at its size, which follows the screen height.

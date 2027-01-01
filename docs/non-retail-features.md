@@ -171,7 +171,7 @@ commands over the retail `-condebug` console log and `-usercon` Source RCON serv
 - `getpos_feet` (debug tools only): prints the player feet origin as `setpos x y z; setang pitch yaw 0`, paste-ready for playtest plans. Retail `getpos` prints the eye, so pasting it into `setpos` lifts the player by the eye height; the F1 overlay footer prints the feet line.
 - `setpos_eyes <x> <y> [z]` (debug tools only, needs `sv_cheats 1`): moves the player so that the eye is at the point, so the numbers retail `getpos` prints can be pasted as they are. Without z the eye keeps its height.
 - `npc_dump [radius|id <entity>]`: prints nearby (default 512 units) or one entity's NPC AI, actbusy, and goal state as one `npc_dump {json}` line.
-- `say_context [text]`: sends the agent a message together with a snapshot of the moment Enter was pressed (see below). Retail `say` is unchanged.
+- `say [text]`, when you say it and the remote console is open to an agent: the message goes with a snapshot of the moment Enter was pressed (see below). Otherwise `say` is retail's.
 - A map file's `entities` list (at its top or in a style) removes, moves or changes the
   installed map's own entities by Hammer ID (`map_dump` shows them), keeping names and outputs,
   and adds new ones by class. Follow and lead goals (`ai_goal_follow`, `ai_goal_lead`) take
@@ -180,7 +180,7 @@ commands over the retail `-condebug` console log and `-usercon` Source RCON serv
   loaded first; one with its own `model` needs an NPC with that model there). Bringing back an
   NPC of the map, or changing other point entities, loads the map again where you stand;
   `map_ext clear` brings the originals back.
-- `chat_mode <0|1|2|3>` selects no prefix, `say `, `say_context ` or `prompt `. Erase the prefix to enter a command.
+- `chat_mode <0|1|3>` selects no prefix, `say ` or `prompt `. Erase the prefix to enter a command. 2 was the prefix of the former `say_context`; a key bound to it now selects 1.
 - `agent_status [--speaker <name>] <thinking|waiting|clear|text>`: updates or clears the replaceable inline console status line (`thinking` / `waiting` presets or custom status text, pinned as the last line beneath incoming console output until replaced, cleared, or superseded by a remote `say`; `agent_status` is omitted from `sv_rcon_log` output).
   The name labels the console status and its gameplay caption. Pass `--speaker <name>` to the
   RCON helper for an agent-sent status. The watcher sends its automatic notices as `Console:`.
@@ -258,18 +258,26 @@ binding moves to `debug_loadout`, and an overlay saved as shown comes back as le
 F1, F4, the viewmodel and background tuning values and `debug_geometry` use the developer
 console's font and size, which follow the screen height: 12 pixels at 720, 18 at 1080.
 
-### Messages with a snapshot (`say_context`)
+### Messages with a snapshot (`say`)
 
-The agent often reads a message a minute later, when you have walked on. `say_context make this
+The agent often reads a message a minute later, when you have walked on. `say make this
 door wider` therefore saves what you saw, and prints one line once it is saved:
 
 `Player to agent #4: make this door wider [d1_trainstation_02, func_door 212] -> <folder>`
 
 Aim at what you mean, open the console, type, press Enter. Quotes and semicolons are kept, and
 the text stays out of the saved command history. Without text the spot is marked, so the command
-can be bound: `bind mouse4 say_context`. From a bound key or RCON the line is split like any other
-command, so a semicolon there ends it. With `chat_mode 2`, Enter on the bare prefill also marks
-the spot.
+can be bound: `bind mouse4 say`. From a bound key the line is split like any other command, so a
+semicolon there ends it. With `chat_mode 1`, Enter on the bare prefill also marks the spot.
+
+The line says only where the snapshot is; the agent opens a file or picture of it when it needs
+one, and only then does it go to the agent's provider. The console says so once per run of the
+game, at the first `say` or `prompt` sent to an agent. Snapshots are taken only of what you say yourself, typed or on a key, and only while the
+remote console has a password (`rcon_password`; the session helper and `agent_rcon` set it), as no
+agent can answer without. The game cannot tell whether an agent still follows such a session. In
+every other case `say` is retail's: `Player: <text>`, a semicolon ends it, and without text it
+prints its usage. That holds for scripts, `+` startup lines, map logic and the remote console too,
+so an agent's own replies take no snapshot.
 
 The folder holds:
 
@@ -285,7 +293,7 @@ The folder holds:
 
 Folders are numbered on from the highest in `<temp>/hl2rs-agent-session/messages/`, so they
 survive a restart of the game. Without that folder they are in `agent-messages/` beside the
-settings file. The newest 50 are kept; a picture is not compressed (6 MB at 1920x1080, so about 340 MB for all). Clean-up
+settings file. The newest 50 are kept; pictures are not compressed, but one wider than 1600 pixels is shrunk by a whole factor, as an agent's service takes a few megabytes at most (1.6 MB at 1920x1080, drawn at 960x540). `screenshot` keeps the full size. Clean-up
 touches only folders with the feature's marker file, and only files it wrote. Nothing is written
 into the installed game, and no password or launch argument of the game is saved. The pictures
 need the offscreen game frame and are left out while the window is being resized.
@@ -313,7 +321,7 @@ removed when the snapshot ages out of the store's last messages, not when the re
 - Only you start it: a line typed in the local console (sent as written, quotes and semicolons
   too) or a key you bound (there a `;` ends the text, as for any command). Config files, `+`
   startup lines, map logic, replays and RCON are refused, since it costs money.
-- "This" and "here" mean what you look at when you send it (the `say_context` snapshot). The
+- "This" and "here" mean what you look at when you send it (the same snapshot as `say`). The
   status line shows that it works; the commands it runs are printed as `prompt: ] ...`.
 - Your request shows in the console as chat does (`Player: ...`) and, like chat, is kept in the
   console's history for that run only.
@@ -373,7 +381,7 @@ reflection, bloom and colour correction; sprites, ropes and particles face your 
 drones are not in them. The last 50 are kept in `<temp>/hl2rs-agent-session/drones-<pid>/`.
 
 A drone without a status of its own shows its agent's `agent_status` line (`Thinking...`), as
-`prompt` sets by itself. When an agent gets a picture of your view (a `say_context` message, the
+`prompt` sets by itself. When an agent gets a picture of your view (a `say` message, the
 snapshot of a `prompt`, its `look`), bodies, names and outlines are gone for those one or two
 frames. Your own `screenshot` keeps them.
 

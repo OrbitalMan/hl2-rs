@@ -128,7 +128,7 @@ pub fn limits(console: &Console) -> Limits {
 
 /// Commands the agent may not run: they end the game, outlast the request, get around this
 /// list or write files. `prompt*` and `sv_rcon_*` go by their prefix.
-const DENIED: [&str; 24] = [
+const DENIED: [&str; 23] = [
     "quit",
     "exit",
     "debug_quit",
@@ -149,7 +149,6 @@ const DENIED: [&str; 24] = [
     "ip",
     "con_logfile",
     "chat_mode",
-    "say_context",
     "map_background",
     "startupmenu",
     "playvideo_exitcommand",

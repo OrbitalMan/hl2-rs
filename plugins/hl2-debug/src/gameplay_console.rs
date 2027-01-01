@@ -169,9 +169,9 @@ mod tests {
     fn a_bound_chat_command_opens_it_with_the_prefix() {
         let mut console = console();
         console.submit("gameplay_console 1");
-        console.execute("chat_mode 2; showconsole");
+        console.execute("chat_mode 1; showconsole");
         assert!(console.live_console_open() && !console.paused());
-        assert_eq!(console.input_line(), "say_context ");
+        assert_eq!(console.input_line(), "say ");
         console.submit("gameplay_console 0");
         assert!(!console.console_shown());
     }

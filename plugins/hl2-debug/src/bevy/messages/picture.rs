@@ -89,7 +89,7 @@ impl Pictures {
                     let (size, rgb) = shrunk(rgb, [width, height], factor);
                     source_assets::png::encode_rgb(size[0], size[1], &rgb)
                 });
-            png.inspect_err(|error| bevy::log::warn!("say_context {name}: {error}"))
+            png.inspect_err(|error| bevy::log::warn!("agent message {name}: {error}"))
                 .ok()
                 .map(|png| (name, png))
         })

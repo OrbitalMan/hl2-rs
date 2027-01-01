@@ -1,5 +1,39 @@
 # MODLOG
 
+## 2027-01-01 - The player's `say` takes the snapshot; `say_context` is gone
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - What the player says, typed or on a key, goes to the debugging agent with the snapshot that
+    `say_context` took. The line names the folder and the `hl2-session` skill now tells the agent
+    to open a file or picture only when the message needs it, as `prompt` does. `say` alone marks
+    the spot. Typed text arrives as written and stays out of the saved history.
+  - It happens only while `rcon_password` is set, without which no agent can be connected, and
+    only for the player's own lines. Otherwise, and for scripts, startup lines, map logic and the
+    remote console (an agent's replies), `say` is retail's.
+  - Core: `Extensions::select_player_chat`, one contributor that may take the player's chat.
+  - Removed: `say_context` and its prefix. `chat_mode` is 0, 1 (`say `) and 3 (`prompt `); 2 now
+    selects 1, so saved keys go on working and none of them turns into `prompt`. The session
+    greeting selects 1.
+  - Pictures of a message are shrunk to at most 1600 pixels wide, as those of `prompt` were.
+  - The hint on what goes to the agent's provider says that the picture and state go only if
+    needed, and shows once per run of the game for `say` and `prompt` together.
+- Why: owner requests. With snapshots read on demand a second command had no purpose.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug --features bevy` (251
+  passed), `cargo test --locked -p hl2-ui --lib extensions` (8 passed),
+  `python3 scripts/checks/test_hl2_session.py` (31 passed), full validation. Packaged muted
+  background game with the session watcher attached: a script typed a message with quotes, `;`
+  and `'`, a bare `say` and a third message into the console; the watcher reported all three with
+  their `summary.json`, and the summary and picture were read. Remote `say` and `say_as` took no
+  snapshot.
+- Result: one command for both; costs in docs/performance.md.
+- Still broken or not tested: a key bound to `say` was run in unit tests only; the hint after a
+  real `prompt`; Windows and Linux at run time. `bind <key> say_context` from before is an unknown
+  command and has to be bound to `say`. The game cannot tell that an agent has left: snapshots go
+  on until the game ends. `incrementvar chat_mode 0 3 1` no longer gets past 1.
+- Plugin rules read: yes; exceptions: none.
+- Next: none.
+
 ## 2027-01-01 - Backlogs moved into docs/backlogs
 
 - Agent/model: Claude Code, `claude-sonnet-5-6`. No subagents.

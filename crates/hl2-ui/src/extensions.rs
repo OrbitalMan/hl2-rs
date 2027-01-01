@@ -35,6 +35,10 @@ pub struct Presentation {
 /// Consumes a line entered through the console editor before command parsing.
 pub type LocalSubmit = fn(&mut Console, &str) -> bool;
 
+/// Takes what the player says (`say` typed or on a key; empty for `say` alone) to where a
+/// contributor wants it, or leaves it to the console with `None`.
+pub type PlayerChat = fn(&mut Console, &str) -> Option<crate::console::Effect>;
+
 /// Handles custom console panel keyboard shortcuts before retail editing runs.
 pub type ConsoleInputHook =
     fn(&mut source_ui::console::panel::ConsolePanel, &source_ui::input::Input) -> bool;
@@ -73,6 +77,7 @@ pub struct Extensions {
     pub script_folders: Vec<std::path::PathBuf>,
     pub text_files: Vec<Arc<dyn TextFiles>>,
     local_submit: Option<(&'static str, LocalSubmit)>,
+    player_chat: Option<PlayerChat>,
     console_input: Option<(&'static str, ConsoleInputHook, Option<&'static str>)>,
     session_values: std::collections::BTreeMap<&'static str, String>,
     pub standard_background: StandardBackground,
@@ -92,6 +97,7 @@ impl Default for Extensions {
             script_folders: Vec::new(),
             text_files: Vec::new(),
             local_submit: None,
+            player_chat: None,
             console_input: None,
             session_values: std::collections::BTreeMap::new(),
             standard_background: StandardBackground::default(),
@@ -132,6 +138,19 @@ impl Extensions {
         }
         self.local_submit = handler.map(|handler| (owner, handler));
         Ok(())
+    }
+
+    /// Selects who takes the player's chat; a second contributor is an error.
+    pub fn select_player_chat(&mut self, take: PlayerChat) -> Result<(), String> {
+        if self.player_chat.is_some() {
+            return Err("player chat already taken".into());
+        }
+        self.player_chat = Some(take);
+        Ok(())
+    }
+
+    pub(crate) fn player_chat(&self) -> Option<PlayerChat> {
+        self.player_chat
     }
 
     pub fn has_local_submit(&self, owner: &str) -> bool {
@@ -284,6 +303,33 @@ mod tests {
         console.extensions.set_local_submit("test", None).unwrap();
         console.submit_local("echo command");
         assert_eq!(console.shell.panel.output.back().unwrap().text, "command");
+    }
+
+    #[test]
+    fn only_what_the_player_says_goes_to_the_chat_contributor() {
+        use crate::console::Effect;
+        let mut console = Console::default();
+        let take =
+            |_: &mut Console, text: &str| (text != "mine").then(|| Effect::Extension(text.into()));
+        console.extensions.select_player_chat(take).unwrap();
+        assert!(console.extensions.select_player_chat(take).is_err());
+        let last = |console: &Console| console.shell.panel.output.back().unwrap().text.clone();
+        let taken = |text: &str| [Effect::Extension(text.into())];
+        assert_eq!(
+            console.execute_player("say hello there"),
+            taken("hello there")
+        );
+        assert_eq!(console.execute_player("say"), taken(""));
+        assert_eq!(console.submit_local("say typed"), taken("typed"));
+        // Left to the console.
+        assert!(console.execute_player("say mine").is_empty());
+        assert_eq!(last(&console), "Player: mine");
+        // A script, map logic or a startup line, and the remote console.
+        assert!(console.execute("say script").is_empty());
+        assert_eq!(last(&console), "Player: script");
+        console.remote.from_rcon = true;
+        assert!(console.execute_player("say remote").is_empty());
+        assert_eq!(last(&console), "Console: remote");
     }
 
     #[test]

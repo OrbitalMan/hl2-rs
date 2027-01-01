@@ -1,37 +1,46 @@
-//! `say_context <text>`: a message to the debugging agent with a snapshot of the moment it was
+//! What the player says (`say`) goes to the debugging agent with a snapshot of the moment it was
 //! sent, so that the agent looks at what the player meant and not at where the player is by the
-//! time it reads. Each message has a number and a folder (`store`); `snapshot` is what goes into
-//! it. The Bevy adapter copies the state on the frame and writes the files on a thread.
+//! time it reads. The line names the snapshot's folder and the agent opens there what it needs.
+//! Each message has a number and a folder (`store`); `snapshot` is what goes into it. The Bevy
+//! adapter copies the state on the frame and writes the files on a thread.
 use crate::commands::{Host, Request};
-use source_ui::console::command::{Arg, Outcome, Spec};
+use hl2_ui::console::{Console, Effect};
 use std::path::Path;
 
 pub mod snapshot;
 pub mod store;
 
-pub const COMMAND: &str = "say_context";
+/// Retail's chat command.
+const COMMAND: &str = "say";
 /// How a message's line starts; the session watcher knows it.
 const LINE_START: &str = "Player to agent";
 /// What a message without text says.
 const SPOT: &str = "(spot marked)";
 
-pub const fn spec<C: Host>() -> Spec<C> {
-    Spec {
-        name: COMMAND,
-        help: "say_context [text]: send the debugging agent a message with a snapshot of what you see now; without text, mark the spot",
-        args: &[Arg::Free],
-        run: run::<C>,
-        value: None,
-        setting: None,
+/// Sends `text` to the agent, without text to mark the spot. `None` leaves it to retail's `say`:
+/// it is not the player's, or no agent can be there, since the remote console it speaks through
+/// takes no commands without a password.
+pub(crate) fn send(console: &mut Console, text: &str) -> Option<Effect> {
+    let heard = console.from_player() && !console.remote.rcon_password.is_empty();
+    heard.then(|| {
+        tell_upload(console);
+        <Console as Host>::effect(Request::AgentMessage(text.to_owned()))
+    })
+}
+
+/// Says what goes to the agent's provider, once per run of the game for `say` and `prompt`
+/// together.
+pub(crate) fn tell_upload(console: &mut Console) {
+    const TOLD: &str = "agent_upload_told";
+    if console.extensions.session_value(TOLD).is_none() {
+        console.extensions.set_session_value(TOLD, "1");
+        let hint = console.resources().localization.text("#HL2RS_AgentUpload");
+        console.log(hint);
     }
 }
 
-fn run<C: Host>(_console: &mut C, _spec: &Spec<C>, args: &[String]) -> Outcome<C::Effect> {
-    Ok(Some(C::effect(Request::AgentMessage(args.join(" ")))))
-}
-
-/// The text of a typed `say_context` line as it was typed, quotes and semicolons too; `None` for
-/// any other line.
+/// The text of a typed `say` line as it was typed, quotes and semicolons too; `None` for any
+/// other line.
 pub fn typed(line: &str) -> Option<&str> {
     let line = line.trim();
     let (first, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
@@ -71,12 +80,12 @@ mod tests {
     #[test]
     fn a_typed_message_keeps_its_characters() {
         assert_eq!(
-            typed(r#" SAY_CONTEXT  it's "this"; here "#),
+            typed(r#" SAY  it's "this"; here "#),
             Some(r#"it's "this"; here"#)
         );
-        assert_eq!(typed("say_context"), Some(""));
-        assert_eq!(typed("say_contexts hi"), None);
-        assert_eq!(typed("say hi"), None);
+        assert_eq!(typed("say"), Some(""));
+        assert_eq!(typed("say_as Claude hi"), None);
+        assert_eq!(typed("echo say hi"), None);
     }
 
     #[test]

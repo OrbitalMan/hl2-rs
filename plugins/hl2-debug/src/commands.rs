@@ -25,7 +25,7 @@ pub enum Request {
     BackgroundBlurOpacity(u8),
     BackgroundMapFov(Option<f32>),
     UiDump,
-    /// `say_context`: a message with a snapshot (`crate::messages`).
+    /// The player's `say`: a message with a snapshot (`crate::messages`).
     AgentMessage(String),
     /// `prompt` (`crate::prompt`): what the agent is to do.
     Prompt(String),
@@ -403,7 +403,7 @@ pub const fn specs<C: Host>() -> [Spec<C>; 25] {
         command("mainmenu", "mainmenu: show the main menu", &[], mainmenu),
         cvar(
             "chat_mode",
-            "chat_mode <0|1|2|3>: no prefix, say, say_context, or prompt",
+            "chat_mode <0|1|3>: no prefix, say, or prompt",
             &[Arg::Values(CHAT_MODES)],
             chat_mode,
             chat_mode_value,
@@ -679,20 +679,15 @@ fn mainmenu<C: Host>(console: &mut C, spec: &Spec<C>, args: &[String]) -> Outcom
     Ok(None)
 }
 
-const CHAT_MODES: &[&str] = &["0", "1", "2", "3"];
+const CHAT_MODES: &[&str] = &["0", "1", "3"];
 
 fn chat_mode<C: Host>(console: &mut C, spec: &Spec<C>, args: &[String]) -> Outcome<C::Effect> {
     let mode = match args {
         [] => None,
-        [value] => Some(
-            CHAT_MODES
-                .iter()
-                .position(|&item| item == value)
-                .ok_or_else(|| spec.usage())?,
-        ),
+        [value] => Some(value.parse().map_err(|_| spec.usage())?),
         _ => return Err(spec.usage()),
     };
-    console.chat_mode(mode)?;
+    console.chat_mode(mode).map_err(|_| spec.usage())?;
     Ok(None)
 }
 

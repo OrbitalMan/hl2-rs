@@ -1078,16 +1078,22 @@ frame-time pair. Not in scope: `jpeg`, `log on` server logs, remote access beyon
 address the owner chooses.
 
 
-### Messages with a snapshot: `say_context` (2026-12-20)
+### Messages with a snapshot: `say` (2026-12-20, 2027-01-01)
 
-`say` only logs `Player: <text>`, and the agent answers up to a minute later, when the player
-stands elsewhere. `say_context <text>` (non-retail, `hl2-debug` only) saves the situation with the
-message. `say` stays as it is.
+An agent answers up to a minute after a message, when the player stands elsewhere, so the
+player's `say` saves the situation with it. Until 2027-01-01 a separate `say_context` did this,
+because the picture and state were meant to be read with every message. Now the line only names
+the folder and the agent opens what it needs, as with `prompt`, so one command is enough.
 
-- **Command.** `say_context` from a bound key or RCON takes the ordinary command path. A typed line
-  goes through the plugin's local-submit route, which keeps quotes and semicolons and keeps the
-  line out of the saved history. `chat_mode` sets the prefill (0 empty, 1 `say `, 2 `say_context `). Without text
-  the spot is marked.
+- **Who.** `say` is retail's command and in core. Core offers `Extensions::select_player_chat`:
+  one contributor may take what the player says, or leave it to the console. Core asks it only
+  for the player's own lines (`Console::from_player`), never for scripts, map logic or RCON. The
+  plugin takes them while `rcon_password` is set, without which no agent can speak. An agent
+  that left cannot be told from a silent one.
+- **Command.** `say` from a bound key takes the ordinary command path. A typed line goes through
+  the plugin's local-submit route, which keeps quotes and semicolons and keeps the line out of
+  the saved history. `chat_mode` sets the prefill (0 empty, 1 `say `, 3 `prompt `; 2, the former
+  `say_context `, selects 1). Without text the spot is marked.
 - **One moment.** A small second runtime extension queues the message. A system in `PostUpdate`,
   after transform propagation, takes it: the camera about to draw this frame, entity poses and
   states, NPC AI and UI state are copied there, and the picture is of that same frame. The

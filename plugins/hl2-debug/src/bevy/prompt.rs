@@ -204,7 +204,7 @@ impl Control {
             return None;
         };
         state.number = number;
-        say(ui, "#HL2RS_Prompt_Sent");
+        crate::messages::tell_upload(&mut ui.source);
         if ahead > 0 {
             let line = format!("{} {ahead}", localized(ui, "#HL2RS_Prompt_Queued"));
             ui.source.log(line);
@@ -557,10 +557,27 @@ impl Running {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bridge, files};
+    use super::{Bridge, Control, files};
     use crate::messages::store;
     use crate::prompt::mcp::Tools;
     use std::sync::{Mutex, mpsc};
+
+    #[test]
+    fn where_the_words_go_is_told_once_per_run() {
+        let mut source = hl2_ui::console::Console::default();
+        let mut extensions = hl2_ui::extensions::Extensions::default();
+        crate::register(&mut extensions).unwrap();
+        extensions.install(&mut source);
+        let mut ui = hl2_bevy::ui_host::Console::new(source);
+        let hint = super::localized(&ui, "#HL2RS_AgentUpload");
+        let control = Control::default();
+        assert_eq!(control.send(&mut ui, "one"), Some(1));
+        assert_eq!(control.send(&mut ui, "two"), Some(2));
+        ui.source.remote.rcon_password = "secret".into();
+        assert_eq!(ui.source.execute_player("say three").len(), 1);
+        let output = ui.source.shell.panel.output.iter();
+        assert_eq!(output.filter(|line| line.text == hint).count(), 1);
+    }
 
     #[test]
     fn the_snapshot_is_listed_and_read_on_demand_only() {

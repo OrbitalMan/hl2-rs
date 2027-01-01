@@ -96,6 +96,9 @@ fn root() -> io::Result<PathBuf> {
     Ok(own)
 }
 
+/// An agent's service takes pictures of a few megabytes at most, and every message keeps one.
+const WIDEST: u32 = 1600;
+
 /// Writes a message and returns its line.
 fn save(
     Job {
@@ -126,16 +129,14 @@ fn save(
                 write(name, text.as_bytes())?;
             }
         }
-        // An agent's service takes pictures of a few megabytes at most.
-        let widest = if prompt.is_some() { 1600 } else { u32::MAX };
-        for (name, png) in pictures.receive(widest) {
+        for (name, png) in pictures.receive(WIDEST) {
             write(name, &png)?;
         }
         // Last: it says that the others are there.
         let summary = snapshot.summary(folder.number, found.aim.as_ref(), &files);
         folder.write(store::SUMMARY, summary.as_bytes())?;
         if let Err(error) = store::clean_up(&root) {
-            bevy::log::warn!("say_context: old messages were not removed: {error}");
+            bevy::log::warn!("agent message: old messages were not removed: {error}");
         }
         Ok(folder)
     });

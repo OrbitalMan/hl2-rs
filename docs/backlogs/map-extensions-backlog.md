@@ -297,9 +297,9 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
   map file, which was not tried.
 
 - **Do:** `prompt make this wall brick and add a lamp over the door` starts a short session of an installed command line agent, which does it with console commands in the running game, answers in the console and ends. Optional: without a chosen agent the command prints how to set one up.
-- **Possible:** yes. Claude Code (`claude -p`) and OpenCode (`opencode run`) run one request without a window. Claude Code takes limits on its tools as arguments; how to limit those of OpenCode is to be tried. Codex and Antigravity were not looked at. What is needed in the game exists: `agent_rcon`, the snapshot of `say_context` (what is under the crosshair, the view, the entities), `agent_status`, and answers through `say`.
+- **Possible:** yes. Claude Code (`claude -p`) and OpenCode (`opencode run`) run one request without a window. Claude Code takes limits on its tools as arguments; how to limit those of OpenCode is to be tried. Codex and Antigravity were not looked at. What is needed in the game exists: `agent_rcon`, the snapshot of `say` (what is under the crosshair, the view, the entities), `agent_status`, and answers through `say`.
 - **How:**
-  1. `prompt` takes the same snapshot as `say_context`, so "this" and "here" mean what the player looks at.
+  1. `prompt` takes the same snapshot as `say`, so "this" and "here" mean what the player looks at.
   2. It starts the agent beside the game with a short fixed instruction, the folder of the snapshot and the list of commands. The text is passed as one argument, never through a shell.
   3. The agent has one tool: a helper that sends a console command and returns its answer. It reads the answer and corrects its own mistakes.
   4. The status line shows that it works, and its last answer comes as `say`.

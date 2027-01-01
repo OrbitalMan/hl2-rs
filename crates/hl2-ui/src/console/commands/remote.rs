@@ -110,10 +110,19 @@ pub(super) fn screenshot(_console: &mut Console, spec: &Spec, args: &[String]) -
 /// `say`: a chat line under the speaker's name, `Console` for the remote console. Its line
 /// reaches the local console even while a remote command's output is redirected.
 pub(super) fn say(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    let text = args.join(" ");
+    if let Some(take) = console
+        .extensions
+        .player_chat()
+        .filter(|_| console.from_player())
+    {
+        if let Some(effect) = take(console, &text) {
+            return Ok(Some(effect));
+        }
+    }
     if args.is_empty() {
         return Err(spec.usage());
     }
-    let text = args.join(" ");
     if console.remote.from_rcon {
         let speaker = remote::RCON_SPEAKER;
         console.publish_remote_chat(format!("{speaker}: {text}"));

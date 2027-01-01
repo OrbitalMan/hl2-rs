@@ -629,6 +629,15 @@ extensions off. Old is `033c5a68`, before the merge of main's sessions 80 to 82;
 - Seven of the eight paired runs had background CPU load or memory pressure (`review_required`).
   GPU time per pass, a live window and Windows are **not tested**.
 
+## Messages with a snapshot, `say` (2027-01-01)
+
+`say` took over the snapshot of `say_context` below and its cost on the frame. Apple M1 Pro,
+macOS Metal, release, d1_trainstation_02, muted `--background` game. Copying the state took 0.82
+to 2.00 ms for six messages before (3456x2168), and 0.45 to 0.66 ms for three after (1920x1080);
+the copying code is the same. Pictures are now shrunk as those of `prompt`: one of 3456x2168
+took 22.5 MB before, one of 1920x1080 takes 1.6 MB (6.2 MB unshrunk). A `say` that no agent can
+hear copies nothing. Longest frames were not measured again.
+
 ## Messages with a snapshot, `say_context` (2026-12-20)
 
 Apple M1 Pro CPU and GPU, macOS Metal, release, d1_trainstation_02 (1,155 entities), muted
