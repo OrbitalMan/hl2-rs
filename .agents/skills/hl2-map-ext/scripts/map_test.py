@@ -97,6 +97,8 @@ class Test:
             file = placed(file, self.game.folder / "test")
         self.since, self.reply = len(self.game.console()), ""
         lines, bad = self.game.load(file, self.style)
+        if not bad:
+            self.game.lit()
         return not bad, "; ".join(lines)
 
     def step_look(self, argument: str) -> tuple[None, str]:

@@ -14,13 +14,14 @@
     longer count: the night's finished light moves some of them, and doors were made anew for it.
   - Fixed: the record of switched light on a brush entity of the map lay one texel off, past the page at its edge (a crash
     with the night's draft).
-  - `map_check.py` waits for the finished light before it looks.
+  - `map_check.py` and map tests wait for the finished light before they look.
 - Why: owner request, D5 of "Found at night"; step 3 of "Map loads never wait for the light bake" (docs/DESIGN.md).
 - Tested how (Apple M1 Pro, macOS): unit tests, each seen to fail with its fault put back. On the owned station, default and
   night, the whole world with finished light after a draft is equal to that of one bake. Played in a hidden game with a
   light folder of its own: walking and looking, a lamp and a door switched, a reload and two changes of style during the
   bake, quitting in it, and pictures of the door and the lamp across the arrival, by day and at night.
-- Result: loads take 2.0 and 3.0 s (8.1 and 14.3 before). The door stays open, the lamp off and a citizen on their way.
+- Result: loads take 1.3 and 2.2 s (8.1 and 14.3 before). The door stays open, the lamp off, broken panes broken and a
+  citizen on their way; eight frames in a row across the arrival show no dark or wrong one.
   While light is made one frame in thousands takes over 25 ms. Numbers: docs/performance.md.
 - Still broken or not tested: the frame in which the night's light comes in takes 92 ms. Windows, Linux, machines with
   fewer cores and a visible window are not tested.

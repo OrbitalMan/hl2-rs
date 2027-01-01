@@ -3,15 +3,18 @@
 ## Map loads that do not wait for their light (2027-01-01)
 
 Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load
-average 7 to 13. `d1_trainstation_02` loaded from `d1_trainstation_01`, from the `map` command to the map's report in
-the console. That is about 0.4 s more than to the end of the load alone, which the tables further down measure.
+average 7 to 15. `d1_trainstation_02` loaded from `d1_trainstation_01`, from the `map` command to the map being loaded,
+two runs each. The times before are those of "Map loads with an extension" below.
 
-| Load | No light kept, before (to the end of the load) | No light kept, now | Light kept, now |
-|---|---:|---:|---:|
-| default | 8.1, 8.2 s | 2.02, 1.92 s | 1.31, 1.16 s |
-| night | 14.3, 14.3 s | 3.11, 2.82 s | 1.57, 1.41 s |
+| Load | No light kept, before | No light kept, now | Light kept, before | Light kept, now |
+|---|---:|---:|---:|---:|
+| default | 8.08, 8.21 s | 1.26, 1.25 s | 0.77, 0.79 s | 0.71, 0.71 s |
+| night | 14.27, 14.35 s | 2.24, 2.23 s | 0.95, 0.97 s | 0.88, 0.82 s |
 
-The finished light is on screen 15.5 s (default) and 24.8 s (night) after the load. Its step takes 0.25 and 0.51 s beside
+The game's memory (physical footprint) is 2.83 GB with the draft and 3.10 GB with the finished light by day, 2.97 and
+3.45 GB at night; loaded with the light kept 2.66 to 3.07 and 3.17 to 3.24 GB. How high it goes during the bake is not tested.
+
+The finished light is on screen 15 s (default) and 24 s (night) after the load. Its step takes 0.25 and 0.51 s beside
 the game and 12 and 44 ms in it.
 
 Frames (`--profile` with a print of each, not in the source) while the player walks, looks, switches a lamp and opens a
@@ -28,6 +31,10 @@ door, then stands until the light is there. Without the bake the median is 4.2 m
 
 One run each. The frame in which the night's light comes in took 92 ms, the default's 35 ms at most. With a reload and two
 changes of style during the bake 35 of 4,055 frames took over 25 ms, the longest 245 ms, all style swaps included.
+
+Eight frames in a row from the one before the light comes in, by day and at night, with a lamp off, others lit and a door
+open: the first has the draft, the second the finished light, and none of the others differs from it by more than what
+moves. Panes broken during the bake stay broken.
 
 ## Light of map extensions kept on disk (2027-01-01)
 

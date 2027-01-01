@@ -7218,6 +7218,6 @@ beside the game.
 A style whose light is all made from nothing fits in: `draft` and `Bakes` are all that differ between
 lights, and the step that takes finished light in does not ask how much of the map it covers.
 
-**Cores:** with all ten busy the longest frame was 131 ms and 48 took over 25 ms; with six it was
-35 ms and one did, and the light came 2.6 s later.
+**Cores** (default style): with all ten busy the longest frame was 121 ms and 48 took over 25 ms; with
+six it was 35 ms and one did, and the light came 2.6 s later.
 **Not in this step:** edits that show at once, and what the player sees first.
