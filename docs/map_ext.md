@@ -37,6 +37,7 @@ DOORS AND WINDOWS ("openings" of a facade, or of a room's wall)
   its middle; "x" and "width" then count where the window or door stands, halfway through for a
   passage. Where one face is straight there, both sides are square to it, )=|. A door that turns
   one way has its sides widen to that way, one with "opens": "both" has them square to the wall.
+  A wall of the map has its "profile" in the template already.
   "profile_of" takes the front from a room instead: "room_id" or "building_id/room_id", of a
   building listed before this one. The facade is then that room's wall, seen from in there, as
   where a corridor opens into a round room.
@@ -54,7 +55,7 @@ DOORS AND WINDOWS ("openings" of a facade, or of a room's wall)
   window.wood        56 x 64     fixed (a model)
   window.tilting     56 x 64     each over 16           "hinge": "bottom", "turn": 15, "glass", "angle"
   window.tilting.station  40 x 103.5  must fit its panes "hinge": "bottom", "turn": 15, "glass", "angle"
-                     (the window painted on the station's facade: its bars fit at x 44, y 7.5)
+                     (the window painted on the station's facade: its bars fit over that)
   window.arched      64 x 80     must fit the top row   "glass", "angle"
                      (fixed; 3 x 3 panes under an arch that rises 12)
   Parts that fill the size you give them:
@@ -321,7 +322,16 @@ BUILDING
     "walls", "floor", "ceiling"   a panel
     "thickness"                   the wall panel's own
   "facades"       none
-    "facade_id", "corner", "facing", "width", "height"   required
+    "facade_id"   required
+    "template"    "building_id/facade_id" of the map's template (map-templates/<game>/<map>.json): the wall
+                  with its corner, facing, width, height and profile. On a map that has a template it is
+                  required, and those keys are errors beside it, except for a wall of the file's own:
+    "wall_of"     "room_id" or "building_id/room_id" of this file: the facade is in that room's wall, seen
+                  from in there. This, a "profile_of" and any facade of a map without a template need
+                  "corner", "facing", "width", "height"
+                  Its openings: "template": "window_63_202" puts one over a painted window or door of that
+                  wall. "x" comes from there and may not be given; "y", "width" and "height" do unless
+                  given. Only an opening in bare wall has its own "x"
     "thickness"   16, up to 64; how far behind its face the rooms its openings lead to start,
                   whatever their "min" or "max" says on that side
     "repaint"     none: the map's own material stays; { "panel": required, "y": 0 }

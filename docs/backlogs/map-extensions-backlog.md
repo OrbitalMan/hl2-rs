@@ -199,6 +199,8 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
 
 ### 15. Map styles and `map_ext reload [style]` (waits for 17)
 
+- **Fault (found 2027-01-01):** the installed-game test `owned_station_is_the_same_after_a_style` fails: with another style loaded from the start the station's baked light differs from that without one. It also fails at `cec11de8`. Either a style now changes light on purpose, and the test is out of date, or the bake has a fault.
+
 - A map file lists other looks of its map. What it has at its top level is the look without a style, called `default` in commands:
 
   ```jsonc
@@ -380,12 +382,13 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
 ### 23. New doors and rooms start from the building template, never from new measurements
 
 - **Do:** a door, window or room anywhere on a map takes its numbers from `map_ext template`. The agent asks once, edits the file and checks it once; it does not read brushes, measure walls or guess from pictures. The saving is the tool calls and work of measuring, which is more than any shorter text saves (owner, 2027-01-01).
-- **Now:** the template of `d1_trainstation_02` is there (`artifacts/map-templates/hl2/d1_trainstation_02.json`, not in git: it is measured off the owned game): 169 buildings, 237 facades, 892 windows and 54 doors with their places and sizes. 42 of the windows and 35 of the doors are marked likely. All six of the map's hinged door entities are in it. It is not always used: for the basement under the station the agent asked it once, then wrote a program of its own to read the brushes around.
+- **Now:** the template of `d1_trainstation_02` is there (`plugins/hl2-map-extensions/map-templates/hl2/d1_trainstation_02.json`, in git): 169 buildings, 237 facades, 892 windows and 54 doors with their places and sizes. 42 of the windows and 35 of the doors are marked likely. All six of the map's hinged door entities are in it. It is not always used: for the basement under the station the agent asked it once, then wrote a program of its own to read the brushes around.
+- **Done (2027-01-01):** the loader refuses a facade with numbers of its own on a map that has a template; the station and demo files name their walls and painted windows from it. What is confirmed, corrected or added goes to `<map>.measured.json` (`map_ext template confirm|add|note`, `map_ext wall`) and outlives the generator.
 - **What it lacks, each a reason to measure again:**
   - Space under the ground, and the brushes that stand in the way of a new room.
   - From a shell, the rooms and openings that the map file has already built.
   - 83 facades have a picture that is named as not measured.
-- **How:** close these gaps in the generator. Then the skill and the `prompt` instruction say: a number marked certain is used as it is; measure only what is marked likely or not measured, or a place the template does not have, and say so in the answer, as it is a gap to add here. A request that touches no wall, such as moving a chair, skips the template.
+- **How:** close these gaps in the generator.
 - **Done when:** a door with a room behind it, asked for on three facades no file uses yet, far from each other, takes for each one template call, one edit and one check, with no measuring command (`map_ext wall`, `brush_find`, `brush_look`, `map_dump`, a program of its own), and fits at the first try.
 
 ### 24. An agent reads a part of a map file, not all of it

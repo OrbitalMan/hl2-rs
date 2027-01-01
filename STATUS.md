@@ -619,7 +619,7 @@ Light that follows doors (2026-12-22). Opaque brush and model doors added
 by a map extension block lamp, sun, sky and steady bounced light when closed.
 Opening them lights the room and its fixed props. In the packaged macOS
 game on `d1_trainstation_02` run `map_ext reload`, then
-`ent_fire square_front_0 Open` and `ent_fire square_front_0 Close`.
+`ent_fire square_door_0 Open` and `ent_fire square_door_0 Close`.
 `map_ext status` counts the layers. Task 20 remains open for characters
 and loose props. Doors with panes keep their original bake.
 Windows, interactive play and saved games **not tested**.

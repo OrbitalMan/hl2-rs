@@ -6,6 +6,7 @@ use crate::{DESCRIPTORS, MapExtensions};
 use hl2_map_edit::brush::{self, Sides};
 use modkit_core::world_extension::WorldExtension;
 use modkit_core::{Brush, Plane, Surface, Vertex};
+use std::path::Path;
 
 /// Content with one picture of a storey, 128 x 128 on a wall: a window 32 wide and 64 high in its
 /// middle, 32 above its lower edge.
@@ -141,9 +142,14 @@ fn pasted(world: &mut World, building: &Building, facade: &Facade) -> usize {
         r#"{{ "game": "hl2", "map": "{}", "buildings": [{text}] }}"#,
         world.name
     );
-    let extensions = MapExtensions::parse(DESCRIPTORS, &[&map]).unwrap_or_else(|e| {
-        panic!("{e}: {map}");
-    });
+    let known = Survey {
+        map: world.name.clone(),
+        buildings: vec![building.clone()],
+        ..Default::default()
+    };
+    let surveys = store::Surveys::just(known, "hl2");
+    let library = crate::Library::parse_on(surveys, DESCRIPTORS, &[&map]);
+    let extensions = MapExtensions::of(library.unwrap_or_else(|e| panic!("{e}: {map}")));
     let before = world.brushes.len();
     let name = world.name.clone();
     assert!(extensions.extend("hl2", &name, world, &crate::NO_MODELS) > 0);
@@ -486,11 +492,18 @@ fn owned_station_is_measured_as_by_hand() {
     let vfs = crate::station_tests::installed_files();
     let folder = std::env::temp_dir().join(format!("hl2rs-survey-{}", std::process::id()));
     let station = ("hl2", crate::station_tests::STATION);
-    let (survey, new) = installed::of(vfs, &folder, station).unwrap();
-    assert!(new);
-    let again = installed::of(vfs, &folder, station).unwrap();
+    let survey = installed::of(vfs, &folder, station, true).unwrap();
+    let again = installed::of(vfs, &folder, station, false).unwrap();
+    let made = store::generated(&folder, station.0, station.1).unwrap();
     std::fs::remove_dir_all(&folder).unwrap();
-    assert_eq!(again, (survey.clone(), false), "it is kept as it was made");
+    assert!(again == survey, "it is kept as it was made");
+    assert!(survey.notes.is_empty(), "{:?}", survey.notes);
+    // The one in the repository is as the generator makes it now.
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("map-templates");
+    let kept = store::generated(&own, station.0, station.1).unwrap();
+    assert!(kept == made, "run `map_template <map> anew`");
+    // What was measured by hand since is not what the generator found.
+    let survey = made.unwrap();
 
     let facades: Vec<&Facade> = { survey.buildings.iter() }
         .flat_map(|b| &b.facades)

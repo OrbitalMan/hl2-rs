@@ -99,6 +99,7 @@ impl MapExtension {
             local.add_entries(std::mem::take(&mut self.descriptors))?;
             self.local = Some(Box::new(local));
         }
+        self.settle(shared)?;
         for n in 0..self.buildings.len() {
             let catalog = self.local.as_deref().unwrap_or(shared);
             let building = crate::lower::building(&self.buildings, n, catalog)?;

@@ -6,6 +6,9 @@
 use crate::bake::Cache;
 use crate::format::MapExtension;
 use crate::styles::{self, DEFAULT};
+#[cfg(feature = "bevy")]
+use crate::survey::Survey;
+use crate::survey::store::Surveys;
 use crate::{Applied, DESCRIPTORS, ID, Library, MAPS, MapExtensions};
 use hl2_map_edit::baked::Lit;
 use modkit_core::{
@@ -287,6 +290,12 @@ impl MapExtensions {
         }
     }
 
+    /// The template of a map that its files take their walls from.
+    #[cfg(feature = "bevy")]
+    pub(crate) fn surveyed(&self, game: &str, map: &str) -> Result<Option<Arc<Survey>>, String> {
+        self.state().library.catalog.surveys.of(game, map)
+    }
+
     pub(crate) fn report(&self, line: String) {
         self.state().report.push(line);
     }
@@ -431,7 +440,9 @@ impl MapExtensions {
                 "map_ext push: neither a descriptor (`kind`) nor a map file (`map`)".into(),
             );
         };
-        let library = Library::parse(&refs(&sources.descriptors), &refs(&sources.maps))
+        let surveys = state.library.catalog.surveys.clone();
+        let (descriptors, maps) = (refs(&sources.descriptors), refs(&sources.maps));
+        let library = Library::parse_on(surveys, &descriptors, &maps)
             .and_then(|library| library.using(&state.library.style))
             .and_then(|library| state.check(&library.maps).map(|()| library))
             .map_err(|e| format!("map_ext push: {e}; keeping the previous set"))?;
@@ -530,7 +541,7 @@ pub(crate) fn parse_folder(
         crate::variants::bundle(text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     let descriptors: Vec<String> = descriptors.into_iter().map(|(_, text)| text).collect();
-    Library::parse(&refs(&descriptors), &refs(&maps))
+    Library::parse_on(Surveys::beside(folder), &refs(&descriptors), &refs(&maps))
 }
 
 /// The texts of the map files of `folder` (`only` these), and the files themselves as far as they

@@ -356,13 +356,14 @@ fn fitted(
             kit.width, o.x
         ));
     }
-    if o.y < 0. || o.y + kit.height > height {
+    let y = o.y.unwrap_or_default();
+    if y < 0. || y + kit.height > height {
         return Err(format!(
             "{} high at y {} does not fit the wall, {height} high",
-            kit.height, o.y
+            kit.height, y
         ));
     }
-    Ok(seen.rect([o.x, o.y], Vec2::new(kit.width, kit.height)))
+    Ok(seen.rect([o.x, y], Vec2::new(kit.width, kit.height)))
 }
 
 /// An opening of a wall over `rect` of it, whose depth counts from the plane at `face`; the

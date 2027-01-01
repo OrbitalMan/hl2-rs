@@ -7122,3 +7122,17 @@ surface are left out. **Blood** (`CBaseEntity::TraceBleed`): 172 units through e
 player are drawn into the frame after the view model and before bloom and exposure. An ordinary fade blends with its color
 times the exposure, at most 1; a modulating one multiplies in gamma space. `env_screenoverlay` belongs there too and is
 still drawn with the HUD.
+
+## Walls of map files come from the map's template (2027-01-01)
+
+- **Two files a map**, in `plugins/hl2-map-extensions/map-templates/<game>/`: what the generator measures, and
+  `<map>.measured.json` with what was confirmed, corrected or added since. The second goes over the first when a survey is
+  read, so that making the first again loses nothing. Both are built into the plugin, and each stands in for its own file
+  where a folder lacks it.
+- **Ids.** An opening is `<what>_<x>_<y>` as the generator found it, and keeps that when its numbers are corrected.
+- **Resolved when a file is read** (`surveyed.rs`), before anything is built: a facade named by `template` gets corner,
+  facing, size and profile turned into its building's own system, and an opening its place, with the frame that its window
+  descriptor has around the glass (`around`). The rest of the plugin sees numbers as before.
+- **A rule, not advice.** On a map with a template a facade with its own numbers is an error that names the wall to use.
+  Walls the file builds say so (`wall_of`, `profile_of`), and `wall_of` is checked against that room.
+- **Validation:** what the station and demo files build is compared before and after; each rewritten wall is looked at.

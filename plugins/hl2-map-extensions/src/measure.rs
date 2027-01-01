@@ -5,6 +5,7 @@ use crate::behind::{Behind, Face, Run, STOREY, Used, ground};
 use crate::compose::BLOCKS;
 use crate::geometry::{Facing, Rect, rect_minus};
 use crate::layout::FACADE_THICKNESS;
+use crate::survey::{self, Found, Survey};
 use crate::wall::Front;
 use glam::{Vec2, Vec3};
 use hl2_map_edit::brush::{self, side_at, side_rect};
@@ -30,10 +31,25 @@ struct Wall {
     aim: Vec2,
     /// Places with no wall, from its corner.
     gaps: Vec<Rect>,
+    /// The room of a map file that it is a wall of, as `building_id/room_id`.
+    room: Option<String>,
 }
 
-/// The lines of `map_ext wall` for the wall the ray `(origin, direction)` meets.
-pub(crate) fn report(world: &World, ray: (Vec3, Vec3)) -> Result<Vec<String>, String> {
+/// What a map file says of a wall, and where the wall's own corner is on that.
+struct Named {
+    keys: String,
+    shift: Vec2,
+    /// The template's door or window that is there.
+    opening: Option<Found>,
+}
+
+/// The lines of `map_ext wall` for the wall the ray `(origin, direction)` meets. A wall of the
+/// map that its template lacks comes with them, to be added there.
+pub(crate) fn report(
+    world: &World,
+    ray: (Vec3, Vec3),
+    known: Option<&Survey>,
+) -> Result<(Vec<String>, Option<survey::Building>), String> {
     let wall = Wall::at(world, ray).map_err(|e| format!("map_ext wall: {e}"))?;
     let [w, h] = wall.size.to_array().map(tenth);
     let [x, y] = wall.aim.to_array().map(tenth);
@@ -79,14 +95,24 @@ pub(crate) fn report(world: &World, ray: (Vec3, Vec3)) -> Result<Vec<String>, St
             room = runs.iter().find_map(|run| wall.room(run, floor));
         }
     }
+    let (named, new) = wall.named(known);
+    lines.push(format!("  in a map file: {}", named.keys));
+    if let Some(Found { id, certain, .. }) = &named.opening {
+        let likely = if *certain {
+            ""
+        } else {
+            " (likely, look first)"
+        };
+        lines.push(format!("  the crosshair is on its {id}{likely}"));
+    }
     match room {
-        Some(room) => lines.extend(wall.building(&room)),
+        Some(room) => lines.extend(wall.building(&room, &named)),
         None => lines.push(format!(
             "  no room of {} x {} fits behind the crosshair",
             ROOM[0], ROOM[0]
         )),
     }
-    Ok(lines)
+    Ok((lines, new))
 }
 
 impl Wall {
@@ -139,6 +165,7 @@ impl Wall {
             size: rect.max - rect.min,
             aim: front.local(aim),
             gaps: gaps.collect(),
+            room: made_for(world, hit.brush),
         })
     }
 
@@ -146,6 +173,86 @@ impl Wall {
     fn degrees(&self) -> u32 {
         let Facing { axis, sign } = self.front.facing;
         90 * axis as u32 + if sign < 0. { 180 } else { 0 }
+    }
+
+    /// How a map file names it: as its template does, as the wall of a room that a file built, or,
+    /// on a map without a template, by its numbers. One that the template lacks is told as it
+    /// would have it.
+    fn named(&self, known: Option<&Survey>) -> (Named, Option<survey::Building>) {
+        let face = self.seen();
+        let corner = face.corner;
+        let named = |keys, shift| Named {
+            keys,
+            shift,
+            opening: None,
+        };
+        let numbers = || {
+            let at = corner.to_array().map(|v| tenth(v).to_string()).join(", ");
+            let [w, h] = self.size.to_array().map(tenth);
+            format!(
+                r#""corner": [{at}], "facing": {}, "width": {w}, "height": {h}"#,
+                self.degrees()
+            )
+        };
+        if let Some(room) = &self.room {
+            let keys = format!(r#""wall_of": "{room}", {}"#, numbers());
+            return (named(keys, Vec2::ZERO), None);
+        }
+        let Some(known) = known else {
+            return (named(numbers(), Vec2::ZERO), None);
+        };
+        let keys = |b: &str, f: &str| format!(r#""template": "{b}/{f}""#);
+        let (place, out) = (face.inside(self.aim, 0.), -face.inward);
+        let on = { known.opening_at(place, out) }.map(|(b, f, o)| (b, f, Some(o)));
+        let on = on.or_else(|| known.on(place, out).map(|(b, f)| (b, f, None)));
+        if let Some((b, f, opening)) = on {
+            let from = corner - b.standing(f).corner;
+            let shift = Vec2::new(from.dot(face.right), from.z);
+            let wall = Named {
+                opening: opening.cloned(),
+                ..named(keys(&b.building_id, &f.facade_id), shift)
+            };
+            return (wall, None);
+        }
+        let new = self.surveyed(&face);
+        let facade = &new.facades[0].facade_id;
+        (named(keys(&new.building_id, facade), Vec2::ZERO), Some(new))
+    }
+
+    /// The wall as a template has it.
+    fn surveyed(&self, face: &Face) -> survey::Building {
+        let out = -face.inward;
+        let middle = face.inside(self.size / 2., 0.) + out * self.size.max_element();
+        let [x, y, z] = middle.to_array().map(f32::round);
+        let facing = self.degrees() as f32;
+        let facade_id = survey::facade_id(facing, face.corner);
+        let gaps = self.gaps.iter().map(|gap| {
+            let [at, size] = [gap.min, gap.max - gap.min];
+            Found {
+                open: true,
+                ..Found::at(
+                    "way through",
+                    [at.x, at.y, size.x, size.y],
+                    "measured besides".into(),
+                )
+            }
+        });
+        let facade = survey::Facade {
+            corner: face.corner.to_array().map(survey::fine),
+            facing,
+            width: survey::fine(self.size.x),
+            height: survey::fine(self.size.y),
+            view: [x, y, z, (facing + 180.) % 360., 0.],
+            openings: gaps.collect(),
+            facade_id,
+            ..Default::default()
+        };
+        survey::Building {
+            building_id: format!("b_{}", facade.facade_id),
+            look: "measured besides".into(),
+            facades: vec![facade],
+            ..Default::default()
+        }
     }
 
     /// The floors a room could stand on, up the wall.
@@ -187,12 +294,11 @@ impl Wall {
 
     /// A building for a map file: this wall as its facade, with that room and a door or a window
     /// into it at the crosshair.
-    fn building(&self, (floor, room): &(f32, [Vec2; 2])) -> Vec<String> {
+    fn building(&self, (floor, room): &(f32, [Vec2; 2]), named: &Named) -> Vec<String> {
         let face = self.seen();
         let [near, far] = room.map(|p| face.inside(Vec2::new(p.x, *floor), p.y));
         let show = |v: f32| tenth(v).to_string();
         let pair = |v: Vec3| format!("[{}, {}]", show(v.x), show(v.y));
-        let corner = face.inside(Vec2::ZERO, 0.).to_array().map(show).join(", ");
         // As wide as the plain door, and clear of the room's corners.
         let (width, side) = (50., 4.);
         let x = self.aim.x - width / 2.;
@@ -200,22 +306,25 @@ impl Wall {
             .round()
             .min(room[1].x - side - width)
             .max(room[0].x + side);
+        let on = Vec2::new(x, *floor) + named.shift;
+        let [x, y, sill] = [on.x, on.y, on.y + 36.].map(tenth);
         let opening = match *floor == 0. {
-            true => format!(r#""door.plain", "x": {x}"#),
-            false => format!(
-                r#""glass.window", "x": {x}, "y": {}, "width": {width}, "height": 64"#,
-                floor + 36.
-            ),
+            true if y == 0. => format!(r#""door.plain", "x": {x}"#),
+            true => format!(r#""door.plain", "x": {x}, "y": {y}"#),
+            false => {
+                format!(r#""glass.window", "x": {x}, "y": {sill}, "width": {width}, "height": 64"#)
+            }
+        };
+        let taken = named.opening.as_ref().filter(|o| o.certain && !o.open);
+        let opening = match taken {
+            Some(found) => survey::taken_over(found, tenth(on.y), "room"),
+            None => format!(r#"{{ "opening": {opening}, "to": "room" }}"#),
         };
         let z = self.front.bottom + floor;
-        let [w, h] = self.size.to_array().map(show);
         [
             r#"{ "building_id": "new", "kit": "room.basic","#.to_owned(),
-            format!(
-                r#"  "facades": [{{ "facade_id": "front", "corner": [{corner}], "facing": {}, "width": {w}, "height": {h},"#,
-                self.degrees()
-            ),
-            format!(r#"    "openings": [{{ "opening": {opening}, "to": "room" }}] }}],"#),
+            format!(r#"  "facades": [{{ "facade_id": "front", {},"#, named.keys),
+            format!(r#"    "openings": [{opening}] }}],"#),
             format!(
                 r#"  "storeys": [{{ "storey_id": "first", "z": [{}, {}],"#,
                 show(z),
@@ -228,6 +337,16 @@ impl Wall {
             ),
         ]
         .to_vec()
+    }
+}
+
+/// The room a map file built a brush for.
+fn made_for(world: &World, brush: usize) -> Option<String> {
+    let part = modkit_core::Provenance::of(&world.provenance, brush)?;
+    let path: Vec<&str> = part.path.split('/').collect();
+    match path.as_slice() {
+        [building, storey, room, ..] if *storey != "facades" => Some(format!("{building}/{room}")),
+        _ => None,
     }
 }
 
@@ -329,7 +448,9 @@ mod tests {
     }
 
     fn look(world: &World, y: f32, z: f32) -> Vec<String> {
-        report(world, (Vec3::new(-100., y, z), Vec3::X)).unwrap()
+        report(world, (Vec3::new(-100., y, z), Vec3::X), None)
+            .unwrap()
+            .0
     }
 
     #[test]
@@ -382,14 +503,61 @@ mod tests {
         }
     }
 
+    /// A wall that the template has is named, one that it lacks is told to be added, and one of a
+    /// room names the room.
+    #[test]
+    fn a_wall_is_named_as_the_template_has_it() {
+        let mut world = street();
+        let ray = (Vec3::new(-100., 150., 60.), Vec3::X);
+        let mut known = Survey::default();
+        let (lines, new) = report(&world, ray, Some(&known)).unwrap();
+        let new = new.expect("the template is empty");
+        let named = r#""template": "b_west_0_600_10/west_0_600_10""#;
+        assert!(lines.iter().any(|l| l.contains(named)), "{lines:?}");
+        assert_eq!(new.facades[0].openings[0].id, "way_through_360_190");
+
+        // The template's wall starts lower and further left.
+        let mut wall = new;
+        let facade = &mut wall.facades[0];
+        (facade.corner, facade.width, facade.height) = ([0., 610., -6.], 610., 406.);
+        known.buildings.push(wall);
+        let (lines, new) = report(&world, ray, Some(&known)).unwrap();
+        assert!(new.is_none());
+        let door = lines.iter().find(|l| l.contains("door.plain")).unwrap();
+        assert!(door.contains(r#""x": 435, "y": 16"#), "{door}");
+
+        // A door that stands out of the template's wall is no wall of its own.
+        let facade = &mut known.buildings[0].facades[0];
+        facade.corner[0] = 6.;
+        let door = Found::at("door", [440., 16., 44., 90.], "a patch".into());
+        facade.openings.push(door);
+        let (lines, new) = report(&world, ray, Some(&known)).unwrap();
+        assert!(new.is_none());
+        let on = lines.iter().any(|l| l.ends_with("on its door_440_16"));
+        let taken = lines
+            .iter()
+            .any(|l| l.contains(r#""template": "door_440_16""#));
+        assert!(on && taken, "{lines:?}");
+
+        world.provenance.push(modkit_core::Provenance {
+            path: "b/ground/hall/wall_max_x".into(),
+            brushes: 0..world.brushes.len(),
+            frame: None,
+        });
+        let (lines, new) = report(&world, ray, Some(&Survey::default())).unwrap();
+        assert!(new.is_none());
+        let own = lines.iter().any(|l| l.contains(r#""wall_of": "b/hall""#));
+        assert!(own, "{lines:?}");
+    }
+
     #[test]
     fn only_a_straight_wall_is_measured() {
         let world = street();
-        let down = report(&world, (Vec3::new(-100., 0., 100.), -Vec3::Z));
+        let down = report(&world, (Vec3::new(-100., 0., 100.), -Vec3::Z), None);
         assert!(down.unwrap_err().contains("not a wall"));
-        let sky = report(&world, (Vec3::new(-100., 100., 450.), Vec3::X));
+        let sky = report(&world, (Vec3::new(-100., 100., 450.), Vec3::X), None);
         assert!(sky.unwrap_err().contains("the sky"));
-        let up = report(&world, (Vec3::new(-100., 0., 100.), Vec3::Z));
+        let up = report(&world, (Vec3::new(-100., 0., 100.), Vec3::Z), None);
         assert!(up.unwrap_err().contains("no brush"));
         // Behind its far end the sky leaves too little.
         let sky = look(&world, 560., 60.);

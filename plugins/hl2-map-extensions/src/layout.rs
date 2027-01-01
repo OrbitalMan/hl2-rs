@@ -82,7 +82,14 @@ pub(crate) fn with_wings<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Build
 pub struct Facade {
     #[serde(rename = "facade_id")]
     pub id: String,
+    /// The wall of the map it is, in the map's template: `building_id/facade_id`. That says where it
+    /// is and how large (`surveyed`), so the keys for these are refused beside it.
+    pub template: Option<String>,
+    /// For a wall that the file itself builds: the room it is a wall of, seen from in there, as
+    /// `room_id` or `building_id/room_id`.
+    pub wall_of: Option<String>,
     /// Its bottom left corner as seen from the street, in world units.
+    #[serde(default = "unset_corner")]
     pub corner: [f32; 3],
     /// Its front if it is not flat: [distance right from corner, inset] at each bend, straight
     /// between them. It may bend out, in or both ways.
@@ -92,8 +99,11 @@ pub struct Facade {
     /// Its front follows that room's outline.
     pub profile_of: Option<String>,
     /// The way it faces, as a yaw: 0 is +x, 90 is +y. Only multiples of 90 can be built.
+    #[serde(default = "unset")]
     pub facing: f32,
+    #[serde(default = "unset")]
     pub width: f32,
+    #[serde(default = "unset")]
     pub height: f32,
     /// How far behind its face the rooms it opens into start: that side of them follows it. A
     /// room with an outline stays where its corners are.
@@ -107,6 +117,16 @@ pub struct Facade {
 
 /// How thick a facade's wall is if the file does not say.
 pub const FACADE_THICKNESS: f32 = 16.;
+
+/// A number the file does not give, for the map's template to fill in; none is left once the
+/// file is checked.
+fn unset() -> f32 {
+    f32::NAN
+}
+
+fn unset_corner() -> [f32; 3] {
+    [unset(); 3]
+}
 
 fn default_facade_thickness() -> f32 {
     FACADE_THICKNESS
@@ -252,9 +272,12 @@ pub struct Wall {
 pub struct WallOpening {
     pub handle: Option<crate::handles::Handle>,
     pub opening: String,
+    /// The door or window of the facade's template that it takes the place of: it says where the
+    /// middle is, and the size that neither this nor the descriptor has.
+    pub template: Option<String>,
+    #[serde(default = "unset")]
     pub x: f32,
-    #[serde(default)]
-    pub y: f32,
+    pub y: Option<f32>,
     /// Its size, the hole's: the descriptor's if unset. What is built to size (glass, a leaf and its
     /// frame) follows it; a model cannot, so an opening with one keeps the descriptor's.
     pub width: Option<f32>,

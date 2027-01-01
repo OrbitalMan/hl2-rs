@@ -11,7 +11,6 @@ mod bake;
 mod bars;
 mod basins;
 mod beam;
-#[cfg(any(test, feature = "bevy", feature = "survey"))]
 mod behind;
 #[cfg(feature = "bevy")]
 pub mod bevy;
@@ -97,8 +96,10 @@ mod steps;
 #[cfg(test)]
 mod style_tests;
 mod styles;
-#[cfg(any(test, feature = "bevy", feature = "survey"))]
 pub mod survey;
+mod surveyed;
+#[cfg(test)]
+mod surveyed_tests;
 #[cfg(test)]
 mod switch_tests;
 mod switches;
@@ -125,6 +126,7 @@ use modkit_core::world_extension::{ModelClips, ModelShapes, WorldExtension};
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
+use survey::store::Surveys;
 
 /// For worlds whose models do not matter.
 #[cfg(test)]
@@ -184,6 +186,7 @@ const MAPS: &[&str] = &[include_str!("../maps/d1_trainstation_02_ext.jsonc")];
 /// Building-block descriptors by id.
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
+    surveys: survey::store::Surveys,
     templates: templates::Templates,
     descriptors: BTreeMap<String, Descriptor>,
 }
@@ -372,8 +375,16 @@ fn check_overlaps(maps: &[&MapExtension]) -> Result<(), String> {
 }
 
 impl Library {
+    /// With the surveys built into the plugin.
     pub fn parse(descriptors: &[&str], maps: &[&str]) -> Result<Self, String> {
-        let catalog = Catalog::parse(descriptors)?;
+        Self::parse_on(Surveys::default(), descriptors, maps)
+    }
+    /// The map files take the walls of their maps from `surveys`.
+    fn parse_on(surveys: Surveys, descriptors: &[&str], maps: &[&str]) -> Result<Self, String> {
+        let catalog = Catalog {
+            surveys,
+            ..Catalog::parse(descriptors)?
+        };
         let mut parsed = maps
             .iter()
             .map(|m| json::parse::<MapExtension>(m).map_err(|e| format!("map extension: {e}")))
@@ -543,6 +554,7 @@ impl Library {
                 plain = Some((world.brushes.clone(), world.brush_side_materials.clone()));
             }
             Some(bake::source(text)).hash(&mut made);
+            file.walls.hash(&mut made);
             for (key, value) in &file.reflections {
                 world.reflections.insert(key.clone(), *value);
                 applied.edits += 1;

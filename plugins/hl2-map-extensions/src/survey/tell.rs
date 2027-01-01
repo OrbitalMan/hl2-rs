@@ -46,14 +46,14 @@ pub fn taken(world: &World) -> Vec<Taken> {
 }
 
 /// A facade as it stands in the map.
-struct Standing {
-    corner: Vec3,
-    right: Vec3,
-    out: Vec3,
+pub(crate) struct Standing {
+    pub corner: Vec3,
+    pub right: Vec3,
+    pub out: Vec3,
 }
 
 impl Building {
-    fn standing(&self, facade: &Facade) -> Standing {
+    pub(crate) fn standing(&self, facade: &Facade) -> Standing {
         let [x, y, turn] = self.pose.unwrap_or_default();
         let turned = |v: Vec2| Vec2::from_angle(turn.to_radians()).rotate(v);
         let [cx, cy, z] = facade.corner;
@@ -87,7 +87,7 @@ impl Building {
     }
 
     /// The distance of a point to a facade, from behind it more than from before it.
-    fn distance(&self, facade: &Facade, p: Vec3) -> f32 {
+    pub(super) fn distance(&self, facade: &Facade, p: Vec3) -> f32 {
         let at = self.standing(facade);
         let from = p - at.corner;
         let on = Vec2::new(from.dot(at.right), from.z);
@@ -119,7 +119,8 @@ fn place(found: &Found) -> String {
     } else {
         ""
     };
-    format!("  {arched}{what}{likely} at x {x}, y {y}: {w} x {h}, {from}{open}")
+    let id = &found.id;
+    format!("  {id}: {arched}{what}{likely} at x {x}, y {y}: {w} x {h}, {from}{open}")
 }
 
 fn storey(storey: &Storey) -> String {
@@ -170,6 +171,25 @@ fn line(building: &Building, facade: &Facade) -> String {
     )
 }
 
+/// An opening of a map file that takes the place of one of the template. A door may stand a little
+/// in the ground: it starts at the floor, `low`.
+pub(crate) fn taken_over(found: &Found, low: f32, to: &str) -> String {
+    let kind = if found.what == "door" {
+        "door.hinged"
+    } else {
+        "glass.window"
+    };
+    let sunk = match found.y < low {
+        true => format!(
+            r#""y": {low}, "height": {}, "#,
+            found.y + found.height - low
+        ),
+        false => String::new(),
+    };
+    let id = &found.id;
+    format!(r#"{{ "opening": "{kind}", "template": "{id}", {sunk}"to": "{to}" }}"#)
+}
+
 /// Openings of a storey as a map file has them, with the room they lead to around the first.
 fn opened(facade: &Facade, storey: &Storey, id: &str) -> Option<(Vec<String>, [f32; 2])> {
     let foot = facade.corner[2];
@@ -197,13 +217,7 @@ fn opened(facade: &Facade, storey: &Storey, id: &str) -> Option<(Vec<String>, [f
     let width = (to - from).min(ROOM);
     let start = (middle - width / 2.).min(to - width).max(from);
     let within = |f: &&&Found| f.x >= start + SIDE && f.x + f.width <= start + width - SIDE;
-    let lines = found.iter().filter(within).map(|f| {
-        let kind = if f.what == "door" { "door.hinged" } else { "glass.window" };
-        // A door may stand a little in the ground.
-        let y = f.y.max(low);
-        let [x, w, h] = [f.x, f.width, f.y + f.height - y];
-        format!(r#"{{ "opening": "{kind}", "x": {x}, "y": {y}, "width": {w}, "height": {h}, "to": "{id}" }}"#)
-    });
+    let lines = found.iter().filter(within).map(|f| taken_over(f, low, id));
     Some((lines.collect(), [start, start + width]))
 }
 
@@ -251,31 +265,14 @@ pub(super) fn building(building: &Building, facade: &Facade) -> Vec<String> {
     }
     let pose = building.pose.or(facade.beveled.then_some([0.; 3]));
     let pose = pose.map(|p| format!(r#" "pose": {},"#, numbers(&p)));
-    let profile = match facade.profile.is_empty() {
-        true => String::new(),
-        false => {
-            let bends: Vec<String> = facade.profile.iter().map(|p| numbers(p)).collect();
-            format!(r#" "profile": [{}],"#, bends.join(", "))
-        }
-    };
-    let Facade {
-        facade_id,
-        corner,
-        facing,
-        width,
-        height,
-        ..
-    } = facade;
+    let (id, facade_id) = (&building.building_id, &facade.facade_id);
     let mut out = vec![
         format!(
             r#"{{ "building_id": "{}", "kit": "room.basic",{}"#,
-            building.building_id,
+            id,
             pose.unwrap_or_default()
         ),
-        format!(
-            r#"  "facades": [{{ "facade_id": "{facade_id}", "corner": {}, "facing": {facing}, "width": {width}, "height": {height},{profile}"#,
-            numbers(corner)
-        ),
+        format!(r#"  "facades": [{{ "facade_id": "{facade_id}", "template": "{id}/{facade_id}","#),
         r#"    "openings": ["#.to_owned(),
     ];
     let listed = |lines: Vec<String>, indent: &str| {
@@ -295,7 +292,7 @@ pub(super) fn building(building: &Building, facade: &Facade) -> Vec<String> {
 }
 
 impl Survey {
-    fn all(&self) -> impl Iterator<Item = (&Building, &Facade)> {
+    pub(super) fn all(&self) -> impl Iterator<Item = (&Building, &Facade)> {
         let of = |b| move |f| (b, f);
         self.buildings
             .iter()
@@ -326,6 +323,7 @@ impl Survey {
                 "  not measured: something is drawn on {material}, look at it"
             ));
         }
+        out.extend(f.notes.iter().map(|note| format!("  noted: {note}")));
         for s in &f.storeys {
             out.push(storey(s));
             let met = b.meets(s, taken.unwrap_or_default());

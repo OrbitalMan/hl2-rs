@@ -38,6 +38,7 @@ import rcon  # noqa: E402
 import session  # noqa: E402
 
 MAPS = REPO / "plugins/hl2-map-extensions/maps"
+TEMPLATES = REPO / "plugins/hl2-map-extensions/map-templates"
 OUT = REPO / "artifacts/map-check"
 EYE = 64
 SIZE = (960, 540)
@@ -88,6 +89,41 @@ def facade_view(facade: dict, part: str) -> tuple:
     return look(eye, centre)
 
 
+def template_wall(data: dict, name: str) -> tuple[dict, dict]:
+    """A building and a facade of the map's template, with what was measured besides."""
+    kept = TEMPLATES / data["game"] / data["map"]
+    try:
+        survey = json.loads(Path(f"{kept}.json").read_text())
+        beside = Path(f"{kept}.measured.json")
+        measured = json.loads(beside.read_text()) if beside.is_file() else {}
+    except (OSError, ValueError) as error:
+        raise CheckError(f"no template of {data['map']}: {error}") from error
+    building_id, _, facade_id = name.partition("/")
+    for building in survey["buildings"] + measured.get("buildings", []):
+        for facade in building["facades"]:
+            if (building["building_id"], facade["facade_id"]) != (building_id, facade_id):
+                continue
+            for wall in measured.get("walls", []):
+                if wall["facade"] == facade_id:
+                    facade.update(corner=wall["corner"])
+            openings = {o["id"]: o for o in facade.get("openings", [])}
+            openings.update({o["id"]: o for o in measured.get("openings", []) if o["facade"] == facade_id})
+            return building, {**facade, "openings": openings}
+    raise CheckError(f"the template of {data['map']} has no {name}")
+
+
+def from_template(data: dict, building: dict, facade: dict) -> tuple[dict, dict]:
+    """The building and facade with the numbers that the file leaves to the template."""
+    if "template" not in facade:
+        return building, facade
+    of, wall = template_wall(data, facade["template"])
+    openings = []
+    for opening in facade.get("openings", []):
+        known = wall["openings"].get(opening.get("template"), {})
+        openings.append({**known, **opening})
+    return of, {**wall, "facade_id": facade["facade_id"], "openings": openings}
+
+
 def room_view(room: dict, storey: dict) -> tuple:
     """A view of a room from its lowest corner to the opposite one."""
     low, high, (floor, ceiling) = room["min"], room["max"], storey["z"]
@@ -124,7 +160,8 @@ def place_view(data: dict, place: str, style: str = "") -> tuple:
         for facade in building.get("facades", []):
             known.append(facade["facade_id"])
             if facade["facade_id"] == name:
-                return posed(building, facade_view(facade, part))
+                of, wall = from_template(data, building, facade)
+                return posed(of, facade_view(wall, part))
         for storey in building.get("storeys", []):
             for room in storey.get("rooms", []):
                 known.append(room["room_id"])
@@ -271,6 +308,7 @@ class Game:
         text = self.wait(self.console, DONE, start, 60)
         if AGAIN in text and not ERROR.search(text):
             self.wait(self.console, SETTLED, start, 60)
+            self.send("noclip")  # The player it put back walks again.
         time.sleep(0.3)  # A missing material is named just after.
         return report(self.console()[start:])
 

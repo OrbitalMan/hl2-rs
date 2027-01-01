@@ -1,5 +1,37 @@
 # MODLOG
 
+## 2027-01-01 - Map files take their walls from the map's template
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - The template of `d1_trainstation_02` is in the repository and in the build:
+    `plugins/hl2-map-extensions/map-templates/hl2/`. It was in the ignored `artifacts/`.
+  - A facade names its wall (`"template": "<building_id>/<facade_id>"`) and an opening the painted window or door it takes
+    the place of (`"template": "window_63_202"`). On a map that has a template the loader refuses a facade with numbers
+    of its own and names the wall to use; a wall that the file builds has `wall_of` or `profile_of`.
+  - `<map>.measured.json` holds what was looked at or measured besides; the generator never writes it.
+    `map_ext template confirm|add|note`, the same words of the example `map_template`, and `map_ext wall` at a wall the
+    template lacks write to it. `add` in the place of a known opening corrects that one under its id, and a door that
+    stands out of a wall is named as its opening. `map_template <map> anew` makes the generated file again.
+  - One function chooses between a file of `map-templates` and the text built in, each by itself: corrections stay whichever
+    files a folder has. A file that is there but cannot be read is an error and is never written over.
+  - The station and demo files are rewritten to this. Where the station file differed from the template its
+    numbers were put into the template (owner): four walls by up to 0.4, seven openings by up to 2.2. `square_front`
+    is two walls in the map, so its door is now `square_door_0` and its windows are `square_front_0` and `_1`.
+  - Window descriptors have `around`, the frame past the painted glass. `map_check.py` reads the template too, and no longer
+    falls after the map was loaded again.
+- Why: owner request. What was measured once was measured again for each new door, or thrown away.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-map-extensions --features bevy,survey` (368 passed), its tests
+  on the installed game (`--ignored`), full validation. What the two files build, compared before and after: all 46 openings
+  and rooms are the same within 0.03. Packaged muted background game: every rewritten facade of the station looked at in
+  pictures; `confirm`, `note` and `map_ext wall` typed there; the game tests `light-switches`, `furniture` and `routes`;
+  the demo's route.
+- Result: the station looks and plays as before, and holds no number of a wall of the map.
+- Still broken or not tested: `owned_station_is_the_same_after_a_style` fails, and did before this change (backlog, task 15).
+  One check of `light-switches` failed in a run beside a heavy job and passed in the next. Windows and Linux at run time.
+  The gaps of the generator (task 23) remain.
+- Plugin rules read: yes; exceptions: none.
+
 ## 2027-01-01 - `report <text>` saves a bug report with everything about the moment
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

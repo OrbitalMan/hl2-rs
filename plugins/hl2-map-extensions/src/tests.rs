@@ -172,8 +172,8 @@ fn owned_plaza_facade_is_found_and_cut() {
     // Map commands address these individual panes by name, including bay_arch_0_glass_5.
     for (opening, count) in [
         ("bay_arch_0", 9),
+        ("square_front_0", 9),
         ("square_front_1", 9),
-        ("square_front_2", 9),
         ("main_1", 4),
         ("side_1", 4),
         ("side_left_0", 4),

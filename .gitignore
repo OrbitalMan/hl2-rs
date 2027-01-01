@@ -69,6 +69,7 @@
 !/plugins/*/entities/*.json
 !/plugins/*/maps/*.jsonc
 !/plugins/*/entities/*.jsonc
+!/plugins/hl2-map-extensions/map-templates/*/*.json
 !/plugins/*/game-tests/*/*_ext.jsonc
 !/plugins/*/demo/maps/*_ext.jsonc
 !/plugins/*/demo/route.json

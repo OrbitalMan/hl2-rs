@@ -19,6 +19,10 @@ pub struct WindowKit {
     /// Its size; a map file gives it if unset, or another one.
     pub width: Option<f32>,
     pub height: Option<f32>,
+    /// How far it goes past the glass that the map's wall shows there, where it takes the place of
+    /// a painted window: to each side, below and above.
+    #[serde(default)]
+    pub around: [f32; 3],
     #[serde(default)]
     pub shape: Shape,
     /// The `glass` descriptor of its panes, and how far its texture is turned, in degrees

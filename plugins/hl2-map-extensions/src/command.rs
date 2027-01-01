@@ -41,6 +41,8 @@ pub enum Op {
     Wall,
     /// The running map's template: the facade under the crosshair, or one by its id or place.
     Template(Option<String>),
+    /// Something to keep with the running map's template: `confirm`, `add` or `note`.
+    Record(Vec<String>),
     /// Print the running map's sky, sun and fog as keys of a map file.
     Style,
 }
@@ -99,11 +101,11 @@ const OPS: &[(&str, &str)] = &[
     ),
     (
         "wall",
-        "measure the wall under the crosshair and the free space behind it, and print a building for a map file",
+        "measure the wall under the crosshair and the free space behind it, and print a building for a map file; a wall that the map's template lacks is added to it",
     ),
     (
         "template",
-        "template [facade|building|x,y,z]: the map's buildings as installed, with the doors, windows, storeys and free space of the facade under the crosshair, and a building for a map file; the whole list goes to artifacts/map-templates",
+        "template [facade|building|x,y,z]: the map's buildings as installed, with the doors, windows, storeys and free space of the facade under the crosshair, and a building for a map file; the whole list is in plugins/hl2-map-extensions/map-templates. template confirm <facade> <opening>, template add <facade> <window|door> <x,y,width,height> [arched], template note <facade> <text>: keep with it what you looked at or measured",
     ),
 ];
 
@@ -156,6 +158,11 @@ pub fn parse(args: &[String]) -> Option<Op> {
         ("status", []) => Op::Status,
         ("wall", []) => Op::Wall,
         ("template", []) => Op::Template(None),
+        ("template", [op, rest @ ..])
+            if !rest.is_empty() && matches!(op.as_str(), "confirm" | "add" | "note") =>
+        {
+            Op::Record(args[1..].to_vec())
+        }
         ("template", words) => Op::Template(Some(words.join(","))),
         ("style", []) => Op::Style,
         ("nav", []) => Op::Nav(None),

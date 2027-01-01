@@ -209,9 +209,9 @@
       "building_id": "front",
       "kit": "room.basic",
       "facades": [{
-        "facade_id": "main", "corner": [-3072, -912, 0], "facing": 0, "width": 128, "height": 448, "thickness": 16,
+        "facade_id": "main", "template": "b_east_-3072_-1312_0/east_-3072_-928_0", "thickness": 16,
         "openings": [{
-          "opening": "door.hinged", "x": 44, "y": 64, "width": 40, "height": 111, "depth": 2.25, "opens": "both", "to": "hall",
+          "opening": "door.hinged", "template": "window_63_74", "y": 64, "width": 40, "height": 111, "depth": 2.25, "opens": "both", "to": "hall",
           "windows": [
             { "x": 5.6, "y": 45.3, "width": 28.5, "height": 30.6, "glass": "glass.frosted" },
             { "x": 5.6, "y": 78.4, "width": 28.5, "height": 24.4, "glass": "glass.frosted" }
@@ -239,7 +239,7 @@
       "style": { "walls": "wall.indoor.tile", "floor": "floor.tile.pale", "ceiling": "ceiling.plaster.worn" },
       "facades": [{
         // The hall's wall, as seen from the hall.
-        "facade_id": "stairs_door", "corner": [-3488, -768, 64], "facing": 270, "width": 376, "height": 120, "thickness": 16,
+        "facade_id": "stairs_door", "wall_of": "front/hall", "corner": [-3488, -768, 64], "facing": 270, "width": 376, "height": 120, "thickness": 16,
         "openings": [{ "opening": "demo.locked", "x": 322, "hinge": "right", "opens": "in", "to": "stairwell" }]
       }],
       "storeys": [
@@ -262,7 +262,7 @@
       "style": { "walls": "wall.indoor.tile", "floor": "pool.tile", "ceiling": "ceiling.plaster.worn" },
       "facades": [{
         // The wall of "foot", as seen from there.
-        "facade_id": "pool_door", "corner": [-3192, -752, -96], "facing": 90, "width": 320, "height": 128, "thickness": 16,
+        "facade_id": "pool_door", "wall_of": "stairs/foot", "corner": [-3192, -752, -96], "facing": 90, "width": 320, "height": 128, "thickness": 16,
         "openings": [{ "opening": "door.hinged", "x": 260, "hinge": "right", "opens": "both", "to": "pool_hall",
                        "windows": [{ "x": 7, "y": 43, "width": 34, "height": 56, "glass": "glass.frosted" }] }]
       }],
@@ -284,7 +284,7 @@
       "kit": "room.basic",
       "style": { "walls": "wall.outdoor.brick", "floor": "floor.tile.pale", "ceiling": "ceiling.plaster.worn" },
       "facades": [{
-        "facade_id": "gate", "corner": [-3112, -1120, -200], "facing": 90, "width": 400, "height": 232, "thickness": 16,
+        "facade_id": "gate", "wall_of": "baths/pool_hall", "corner": [-3112, -1120, -200], "facing": 90, "width": 400, "height": 232, "thickness": 16,
         "openings": [{ "opening": "demo.gate", "x": 152, "y": 0, "to": "shaft" }]
       }],
       "storeys": [{ "storey_id": "shaft", "z": [-200, 464], "rooms": [{
@@ -315,8 +315,8 @@
           "openings": [{ "opening": "passage", "x": 16, "width": 72, "height": 112, "to": "loft" }]
         },
         {
-          "facade_id": "balcony", "corner": [-3088, -1120, 320], "facing": 0, "width": 192, "height": 140, "thickness": 16,
-          "openings": [{ "opening": "demo.locked", "x": 104, "opens": "both", "to": "loft",
+          "facade_id": "balcony", "template": "b_east_-3088_-1312_64/east_-3088_-1312_64", "thickness": 16,
+          "openings": [{ "opening": "demo.locked", "x": 296, "y": 256, "opens": "both", "to": "loft",
                          "windows": [{ "x": 7, "y": 43, "width": 34, "height": 56, "glass": "glass.frosted" }] }]
         }
       ],

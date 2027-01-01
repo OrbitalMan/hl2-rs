@@ -636,6 +636,9 @@ pub struct MapExtension {
     /// Those read.
     #[serde(skip)]
     pub(crate) looks: Vec<crate::styles::Style>,
+    /// The walls its facades stand on, as text: what they come to, wherever the numbers are.
+    #[serde(skip)]
+    pub(crate) walls: String,
 }
 
 /// A circuit: whether its lamps are lit when the map starts.
@@ -710,6 +713,7 @@ impl MapExtension {
             light: Default::default(),
             styles: Vec::new(),
             looks: Vec::new(),
+            walls: String::new(),
         }
     }
     /// Refuses malformed brush edits, placed brushes outside the `edits` file, ones that cannot

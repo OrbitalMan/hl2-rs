@@ -38,6 +38,7 @@ pub fn runtime(extensions: Arc<MapExtensions>) -> Box<dyn RuntimeExtension> {
         circuits: States::new(),
         door_light: DoorLight::default(),
         templates: VecDeque::new(),
+        recording: Default::default(),
     })
 }
 
@@ -72,6 +73,8 @@ struct Live {
     door_light: DoorLight,
     /// The answers of `map_ext template` still to come.
     templates: VecDeque<std::thread::JoinHandle<template::Answer>>,
+    /// Held while what was measured besides is read, changed and written.
+    recording: std::sync::Arc<std::sync::Mutex<()>>,
 }
 
 impl RuntimeExtension for Live {
@@ -192,6 +195,7 @@ impl Live {
                 | Op::Props(_)
                 | Op::Wall
                 | Op::Template(_)
+                | Op::Record(_)
                 | Op::Style
         );
         // A map on its way in takes a changed set afterwards; brushes need it there.
@@ -251,14 +255,9 @@ impl Live {
                 )))
             }
             Op::Materials(pattern) => Ok(Done::Report(self.materials(&pattern))),
-            Op::Wall => match context.gameplay.as_deref() {
-                Some(game) => {
-                    let ray = (context.simulation.eye(), context.simulation.forward());
-                    crate::measure::report(&game.world, ray).map(Done::Report)
-                }
-                None => Err("map_ext wall: no map is loaded".to_owned()),
-            },
+            Op::Wall => self.wall(context),
             Op::Template(what) => self.template(context, what),
+            Op::Record(words) => self.record(context, words),
             Op::Style => match context.gameplay.as_deref() {
                 Some(game) => Ok(Done::Report(self.extensions.outdoors_report(&game.world))),
                 None => Err("map_ext style: no map is loaded".to_owned()),

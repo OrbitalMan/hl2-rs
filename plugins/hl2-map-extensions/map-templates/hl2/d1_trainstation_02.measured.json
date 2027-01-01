@@ -1,0 +1,19 @@
+{
+"walls": [
+{"facade":"west_-1147_-1235_0","corner":[-0.531,-0.375,0.0],"profile":[[0.0,40.149],[26.554,13.755],[61.605,0.0],[99.263,0.0],[133.628,14.872],[160.028,41.425]]},
+{"facade":"south_-1137_-1374_0","corner":[0.346,-0.25,0.0],"profile":[[0.0,41.426],[26.161,14.756],[60.944,0.35],[98.602,-0.356],[133.235,13.87],[160.022,40.15]]},
+{"facade":"south_-1552_-912_0","corner":[-0.063,0.0,0.0]},
+{"facade":"south_-1456_-984_0","corner":[-0.233,0.0,0.0]}
+],
+"buildings": [],
+"openings": [
+{"facade":"east_-3072_-928_0","id":"window_63_330","what":"window","x":63.0,"y":330.25,"width":34.0,"height":97.25,"from":"glass drawn in the texture, as the station's map file had it","certain":true},
+{"facade":"east_-3088_-1312_64","id":"window_303_138","what":"window","x":303.0,"y":138.25,"width":34.0,"height":97.25,"from":"glass drawn in the texture, as the station's map file had it","certain":true},
+{"facade":"south_-1137_-1374_0","id":"window_58_98","what":"window","x":58.588,"y":98.0,"width":56.22,"height":74.5,"arched":true,"from":"glass drawn in the texture, as the station's map file had it","certain":true},
+{"facade":"south_-1456_-984_0","id":"door_33_0","what":"door","x":33.361,"y":0.0,"width":64.0,"height":112.0,"from":"a patch of building_template/building_template014i as big as a door, as the station's map file had it","certain":true},
+{"facade":"south_-1552_-912_0","id":"window_282_98","what":"window","x":282.307,"y":98.0,"width":60.0,"height":74.5,"arched":true,"from":"glass drawn in the texture, as the station's map file had it","certain":true},
+{"facade":"south_-1552_-912_0","id":"window_410_98","what":"window","x":410.307,"y":98.0,"width":60.0,"height":74.5,"arched":true,"from":"glass drawn in the texture, as the station's map file had it","certain":true},
+{"facade":"west_-1147_-1235_0","id":"window_45_98","what":"window","x":45.274,"y":98.0,"width":57.051,"height":74.5,"arched":true,"from":"glass drawn in the texture, as the station's map file had it","certain":true}
+],
+"notes": []
+}

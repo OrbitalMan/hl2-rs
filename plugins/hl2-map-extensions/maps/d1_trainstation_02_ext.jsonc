@@ -249,24 +249,24 @@
       "building_id": "station_west",
       "kit": "room.basic",
 
-      // Parts of the map's own outer wall, with every door and window onto the street.
+      // Walls of the map, with every door and window onto the street. "template" names the wall, and the painted
+      // window or door an opening takes the place of, in map-templates/hl2/d1_trainstation_02.json. Places and sizes
+      // come from there: the file is refused if it gives its own.
       "facades": [
         {
           "facade_id": "main",
-          "corner": [-3072, -912, 0],
-          "facing": 0, // degrees: 0 = +x, 90 = +y, 180 = -x, 270 = -y
-          "width": 128,
-          "height": 448,
+          "template": "b_east_-3072_-1312_0/east_-3072_-928_0",
           "thickness": 16, // of this wall: the rooms its openings lead to start right behind it
           // "repaint": { "panel": "wall.outdoor.brick", "y": 64 }, // from 64 up; optional
           "openings": [
-            // "to" is the room behind. Optional: "width" and "height" (needed where the opening has no size of
-            // its own), "depth" from this face to the middle of the door or window (default: mid-wall),
+            // "to" is the room behind. Optional: "depth" from this face to the middle of the door or window (default: mid-wall),
             // "hinge" and "turn", the edge a door or window
             // turns about and how far, "glass", that of a window, and "windows", the panes in a door.
             {
-              "opening": "door.hinged", 
-              "x": 44, "y": 64, "width": 40, "height": 111, "depth": 2.25,
+              // From the floor of the hall to the top of the window painted there.
+              "opening": "door.hinged",
+              "template": "window_63_74",
+              "y": 64, "width": 40, "height": 111, "depth": 2.25,
               "opens": "both",
               "to": "hall",
               // In place of the two boards painted on the door.
@@ -286,34 +286,31 @@
             {
               // As the window painted there, its bars with the paint of the original.
               "opening": "window.tilting.station",
-              "x": 44, "y": 199.5, "depth": 5,
+              "template": "window_63_202", "depth": 5,
               "to": "front"
             },
-            { 
-              "opening": "glass.window", 
-              "x": 47, "y": 330.25, "width": 34, "height": 97.25, "depth": 1, 
-              "to": "attic" 
+            {
+              "opening": "glass.window",
+              "template": "window_63_330", "depth": 1,
+              "to": "attic"
             }
           ]
         },
         {
           "facade_id": "side",
-          "corner": [-3088, -1056, 64],
-          "facing": 0,
-          "width": 128,
-          "height": 256,
+          "template": "b_east_-3088_-1312_64/east_-3088_-1312_64",
           // "repaint": { "panel": "wall.outdoor.brick", "y": 64 }, // from 64 up; optional
           "openings": [
-            { 
+            {
               "opening": "window.tilting.narrow",
-              "x": 47, "y": 138.25, "width": 34, "height": 97.25, "depth": 5, 
-              "turn": 10, 
-              "to": "side2" 
+              "template": "window_303_138", "depth": 5,
+              "turn": 10,
+              "to": "side2"
             },
             {
               // As the window painted there, in frosted glass, its bars with the paint of the original.
               "opening": "window.tilting.station",
-              "x": 44, "y": 7.5, "depth": 5,
+              "template": "window_303_10", "depth": 5,
               "to": "bathroom",
               "glass": "glass.frosted", "angle": 90
             }
@@ -322,15 +319,12 @@
         {
           // The next bay to the left of "side".
           "facade_id": "side_left",
-          "corner": [-3088, -1184, 64],
-          "facing": 0,
-          "width": 128,
-          "height": 256,
+          "template": "b_east_-3088_-1312_64/east_-3088_-1312_64",
           "openings": [
             {
               // As the window painted there, its bars with the paint of the original.
               "opening": "window.tilting.station",
-              "x": 44, "y": 135.5, "depth": 5,
+              "template": "window_175_138", "depth": 5,
               "to": "side2"
             }
           ]
@@ -338,13 +332,11 @@
         {
           // The end of the station's corridor, on the other side of the hall.
           "facade_id": "back",
-          "corner": [-3520, -688, 64],
-          "facing": 180,
-          "width": 240,
-          "height": 128,
+          "template": "b_east_-4688_-1264_64/west_-3520_-688_64",
           "thickness": 32,
           "openings": [
             {
+              // A new door in the bare wall: only such a one has an x of its own.
               "opening": "door.hinged",
               "x": 160, "width": 48, "height": 108, "depth": 4,
               "hinge": "right",
@@ -472,7 +464,7 @@
       "facades": [
         {
           // The hall's plank wall, as seen from the hall.
-          "facade_id": "hall_wall",
+          "facade_id": "hall_wall", "wall_of": "station_west/hall",
           "corner": [-3488, -768, 64], "facing": 270, "width": 376, "height": 120, "thickness": 16,
           // Right of the stairs up, its handle towards them; it opens away from them.
           "openings": [{ "opening": "door.hinged", "x": 322, "width": 48, "height": 108, "hinge": "right", "opens": "in", "to": "stairwell" }]
@@ -558,21 +550,15 @@
           // Its ceiling is the kit's, not the building's worn one.
           "style": { "ceiling": "ceiling.plaster" },
           "facades": [{
-            "facade_id": "bay_arch", "corner": [-96, 56, 64], "facing": 180,
-            // Measured brick faces as [distance right, depth from the facade plane].
-            "profile": [[2.349,15.928], [37.27,1.845], [74.926,1.492], [109.429,16.041]],
-            "width": 112, "height": 128,
+            "facade_id": "bay_arch", "template": "b_west_-1147_-1235_0/west_-1147_-1235_0",
             "openings": [
-              { "opening": "window.arched", "x": 19, "y": 32, "width": 61, "depth": 1.35, "to": "bay_room" }
+              { "opening": "window.arched", "template": "window_45_98", "depth": 1.35, "to": "bay_room" }
             ]
           }, {
-            // The second window, over the one painted on the south side. The same brick faces as bay_arch,
-            // turned 67.5 degrees about the round room, so here they slant away from a -y wall.
-            "facade_id": "bay_arch_south", "corner": [-82.56, -96, 64], "facing": 270,
-            "profile": [[2.349,42.55], [29.22,16.18], [63.88,1.44], [101.32,1.68]],
-            "width": 104, "height": 128,
+            // The second window, over the one painted on the south side.
+            "facade_id": "bay_arch_south", "template": "b_south_-1137_-1374_0/south_-1137_-1374_0",
             "openings": [
-              { "opening": "window.arched", "x": 25.4, "y": 32, "width": 58, "depth": 1.35, "to": "bay_room" }
+              { "opening": "window.arched", "template": "window_58_98", "depth": 1.35, "to": "bay_room" }
             ]
           }],
           "storeys": [{
@@ -595,20 +581,19 @@
         }
       ],
       "facades": [{
-        // One front, 128 of it set back 16.8 around the door. All rooms behind it start at x = 20.
-        "facade_id": "square_front", "corner": [-16.8, 64, 0], "facing": 180,
-        "profile": [[0,16.8], [128,16.8], [128.01,0], [370,0]],
-        "width": 370, "height": 256, "thickness": 36.8,
+        // The wall around the door is set back 16.8. All rooms behind it and the front start at x = 20.
+        "facade_id": "square_door", "template": "b_south_-1456_-984_0/south_-1456_-984_0", "thickness": 20,
+        "openings": [{ "opening": "door.square", "template": "door_33_0", "depth": 1.35, "opens": "both", "to": "entry_hall" }]
+      }, {
+        "facade_id": "square_front", "template": "b_south_-1552_-912_0/south_-1552_-912_0", "thickness": 36.8,
         "openings": [
-          { "opening": "door.square", "x": 31.848, "y": 0, "width": 64, "height": 112,
-            "depth": 18.15, "opens": "both", "to": "entry_hall" },
           // Over the windows painted behind the poplar.
-          { "opening": "window.arched", "x": 160, "y": 96, "depth": 1.35, "to": "cross_hall" },
-          { "opening": "window.arched", "x": 288, "y": 96, "depth": 1.35, "to": "window_room" }
+          { "opening": "window.arched", "template": "window_282_98", "depth": 1.35, "to": "cross_hall" },
+          { "opening": "window.arched", "template": "window_410_98", "depth": 1.35, "to": "window_room" }
         ]
       }, {
         // The stair runs inside the vestibule. Its top step is the full landing.
-        "facade_id": "hall_passage", "corner": [272, -63.875, 0], "facing": 90,
+        "facade_id": "hall_passage", "wall_of": "entry_hall", "corner": [272, -63.875, 0], "facing": 90,
         "width": 252, "height": 184, "thickness": 8.125,
         "openings": [{
           "opening": "passage", "x": 12, "y": 64, "to": "cross_hall",
@@ -617,11 +602,11 @@
         }]
       }, {
         // Between raised floors: as facades, whose walk routes start at the raised floor.
-        "facade_id": "window_passage", "corner": [272, -165.875, 64], "facing": 90,
+        "facade_id": "window_passage", "wall_of": "cross_hall", "corner": [272, -165.875, 64], "facing": 90,
         "width": 252, "height": 120, "thickness": 8.125,
         "openings": [{ "opening": "passage", "x": 136, "to": "window_room" }]
       }, {
-        "facade_id": "link_passage", "corner": [192, -305.875, 64], "facing": 90,
+        "facade_id": "link_passage", "wall_of": "window_room", "corner": [192, -305.875, 64], "facing": 90,
         "width": 172, "height": 120, "thickness": 8.125,
         "openings": [{ "opening": "passage", "x": 56, "to": "bay_link" }]
       }, {

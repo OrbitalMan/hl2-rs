@@ -6,8 +6,11 @@ mod built;
 mod drawn;
 #[cfg(any(test, feature = "survey"))]
 pub mod installed;
+pub mod store;
 mod storeys;
 mod tell;
+#[cfg(any(test, feature = "bevy"))]
+pub(crate) use tell::taken_over;
 #[cfg(test)]
 mod tests;
 mod walls;
@@ -25,7 +28,7 @@ pub use tell::{Taken, taken};
 use walls::{Basis, Wall};
 
 /// Changes when the same map gives another survey, so that stored ones are made again.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// A wall is out of doors if the sky is over most places in front of it, this far away. A cornice
 /// may be over the first, and the second beyond the street's other side.
 const FRONT: [f32; 2] = [24., 72.];
@@ -94,11 +97,18 @@ pub struct Facade {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsure: Vec<String>,
     pub storeys: Vec<Storey>,
+    /// What somebody found out about it besides.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// A door, a window or a gap on a facade.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Found {
+    /// What a map file names it by: `window_63_202`, by where it was found. It stays when its
+    /// numbers are corrected.
+    #[serde(default)]
+    pub id: String,
     pub what: String,
     pub x: f32,
     pub y: f32,
@@ -149,7 +159,7 @@ pub struct Room {
 }
 
 /// A thousandth of a unit is enough to paste, and what all but lies on an eighth is meant to.
-fn fine(v: f32) -> f32 {
+pub(crate) fn fine(v: f32) -> f32 {
     let eighth = (v * 8.).round() / 8.;
     let v = match (v - eighth).abs() < 0.02 {
         true => eighth,
@@ -161,12 +171,19 @@ fn fine(v: f32) -> f32 {
 impl Found {
     fn new(what: &str, rect: Rect, corner: Vec2, from: String) -> Self {
         let (at, size) = (rect.min - corner, rect.max - rect.min);
+        Self::at(what, [at.x, at.y, size.x, size.y], from)
+    }
+
+    /// `x`, `y`, width and height on its facade.
+    pub(crate) fn at(what: &str, rect: [f32; 4], from: String) -> Self {
+        let [x, y, width, height] = rect.map(fine);
         Self {
+            id: Self::id(what, x, y),
             what: what.to_owned(),
-            x: fine(at.x),
-            y: fine(at.y),
-            width: fine(size.x),
-            height: fine(size.y),
+            x,
+            y,
+            width,
+            height,
             arched: false,
             from,
             certain: true,
@@ -175,7 +192,17 @@ impl Found {
     }
 }
 
+/// From the ground up, then from the left.
+fn in_order(openings: &mut [Found]) {
+    openings.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+}
+
 impl Found {
+    fn id(what: &str, x: f32, y: f32) -> String {
+        let [x, y] = [x, y].map(|v| v.round() as i32);
+        format!("{}_{x}_{y}", what.replace(' ', "_"))
+    }
+
     /// Places all over it.
     fn places(&self) -> Vec<Vec2> {
         let parts = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]];
@@ -195,6 +222,7 @@ impl Found {
         let (low, high) = (min.max(Vec2::ZERO), max.min(size));
         let lost = (low - min).max(max - high).max_element();
         on.then(|| Self {
+            id: Self::id(&self.what, fine(low.x), fine(low.y)),
             x: fine(low.x),
             y: fine(low.y),
             width: fine(high.x - low.x),
@@ -339,7 +367,7 @@ impl<'a> Site<'a> {
         let size = front.rect.max - front.rect.min;
         let found = built.chain(drawn).chain(open);
         let mut openings = built::once(found.filter_map(|f| f.within(size)).collect());
-        openings.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+        in_order(&mut openings);
         for f in &mut openings {
             f.open = space.walled(face, &f.places()).is_none();
         }
@@ -376,10 +404,8 @@ impl<'a> Site<'a> {
         let unsure = |m: &&str| self.pictures.get(*m).is_some_and(|p| p.unsure);
         let unsure = materials.into_iter().filter(unsure);
         let degrees = basis.degrees();
-        let side = ["east", "north", "west", "south"][(degrees / 90.).round() as usize % 4];
-        let [x, y, z] = face.corner.to_array().map(|v| v.round() as i32);
         let facade = Facade {
-            facade_id: format!("{side}_{x}_{y}_{z}"),
+            facade_id: facade_id(degrees, face.corner),
             corner: face.corner.to_array(),
             facing: degrees,
             width: fine(size.x),
@@ -394,6 +420,7 @@ impl<'a> Site<'a> {
             unsure: unsure.map(str::to_owned).collect(),
             storeys,
             openings,
+            notes: Vec::new(),
         };
         (facade, fits)
     }
@@ -535,6 +562,13 @@ struct Told {
     outdoors: bool,
     /// Its lower corners, left and right.
     ends: [Vec3; 2],
+}
+
+/// What a facade is known by: the way it faces and where its corner is.
+pub(crate) fn facade_id(degrees: f32, corner: Vec3) -> String {
+    let side = ["east", "north", "west", "south"][(degrees / 90.).round() as usize % 4];
+    let [x, y, z] = corner.to_array().map(|v| v.round() as i32);
+    format!("{side}_{x}_{y}_{z}")
 }
 
 /// The part of a direction that a building's pose has to say.

@@ -790,6 +790,9 @@ under the crosshair, else the one named or nearest to a place, with its neighbou
 without the game: `cargo run --release --locked -q --features survey -p hl2-map-extensions --example map_template --
 <map> [<facade_id>|<building_id>|<x,y,z>]`.
 
+- **Map files take their walls from it**, by name: a facade is `"template": "<building_id>/<facade_id>"` and an opening
+  over a painted window `"template": "<opening_id>"`. On a map that has a template the loader refuses facades with
+  numbers of their own, except walls that the file builds (`wall_of`, `profile_of`).
 - **Told:** corner, facing, size, the bends of a round front (`profile`) and the `pose` of a building at an angle; doors,
   windows and gaps from the facade's corner; storeys and, for each, the free depth along the wall and the largest room.
   Numbers and ids are those of a map file. It ends with a building to paste: its painted windows and doors opened, or
@@ -801,8 +804,13 @@ without the game: `cargo run --release --locked -q --features survey -p hl2-map-
   material as big as a door, and a window that something covers a part of, are marked "likely".
 - **Free space** counts the solid sky around a map as free and says so. It is that of the map as installed; the console
   command adds which rooms map files have built there.
-- **Kept** in `artifacts/map-templates/<game>/<map>.json` below the working folder, for as long as the map file and the
-  generator stay the same. It is measured off the owned game and is not part of the repository.
+- **Kept** in `plugins/hl2-map-extensions/map-templates/<game>/<map>.json`, part of the repository and built into the
+  game. It holds numbers, ids and material names, no content of the game. If the installed map or the generator is
+  another than it was made with, the answer says so; `map_template <map> anew` writes it again.
+- **Measured besides** is kept in `<map>.measured.json` next to it, which the generator never writes: `map_ext template
+  confirm <facade> <opening>` for a likely one that is right, `add <facade> <window|door> <x,y,width,height> [arched]`
+  for a new or corrected one, `note <facade> <text>`; the example takes the same words after the map. `map_ext wall`
+  adds a wall that the template lacks. Its entries go over the generated ones.
 - **Not in it:** walls that are not upright, props and terrain that stand in the way, the 3D skybox, walls nobody gets
   near (over 1024 from every walk node), and walls with neither an opening nor room behind them. These are counted.
 

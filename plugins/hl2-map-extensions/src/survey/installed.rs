@@ -1,14 +1,11 @@
-//! Surveys of installed maps: read when asked for, and kept in a file until the map or the
-//! generator changes. The files stay out of the repository: they are measured off the game.
+//! Surveys of installed maps: read when asked for, and kept in a file (`store`) until the map or
+//! the generator changes.
 
-use super::{Looks, Picture, Survey, VERSION, survey, windows};
+use super::{Looks, Picture, Survey, VERSION, store, survey, windows};
 use glam::Vec3;
 use source_assets::{bsp::Bsp, models, vpk::Vfs, vtf};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// Where surveys are kept, from a checkout's root or beside the game.
-pub const FOLDER: &str = "artifacts/map-templates";
 /// Glass is where a texture's alpha is below this.
 const GLASS: u8 = 128;
 /// Cells a texture is looked at in for something drawn on it, and how much one differs from the
@@ -77,29 +74,38 @@ impl Looks for Installed<'_> {
     }
 }
 
-/// The file a map's survey is kept in.
-pub fn file(folder: &Path, game: &str, map: &str) -> PathBuf {
-    folder.join(game).join(format!("{map}.json"))
-}
-
 /// A survey as JSON with a building to a line, so that a search finds it whole.
-fn lines(survey: &Survey) -> serde_json::Result<String> {
+fn text(survey: &Survey) -> serde_json::Result<String> {
     let head = Survey {
         buildings: Vec::new(),
         ..survey.clone()
     };
     let head = serde_json::to_string(&head)?;
-    let buildings = survey.buildings.iter().map(serde_json::to_string);
-    let buildings = buildings.collect::<serde_json::Result<Vec<_>>>()?;
-    Ok(head.replace(
-        "\"buildings\":[]",
-        &format!("\"buildings\":[\n{}\n]", buildings.join(",\n")),
-    ))
+    let buildings = format!("\"buildings\":{}", store::lines(&survey.buildings)?);
+    Ok(head.replace("\"buildings\":[]", &buildings) + "\n")
 }
 
-/// The survey of an installed map: the one kept in `folder` if it is of the same map file and
-/// generator, else a new one. Says whether it is new.
-pub fn of(vfs: &Vfs, folder: &Path, (game, map): (&str, &str)) -> Result<(Survey, bool), String> {
+/// Tells one map file from another, the same way on every machine (FNV-1a over its words).
+fn known_by(data: &[u8]) -> String {
+    let (words, rest) = data.as_chunks::<8>();
+    let words = words.iter().map(|w| u64::from_le_bytes(*w));
+    let all = words.chain(rest.iter().map(|b| u64::from(*b)));
+    let hash = all.fold(0xcbf2_9ce4_8422_2325_u64, |hash, word| {
+        (hash ^ word).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
+/// The survey of an installed map with what was measured besides. The one kept in `folder`, or
+/// built in, is used if it is of this map file and generator. Else the map is measured: that is
+/// kept if there was none or `anew` asks for it, and else only used now, as others may share the
+/// file.
+pub fn of(
+    vfs: &Vfs,
+    folder: &Path,
+    (game, map): (&str, &str),
+    anew: bool,
+) -> Result<Survey, String> {
     let map = map.to_ascii_lowercase();
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
     if map.is_empty() || !map.chars().all(plain) {
@@ -108,31 +114,27 @@ pub fn of(vfs: &Vfs, folder: &Path, (game, map): (&str, &str)) -> Result<(Survey
     let data = vfs.read(&format!("maps/{map}.bsp"));
     let data = data.map_err(|e| e.to_string())?;
     let data = data.ok_or_else(|| format!("{map} is not installed"))?;
-    let mut hash = DefaultHasher::new();
-    data.hash(&mut hash);
-    let source = format!("{:016x}", hash.finish());
-    let path = file(folder, game, &map);
-    let kept = std::fs::read(&path).ok();
-    let kept = kept.and_then(|text| serde_json::from_slice::<Survey>(&text).ok());
-    if let Some(kept) = kept.filter(|s| s.version == VERSION && s.source == source) {
-        return Ok((kept, false));
+    let source = known_by(&data);
+    let own = store::Measured::of(folder, game, &map)?;
+    let kept = store::generated(folder, game, &map)?;
+    let there = kept.is_some();
+    let same = |s: &Survey| s.version == VERSION && s.source == source;
+    if let Some(kept) = kept.filter(|s| !anew && same(s)) {
+        return Ok(kept.with(own));
     }
     let bsp = Bsp::parse(&data).map_err(|e| format!("{map}: {e:#}"))?;
     let world = bsp.world(&map).map_err(|e| format!("{map}: {e:#}"))?;
-    let survey = Survey {
+    let mut survey = Survey {
         game: game.to_owned(),
         source,
         ..survey(&world, &Installed(vfs))
     };
-    let text = lines(&survey).map_err(|e| e.to_string())?;
-    let write = || {
-        std::fs::create_dir_all(path.parent().unwrap_or(folder))?;
-        // At once: another game or command may read or write it.
-        let own = (std::process::id(), std::thread::current().id());
-        let part = path.with_extension(format!("{own:?}.part"));
-        std::fs::write(&part, text)?;
-        std::fs::rename(&part, &path)
-    };
-    write().map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok((survey, true))
+    if anew || !there {
+        let text = text(&survey).map_err(|e| e.to_string())?;
+        store::write(&store::file(folder, game, &map), &text)?;
+    } else {
+        let note = "the kept template is of another map file or generator, so this was measured now and not kept: map_template <map> anew keeps it";
+        survey.notes.push(note.into());
+    }
+    Ok(survey.with(own))
 }

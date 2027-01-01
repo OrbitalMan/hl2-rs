@@ -98,7 +98,7 @@ fn holes<'a>(building: &'a Building, catalog: &Catalog) -> Vec<Hole<'a>> {
     let mut add = |(storey, room, facing), (seen, street): (Front, bool), listed, path: String| {
         if let Ok(kit) = crate::contents::of(listed, catalog, seen.facing.right()) {
             let size = Vec2::new(kit.width, kit.height);
-            let rect = seen.rect([listed.x, listed.y], size);
+            let rect = seen.rect([listed.x, listed.y.unwrap_or_default()], size);
             holes.push(Hole {
                 storey,
                 room,

@@ -9,7 +9,7 @@ Edit the file, check it with one command, look at one picture. This page is enou
 
 ## Steps
 
-1. Get the map's building template first, for every request (it is made once per map and used again; make no measurements of your own that it already has):
+1. For a door, window or room in a wall of the map, ask its building template first, and take the wall from there by name. The loader refuses a facade with numbers of its own on a map that has a template, so there is nothing to measure. A request that touches no such wall, such as a chair moved in a room, skips this.
 
    ```bash
    cargo run --release --locked -q --features survey -p hl2-map-extensions --example map_template -- d1_trainstation_02 -2529,-1120,320
@@ -29,17 +29,30 @@ With a template-aware packaged game, **JSON/JSONC edits need no rebuild**, inclu
 
 ## The building template
 
-The map as installed, measured: each building's facades with `corner`, `facing`, `width`, `height` (and `pose`, `profile`), their doors and windows, storeys and the free room behind each. Numbers and ids are a map file's, so paste them. The answer ends with a building to paste, its windows opened and a room behind them.
+**Walls of the map come from its template; this is a rule the game enforces.** A facade is `"template": "<building_id>/<facade_id>"`, without `corner`, `facing`, `width`, `height` or `profile`. An opening over a painted window or door is `"template": "window_63_202"`, without `x`; its frame, width and height follow, and it may give its own `y`, `width`, `height`. Only an opening in bare wall has an `x`, counted from that wall's corner. A wall the file builds itself is `"wall_of": "<room_id>"` (or `"<building_id>/<room_id>"`) with its numbers, or has a `profile_of`.
+
+**What you find out goes into the template, never only into your answer or the map file:**
+
+| You | Then |
+|---|---|
+| looked at an opening marked "likely" and it is right | `map_template <map> confirm <facade_id> <opening_id>` |
+| found one it lacks, or wrong numbers | `map_template <map> add <facade_id> window\|door <x,y,width,height> [arched]`; the same place corrects that opening and its id stays |
+| learnt something else of a wall (a pipe behind it, a brush in the way) | `map_template <map> note <facade_id> <text>` |
+| need a wall it does not have | `map_ext wall` in the game, in front of it: it adds the wall |
+
+In the game's console these are `map_ext template confirm ...` and so on. They go to `<map>.measured.json` beside the generated `<map>.json`; making that again keeps them. Commit both with the map file. Never edit the generated one. A gap of the generator itself goes to task 23 of `docs/backlogs/map-extensions-backlog.md`.
+
+The map as installed, measured: each building's facades, their doors and windows with their ids, storeys and the free room behind each. The answer ends with a building to paste, its windows opened and a room behind them.
 
 - **certain** openings are measured: glass out of the texture, door entities, props and materials. Those marked "likely, look first" are guesses by size or partly covered; "not measured" names a picture with something on it. Look at these (`--see` with the eye it prints, `--shot`) before you use a number.
-- An opening is the glass itself. `window.tilting.station` has a frame 3 wide around that: `x` - 3, `y` - 2.5.
+- An opening is the glass itself. A window with a frame around it says so in its descriptor (`"around": [side, below, above]`), and is placed by that.
 - `"pose": [0, 0, 0]` on the building it prints is needed: a brush of that wall is no box (a mitred corner), and only a building with a pose cuts those. Coordinates stay the map's.
 - Two facades of one building go into one entry of `buildings`: paste one and add the other's facade, openings and rooms, under new room ids.
 - "no wall behind it": a real door or window with its hole already, so it is not in the building it prints.
 - **From a shell the free space ignores what map files build**: before you use it on a map that has a file, look in that file or run `map_ext template` in the game, which names the rooms already there.
 - "room up to" is the largest room that fits. "partly in the solid sky" is allowed, but look at it from outside, above too.
 - A door in the ground, a wall in the way of a window, furniture in the street: it does not judge. Look.
-- The file is `artifacts/map-templates/<game>/<map>.json`, a building to a line: `grep` it for a material or an id. It is measured off the game: never commit it. It is made again when the map or the generator changes. It has nothing to do with the `"templates"` of descriptors.
+- The files are in `plugins/hl2-map-extensions/map-templates/<game>/`, a building to a line: `grep` them for a material or an id. After a change of the generator, `map_template <map> anew` writes `<map>.json` again. They have nothing to do with the `"templates"` of descriptors.
 
 ## Adding props and fixtures
 
@@ -65,7 +78,7 @@ Override only what differs. Objects merge by key, so brightness keeps the inheri
 - `corner`, `min`, `max`, `origin` are map coordinates. On a wall `x` and `y` start at its bottom left corner as you face it, a facade from the street, a room's wall from inside. On a floor or ceiling they start at the room's `min`.
 - A door's or window's `x`, `y` are its bottom left corner; a lamp's are its middle.
 - `facing`: 0 is +x, 90 +y, 180 -x, 270 -y. Seen from the street, right is +y for 0, -x for 90, -y for 180, +x for 270.
-- `x` on a wall from a map coordinate: how far it is from the left corner. The facade `main` (corner y -912, facing 0) has map y -868 at `x` 44.
+- `x` on a wall from a map coordinate: how far it is from the left corner. The wall of the facade `main` (corner y -928, facing 0) has map y -868 at `x` 60.
 - In a wall whose two faces bend, an opening's sides splay evenly; `x` and `width` count where the window or door stands. With one straight face they are square to that. There is no key for it.
 - `depth` goes from the face it is listed on to the middle of the door or window.
 
@@ -85,7 +98,7 @@ Override only what differs. Objects merge by key, so brightness keeps the inheri
 | a wall switch for lamps | `{ "fixture": "switch.wall", "x": 40, "y": 48, "controls": ["hall"] }`, or `button.wall`; any other fixture with `"switch": true` too; try `--do "ent_fire <building_id>_switch.wall_<n>_button Press"`. Every room with lamps gets one: inside, beside the door on its latch side, `y` 48 over the floor people stand on, clear of open leaves, windows and furniture. More than 64 units from a ladder, or on the wall opposite it: Use takes a ladder in front of the player first. A hall with two entrances gets two, the second with `"switch": { "habits": false }`. `game-tests/light-switches/` presses each of the station's |
 | a model that changes as lamps switch | `off_look` on its fixture, or `_circuit` and `_off_look` on an added entity: `docs/map_ext.md` |
 | water, its level and its look | `waters` beside `buildings`; try `--do "ent_fire <water_id> Close"` (`Open`, `SetPosition 0.5`). Example `game-tests/water/` |
-| a door from one building of the file into another | a facade of the second in the first one's wall, `corner` on that wall's face, `facing` into the first; `opens: "in"`. Add a `brushes` box under the doorway: the floors end at either side of the wall, and no route crosses the gap. Example `hall_wall` of `station_cellar` |
+| a door from one building of the file into another | a facade of the second in the first one's wall: `wall_of` that room, `corner` on that wall's face, `facing` into the first; `opens: "in"`. Add a `brushes` box under the doorway: the floors end at either side of the wall, and no route crosses the gap. Example `hall_wall` of `station_cellar` |
 | a pool in a floor | `basins` of the room, and `waters` with the same box in map coordinates, its top a few units under the floor; example `pool_hall` of `d1_trainstation_02_ext.jsonc` |
 | anything that happens as a circuit turns on | an added `logic_relay` with `"targetname"` and `"_circuit"`: its `OnTrigger` fires |
 | something far off that moves | an added `prop_dynamic` with `"in": "sky"`, then `ent_fire <name> SetAnimation <sequence>` |
@@ -119,10 +132,10 @@ Model doors (`door.plain`, `door.frosted`) take `"handle": "none"`, `"lever"` or
 ## Recipes
 
 ```jsonc
-// A window in a facade, 34 x 97 at 47 from the left and 138 up, that tilts 10 degrees into the room:
-{ "opening": "window.tilting.narrow", "x": 47, "y": 138, "width": 34, "height": 97, "depth": 5, "turn": 10, "to": "side2" }
+// A window over one painted on the facade, that tilts 10 degrees into the room:
+{ "opening": "window.tilting.narrow", "template": "window_303_138", "depth": 5, "turn": 10, "to": "side2" }
 // The same design in frosted glass, its pattern turned:
-{ "opening": "window.tilting.station", "x": 44, "y": 7.5, "depth": 5, "glass": "glass.frosted", "angle": 90, "to": "bathroom" }
+{ "opening": "window.tilting.station", "template": "window_303_10", "depth": 5, "glass": "glass.frosted", "angle": 90, "to": "bathroom" }
 // Another design: descriptors in entities/windows.json, placed as "opening": "window.shop". 2 columns by 4 rows
 // under an arch, the pane at the bottom left (as you face it) in red glass. Without "shape" it is a rectangle:
 // A glass shows its material once across each pane; "texture": { "repeat": 256, "offset": [-65, 255] } tiles it in

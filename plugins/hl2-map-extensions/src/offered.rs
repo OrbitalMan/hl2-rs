@@ -150,7 +150,10 @@ impl MapExtensions {
                 offered.game, offered.map
             ));
         }
-        let mut state_library = self.state().library.sources.clone();
+        let (mut state_library, surveys) = {
+            let library = self.state().library.clone();
+            (library.sources.clone(), library.catalog.surveys.clone())
+        };
         state_library.maps.retain(|other| {
             !crate::json::parse::<MapExtension>(other).is_ok_and(|other| other.same_file(&file))
         });
@@ -158,7 +161,8 @@ impl MapExtensions {
         fn refs(texts: &[String]) -> Vec<&str> {
             texts.iter().map(String::as_str).collect()
         }
-        let library = Library::parse(
+        let library = Library::parse_on(
+            surveys,
             &refs(&state_library.descriptors),
             &refs(&state_library.maps),
         )?;

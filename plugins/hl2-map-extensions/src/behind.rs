@@ -139,7 +139,6 @@ impl<'a> Used<'a> {
 
 impl Space<'_> {
     /// The same space, with the solid sky in it taken for free.
-    #[cfg(any(test, feature = "survey"))]
     pub fn past_the_sky(self) -> Self {
         Self {
             past_the_sky: true,
@@ -148,7 +147,6 @@ impl Space<'_> {
     }
 
     /// Whether a part of the sky is in the box around two points.
-    #[cfg(any(test, feature = "survey"))]
     pub fn sky_between(&self, a: Vec3, b: Vec3) -> bool {
         let (min, max) = (a.min(b), a.max(b));
         let mut sky = self.near.iter().filter(|b| b.sky);
@@ -157,7 +155,6 @@ impl Space<'_> {
 
     /// Whether brushes of the wall itself are behind any of some places on it, for an opening to
     /// cut; if so, whether all of them are boxes.
-    #[cfg(any(test, feature = "survey"))]
     pub fn walled(&self, face: &Face, places: &[Vec2]) -> Option<bool> {
         let world = self.used.world;
         let points: Vec<Vec3> = { places.iter() }
