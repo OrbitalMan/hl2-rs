@@ -113,6 +113,7 @@ impl<'a> Relight<'a> {
             true => Shape {
                 entities: &world.entities[..entities],
                 gone: &before.removed,
+                standing: before.standing.clone(),
                 ..Shape::of(world)
             },
             false => Shape {
@@ -121,7 +122,8 @@ impl<'a> Relight<'a> {
                 surfaces: &before.surfaces,
                 entities: &world.entities[..entities],
                 gone: &before.removed,
-                doors: true,
+                standing: before.standing.clone(),
+                ..Shape::of(world)
             },
         };
         let changed = {
@@ -135,8 +137,7 @@ impl<'a> Relight<'a> {
             min: l.origin,
             max: l.origin,
         });
-        let dimmed = world.light_tint.map_or(Vec3::ONE, Vec3::from_array);
-        let dimmed = dimmed.min(Vec3::ONE);
+        let dimmed = before.dim.min(Vec3::ONE);
         Self {
             places: changed.boxes.iter().copied().chain(lamps).collect(),
             faint: SHOWS.1 * dimmed.element_sum() / 3.,

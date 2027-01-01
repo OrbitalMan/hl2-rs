@@ -6,7 +6,7 @@ use super::{Gather, Light, shine};
 use crate::geometry::Aabb;
 use glam::Vec3;
 use modkit_core::World;
-use modkit_core::lighting::CUBE_AXES;
+use modkit_core::lighting::{CUBE_AXES, LightingData};
 use std::collections::BTreeMap;
 
 /// Looks from a sample, evenly to all sides.
@@ -20,6 +20,40 @@ fn around(p: Vec3) -> Aabb {
         min: p - REACH,
         max: p + REACH,
     }
+}
+
+/// The map's light samples: their numbers, and where they are.
+pub(super) fn places(lighting: &LightingData) -> Vec<(usize, Vec3)> {
+    let mut all = Vec::new();
+    for leaf in &lighting.leaves {
+        let first = usize::from(leaf.ambient_first);
+        for i in first..first + usize::from(leaf.ambient_count) {
+            let Some(sample) = lighting.ambient.get(i) else {
+                break;
+            };
+            let part = Vec3::from_array(sample.position.map(f32::from)) / 255.;
+            all.push((i, leaf.mins + (leaf.maxs - leaf.mins) * part));
+        }
+    }
+    all
+}
+
+/// The `light` of so many looks, evenly to all sides, on the sides of a cube.
+pub(super) fn cube_of(looks: usize, light: impl Fn(Vec3) -> Vec3) -> [Vec3; 6] {
+    let (mut cube, mut all) = ([Vec3::ZERO; 6], [0.; 6]);
+    let turn = std::f32::consts::PI * (3. - 5f32.sqrt());
+    for n in 0..looks {
+        let z = 1. - (2. * n as f32 + 1.) / looks as f32;
+        let (sin, cos) = (n as f32 * turn).sin_cos();
+        let look = (Vec3::new(cos, sin, 0.) * (1. - z * z).sqrt()).with_z(z);
+        let light = light(look);
+        for (k, axis) in CUBE_AXES.into_iter().enumerate() {
+            let weight = look.dot(axis).max(0.);
+            cube[k] += light * weight;
+            all[k] += weight;
+        }
+    }
+    std::array::from_fn(|k| cube[k] / all[k])
 }
 
 impl Gather<'_> {
@@ -37,17 +71,7 @@ impl Gather<'_> {
         else {
             return Vec::new();
         };
-        let mut all = Vec::new();
-        for leaf in &lighting.leaves {
-            let first = usize::from(leaf.ambient_first);
-            for i in first..first + usize::from(leaf.ambient_count) {
-                let Some(sample) = lighting.ambient.get(i) else {
-                    break;
-                };
-                let part = Vec3::from_array(sample.position.map(f32::from)) / 255.;
-                all.push((i, leaf.mins + (leaf.maxs - leaf.mins) * part));
-            }
-        }
+        let all = places(lighting);
         let (had, others) = last.unzip();
         let had: BTreeMap<usize, [Vec3; 6]> = had.into_iter().flatten().copied().collect();
         let lit = self.crew.each(&all, |&(i, p)| {
@@ -64,30 +88,16 @@ impl Gather<'_> {
 
     /// The light of the lamps by way of the faces around a point, on the sides of a cube there.
     pub(super) fn handed_to(&self, p: Vec3) -> [Vec3; 6] {
-        let mut cube = [Vec3::ZERO; 6];
         let around = around(p);
         let lamps = self.lights.iter().filter(|lamp| lamp.comes_to(around));
         let lamps: Vec<&Light> = lamps.collect();
         if lamps.is_empty() {
-            return cube;
+            return [Vec3::ZERO; 6];
         }
-        let mut all = [0.; 6];
-        let turn = std::f32::consts::PI * (3. - 5f32.sqrt());
-        for n in 0..LOOKS {
-            let z = 1. - (2. * n as f32 + 1.) / LOOKS as f32;
-            let (sin, cos) = (n as f32 * turn).sin_cos();
-            let look = (Vec3::new(cos, sin, 0.) * (1. - z * z).sqrt()).with_z(z);
-            let light = match self.scene.lit_face((p, look)) {
-                Some((face, p)) => self.on(&lamps, p, face.normal) * face.reflects,
-                None => Vec3::ZERO,
-            };
-            for (k, axis) in CUBE_AXES.into_iter().enumerate() {
-                let weight = look.dot(axis).max(0.);
-                cube[k] += light * weight;
-                all[k] += weight;
-            }
-        }
-        std::array::from_fn(|k| cube[k] / all[k])
+        cube_of(LOOKS, |look| match self.scene.lit_face((p, look)) {
+            Some((face, p)) => self.on(&lamps, p, face.normal) * face.reflects,
+            None => Vec3::ZERO,
+        })
     }
 
     /// The light straight from the lamps at a point of a face.

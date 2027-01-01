@@ -205,6 +205,12 @@ pub(super) fn load_decal(entity: &Entity) -> bool {
         && entity.get("targetname").is_none_or(str::is_empty)
 }
 
+/// A lamp that no input can reach: its light is baked and it does nothing else.
+pub(super) fn baked_lamp(entity: &Entity) -> bool {
+    matches!(entity.class(), "light" | "light_spot")
+        && entity.get("targetname").is_none_or(str::is_empty)
+}
+
 /// Why the live map cannot take one of the entities that come, if it cannot.
 pub(crate) fn refused(
     after: &[Added],

@@ -11,7 +11,7 @@ mod handed;
 mod inputs;
 mod keep;
 mod layers;
-mod lights;
+pub(crate) mod lights;
 mod looks;
 mod packed;
 pub(crate) mod page;
@@ -39,13 +39,15 @@ use looks::{KeptLooks, Looked};
 use modkit_core::lighting::CUBE_AXES;
 use modkit_core::world_extension::{ModelAmbient, ModelShapes, VerticalLight};
 use modkit_core::{Surface, World};
-use page::{Normals, Slot, Texel};
-pub(crate) use relight::Before;
+use page::{Normals, Sheet, Slot, Texel};
+use props::Props;
+pub(crate) use relight::{Before, from_nothing};
 pub(crate) use scene::CASTS;
 use scene::{Glow, Scene, Seen};
 use std::sync::Arc;
 pub(crate) use store::{Known, Name};
 pub(crate) use supply::{Lights, Missing, Supply};
+use work::Work;
 
 /// Looks from each texel into the half space before it.
 const LOOKS: usize = 256;
@@ -90,7 +92,8 @@ pub(crate) fn light(
         lights::publish(world, before.entities());
         return (Vec::new(), 0);
     }
-    let light = supply.light((world, models), (before, &slots), name);
+    let bakes = |crew: Crew| Work::new(crew, world, (before, &slots), Props::new(world, models));
+    let light = supply.light((world, &slots), name, bakes);
     let faces = &light.faces;
     let (passages, faint) = light.passages(world);
     lights::publish(world, before.entities());
@@ -106,7 +109,8 @@ pub(crate) fn light(
     let new = (&faces.new.0[..], &faces.layers[..]);
     let mut styled = page::write(&mut world.surfaces, &slots, new, (&mut pages, base));
     let patches = old.iter().zip(&places);
-    styled.extend(patches.filter_map(|(patch, &(page, at))| patch.styled((base + page, at))));
+    let at = |&(page, corner): &(usize, _)| (base + page, page::inside(corner));
+    styled.extend(patches.filter_map(|(patch, place)| patch.styled(at(place))));
     let patches = old.iter().zip(places);
     let moved = patches.map(|(patch, place)| patch.moved(world, place, (&mut pages, base)));
     let moved = moved.collect();
@@ -140,7 +144,7 @@ fn looks(count: usize) -> Vec<Vec3> {
 }
 
 struct Gather<'a> {
-    crew: &'a Crew,
+    crew: Crew,
     scene: Scene<'a>,
     slots: &'a [Slot],
     lights: Vec<Light>,
@@ -150,6 +154,8 @@ struct Gather<'a> {
     looks: Vec<Vec3>,
     /// The share of its light that each texel of `slots` hands on.
     gives: Vec<Vec3>,
+    /// Where the map's own texels are among those being lit, when all of them are.
+    sheet: Option<Sheet>,
     /// What a bake did not keep: `Looks::anew`.
     #[cfg(test)]
     anew: [std::sync::atomic::AtomicUsize; 2],
@@ -160,7 +166,7 @@ impl<'a> Gather<'a> {
     fn before(&self, scene: Scene<'a>) -> Self {
         let old = |lights: &[Light]| lights.iter().filter(|l| !l.added).cloned().collect();
         Self {
-            crew: self.crew,
+            crew: self.crew.clone(),
             scene,
             slots: self.slots,
             lights: old(&self.lights),
@@ -168,6 +174,7 @@ impl<'a> Gather<'a> {
             sky: self.sky,
             looks: self.looks.clone(),
             gives: Vec::new(),
+            sheet: None,
             #[cfg(test)]
             anew: Default::default(),
         }
@@ -357,7 +364,9 @@ impl Gather<'_> {
         for ((axis, cube), layers) in CUBE_AXES.into_iter().zip(&mut cube).zip(&mut layers) {
             let normals = [axis; 4];
             let points = [point(axis)];
-            let mut lit = self.gather(&points, &normals);
+            let lights = self.lights.iter();
+            let lights: Vec<_> = lights.filter(|l| l.lights_model(points[0])).collect();
+            let mut lit = self.gather_by((&points, &normals), &lights, &ALL);
             lit.switched = self.switched(&points, &normals);
             let light = self.finish(&lit, &normals, plain);
             *layers = self.through(&lit, &normals, solved, &light);
@@ -426,10 +435,16 @@ impl Gather<'_> {
             Seen::Sky => (self.sky, None),
             Seen::Dark => (Vec3::ZERO, None),
             Seen::Face(face, p) => match face.glow {
-                Glow::Map { .. } => {
-                    known = scene.passed(face, p);
-                    (scene.baked(face, p) * face.reflects, None)
-                }
+                Glow::Map { .. } => match &self.sheet {
+                    Some(sheet) => {
+                        let texel = sheet.texel(scene.texel(face, p));
+                        (Vec3::ZERO, texel.map(|texel| (texel, face.reflects)))
+                    }
+                    None => {
+                        known = scene.passed(face, p);
+                        (scene.baked(face, p) * face.reflects, None)
+                    }
+                },
                 Glow::New { slot } => {
                     let texel = self.slots[slot].texel_at(p) as u32;
                     (Vec3::ZERO, Some((texel, face.reflects)))

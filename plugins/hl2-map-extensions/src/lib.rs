@@ -24,6 +24,7 @@ mod circuits;
 pub mod command;
 mod compose;
 mod contents;
+mod daylight;
 mod edits;
 mod effects;
 pub mod finished;
@@ -69,6 +70,8 @@ mod lower_tests;
 mod measure;
 mod miniature;
 mod model_part;
+#[cfg(test)]
+mod moon_tests;
 mod nav;
 #[cfg(feature = "bevy")]
 mod nav_status;
@@ -556,13 +559,23 @@ impl Library {
 
     /// What the light of a map file is kept as, or of what a style adds to it.
     fn light_name(&self, file: &MapExtension, style: &str) -> bake::Name {
+        self.kept_as(&file.game, file.stem(), style.to_owned())
+    }
+
+    /// What the light of the map itself is kept as, made anew for a style; no file names it, as
+    /// another may come first at any time.
+    fn map_light_name(&self, (game, map): (&str, &str), style: &str) -> bake::Name {
+        self.kept_as(game, map.to_ascii_lowercase(), format!("{style} (map)"))
+    }
+
+    fn kept_as(&self, game: &str, file: String, style: String) -> bake::Name {
         let folder = self.sources.folder.as_ref();
         let set = folder.map(|(folder, _)| folder.to_string_lossy().into_owned());
         bake::Name {
             set: set.unwrap_or_default(),
-            game: file.game.to_ascii_lowercase(),
-            file: file.stem(),
-            style: style.to_owned(),
+            game: game.to_ascii_lowercase(),
+            file,
+            style,
         }
     }
 
@@ -575,10 +588,17 @@ impl Library {
         let names = |files: &mut dyn Iterator<Item = &MapExtension>,
                      style: &dyn Fn(&str) -> bool| {
             let own = files.flat_map(|file| {
-                let styles = file.looks.iter().map(|look| look.name.as_str());
-                let styles = styles.filter(|name| style(name)).chain([""]);
-                styles
-                    .map(|style| self.light_name(file, style))
+                // Each file is lit anew in a style with a sun of its own, whichever has that style.
+                let beside = self.maps.iter().filter(|f| f.is_for(&file.game, &file.map));
+                let styles = beside.flat_map(|f| f.looks.iter().map(|look| look.name.as_str()));
+                let styles = styles.chain([styles::DEFAULT]).filter(|name| style(name));
+                let lights = styles.flat_map(|name| {
+                    let map = self.map_light_name((&file.game, &file.map), name);
+                    let own = self.light_name(file, &own_of(name));
+                    [map, own, self.light_name(file, name)]
+                });
+                lights
+                    .chain([self.light_name(file, "")])
                     .collect::<Vec<_>>()
             });
             own.collect::<Vec<_>>()
@@ -591,6 +611,52 @@ impl Library {
                 name == self.style
             }),
         });
+    }
+
+    /// Makes the light of the map anew for a style with a sun of its own; `None`: it has none, and
+    /// the compiled light stays.
+    fn turn_day(
+        &self,
+        outdoors: &outdoors::Outdoors,
+        world: &mut World,
+        ((game, map), supply, models): ((&str, &str), &mut bake::Supply, &dyn ModelShapes),
+    ) -> Option<daylight::Daylight> {
+        let day = outdoors.daylight(world)?;
+        let here = |file: &&MapExtension| file.is_for(game, map);
+        let own = self.maps.iter().filter(here);
+        let added = self.added().map(|(file, _)| file).filter(here);
+        let changes = daylight::Changes {
+            entities: own.chain(added).flat_map(|file| &file.entities).collect(),
+            materials: &self.materials(game, map),
+        };
+        day.turn(world, &changes);
+        let name = self.map_light_name((game, map), &self.style);
+        bake::from_nothing(world, models, (supply, &name));
+        Some(day)
+    }
+
+    /// The brushes that only the style in use has or that look otherwise by it, which were these
+    /// `brushes` with these `materials` without it.
+    fn styled(
+        &self,
+        (game, map): (&str, &str),
+        world: &World,
+        (brushes, materials): (Vec<modkit_core::Brush>, Vec<Vec<String>>),
+    ) -> BTreeSet<usize> {
+        let shape = |b: &modkit_core::Brush| {
+            let planes = b.planes.iter().map(|p| (p.normal, p.distance));
+            (b.contents, planes.collect::<Vec<_>>())
+        };
+        let other = |i: &usize| {
+            brushes.get(*i).map(shape) != world.brushes.get(*i).map(shape)
+                || materials.get(*i) != world.brush_side_materials.get(*i)
+        };
+        let styled = (0..world.brushes.len()).filter(other);
+        // A side may show the same material otherwise.
+        let added = self.added().filter(|(file, _)| file.is_for(game, map));
+        let named = added.flat_map(|(file, _)| file.brushes.iter());
+        let named = named.filter_map(|edit| hl2_map_edit::edit::named(world, edit.brush()?).ok());
+        styled.chain(named).collect()
     }
 
     /// Applies the map's files: each one's buildings, then its brush edits, with the `edits`
@@ -613,6 +679,9 @@ impl Library {
         let installed = world.reflections.clone();
         let mut applied = Applied::default();
         let outdoors = self.outdoors(game, map);
+        let suns = outdoors::suns(world);
+        let day = self.turn_day(&outdoors, world, ((game, map), supply, models));
+        applied.edits += usize::from(day.is_some());
         let mut plain = None;
         for (i, (file, of)) in files.into_iter().enumerate() {
             if !file.is_for(game, map) {
@@ -622,19 +691,27 @@ impl Library {
                 plain = Some((world.brushes.clone(), world.brush_side_materials.clone()));
                 // Between what the style found and what it adds: the first keeps the bake it shares
                 // with the others, and the second is not dimmed with it.
-                applied.edits += outdoors.dim(world);
+                if day.is_none() {
+                    applied.edits += outdoors.dim(world);
+                }
             }
             for (key, value) in &file.reflections {
                 world.reflections.insert(key.clone(), *value);
                 applied.edits += 1;
             }
-            let style = if i < own { "" } else { &self.style };
-            let name = self.light_name(of, style);
+            let name = match (i < own, day) {
+                (true, None) => self.light_name(of, ""),
+                (true, Some(_)) => self.light_name(of, &own_of(&self.style)),
+                (false, _) => self.light_name(of, &self.style),
+            };
             let relights = !file.buildings.is_empty()
                 || !file.models.is_empty()
                 || !file.brushes.sky.is_empty()
                 || file.brushes.iter().any(|edit| edit.relights(world));
             let mut before = bake::Before::new(world, relights);
+            if let Some(day) = day {
+                before.dim = day.sun;
+            }
             let (edits, uncut, leaves) =
                 compose::apply(file, file.local.as_deref().unwrap_or(&self.catalog), world);
             applied.edits += edits;
@@ -662,34 +739,28 @@ impl Library {
                 overlays::follow(world, &before.surfaces, &sides);
             }
         }
-        if plain.is_none() {
-            applied.edits += outdoors.dim(world);
+        match day {
+            // What is not lit by the bake is dimmed as the sun is: reflections, grass.
+            Some(day) => world.light_tint = Some(day.sun.to_array()),
+            None if plain.is_none() => applied.edits += outdoors.dim(world),
+            None => {}
         }
-        if let Some((brushes, materials)) = plain {
-            let shape = |b: &modkit_core::Brush| {
-                let planes = b.planes.iter().map(|p| (p.normal, p.distance));
-                (b.contents, planes.collect::<Vec<_>>())
-            };
-            let other = |i: &usize| {
-                brushes.get(*i).map(shape) != world.brushes.get(*i).map(shape)
-                    || materials.get(*i) != world.brush_side_materials.get(*i)
-            };
-            applied.styled = (0..world.brushes.len()).filter(other).collect();
-            // A side may show the same material otherwise.
-            let added = self.added().filter(|(file, _)| file.is_for(game, map));
-            let named = added.flat_map(|(file, _)| file.brushes.iter());
-            let named =
-                named.filter_map(|edit| hl2_map_edit::edit::named(world, edit.brush()?).ok());
-            applied.styled.extend(named);
+        if let Some(plain) = plain {
+            applied.styled = self.styled((game, map), world, plain);
         }
         let on = (game, map);
         applied.edits += self.reflect(on, world, &installed);
         applied.edits += self.materials(game, map).dress(world);
-        let (edits, notes) = outdoors.apply(world);
+        let (edits, notes) = outdoors.apply(world, &suns);
         applied.edits += edits;
         applied.problems.extend(notes);
         applied
     }
+}
+
+/// Whose light it is that a map file's own things have under the sun of a style.
+fn own_of(style: &str) -> String {
+    format!("{style} (own)")
 }
 
 impl Applied {

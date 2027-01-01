@@ -414,20 +414,28 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
                           they are named themselves (maps/<map>/...). Baked light stays that of the old material
   "skybox"                the map's; "sky_day01_09_hdr", an installed 2D sky, or "a/material" for all six sides
   "sun"                   the map's; false inside takes a part out. "map_ext style" prints this and the two beside it
-    "position"            [yaw the light goes to, height], degrees: moves the disc and the shadows of moving things. The
-                          light in the map stays as it is
+    "position"            [yaw the light goes to, height], degrees: places the disc, the light in the map and the shadows of
+                          moving things. More than 1 degree from the map's own light all steady light is made anew from
+                          there, which takes half a minute beside the game and is kept. A face then shines no more if
+                          "materials" replaces its own or "entities" removes what it is on (window panes of the day), and
+                          one of the map's lamps follows what "entities" says of it: "remove", or another "_light" (not if a
+                          circuit or a name switches it, and a moved lamp goes on shining from its old place)
     "disc"                false or { "material": "a/sprite", "color": [r, g, b], "size", "brightness": 1, "position":
-                          that of the sun, "glare": false or { "material", "color", "size" } }
+                          that of the sun; here it moves the disc alone, "glare": false or { "material", "color", "size" } }
   "fog"                   the map's; false or { "color": [r, g, b], "color2": none, seen looking the other way, "start",
                           "end", "density": 0 to 1, "sky": the same keys for the 3D skybox }
   "light"                 the map's; { "color": [r, g, b], "brightness": 0 to 10 }: scales and tints the steady
                           light there is, on walls and models alike: daylight, and the lamps of the map and of the file
-                          that no circuit switches. Switched lamps and what a style adds shine in full
+                          that no circuit switches. Switched lamps and what a style adds shine in full. With the sun
+                          moved it scales the sun's light alone, and the sky's where "sky_light" does not; all lamps
+                          shine in full
+  "sky_light"             as "light"; { "color", "brightness" }: the light of the open sky, which reaches the shade. Only
+                          with the sun moved
   "styles"                [{ "style": "night", ... }]: other looks of the map. "map_ext reload night" shows one,
                           "map_ext reload" the file as it is without one. Each has
     "style"               required; its name
-    "materials", "reflections", "skybox", "sun", "fog", "light"
-                          as above; only what differs, and null takes a key back to the installed map
+    "materials", "reflections", "skybox", "sun", "fog", "light",
+    "sky_light"           as above; only what differs, and null takes a key back to the installed map
     "buildings", "descriptors", "circuits", "brushes", "models", "entities", "remove_static_props",
     "look_static_props"
                           as in the file: added after its own, and gone with the style

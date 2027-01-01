@@ -44,9 +44,9 @@ One owner each, so that no two tasks solve the same thing:
 | 12 | Lamp effects | 9, 11 | L | done (2026-12-23) |
 | 13 | Looks on props, model doors and static props | 5 | L | done |
 | 14 | Wavy rooms, curved floors and ceilings | 4 | L | done (2026-12-23) |
-| 15 | Map styles and `map_ext reload [style]` | 16, 17 | M | open: all but sunlight, which waits for 17 |
+| 15 | Map styles and `map_ext reload [style]` | 16, 17 | M | done (2027-01-01) |
 | 16 | The sky of a map file: 2D sky, sun disc, fog | none | M | done |
-| 17 | Sunlight of a map file: the whole map relit | 8, 16 | XL | open: light from nothing works in a trial (2027-01-01), go or no-go is the owner's |
+| 17 | Sunlight of a map file: the whole map relit | 8, 16 | XL | open: a style's own sun lights the map (2027-01-01); `color`, `brightness` and `spread` in its own units are left |
 | 18 | Building in the 3D skybox | none | L | done (2026-12-23) |
 | 19 | `prompt`: an agent carries out one request with console commands | none | L | done (2026-12-23) |
 | 20 | Light that follows doors | 8 | L | done (2026-12-23) |
@@ -55,7 +55,7 @@ One owner each, so that no two tasks solve the same thing:
 | 24 | An agent reads a part of a map file, not all of it | none | S | open |
 | 25 | `use` in `styles`, `entities` and `brushes` | none | M | open |
 
-Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail buttons, now only in [retail-differences.md](retail-differences.md). 17 and 20 both change the light bake, so do not work on them at the same time.
+Number 10 was the retail buttons, now only in [retail-differences.md](retail-differences.md). 17 and 20 both change the light bake, so do not work on them at the same time.
 
 ### Every task
 
@@ -197,7 +197,7 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
 - **Walked (2026-12-23):** the game's player movement crosses the wavy floor and climbs the test file's stairs (`curve_tests.rs`). Its stairs start 8 units from a wall, too near to step on from the floor in front; the walk starts on the third step. Climbing its ladder in a game is **not tested**: the test harness cannot hold a movement key.
 - **Limits:** a wall with an outline does not curve with height. Stairs need their floors level where they start and end; this is not checked. As before, the gap between storeys behind a stairwell or hatch side has a face but no solid.
 
-### 15. Map styles and `map_ext reload [style]` (waits for 17)
+### 15. Map styles and `map_ext reload [style]`
 
 - A map file lists other looks of its map. What it has at its top level is the look without a style, called `default` in commands:
 
@@ -210,7 +210,7 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
         "reflections": { "maps/d1_trainstation_02/concrete/concretefloor019a_-2790_-988_73": 0 } } ] }
   ```
 
-- **Still to do:** the light of a style's sun, with 17. Everything below, and its sky, sun disc and fog (16), is done (2026-12-22).
+- **Done:** everything below with its sky, sun disc and fog (16) on 2026-12-22, and the light of its sun (17) on 2027-01-01.
 - **Which value wins:** a style says only what differs; its keys go over those at the top level, one by one. `null` takes a value back to the installed map's. Several files for one map may each have a part of a style, not the same key.
 - **Decorate:** a style may hold what a map file holds; it is added after the files' own and uses the descriptors of its file.
 - **Commands:** `map_ext reload [style]` and `map_ext load <file|folder> [style]` show that style, or none. A map change, a push and a brush edit keep the one in use. A name that no file has, or a material that is not installed, is an error and the running map stays. `map_ext status` names the style and the files that have it.
@@ -232,15 +232,35 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
   ```
 
 - **2D sky:** the name of an installed sky (six materials, `skybox/<name>rt` and so on), or the path of one material for all six sides.
-- **Sun disc:** `disc` is the map's `env_sun`, with its second sprite as `glare`; `false` takes either out, and a map without a sun gets one from `disc`. `position` moves the disc and, from 17 on, the light. `disc.position` moves the disc alone, because maps set the two apart: the station's disc stands 25 degrees high and its light comes from 35. It stays an optional key (owner, 2027-01-01); without it the disc stands at `position`. Its colour is scaled to full strength when drawn, so a dark colour does not dim it; `brightness` does.
+- **Sun disc:** `disc` is the map's `env_sun`, with its second sprite as `glare`; `false` takes either out, and a map without a sun gets one from `disc`. `position` moves the disc and the light. `disc.position` moves the disc alone, because maps set the two apart: the station's disc stands 25 degrees high and its light comes from 35. It stays an optional key (owner, 2027-01-01); without it the disc stands at `position`. Its colour is scaled to full strength when drawn, so a dark colour does not dim it; `brightness` does.
 - **Fog:** the world's and, as `fog.sky`, the 3D skybox's. `color2` is what it is looking the other way, as many maps have it; `color` alone is that all round. `false` takes it out.
 - **Shadows** under moving things fall away from `position`. A map that has them steeper than its light keeps that slant, so they stay beside what casts them; none is flatter than 15 degrees. A map without `shadow_control` keeps shadows straight down, and the console says so.
 - **Layers:** the installed map, then its files, then the style, key by key inside `{ }` too; `null` takes a key back to the map's.
 - **Command:** `map_ext style` prints the running map's sky, sun and fog as these keys. Loaded as printed they change nothing.
 - **How:** `ext/outdoors.rs` rewrites the map's own entities, so a load needs nothing more. A live swap carries changed `env_sun`, `env_fog_controller`, `sky_camera`, `shadow_control` and sky name (`host/world_swap/outdoors.rs`); what inputs made of them in play (`TurnOff`, a colour, a fog change) stays where the map says the same as before.
-- **Limits:** the light in the map stays as it was compiled until 17; the console says so when `position` is more than 15 degrees from it. Reflections keep showing the old sky, since the map's cubemaps are pictures made for it. The first sun of a map that had none loads the map again in place, since what hides it is built at load. The far clip distance of a map with fog (`farz`) stays.
+- **Limits:** reflections keep showing the old sky, since the map's cubemaps are pictures made for it. The first sun of a map that had none loads the map again in place, since what hides it is built at load. The far clip distance of a map with fog (`farz`) stays.
 
 ### 17. Sunlight of a map file: the whole map relit
+
+- **Built (2027-01-01, E2).** A style whose `sun.position` is more than a degree from the map's own light has all steady light
+  made from nothing from there: every face, those of the 3D skybox too, and the samples that light characters and
+  props. `light` scales the sun, `sky_light` the sky. How: DESIGN.md "The light of a style that moves the sun".
+  Times, memory and sizes: [performance.md](../performance.md) "The night's light from nothing".
+  - **The fixes the trial asked for.** (1) The night's moon shines from 23.5 degrees, where its disc stands. (2) A
+    recorded lit face goes out when the style replaces its material or removes its entity; no colour is asked.
+    (3) The 21 stand-in lamps are out of the map file, four teal street spots are turned down, and a faint sky
+    light keeps the plaza readable in the station's shadow.
+  - **The offset of one texel suspected in `Patch::stay`:** it was there, and the one that crashed with the draft
+    and was fixed with it. Every caller now passes the first texel itself, so nothing is added or taken off on the way.
+  - **The dark lobby:** two lamps there have `_distance`, which the compiler applies to models only. The bake cut faces off too.
+  - **Could a load skip the light of what comes before the style's files?** For the compiled light: it does, none of it
+    is made for the night. For the map's own files: no. They are part of the night, so their faces need its light. One
+    bake for the map and its files together would save at most 6.5 of 15 s (map 4.2, own files 6.5, style 4.4; draft
+    0.8, 0.5 and 0.7 s), and then every edit would make all of it anew. They stay apart. Estimated from the steps, not built.
+  - **Left:** `color`, `brightness` and `spread` of the sun in the units of `light_environment` (`light` and `sky_light` scale
+    the map's); maps with baked vertex light (`.vhv`; the station has none); a sunset with long shadows; other maps.
+    None of these is tested. A draft has no shadows of what the files build on the map's own faces, by day or night.
+- What follows is the way there, kept for what it measured.
 
 - **Third trial (2027-01-01), light from nothing: it works. Recommended: go, with the fixes below first. The owner
   decides.** The compiled light of every face of `d1_trainstation_02` is thrown away and made anew from the compiler's own
@@ -262,7 +282,7 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
   - **Cost:** 38 s beside the game for a night, 0.04 s once kept, 15 MB on disk, 0.4 to 0.5 GB more memory at the peak of
     default and night after each other with nothing kept
     ([performance.md](../performance.md), "Light of a style from nothing").
-- **Fixes first, before it is turned on for the night:**
+- **Fixes first, before it is turned on for the night (all done, see above):**
   1. *How high the moon's light stands: decided (owner, 2027-01-01, corrected the same day).* The light always comes from
      where the disc (`env_sun`) stands, for the sun and the moon: 23.5 degrees at night, not 35. One `position` places
      disc, light and the shadows of moving things. `disc.position` stays as an optional key that moves the disc alone,
@@ -274,7 +294,7 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
      whose material the style replaces shines as the new one does.
   3. *The style's stand-in lamps.* 21 lamps of the night give the map's own back what the dimming took. Those burn in full
      now, so the trial leaves out a lamp within 48 units of one. They should go from the map file.
-- **What is left after that (E2), about a task of size L:**
+- **What was left after that for E2:**
   - Light of moving things and static props: 15,428 light samples in 3,715 leaves, plus the sun, panes and lamps in the
     record. The bake can make a sample already. This map has no baked vertex light for its 299 props, so they
     follow the samples and the record; a map that has it (`.vhv`) needs new code. Estimated, not measured: a few seconds.
@@ -460,7 +480,7 @@ What the night style of the station showed. Each item is one piece of work.
 | D1 | The first night swap took 84.7 s beside the game, nearly all of it the bake | done: 7.9 s, and the default's first bake 7.7 s instead of 23.3 s ([performance.md](../performance.md)) |
 | D2 | Every swap read the map and built both versions | done: the version on screen is kept (23 to 33 MB), so an unchanged reload takes 0.04 s instead of 0.4 to 0.6 s, one edited object 0.2 s instead of 0.4 s once its light is baked (7.4 s the first time, as before), a style 0.3 to 0.45 s instead of 0.9 s ([performance.md](../performance.md)) |
 | D3-D5 | The bake was kept in memory only, four of them, and the oldest went even if it was just used. A map load bakes before it goes on, so a first load of the night bakes the default and then the night | D3 done: the light of a map file and of each style is kept on disk, side by side, and read in 0.1 to 0.3 s; what changes no light (an NPC, a comment) bakes nothing, a moved model only models, and a moved lamp or brush what it reaches: in the game 3 s in the default (was 8) and 7 s at night, which bakes two files (was 15), 9 to 10 s for the first one after a start ([performance.md](../performance.md)). D4 done for light that is kept: a load of the station takes 0.8 s (default) and 1.0 s (night), was 8.1 and 14.3, and 0.55 s with no extension. D5, loads, done: with no light kept the station loads in 1.3 s (default) and 2.2 s (night), was 8.1 and 14.3, with a coarse draft of its light, and the finished light comes in 15 and 25 s later while the player plays; nobody and nothing on the map is disturbed by it. Open, D5: an edit still waits for its light, and what the player sees is not finished first |
-| E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | E1, the trial, done: with all light made from nothing the old sun's shadows are gone and the moon throws its own. The owner decided (2027-01-01): build it (E2: faces, characters, props, kept light), with the moon's light from where its disc stands, 23.5 degrees (corrected the same day, was 35): one position for disc, light and dynamic shadows, with `disc.position` kept as an optional key for maps that set the two apart. Not in the game yet; after D5 |
+| E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | done (2027-01-01): all light of the night is made from nothing with the moon where its disc stands, 23.5 degrees; walls, ground, the 3D skybox, characters, props and moving shadows follow it. `disc.position` stays an optional key that moves the disc alone; the night does not use it |
 
 ## Where map styles are going (owner's draft idea, 2026-12-22; nothing decided, no task yet)
 

@@ -7221,3 +7221,31 @@ lights, and the step that takes finished light in does not ask how much of the m
 **Cores** (default style): with all ten busy the longest frame was 121 ms and 48 took over 25 ms; with
 six it was 35 ms and one did, and the light came 2.6 s later.
 **Not in this step:** edits that show at once, and what the player sees first.
+
+## The light of a style that moves the sun (bounded plan, 2027-01-01)
+
+Task 17 of the map extension backlog. A style used to dim the compiled light; its shadows stayed those of the day's sun.
+
+- **One position.** `sun.position` places the disc, the sun of the baked light and the shadows of moving things. `disc.position`
+  is optional and moves the disc alone, for maps whose disc stands apart from their light. More than one degree from
+  every sun of the record the light of the map is made from nothing; else the compiled light stays as it is.
+- **The record is turned, then lit** (`daylight.rs`, `bake/relight/scratch.rs`). The sun gets the style's way and `light`, the sky
+  `sky_light` (else `light`), the light samples none. A recorded glowing face goes out when the style puts another
+  material on it or removes its entity. A recorded lamp follows its entity: gone when that is removed, and scaled as its
+  `_light` is changed. All faces, those of brush entities and of the 3D skybox too, then get direct light, 128
+  looks for every 2 x 2 texels and what they hand on to each other; the samples get what they see of it. Lamps' switched layers stay the compiler's.
+- **Before the map's files**, as if the map had been compiled so. Files, edits, circuits and doors are lit over it by the same
+  code as over compiled light, each with a name and a key of its own in the same store. So an edit or a switch costs at
+  night what it costs by day. Lighting the map and its files in one go would save a step of the first bake (at most
+  the 6.5 of 15 s that the map's own files take), but every edit would then make all of it anew.
+- **Draft**: looks are shared by 4 x 4 texels, the size of the compiler's patches; sun and lamps are of each texel, so
+  shadows are where they will stay.
+- **Faces ignore a lamp's `_distance`**, as the map's compiler does; only models are cut off by it. The lobby was 0.85 of the
+  compiled light for that.
+- **Host.** A model sees the sun through a sky face whose first three corners lie in a line too; the compiler adds such
+  corners, and models behind them stood in the dark by day as well. Static props are drawn anew where the samples that
+  light them differ by what one sees, or the record does. Those that are not keep the colour of the version before, so a
+  later swap finds the faces it takes out whatever their colour; an unnamed `light` of the map may
+  change in a swap, as all it does is in the baked light.
+- **Validation:** the map under its own sun from nothing against the compiled light; default's checksum; each rule's
+  test with its fault put back; the seven views, moving shadows, a lamp, a door and an edit in the game; times and memory.

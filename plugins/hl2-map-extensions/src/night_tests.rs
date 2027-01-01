@@ -89,7 +89,7 @@ fn owned_station_light_is_read_by_another_process() {
         .output()
         .unwrap();
     assert!(other.status.success(), "{other:?}");
-    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 4);
     let made = both(folder.clone());
     std::fs::remove_dir_all(folder).unwrap();
     assert_eq!(made, [0, 0]);

@@ -204,10 +204,10 @@ pub(super) fn gathered<'a>(
     layers
 }
 
-/// The record of a face with `layers`, all it has, at a corner of a page, its border's.
+/// The record of a face with `layers`, all it has, whose first texel is at `from` on a page.
 pub(super) fn styled(
     layers: &[Layer],
-    (page, corner): (usize, (usize, usize)),
+    (page, from): (usize, (usize, usize)),
     (width, height): (usize, usize),
 ) -> StyledLightmap {
     let samples = |k: usize| -> StyleSamples {
@@ -216,8 +216,8 @@ pub(super) fn styled(
     };
     StyledLightmap {
         page,
-        x: corner.0 + 1,
-        y: corner.1 + 1,
+        x: from.0,
+        y: from.1,
         width,
         height,
         styles: samples(0),

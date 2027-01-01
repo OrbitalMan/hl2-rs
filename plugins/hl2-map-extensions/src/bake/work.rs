@@ -3,7 +3,7 @@
 
 use super::crew::Crew;
 use super::doors::{New, Numbers, Solved};
-use super::keep::{Bakes, Faces, Handing, Models};
+use super::keep::{Baked, Bakes, Faces, Handing, Keys, Models};
 use super::layers::{self, Circuit, Layer, Parts};
 use super::lights;
 use super::looks::{KeptLooks, Looks};
@@ -12,6 +12,7 @@ use super::page::{Slot, Texel};
 use super::props::Props;
 use super::relight::{self, Before};
 use super::scene::{self, Scene, Shape};
+use super::supply::Place;
 use super::{Gather, LOOKS, Lit, inputs, lit_by_itself, looks, settle, uncover};
 use glam::Vec3;
 use modkit_core::World;
@@ -19,11 +20,11 @@ use modkit_core::world_extension::ModelAmbient;
 
 /// A bake, whose parts may be kept already.
 pub(super) struct Work<'a> {
-    crew: &'a Crew,
+    crew: Crew,
     pub(super) world: &'a World,
     pub(super) before: &'a Before,
     pub(super) slots: &'a [Slot],
-    pub(super) props: &'a Props,
+    props: Props,
     /// What meets the light, once a part needs it.
     gather: Option<Gather<'a>>,
 }
@@ -41,10 +42,10 @@ pub(super) struct Gathered {
 
 impl<'a> Work<'a> {
     pub(super) fn new(
-        crew: &'a Crew,
+        crew: Crew,
         world: &'a World,
         (before, slots): (&'a Before, &'a [Slot]),
-        props: &'a Props,
+        props: Props,
     ) -> Self {
         Self {
             crew,
@@ -57,10 +58,17 @@ impl<'a> Work<'a> {
     }
 
     fn gathers(&mut self) -> Gather<'a> {
-        let shape = Shape::of(self.world);
+        let shape = self.shape();
         self.gather
             .take()
             .unwrap_or_else(|| self.gather(&shape, LOOKS))
+    }
+
+    pub(super) fn shape(&self) -> Shape<'a> {
+        Shape {
+            standing: self.before.standing.clone(),
+            ..Shape::of(self.world)
+        }
     }
 
     /// What meets the light in the world as `shape` has it, for so many looks from a texel.
@@ -69,13 +77,13 @@ impl<'a> Work<'a> {
         let new = self.slots.iter().enumerate();
         let new: Vec<_> = new.map(|(i, s)| (i, s.surface)).collect();
         let (lights, sky) = lights::all(world, added);
-        let scene = Scene::new(world, (shape, self.props), &new);
+        let scene = Scene::new(world, (shape, &self.props), &new);
         let gives = self.slots.iter().flat_map(|slot| {
             let gives = scene.reflects(&world.surfaces[slot.surface].material);
             std::iter::repeat_n(gives, slot.texels())
         });
         Gather {
-            crew: self.crew,
+            crew: self.crew.clone(),
             gives: gives.collect(),
             scene,
             slots: self.slots,
@@ -83,6 +91,7 @@ impl<'a> Work<'a> {
             switched: lights::switched(world, added),
             sky,
             looks: looks(count),
+            sheet: None,
             #[cfg(test)]
             anew: Default::default(),
         }
@@ -196,8 +205,17 @@ impl Gathered {
 }
 
 impl Bakes for Work<'_> {
+    fn keys(&self) -> Keys {
+        let faces = inputs::faces(self.world, self.before, &self.props, self.slots);
+        (faces, inputs::models(self.world, self.before, faces))
+    }
+
+    fn draft(&self, place: Place) -> Baked {
+        self.coarse(place)
+    }
+
     /// The light of every texel of `slots`, in their order, and of the map's that changed.
-    fn faces(&mut self, (last, seen): (Option<&Faces>, Option<&Looks>)) -> (Faces, Looks) {
+    fn faces(&mut self, (last, seen): (Option<&Faces>, Option<&Looks>)) -> (Faces, Option<Looks>) {
         let mut gather = self.gathers();
         let (world, before, slots) = (self.world, self.before, self.slots);
         let rest = inputs::rest(world, before, gather.sky);
@@ -223,7 +241,7 @@ impl Bakes for Work<'_> {
         let plain = gathered.shown(&light);
         let (old, record) = relight::changed(
             world,
-            (before, self.props),
+            (before, &self.props),
             (&gather, &looks.things, last),
             (&plain, &solved, &mut numbers),
         );
@@ -253,7 +271,7 @@ impl Bakes for Work<'_> {
             handing,
             record,
         };
-        (faces, looks)
+        (faces, Some(looks))
     }
 
     fn models(&mut self, faces: &Faces) -> Models {

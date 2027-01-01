@@ -22,6 +22,10 @@ fn triangle(surface: &Surface, indices: &[u32; 3]) -> [Corner; 3] {
     corners.min([b, c, a]).min([c, a, b])
 }
 
+fn uncolor(triangle: &mut [Corner; 3]) {
+    triangle.iter_mut().for_each(|corner| corner[10] = 0);
+}
+
 /// A change to a decal's neighbours can change the draw of an otherwise identical
 /// triangle. Compare its shared bounds bit for bit, as for positions above.
 #[derive(PartialEq, Eq, Hash)]
@@ -41,9 +45,15 @@ fn draw_key(surface: &Surface, layer: Option<DecalLayer>) -> DrawKey {
     }
 }
 
+/// The number of each triangle of a draw.
+type Counted = HashMap<[Corner; 3], usize>;
+
 /// How many times each triangle appears, by the surface and layer it draws under.
 #[derive(Default)]
-pub(crate) struct Triangles(HashMap<DrawKey, HashMap<[Corner; 3], usize>>);
+pub(crate) struct Triangles {
+    draws: HashMap<DrawKey, Counted>,
+    any_color: bool,
+}
 
 impl Triangles {
     pub(crate) fn of<'a>(surfaces: impl IntoIterator<Item = &'a Surface>) -> Self {
@@ -55,7 +65,7 @@ impl Triangles {
     ) -> Self {
         let mut all = Self::default();
         for (surface, layer) in surfaces {
-            let own = all.0.entry(draw_key(surface, layer)).or_default();
+            let own = all.draws.entry(draw_key(surface, layer)).or_default();
             for t in surface.indices.as_chunks::<3>().0 {
                 *own.entry(triangle(surface, t)).or_default() += 1;
             }
@@ -63,8 +73,26 @@ impl Triangles {
         all
     }
 
+    /// The same, found whatever colour they have. A prop whose light changed too little to draw it
+    /// anew has the colour of an earlier version on the running map.
+    pub(super) fn of_any_color(self) -> Self {
+        let any = |own: Counted| {
+            let mut all = Counted::with_capacity(own.len());
+            for (mut key, n) in own {
+                uncolor(&mut key);
+                *all.entry(key).or_default() += n;
+            }
+            all
+        };
+        let draws = self.draws.into_iter();
+        Self {
+            draws: draws.map(|(key, own)| (key, any(own))).collect(),
+            any_color: true,
+        }
+    }
+
     pub(crate) fn count(&self) -> usize {
-        self.0.values().flat_map(HashMap::values).sum()
+        self.draws.values().flat_map(HashMap::values).sum()
     }
 
     /// Takes the triangles of `surface` out of the set, one for one. Returns the surface with
@@ -79,13 +107,16 @@ impl Triangles {
         layer: Option<DecalLayer>,
     ) -> Option<Surface> {
         let own = self
-            .0
+            .draws
             .get_mut(&draw_key(surface, layer))
             .filter(|own| !own.is_empty())?;
         let mut taken = 0;
         let mut rest = Vec::new();
         for t in surface.indices.as_chunks::<3>().0 {
-            let key = triangle(surface, t);
+            let mut key = triangle(surface, t);
+            if self.any_color {
+                uncolor(&mut key);
+            }
             match own.get_mut(&key) {
                 Some(1) => drop(own.remove(&key)),
                 Some(n) => *n -= 1,
@@ -187,5 +218,20 @@ pub(super) mod tests {
         append(&mut whole, &new);
         assert_eq!(whole.indices.len(), 12);
         assert_eq!(whole.indices[3..6], [3, 4, 5]);
+    }
+
+    /// The running map may show a prop in the light of an earlier version.
+    #[test]
+    fn what_goes_is_found_whatever_its_colour() {
+        let (old, mut live) = (
+            faces("a", None, &[0., 10.]),
+            faces("a", None, &[0., 10., 20.]),
+        );
+        live.vertices.iter_mut().for_each(|v| v.color = [90; 4]);
+        assert!(Triangles::of([&old]).take(&live).is_none());
+        let mut left = Triangles::of([&old]).of_any_color();
+        let rest = left.take(&live).unwrap();
+        assert_eq!((left.count(), rest.indices.len()), (0, 3));
+        assert_eq!(rest.vertices[0].color, [90; 4]);
     }
 }

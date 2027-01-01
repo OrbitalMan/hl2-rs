@@ -2,15 +2,10 @@
 //! known to have, what is kept of an earlier bake, or a new one. It is decided here alone.
 
 use super::crew::Crew;
-use super::inputs;
-use super::keep::{Asked, Baked, Cache};
+use super::keep::{Asked, Baked, Bakes, Cache};
 use super::page::Slot;
-use super::props::Props;
-use super::relight::Before;
 use super::store::Name;
-use super::work::Work;
 use modkit_core::World;
-use modkit_core::world_extension::ModelShapes;
 use std::collections::BTreeMap;
 
 /// The light of a map's files, each by the sum of its name.
@@ -79,12 +74,12 @@ impl<'a> Supply<'a> {
         Self { crew, ..self }
     }
 
-    /// The light of `slots` and of all else the file of this `name` changes.
-    pub(super) fn light(
+    /// The light of `slots` and of all else that `bakes`, of a file of this `name`, changes.
+    pub(super) fn light<B: Bakes>(
         &mut self,
-        (world, models): (&World, &dyn ModelShapes),
-        (before, slots): (&Before, &[Slot]),
+        (world, slots): (&World, &[Slot]),
         name: &Name,
+        bakes: impl FnOnce(Crew) -> B,
     ) -> Baked {
         let (place, file) = (Place::of(world, slots), name.sum());
         let known = self.known.get(&file).filter(|known| known.place == place);
@@ -93,21 +88,19 @@ impl<'a> Supply<'a> {
             if self.cache.dark {
                 return Baked::dark(place);
             }
-            let props = Props::new(world, models);
-            let mut work = Work::new(&self.crew, world, (before, slots), &props);
+            let mut bakes = bakes(self.crew.clone());
             if self.drafted {
-                return work.draft(place);
+                return bakes.draft(place);
             }
-            let faces = inputs::faces(world, before, &props, slots);
-            let keys = (faces, inputs::models(world, before, faces));
+            let keys = bakes.keys();
             let asked = Asked { name, keys, place };
             let kept = self.cache.kept(&asked);
-            let long = kept.faces.is_none() && !self.cache.knows(name);
+            let long = kept.faces.is_none() && (bakes.starts_over() || !self.cache.knows(name));
             if long && self.missing == Missing::Draft {
                 self.drafted = true;
-                return work.draft(place);
+                return bakes.draft(place);
             }
-            self.cache.complete(&asked, kept, &mut work)
+            self.cache.complete(&asked, kept, &mut bakes)
         });
         self.given.insert(file, baked.clone());
         baked

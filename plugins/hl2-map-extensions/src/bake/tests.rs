@@ -4,6 +4,7 @@ mod doors;
 mod finished;
 mod kept;
 mod night;
+mod nothing;
 mod switched;
 
 use super::page::sample;

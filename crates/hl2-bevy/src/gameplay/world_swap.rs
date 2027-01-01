@@ -6,10 +6,10 @@ use crate::assets::DecalLayer;
 use crate::world_swap::{Added, NewFaces, Prepared, append, npc_kind, unchanged};
 use hl2_simulation::physics::Physics;
 use modkit_core::{
-    BrushSet, Lightmap, ModelInstance, Surface, World,
+    BrushSet, Lightmap, ModelInstance, Surface, SurfaceKey, World,
     world_extension::{ModelAmbient, WorldExtension},
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// A swap asked for and what came of the last one.
@@ -145,9 +145,11 @@ impl Gameplay {
             for (i, surface) in cut {
                 world.surfaces[i] = surface;
             }
+            let old = extended.layered.clone();
+            let mut places = Places::of(world, &old);
             for faces in new.added.drain(..) {
                 let layer = faces.layer;
-                let index = add_faces(world, faces, &extended.layered);
+                let index = places.add(world, faces);
                 if let Some(layer) = layer {
                     extended.layered.insert(index, layer);
                     follow.layers.push((index, layer));
@@ -453,30 +455,44 @@ fn gone(prop: &ModelInstance) -> ModelInstance {
     }
 }
 
-/// Puts new faces on the map, on a surface that draws the same way if there is one; returns
-/// its index.
-fn add_faces(world: &mut World, faces: NewFaces, layered: &BTreeMap<usize, DecalLayer>) -> usize {
-    let key = faces.surface.key();
-    let probe = |i: &usize| world.surface_cubemap_probes.get(i).copied();
-    // A layer needs its own draw. An empty slot from an earlier edit can be reused
-    // when it has exactly the same order and shared bounds.
-    let same = (0..world.surfaces.len()).find(|i| {
-        let surface = &world.surfaces[*i];
-        (faces.layer.is_none() || surface.indices.is_empty())
-            && surface.key() == key
-            && layered.get(i).copied() == faces.layer
-            && probe(i) == faces.probe
-    });
-    if let Some(index) = same {
-        append(&mut world.surfaces[index], &faces.surface);
-        return index;
+/// The surfaces of the running map by what they are drawn with.
+struct Places<'a> {
+    by_key: HashMap<SurfaceKey, Vec<usize>>,
+    layered: &'a BTreeMap<usize, DecalLayer>,
+}
+
+impl<'a> Places<'a> {
+    fn of(world: &World, layered: &'a BTreeMap<usize, DecalLayer>) -> Self {
+        let mut by_key = HashMap::<_, Vec<usize>>::new();
+        for (i, surface) in world.surfaces.iter().enumerate() {
+            by_key.entry(surface.key()).or_default().push(i);
+        }
+        Self { by_key, layered }
     }
-    let index = world.surfaces.len();
-    world.surfaces.push(faces.surface);
-    if let Some(probe) = faces.probe {
-        world.surface_cubemap_probes.insert(index, probe);
+
+    /// Puts new faces on the map, on a surface that draws the same way if there is one; returns
+    /// its index.
+    fn add(&mut self, world: &mut World, faces: NewFaces) -> usize {
+        let places = self.by_key.entry(faces.surface.key()).or_default();
+        // A layer needs its own draw. An empty slot from an earlier edit can be reused
+        // when it has exactly the same order and shared bounds.
+        let same = places.iter().copied().find(|i| {
+            (faces.layer.is_none() || world.surfaces[*i].indices.is_empty())
+                && self.layered.get(i).copied() == faces.layer
+                && world.surface_cubemap_probes.get(i).copied() == faces.probe
+        });
+        if let Some(index) = same {
+            append(&mut world.surfaces[index], &faces.surface);
+            return index;
+        }
+        let index = world.surfaces.len();
+        places.push(index);
+        world.surfaces.push(faces.surface);
+        if let Some(probe) = faces.probe {
+            world.surface_cubemap_probes.insert(index, probe);
+        }
+        index
     }
-    index
 }
 
 /// Puts the overlays that change in their places; returns these.

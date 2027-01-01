@@ -6,8 +6,9 @@ use super::inputs::Sum;
 use super::layers::{self, Layer};
 use super::scene::Scene;
 use crate::geometry::{Aabb, Facing};
-use glam::{Vec2, Vec3};
+use glam::{USizeVec2, Vec2, Vec3};
 use modkit_core::{Lightmap, StyledLightmap, Surface, Vertex, World};
+use std::sync::Arc;
 
 /// World units a texel covers, as most of a compiled map.
 const LUXEL: f32 = 16.;
@@ -181,6 +182,41 @@ impl Shelf {
     }
 }
 
+/// Which texel being lit each texel of the map's pages is.
+pub(super) struct Sheet {
+    /// The first of each page among all.
+    firsts: Vec<usize>,
+    texels: Vec<u32>,
+}
+
+impl Sheet {
+    const NONE: u32 = u32::MAX;
+
+    /// `places`: the page and the place there of each texel being lit. Of two in one place the last
+    /// counts, as the last is written there.
+    pub(super) fn new(
+        pages: &[Arc<Lightmap>],
+        places: impl Iterator<Item = (usize, USizeVec2)>,
+    ) -> Self {
+        let (mut firsts, mut count) = (Vec::new(), 0);
+        for page in pages {
+            firsts.push(count);
+            count += usize::from(page.width) * usize::from(page.height);
+        }
+        let mut texels = vec![Self::NONE; count];
+        for (n, (page, at)) in places.enumerate() {
+            texels[firsts[page] + at.y * usize::from(pages[page].width) + at.x] = n as u32;
+        }
+        Self { firsts, texels }
+    }
+
+    /// That of a page and a texel's number there.
+    pub(super) fn texel(&self, at: Option<(usize, usize)>) -> Option<u32> {
+        let (page, n) = at?;
+        Some(self.texels[self.firsts[page] + n]).filter(|n| *n != Self::NONE)
+    }
+}
+
 /// Gives each of `faces` (indices into `surfaces`) a place.
 pub(super) fn lay_out(surfaces: &[Surface], faces: &[usize]) -> (Vec<Slot>, Shelf) {
     let mut shelf = Shelf::default();
@@ -220,6 +256,11 @@ pub(super) fn put(
     }
 }
 
+/// The first texel inside the border that `put` writes at a corner.
+pub(super) fn inside(corner: (usize, usize)) -> (usize, usize) {
+    (corner.0 + 1, corner.1 + 1)
+}
+
 /// Writes light over that of some texels, of a page of any size.
 pub(super) fn set(
     page: &mut Lightmap,
@@ -253,7 +294,7 @@ pub(super) fn write(
         let light = &light[slot.first..][..w * h];
         put(page, slot.corner, slot.luxels, light);
         if !layers.is_empty() {
-            let place = (base + slot.page, slot.corner);
+            let place = (base + slot.page, inside(slot.corner));
             styled.push(layers::styled(layers, place, slot.luxels));
         }
         let surface = &mut surfaces[slot.surface];
@@ -275,7 +316,7 @@ pub(super) fn size(page: &Lightmap) -> Vec2 {
 }
 
 /// Baked light at `uv`, filtered as it is drawn.
-pub(super) fn sample(lightmap: &Lightmap, uv: Vec2) -> Vec3 {
+pub(crate) fn sample(lightmap: &Lightmap, uv: Vec2) -> Vec3 {
     let size = (usize::from(lightmap.width), usize::from(lightmap.height));
     let at = (uv * Vec2::new(size.0 as f32, size.1 as f32) - 0.5).max(Vec2::ZERO);
     let texel = |x: usize, y: usize| {

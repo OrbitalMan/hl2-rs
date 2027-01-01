@@ -2,18 +2,19 @@
 //! shadows fall. The map's own entities say it to the game, so they are what is changed here; no
 //! light is made anew.
 
+use crate::daylight::{Daylight, unblock};
 use crate::fixtures::set;
 use crate::live::Check;
 use glam::Vec3;
-use modkit_core::{Entity, World, lighting::EmitType, parse_vec3};
+use modkit_core::{Entity, World, lighting::EmitType};
 use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
 /// The keys of a map file and of a style.
-pub(crate) const KEYS: [&str; 4] = ["skybox", "sun", "fog", "light"];
-/// Farther from the light in the map than this many degrees, the sun is seen to be elsewhere.
-const APART: f32 = 15.;
+pub(crate) const KEYS: [&str; 5] = ["skybox", "sun", "fog", "light", "sky_light"];
+/// Within this many degrees of the map's own sun a position is that of the map, as `report` rounds.
+const SAME: f32 = 1.;
 /// The flattest shadows of the installed maps, in degrees; flatter ones would leave the ground.
 const LOWEST: f32 = 15.;
 
@@ -52,6 +53,9 @@ pub(crate) struct Outdoors {
     fog: Part<Fog>,
     #[serde(default)]
     light: Option<Light>,
+    /// That of the open sky, where the sun is moved; else it is as `light` has it.
+    #[serde(default)]
+    sky_light: Option<Light>,
 }
 
 /// A thing that a file changes, takes out with `false`, or does not name.
@@ -179,7 +183,7 @@ impl Outdoors {
                 }
             }
         }
-        if let Some(light) = &self.light {
+        for light in self.light.iter().chain(&self.sky_light) {
             within("brightness", light.brightness, 0., 10.)?;
         }
         Ok(())
@@ -211,8 +215,22 @@ impl Outdoors {
         Ok(())
     }
 
-    /// Changes the entities of a map; counts them, and says what is odd about it.
-    pub(crate) fn apply(&self, world: &mut World) -> (usize, Vec<String>) {
+    /// The daylight, where the sun is moved: the light of the map is made anew then.
+    pub(crate) fn daylight(&self, world: &World) -> Option<Daylight> {
+        let way = towards(self.sun.as_ref()?.position?);
+        let suns = suns(world);
+        let scale = |light: &Option<Light>| light.as_ref().map(Light::scale);
+        let sun = scale(&self.light).unwrap_or(Vec3::ONE);
+        (!suns.is_empty() && is_apart(way, &suns)).then(|| Daylight {
+            way: -way,
+            sun,
+            sky: scale(&self.sky_light).unwrap_or(sun),
+        })
+    }
+
+    /// Changes the entities of a map, which had its `suns` there; counts them, and says what is odd
+    /// about it.
+    pub(crate) fn apply(&self, world: &mut World, suns: &[Vec3]) -> (usize, Vec<String>) {
         let (mut edits, mut notes) = (0, Vec::new());
         if let Some(sky) = &self.skybox {
             let key = match is_material(sky) {
@@ -225,7 +243,10 @@ impl Outdoors {
             }
         }
         if let Some(sun) = &self.sun {
-            edits += sun.apply(world, &mut notes);
+            edits += sun.apply(world);
+            if let Some(at) = sun.position.filter(|at| is_apart(towards(*at), suns)) {
+                edits += turn_shadows(world, at, &mut notes);
+            }
         }
         edits += self.fog.apply(world, &mut notes);
         (edits, notes)
@@ -287,32 +308,27 @@ fn position(towards: Vec3) -> Position {
     ]
 }
 
-/// The ways to the suns whose light was compiled into the map.
-fn lights(world: &World) -> impl Iterator<Item = Vec3> {
+/// The ways to the suns that the light of a map comes from.
+pub(crate) fn suns(world: &World) -> Vec<Vec3> {
     let lights = world.lighting.iter().flat_map(|l| &l.lights);
     let suns = lights.filter(|l| l.kind == EmitType::Sky);
-    suns.map(|l| -l.normal.normalize_or_zero())
+    suns.map(|l| -l.normal.normalize_or_zero()).collect()
+}
+
+/// Whether the way to a sun is that of none of these.
+fn is_apart(way: Vec3, suns: &[Vec3]) -> bool {
+    let apart = |sun: &Vec3| sun.angle_between(way).to_degrees() > SAME;
+    suns.iter().all(apart)
 }
 
 impl Sun {
-    fn apply(&self, world: &mut World, notes: &mut Vec<String>) -> usize {
+    fn apply(&self, world: &mut World) -> usize {
         let mut edits = 0;
-        if let Some(at) = self.position {
-            let way = towards(at);
-            let apart = lights(world).map(|light| light.angle_between(way).to_degrees());
-            let apart = apart.fold(f32::INFINITY, f32::min);
-            if apart.is_finite() && apart > APART {
-                notes.push(format!(
-                    "map_ext: the sun is {apart:.0} degrees from where the light in the map comes from, which stays as it is"
-                ));
-            }
-            edits += turn_shadows(world, at, notes);
-        }
         let mut at = self.position;
         if let Part::Set(disc) = &self.disc {
             at = disc.position.or(at);
             if of_class(world, "env_sun").next().is_none() {
-                at = at.or_else(|| lights(world).next().map(position));
+                at = at.or_else(|| suns(world).first().copied().map(position));
                 at = at.or(Some([0., 45.]));
                 let own = [("classname", "env_sun"), ("overlaysize", "-1")];
                 world.entities.push(Entity {
@@ -341,24 +357,12 @@ impl Sun {
     }
 }
 
-/// Has shadows fall away from a sun there. Maps let them fall steeper than their light, so that
-/// they stay on the ground beside what casts them: such a slant is kept, and one that is that of
-/// the light follows the sun. Where the sun is that of the map, so are its shadows.
-fn turn_shadows(world: &mut World, at: Position, notes: &mut Vec<String>) -> usize {
-    let way = towards(at);
-    if lights(world).any(|light| light.angle_between(way) < 1f32.to_radians()) {
-        return 0;
-    }
-    let [yaw, height] = at;
-    let lights: Vec<Position> = lights(world).map(position).collect();
+/// Has shadows fall away from a sun there, as those in the light do.
+fn turn_shadows(world: &mut World, [yaw, height]: Position, notes: &mut Vec<String>) -> usize {
+    let angles = format!("{} {yaw} 0", height.max(LOWEST));
     let mut turned = 0;
     for shadows in of_class(world, "shadow_control") {
-        let slant = shadows.get("angles").and_then(parse_vec3).map(|a| a.x);
-        // Without angles, or with none but zeros, it is one of the engine's own.
-        let slant = slant.filter(|slant| *slant != 0.).unwrap_or(80.);
-        let of_light = lights.iter().any(|light| (light[1] - slant).abs() < 1.);
-        let slant = if of_light { height.max(LOWEST) } else { slant };
-        set(shadows, "angles", &format!("{slant} {yaw} 0"));
+        set(shadows, "angles", &angles);
         turned += 1;
     }
     if turned == 0 {
@@ -540,20 +544,7 @@ impl Light {
                     *face *= scale;
                 }
             }
-            // Non-solid `tools/toolsblocklight` brushes (`CONTENTS_OPAQUE` without `CONTENTS_SOLID`
-            // or `CONTENTS_MOVEABLE`) sit 1 unit in front of recessed stock doors to stop daytime
-            // sunlight during BSP compile; under dimmed night ambient they block moonlight and
-            // added entrance lights from reaching the door's exterior face.
-            const SOLID_OR_MOVEABLE: u32 = 0x1 | 0x4000;
-            let brushes = &lighting.brushes;
-            for leaf in &mut lighting.leaves {
-                leaf.brushes.retain(|&id| {
-                    brushes
-                        .get(id as usize)
-                        .is_none_or(|b| b.contents & SOLID_OR_MOVEABLE != 0)
-                });
-            }
-            lighting.build_index();
+            unblock(lighting);
         }
         let volumes = world.ambient_volumes.iter_mut();
         let samples = volumes.flat_map(|v| v.samples.iter_mut().map(|(_, ambient)| ambient));
@@ -599,7 +590,7 @@ pub(crate) fn report(world: &World, at: Option<Position>) -> Vec<String> {
     if let Some(sky) = sky {
         lines.push(format!("  \"skybox\": {sky:?},"));
     }
-    let light = at.or_else(|| lights(world).next().map(position));
+    let light = at.or_else(|| suns(world).first().copied().map(position));
     let light = light.map(|at| format!("\"position\": {at:?}"));
     let disc = of("env_sun").map(|e| {
         let size = number(e, "size", 16.);
@@ -616,7 +607,7 @@ pub(crate) fn report(world: &World, at: Option<Position>) -> Vec<String> {
                 if outer < 0. { size } else { outer },
             ),
         };
-        let own = |key: &str| e.get(key).and_then(parse_vec3).unwrap_or_default();
+        let own = |key: &str| e.get(key).and_then(modkit_core::parse_vec3).unwrap_or_default();
         let either = |a: f32, b: f32| if a == 0. { b } else { a };
         let yaw = either(number(e, "angle", 0.), own("angles").y);
         let height = 0. - either(number(e, "pitch", 0.), own("angles").x);

@@ -223,9 +223,17 @@ pub(super) struct Kept {
 
 /// Bakes what is not kept.
 pub(super) trait Bakes {
-    /// The faces' light and their looks, after the last bake of the same file and its looks, of
-    /// which some may still hold.
-    fn faces(&mut self, last: (Option<&Faces>, Option<&Looks>)) -> (Faces, Looks);
+    /// What its light is made from.
+    fn keys(&self) -> Keys;
+    /// Whether it takes long although the last bake of the same file is known.
+    fn starts_over(&self) -> bool {
+        false
+    }
+    /// A coarse light that stands in for the finished one. It is never kept.
+    fn draft(&self, place: Place) -> Baked;
+    /// The faces' light and the looks that the next bake may use, after the last bake of the same
+    /// file and its looks, of which some may still hold.
+    fn faces(&mut self, last: (Option<&Faces>, Option<&Looks>)) -> (Faces, Option<Looks>);
     fn models(&mut self, faces: &Faces) -> Models;
 }
 
@@ -332,7 +340,9 @@ impl Cache {
         let faces = faces.unwrap_or_else(|| {
             let last = (self.files.get(file), self.looks.get(file));
             let (faces, looks) = bakes.faces((last.0.as_deref(), last.1.as_deref()));
-            self.looks.put(file, &Arc::new(looks));
+            if let Some(looks) = looks {
+                self.looks.put(file, &Arc::new(looks));
+            }
             Arc::new(faces)
         });
         self.files.put(file, &faces);

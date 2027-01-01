@@ -682,8 +682,10 @@
       "skybox": "sky_day01_09_hdr",
       // The moon (aligned with sky_day01_09_hdr's painted moon on the -x side).
       "sun": { "position": [-3.3, 23.5], "disc": { "material": "sprites/light_glow02_add_noz", "color": [170, 195, 255], "size": 6, "brightness": 0.6, "glare": false } },
-      // Dim and tint the baked daylight to moonlight, keeping switched room lamps bright.
+      // What the sun's and the sky's light are of the day's. All light of the map is made anew from where
+      // the moon stands; lamps keep theirs.
       "light": { "color": [130, 165, 255], "brightness": 0.14 },
+      "sky_light": { "color": [130, 165, 255], "brightness": 0.35 },
       // Match the Citadel's 3D-skybox haze card to the night sky instead of daytime white,
       // and disable the daytime window glow on the high corridor windows.
       "materials": {
@@ -825,97 +827,15 @@
         { "hammerid": 612934, "op": "remove" },
         { "hammerid": 612936, "op": "remove" },
         { "hammerid": 883760, "op": "remove" },
-        // The map's own lamps at night. The style's "light" dims all steady light of the map, its lamps with
-        // the daylight, while their beams and sprites stay as bright: each gets its light back from a lamp of
-        // the style, which is lit after the dimming and shines in full, on walls and models alike.
-        // Outdoor wall lamps (LampFixture01a, teal-white 159 237 215):
-        { "op": "add", "class": "light_spot", "origin": [-2718.1, -3520.5, 134], "angles": [90, 90, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 90", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "22", "_cone": "68", "_exponent": "1.5",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "580" } },
-        { "op": "add", "class": "light_spot", "origin": [-3104.3, -4577.9, 154], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 90", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "22", "_cone": "68", "_exponent": "1.5",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "580" } },
-        { "op": "add", "class": "light_spot", "origin": [-3408.3, -4577.9, 154], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 90", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "22", "_cone": "68", "_exponent": "1.5",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "580" } },
-        { "op": "add", "class": "light_spot", "origin": [-3745.9, -4503.7, 154], "angles": [90, 270, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 90", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "22", "_cone": "68", "_exponent": "1.5",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "580" } },
-        { "op": "add", "class": "light_spot", "origin": [-3902.8, -3618.1, 152], "angles": [90, 180, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 90", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "22", "_cone": "68", "_exponent": "1.5",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "580" } },
-        { "op": "add", "class": "light_spot", "origin": [-5248.0, -4265.9, 112], "angles": [74, 90, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 80", "pattern": "m",
-                    "pitch": "-74", "_inner_cone": "30", "_cone": "75", "_exponent": "1.5",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "560" } },
-        { "op": "add", "class": "light_spot", "origin": [-5536.0, -3824.0, 96], "angles": [26.5, 90, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 60", "pattern": "m",
-                    "pitch": "-26.5", "_inner_cone": "25", "_cone": "55", "_exponent": "1",
-                    "_fifty_percent_distance": "200", "_zero_percent_distance": "480" } },
-        // Combine spotlights (combine_light002a, ice-blue 147 226 240):
-        { "op": "add", "class": "light_spot", "origin": [-3233.0, -2591.0, 210], "angles": [40, 135, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "147 226 240 180", "pattern": "m",
-                    "pitch": "-40", "_inner_cone": "18", "_cone": "45", "_exponent": "1.5",
-                    "_fifty_percent_distance": "380", "_zero_percent_distance": "900" } },
-        { "op": "add", "class": "light_spot", "origin": [-2080.0, -4905.0, 142], "angles": [40, 165, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "147 226 240 180", "pattern": "m",
-                    "pitch": "-40", "_inner_cone": "18", "_cone": "45", "_exponent": "1.5",
-                    "_fifty_percent_distance": "380", "_zero_percent_distance": "900" } },
-        { "op": "add", "class": "light_spot", "origin": [-3603.0, -5281.0, 124], "angles": [40, 120, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "147 226 240 180", "pattern": "m",
-                    "pitch": "-40", "_inner_cone": "18", "_cone": "45", "_exponent": "1.5",
-                    "_fifty_percent_distance": "380", "_zero_percent_distance": "900" } },
-        // Shop alcove warm light (behind shop_cop):
-        { "op": "add", "class": "light_spot", "origin": [-2584.0, -3424.0, 96], "angles": [26.5, 315, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 45", "pattern": "m",
-                    "pitch": "-26.5", "_inner_cone": "25", "_cone": "55", "_exponent": "1",
-                    "_fifty_percent_distance": "180", "_zero_percent_distance": "420" } },
-        // Station lobby overhead warm lamps (plus soft ceiling bounce fill):
-        { "op": "add", "class": "light_spot", "origin": [-3341.2, -2147.5, 232], "angles": [90, 90, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 90", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "35", "_cone": "80", "_exponent": "1",
-                    "_fifty_percent_distance": "260", "_zero_percent_distance": "620" } },
-        { "op": "add", "class": "light", "origin": [-3341.2, -2147.5, 218],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 16", "pattern": "m",
-                    "_fifty_percent_distance": "160", "_zero_percent_distance": "400" } },
-        { "op": "add", "class": "light_spot", "origin": [-3340.8, -1955.0, 232], "angles": [90, 90, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 90", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "35", "_cone": "80", "_exponent": "1",
-                    "_fifty_percent_distance": "260", "_zero_percent_distance": "620" } },
-        { "op": "add", "class": "light", "origin": [-3340.8, -1955.0, 218],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 16", "pattern": "m",
-                    "_fifty_percent_distance": "160", "_zero_percent_distance": "400" } },
-        // Service entrance transition (to d1_trainstation_03):
-        { "op": "add", "class": "light_spot", "origin": [-5328.0, -4464.0, 112], "angles": [90, 180, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 55", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "30", "_cone": "70", "_exponent": "1",
-                    "_fifty_percent_distance": "180", "_zero_percent_distance": "440" } },
-        // Entrance corridor & stairwell (from d1_trainstation_01):
-        { "op": "add", "class": "light_spot", "origin": [-4319.4, -539.7, 156], "angles": [90, 180, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 60", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "30", "_cone": "75", "_exponent": "1",
-                    "_fifty_percent_distance": "200", "_zero_percent_distance": "480" } },
-        { "op": "add", "class": "light_spot", "origin": [-4255.4, -283.7, 28], "angles": [90, 180, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 60", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "30", "_cone": "75", "_exponent": "1",
-                    "_fifty_percent_distance": "200", "_zero_percent_distance": "480" } },
-        { "op": "add", "class": "light_spot", "origin": [-4311.5, -97.9, 78], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "159 237 215 80", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "22", "_cone": "68", "_exponent": "1.5",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "560" } },
-        { "op": "add", "class": "light_spot", "origin": [-4557.5, -119.8, 60], "angles": [45.5, 67.1, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 45", "pattern": "m",
-                    "pitch": "-45.5", "_inner_cone": "30", "_cone": "75", "_exponent": "1",
-                    "_fifty_percent_distance": "180", "_zero_percent_distance": "440" } },
-        { "op": "add", "class": "light_spot", "origin": [-4619.4, 148.3, 192], "angles": [90, 180, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "254 216 146 70", "pattern": "m",
-                    "pitch": "-90", "_inner_cone": "30", "_cone": "75", "_exponent": "1",
-                    "_fifty_percent_distance": "240", "_zero_percent_distance": "560" } },
+        // The map's own lamps burn at night as its compiler lit them, those outdoors with less: they were made
+        // to be seen by day.
+        // Outdoor wall lamps (LampFixture01a, teal-white 159 237 215, 600 by day):
+        { "hammerid": 883518, "keys": { "_light": "159 237 215 60" } },
+        // Combine spotlights (combine_light002a, ice-blue 147 226 240, 3000 by day):
+        { "hammerid": 855983, "keys": { "_light": "147 226 240 900" } },
+        { "hammerid": 868893, "keys": { "_light": "147 226 240 900" } },
+        { "hammerid": 869270, "keys": { "_light": "147 226 240 900" } },
+        // Lamps that this style gives to fixtures of the map that shine by no light of their own:
         // Trainstation hall wall-mounted lanterns (light_128wallMounted001a at y = -2496, -2048, -1598):
         // Wide 290-degree cone (_cone 145) illuminates walls, boards, and floor while keeping the ceiling dark.
         { "op": "add", "class": "light_spot", "origin": [-4003, -2496, 228], "angles": [90, 0, 0],

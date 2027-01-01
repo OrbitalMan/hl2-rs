@@ -45,7 +45,8 @@ fn owned_slopes_bake_as_compiled() {
         let props = Props::new(&world, &vfs);
         let (lights, sky) = lights::all(&world, world.entities.len());
         let gather = Gather {
-            crew: &Default::default(),
+            crew: Default::default(),
+            sheet: None,
             gives: Vec::new(),
             anew: Default::default(),
             scene: Scene::new(&world, (&Shape::of(&world), &props), &[]),

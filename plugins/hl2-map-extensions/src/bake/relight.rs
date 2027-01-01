@@ -47,6 +47,8 @@ pub(crate) struct Before {
     pub(super) standing: std::ops::Range<usize>,
     /// The file is a style: what was there gets the light of its lamps.
     pub(super) style: bool,
+    /// How much dimmer than the map's the light it changes is: what shows on it is fainter.
+    pub(crate) dim: Vec3,
 }
 
 impl Before {
@@ -57,6 +59,7 @@ impl Before {
         let count = (world.surfaces.len(), world.entities.len());
         let volumes = world.ambient_volumes.len();
         let surfaces = world.surfaces.clone();
+        let dim = world.light_tint.map_or(Vec3::ONE, Vec3::from_array);
         match relights {
             true => Self {
                 brushes: world.brushes.clone(),
@@ -67,12 +70,14 @@ impl Before {
                 volumes,
                 standing: 0..0,
                 style: false,
+                dim,
             },
             false => Self {
                 surfaces,
                 removed,
                 count,
                 volumes,
+                dim,
                 ..Self::default()
             },
         }
@@ -199,9 +204,7 @@ impl Patch {
             self.texels,
             &self.light.0,
         );
-        // Its corner is that of the border around its texels.
-        let corner = (self.from.0 - 1, self.from.1 - 1);
-        if let Some(styled) = self.styled((self.page, corner)) {
+        if let Some(styled) = self.styled((self.page, self.from)) {
             let apart = |a: usize, w: usize, b: usize, x: usize| a + w <= b || b + x <= a;
             world.lightmap_styles.retain(|s| {
                 s.page != self.page
@@ -212,7 +215,7 @@ impl Patch {
         }
     }
 
-    /// The record of its switched light at a page and a corner.
+    /// The record of its switched light on a page, with its first texel at a place.
     pub(super) fn styled(&self, place: (usize, (usize, usize))) -> Option<StyledLightmap> {
         let some = !self.layers.is_empty();
         some.then(|| layers::styled(&self.layers, place, self.texels))
@@ -507,12 +510,17 @@ fn hills(world: &World) -> Hills {
     vertices.map(|v| (place(v), normal(v))).collect()
 }
 
-/// The map's lit faces.
+/// The map's lit faces but those of its 3D skybox.
 fn faces(world: &World) -> Vec<Face> {
+    faces_of(world, |surface| !surface.background)
+}
+
+/// The lit faces of the surfaces that `count`.
+fn faces_of(world: &World, count: impl Fn(&Surface) -> bool) -> Vec<Face> {
     let hills = hills(world);
     let mut faces = Vec::new();
     for (n, surface) in world.surfaces.iter().enumerate() {
-        let lit = surface.lightmap.is_some() && !surface.background;
+        let lit = surface.lightmap.is_some() && count(surface);
         if !lit || surface.vertices.first().is_none_or(|v| v.skin.is_some()) {
             continue;
         }
@@ -760,8 +768,10 @@ impl Relight<'_> {
 
 mod anew;
 mod lamps;
+mod scratch;
 mod switch;
 pub(super) use anew::changed;
 pub(super) use lamps::lamps;
+pub(crate) use scratch::from_nothing;
 #[cfg(test)]
 mod tests;

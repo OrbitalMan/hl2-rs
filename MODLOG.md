@@ -1,5 +1,36 @@
 # MODLOG
 
+## 2027-01-01 - The night of the station is lit by its moon
+
+- Agent/model: Claude Code, `claude-opus-5-6`; one reviewer of the diff (subagent, model not recorded).
+- Changed:
+  - `daylight.rs`, `bake/relight/scratch.rs` (new): a style with its sun elsewhere than the map's has all steady light made from
+    nothing from there: faces, the 3D skybox's too, and the samples that light characters and props. Panes of the day go
+    out by rule (replaced material, removed entity), lamps of the map follow their entity. `sky_light` (new key) scales
+    the sky. Kept on disk under names and keys of its own; the draft is of the same night.
+  - `sun.position` places disc, baked light and moving shadows; `disc.position` stays as an optional key for the disc alone.
+  - The station's night: moon at 23.5 degrees for everything, 21 stand-in lamps gone, four teal street spots turned
+    down, a faint sky light.
+  - Fixed: a lamp's `_distance` cut its light off on faces; the compiler does that for models only (the dark lobby).
+  - Fixed in the host: a sky face whose first three corners lie in a line let no sun through to models. On the station a
+    place in 23 that the sun reaches by day was dark for characters and props, with or without an extension.
+  - Host: an unnamed `light` of the map may change in a swap; static props are drawn anew where their light visibly
+    differs, and found again by later swaps if they were not; new faces are found by a hash.
+- Why: owner request, row E of "Found at night" and task 17: at night the shadows were still those of the daytime sun.
+- Tested how (Apple M1 Pro, macOS): unit tests, 23 faults put back one by one and each seen to fail; the installed station under
+  its own sun from nothing against the compiled light; the default's whole world equal by checksum. In a hidden game: seven
+  views, the lobby, a citizen and crates in moonlight and shade, a citizen who walks and a crate carried out of the
+  moonlight, a post added by hand beside both, a lamp and a door switched while the light was made, night, default and night.
+  The review of the diff found these faults, all fixed with a test: night to default loaded the map again, the night's
+  light was removed from disk when a file without the style came first and made again after a first edit, props kept the light of a moved sun, switched
+  lamps could go dark on models alone, and models got light past a lamp's `_distance`.
+- Result: no shadow of the old sun is left at the views. The baked shadow of the post, the moving one of the citizen and that of a pillar
+  run the same way. Numbers: docs/performance.md.
+- Still broken or not tested: the night loads in 2.9 s (2.2 before) and is finished after 27.3 s (24 before); the frame
+  it comes in with takes 96 to 101 ms (92 before). Swings and plaza are darker than they were, as the station shades them. Maps with
+  baked vertex light, other maps, other styles, Windows and Linux are not tested.
+- Next: edits that show at once, and what the player sees finished first.
+
 ## 2027-01-01 - A map load no longer waits for the light of its extension
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

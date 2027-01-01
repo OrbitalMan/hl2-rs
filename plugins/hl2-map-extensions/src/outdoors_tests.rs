@@ -103,7 +103,7 @@ fn each_key_changes_what_the_map_says_and_nothing_else() {
     let disc = json!({ "material": "sprites/moon", "color": [1, 2, 3], "size": 4,
         "brightness": 0.5, "glare": { "size": 9, "color": [4, 5, 6] } });
     let sun = json!({ "sun": { "position": [90, 60], "disc": disc } });
-    let (world, notes) = made(installed(), sun, DEFAULT);
+    let (world, _) = made(installed(), sun, DEFAULT);
     let of = |key: &str| get(&world, "env_sun", key);
     assert_eq!(
         [of("angles"), of("pitch"), of("angle")],
@@ -117,12 +117,6 @@ fn each_key_changes_what_the_map_says_and_nothing_else() {
         [of("overlaysize"), of("overlaycolor"), of("HDRColorScale")],
         ["9", "4 5 6", "0.5"]
     );
-    assert!(
-        notes
-            .iter()
-            .any(|n| n.contains("degrees from where the light")),
-        "{notes:?}"
-    );
     let shadows = world
         .entities
         .iter()
@@ -130,8 +124,8 @@ fn each_key_changes_what_the_map_says_and_nothing_else() {
     let shadows: Vec<_> = shadows.map(|e| e.get("angles").unwrap()).collect();
     assert_eq!(
         shadows,
-        ["80 90 0", "60 90 0"],
-        "a slant of the map's own stays"
+        ["60 90 0", "60 90 0"],
+        "they fall as those in the light do"
     );
 
     let fog = json!({ "fog": { "color": [9, 8, 7], "end": 900, "density": 0.5,
@@ -287,7 +281,7 @@ fn shadows_follow_the_sun_but_never_leave_the_ground() {
         "80 30 0",
         "the map's own choice"
     );
-    assert_eq!(angles([10., 35.], "80 30 0"), "80 10 0");
+    assert_eq!(angles([10., 35.], "80 30 0"), "35 10 0");
     assert_eq!(angles([10., -20.], "35 165 0"), "15 10 0");
     let mut none = installed();
     none.entities.retain(|e| e.class() != "shadow_control");
@@ -321,9 +315,19 @@ fn what_the_map_has_is_printed_as_keys_that_change_nothing() {
     let keys: Value = crate::json::parse(&keys).unwrap_or_else(|e| panic!("{e}: {keys}"));
     assert_eq!(keys["sun"]["position"], json!([165., 35.]));
     assert_eq!(keys["fog"]["sky"]["color2"], json!([4, 5, 6]));
+    assert_eq!(keys["sun"]["disc"]["position"], json!([165., 25.]));
     let before = map.clone();
-    let (world, notes) = made(map, keys, DEFAULT);
-    assert!(!notes.iter().any(|n| n.contains("degrees")), "{notes:?}");
+    let day = |keys: &Value| {
+        let library = library(keys.clone(), DEFAULT).unwrap();
+        library.outdoors("hl2", "m").daylight(&before)
+    };
+    assert_eq!(day(&keys), None, "the compiled light stays");
+    assert!(day(&json!({ "sun": { "position": [165, 25] } })).is_some());
+    let disc = json!({ "sun": { "disc": { "position": [10, 60] } } });
+    assert_eq!(day(&disc), None, "the disc alone moves no light");
+    let (world, _) = made(map, keys, DEFAULT);
+    let light = |w: &World| w.lighting.as_ref().unwrap().lights[0].normal;
+    assert_eq!(light(&world), light(&before));
     assert_eq!(crate::outdoors::report(&world, None), lines);
     let fog = |w: &World| {
         fogs(w)

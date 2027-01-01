@@ -17,7 +17,7 @@ use modkit_core::{Brush, Entity, StyleSamples, StyledLightmap, Surface, World, l
 use std::hash::{Hash, Hasher};
 
 /// The version of the bake. Light of another one is baked again.
-pub(super) const VERSION: u32 = 3;
+pub(super) const VERSION: u32 = 4;
 
 /// A sum over words that is the same on every computer and with every compiler.
 #[derive(Clone)]
@@ -187,6 +187,7 @@ pub(super) fn faces(world: &World, before: &Before, props: &Props, slots: &[Slot
         (&world.removed_static_props, &before.removed).hash(sum);
         entities(world, before, sum);
         (&before.standing, before.style, before.count.0).hash(sum);
+        sum.place(before.dim);
     })
 }
 
@@ -204,6 +205,7 @@ pub(super) fn rest(world: &World, before: &Before, sky: Vec3) -> u64 {
         let far = world.surfaces.iter().filter(|s| s.background);
         far.for_each(|surface| sum.surface(surface));
         before.style.hash(sum);
+        sum.place(before.dim);
         if before.style {
             samples(world, sum);
         }

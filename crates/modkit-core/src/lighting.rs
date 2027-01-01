@@ -736,12 +736,13 @@ fn shader_light(light: &WorldLight) -> Option<ShaderLight> {
     })
 }
 fn point_on_face(polygon: &[Vec3], point: Vec3) -> bool {
-    if polygon.len() < 3 {
+    let Some(&first) = polygon.first() else {
         return false;
-    }
-    let normal = (polygon[1] - polygon[0])
-        .cross(polygon[2] - polygon[0])
-        .normalize_or_zero();
+    };
+    // Of all corners: the compiler adds some along the edges, so the first three may be in a line.
+    let corners = polygon.windows(2);
+    let normal: Vec3 = corners.map(|c| (c[0] - first).cross(c[1] - first)).sum();
+    let normal = normal.normalize_or_zero();
     if normal == Vec3::ZERO || normal.dot(point - polygon[0]).abs() > 2. {
         return false;
     }
@@ -970,6 +971,10 @@ mod tests {
             Vec3::new(0., -5., 5.),
         ]);
         assert!((data.sky_distance(eye, -Vec3::X).unwrap() - 80.).abs() < 0.01);
+        assert!(!data.sees_sky(eye + Vec3::Y * 20., -Vec3::X));
+        // A corner the compiler added on the first edge.
+        data.leaves[0].sky_faces[0].insert(1, Vec3::new(0., 0., -5.));
+        assert!(data.sees_sky(eye, -Vec3::X));
         assert!(!data.sees_sky(eye + Vec3::Y * 20., -Vec3::X));
     }
 

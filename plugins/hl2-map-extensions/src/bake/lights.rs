@@ -93,7 +93,8 @@ pub(super) struct Light {
     /// The way it shines.
     normal: Vec3,
     color: Vec3,
-    /// It ends here; 0: nowhere.
+    /// Models get none of it farther away; 0: they always do. Faces are lit past it, as the map's
+    /// compiler lights them (Source SDK `utils/vrad/lightmap.cpp`).
     radius: f32,
     /// An extension's: the map's own light has none of it.
     pub(super) added: bool,
@@ -193,12 +194,7 @@ impl Light {
         if !circuits::is_light(entity) {
             return None;
         }
-        let mut light = entity
-            .get("_light")?
-            .split_whitespace()
-            .map(str::parse::<f32>);
-        let mut next = || light.next()?.ok();
-        let (color, strength) = ([next()?, next()?, next()?], next()?);
+        let color = strength(entity.get("_light")?)?;
         let half = number("_fifty_percent_distance").filter(|&d| d > 0.)?;
         let none = number("_zero_percent_distance").unwrap_or(0.);
         let falloff = Falloff::between(half, none);
@@ -210,7 +206,7 @@ impl Light {
             shape,
             origin: entity.origin(),
             normal,
-            color: Vec3::from(color.map(|c| (c / 255.).powf(2.2))) * strength / 255.,
+            color,
             radius: 0.,
             added: true,
             style: circuits::style(entity).unwrap_or(0),
@@ -265,11 +261,15 @@ impl Light {
         let distance = near.distance(self.origin);
         let strength = match &self.shape {
             Shape::Sun { .. } => 1.,
-            _ if self.radius > 0. && distance > self.radius => 0.,
             Shape::Area => 1. / (distance * distance).max(1.),
             Shape::Point(falloff) | Shape::Spot { falloff, .. } => falloff.at(distance),
         };
         self.color.max_element() * strength
+    }
+
+    /// Whether a model there is near enough for it.
+    pub(super) fn lights_model(&self, p: Vec3) -> bool {
+        self.radius <= 0. || self.origin.distance(p) <= self.radius
     }
 
     /// Whether any point there may get light of it with nothing in the way.
@@ -324,9 +324,6 @@ impl Light {
         }
         let way = self.origin - p;
         let distance = way.length();
-        if self.radius > 0. && distance > self.radius {
-            return None;
-        }
         let toward = way / distance.max(1e-3);
         let facing = -toward.dot(self.normal);
         let strength = match &self.shape {
@@ -352,6 +349,14 @@ impl Light {
             source: Some(self.origin),
         })
     }
+}
+
+/// What a `_light` comes to: a colour and how strong it is.
+pub(crate) fn strength(light: &str) -> Option<Vec3> {
+    let mut light = light.split_whitespace().map(str::parse::<f32>);
+    let mut next = || light.next()?.ok();
+    let (color, strength) = ([next()?, next()?, next()?], next()?);
+    Some(Vec3::from(color.map(|c| (c / 255.).powf(2.2))) * strength / 255.)
 }
 
 /// What a spot gives off its middle, by the cosine of the way: its edge, and up to half a turn

@@ -1,5 +1,36 @@
 # Performance measurements - 2026-10-05
 
+## The night's light from nothing (2027-01-01)
+
+Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load
+average 6 to 25. `d1_trainstation_02` in style `night`, whose moon stands elsewhere than the map's sun, so that the light of the
+whole map is made. "Before" are the numbers of the section below, where the night was the dimmed day.
+
+| Night | Before | Now |
+|---|---:|---:|
+| Load with no light kept | 2.24, 2.23 s | 2.84, 2.87 s |
+| Load with the light kept | 0.88, 0.82 s | 0.77, 0.82 s |
+| Finished light after the load, six cores | 24 s | 27.3, 27.3 s |
+| Its step beside the game, in it | 0.51 s, 44 ms | 0.37 s, 33 and 36 ms |
+| Longest frame, the one it comes in with | 92 ms | 101, 96 ms |
+| Median frame while it is made | 5.5 ms | 5.5 ms |
+| Memory with the finished light | 3.45 GB | 3.3 to 4.1 GB |
+
+The peak is 3.9 to 4.1 GB for the night alone and 4.9 to 5.0 GB when the default is baked after it in the same game (4.3 GB in the trial).
+On disk the night has 16.1 MB for the map, 27.7 MB for the map's files under its moon and 16.2 MB for what the style adds.
+
+The bake alone, all ten cores, in the plugin's tests (`owned_station_night_times`): draft 2.2 s, finished 15.4 s. The trial took 38 s
+for the map's faces alone. What made it faster: 128 looks instead of 256, shared by 2 x 2 texels (22.6 to 15.2 s; medians against the
+compiled light unchanged), and in the draft 16 looks by 4 x 4 texels and no lamp too faint to see (3.5 to 2.0 s).
+
+Waste found in the arrival and removed: new faces were looked up among all faces of the map (25 ms, now hashed), and every static
+prop was drawn anew. Now only those whose light differs visibly from the draft's are, 29 of 299; with 104 the frame took 135 to 141 ms.
+
+From night to default and back with both kept: 1.4 and 0.9 s, of which the game stands still for 123 ms each time.
+
+The map under its own sun from nothing against the compiled light, medians: lobby 1.01 to 1.02, hall 0.91 to 0.92, plaza 1.02, streets
+1.01 to 1.02, light samples 1.03. Not tested: fewer cores, a visible window, Windows, Linux.
+
 ## Map loads that do not wait for their light (2027-01-01)
 
 Apple M1 Pro (10 cores), macOS, packaged build, a hidden muted game at 960x540 with a light folder of its own, load

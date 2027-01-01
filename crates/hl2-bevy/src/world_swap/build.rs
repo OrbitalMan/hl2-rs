@@ -1,8 +1,8 @@
 //! The worker's part of a swap: the map as an extension left it and as it would leave it now,
 //! both built by the load's own steps, and the difference between them.
 use super::entities::{
-    Added, Lineup, NpcKind, complete_own, dress_citizens, line_up, live_goal_class, live_own,
-    load_decal, refused,
+    Added, Lineup, NpcKind, baked_lamp, complete_own, dress_citizens, line_up, live_goal_class,
+    live_own, load_decal, refused,
 };
 use super::outdoors::{self, Outdoors};
 use super::pages::{ChangedPages, Pages, changed_pages, number_pages};
@@ -115,11 +115,38 @@ pub(crate) struct Prepared {
     pub(super) kept: Option<Arc<Kept>>,
 }
 
-/// The static props whose look differs, by their places.
+/// Whether the light of a place differs so much that one sees it: by a tenth, and more than shows
+/// in the dark. The coarse light that stands in for a finished one often does not, and each prop
+/// that is drawn anew holds up the game.
+fn seen_apart(a: &[glam::Vec3; 6], b: &[glam::Vec3; 6]) -> bool {
+    std::iter::zip(a, b).any(|(a, b)| {
+        let most = a.max(*b).max_element();
+        (*a - *b).abs().max_element() > 0.1 * most + 0.004
+    })
+}
+
+/// The static props whose look or light differs, by their places.
 fn relooked(old: &World, new: &World) -> BTreeSet<usize> {
-    let re_lit = old.light_tint != new.light_tint;
+    let same_lights = match (&old.lighting, &new.lighting) {
+        (Some(a), Some(b)) => a.lights == b.lights,
+        (a, b) => a.is_none() == b.is_none(),
+    };
+    // Without a tint their light is as compiled, and not that of the lights and samples.
+    let by_record = new.light_tint.is_some();
+    let all = old.light_tint != new.light_tint || by_record && !same_lights;
+    let samples = |world: &World, at| {
+        let lighting = world.lighting.as_deref()?;
+        let at = lighting.open_sample(at);
+        Some(lighting.leaf_ambient(lighting.leaf_at(at)?, at))
+    };
+    let apart = |at| match (samples(old, at), samples(new, at)) {
+        (Some(a), Some(b)) => seen_apart(&a, &b),
+        (a, b) => a != b,
+    };
+    let re_lit = |at| all || by_record && apart(at);
     let props = std::iter::zip(&old.model_instances, &new.model_instances).enumerate();
-    let differ = props.filter(|(_, (a, b))| (re_lit && a.entity.is_none()) || a.look != b.look);
+    let differ =
+        props.filter(|(_, (a, b))| a.look != b.look || a.entity.is_none() && re_lit(a.origin));
     differ.map(|(i, _)| i).collect()
 }
 
@@ -157,10 +184,10 @@ fn check_base(old: &World, new: &World) -> Result<OwnChanges> {
         bail!("water brushes change");
     }
     let entities = old.entities.iter().zip(&new.entities);
-    // A load decal that changes, goes or comes back is all in the faces.
-    let gone = |e: &Entity| load_decal(e) || e.class() == "info_null";
-    let faces_only =
-        |a: &Entity, b: &Entity| (load_decal(a) || load_decal(b)) && gone(a) && gone(b);
+    // A load decal or a lamp that changes, goes or comes back is all in the faces and their light.
+    let baked = |e: &Entity| load_decal(e) || baked_lamp(e);
+    let gone = |e: &Entity| baked(e) || e.class() == "info_null";
+    let faces_only = |a: &Entity, b: &Entity| (baked(a) || baked(b)) && gone(a) && gone(b);
     let changed = entities
         .enumerate()
         .filter(|(_, (a, b))| a.properties != b.properties && !faces_only(a, b));
@@ -540,7 +567,7 @@ fn new_faces(old: &Version, new: &mut Version) -> (Triangles, Vec<NewFaces>) {
             added.push(faces);
         }
     }
-    (left, added)
+    (left.of_any_color(), added)
 }
 
 /// What makes the `live` overlays those of the `new` version, which may list them otherwise.
@@ -863,6 +890,8 @@ mod tests {
         assert!(moves(&[("classname", "infodecal")]));
         assert!(!moves(&[("classname", "infodecal"), ("targetname", "a")]));
         assert!(!moves(&[("classname", "info_target")]));
+        assert!(moves(&[("classname", "light_spot")]));
+        assert!(!moves(&[("classname", "light"), ("targetname", "a")]));
     }
 
     #[test]
@@ -879,5 +908,58 @@ mod tests {
         let old = world(["", "?glow=1", "?gloss=1"]);
         let new = world(["", "?glow=1", ""]);
         assert_eq!(relooked(&old, &new), [2].into());
+    }
+
+    #[test]
+    fn a_static_prop_is_drawn_anew_when_the_samples_that_light_it_differ() {
+        use modkit_core::lighting::{AmbientSample, LightLeaf, LightingData};
+        let world = |light: f32, tint: Option<[f32; 3]>| World {
+            model_instances: vec![ModelInstance::default()],
+            light_tint: tint,
+            lighting: Some(Arc::new(LightingData {
+                root: -1,
+                leaves: vec![LightLeaf {
+                    contents: 0,
+                    flags: 0,
+                    mins: glam::Vec3::NEG_ONE,
+                    maxs: glam::Vec3::ONE,
+                    ambient_count: 1,
+                    ambient_first: 0,
+                    sky_faces: Vec::new(),
+                    brushes: Vec::new(),
+                }],
+                ambient: vec![AmbientSample {
+                    cube: [glam::Vec3::splat(light); 6],
+                    position: [128; 3],
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let night = Some([0.1; 3]);
+        let moved = |mut world: World| {
+            let lighting = Arc::make_mut(world.lighting.as_mut().unwrap());
+            lighting.lights.push(modkit_core::lighting::WorldLight {
+                origin: glam::Vec3::ZERO,
+                intensity: glam::Vec3::ONE,
+                normal: glam::Vec3::NEG_Z,
+                kind: modkit_core::lighting::EmitType::Sky,
+                style: 0,
+                stopdot: 0.,
+                stopdot2: 0.,
+                exponent: 0.,
+                radius: 0.,
+                attenuation: [0.; 3],
+                flags: 0,
+            });
+            world
+        };
+        let count = |old: &World, new: &World| relooked(old, new).len();
+        assert_eq!(count(&world(1., night), &world(2., night)), 1);
+        assert_eq!(count(&world(1., night), &world(1.05, night)), 0);
+        assert_eq!(count(&world(1., None), &world(2., None)), 0);
+        assert_eq!(count(&world(1., None), &world(1., night)), 1);
+        assert_eq!(count(&world(1., night), &moved(world(1., night))), 1);
+        assert_eq!(count(&world(1., None), &moved(world(1., None))), 0);
     }
 }

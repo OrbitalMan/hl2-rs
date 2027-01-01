@@ -3,6 +3,7 @@
 
 mod things;
 
+use super::Ray;
 use super::cull::Shaft;
 use super::doors::{Doors, Numbers, Open};
 use super::inputs::Sum;
@@ -15,6 +16,7 @@ use hl2_map_edit::{baked, sky};
 use modkit_core::{Brush, Entity, StyledLightmap, Surface, World, look};
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hasher;
+use std::ops::Range;
 
 /// Solid, opaque and moveable contents stop light (Source SDK `public/bspflags.h`, MASK_OPAQUE).
 const OPAQUE: u32 = 0x4081;
@@ -117,6 +119,8 @@ pub(super) struct Face {
     /// It stops light by itself, as terrain has no brush, and no more than that: the same face
     /// is there to hand light on.
     blocks: bool,
+    /// It is of a brush entity, such as a window pane before the sky, which it does not keep out.
+    stands: bool,
 }
 
 impl Face {
@@ -198,6 +202,10 @@ pub(super) struct Shape<'a> {
     pub(super) gone: &'a BTreeSet<usize>,
     /// Doors can open; else they are walls.
     pub(super) doors: bool,
+    /// Which of its faces are of brush entities.
+    pub(super) standing: Range<usize>,
+    /// The faces of the 3D skybox count too.
+    pub(super) skybox: bool,
 }
 
 impl<'a> Shape<'a> {
@@ -209,6 +217,8 @@ impl<'a> Shape<'a> {
             entities: &world.entities,
             gone: &world.removed_static_props,
             doors: true,
+            standing: 0..0,
+            skybox: false,
         }
     }
 }
@@ -274,10 +284,18 @@ impl<'a> Scene<'a> {
                 }
             }
         }
-        for surface in shape.surfaces {
-            scene.add(surface, None, false);
+        let counts = |s: &&Surface| shape.skybox || !s.background;
+        for (i, surface) in shape.surfaces.iter().enumerate() {
+            let first = scene.faces.len();
+            if counts(&surface) {
+                scene.add(surface, None, false);
+            }
+            let stands = shape.standing.contains(&i);
+            scene.faces[first..]
+                .iter_mut()
+                .for_each(|f| f.stands = stands);
         }
-        for surface in &world.terrain {
+        for surface in world.terrain.iter().filter(counts) {
             scene.add(surface, None, true);
         }
         for &(slot, surface) in new {
@@ -293,7 +311,7 @@ impl<'a> Scene<'a> {
     }
 
     fn add(&mut self, surface: &Surface, slot: Option<usize>, blocks: bool) {
-        if surface.background || slot.is_none() && surface.lightmap.is_none() && !blocks {
+        if slot.is_none() && surface.lightmap.is_none() && !blocks {
             return;
         }
         let reflects = self.reflects(&surface.material);
@@ -337,6 +355,7 @@ impl<'a> Scene<'a> {
                 shines: lamp.or(shines),
                 door,
                 blocks,
+                stands: false,
             });
         }
     }
@@ -397,7 +416,8 @@ impl<'a> Scene<'a> {
         }
         // A room may have its wall or ceiling on a brush of the sky shell: the face there is
         // what a ray meets, not the sky.
-        found.map(|(t, sky)| (t, sky && self.met(ray, t, open).is_none(), shut))
+        let wall = |t| self.met_of(ray, (t, open), |face| !face.stands).is_some();
+        found.map(|(t, sky)| (t, sky && !wall(t), shut))
     }
 
     /// How far a ray gets with every door open.
@@ -445,13 +465,23 @@ impl<'a> Scene<'a> {
 
     /// The face a ray meets on the side that stops it at `t`, and where. Of two in one place the
     /// first of the world: which the tree comes to first is up to all else in it.
-    fn met(&self, (from, along): (Vec3, Vec3), t: f32, open: Open) -> Option<(&Face, Vec3)> {
+    fn met(&self, ray: Ray, t: f32, open: Open) -> Option<(&Face, Vec3)> {
+        self.met_of(ray, (t, open), |_| true)
+    }
+
+    /// The same of the faces that `count`.
+    fn met_of(
+        &self,
+        (from, along): Ray,
+        (t, open): (f32, Open),
+        count: impl Fn(&Face) -> bool,
+    ) -> Option<(&Face, Vec3)> {
         let from = from + along * (t - SKIN);
         let mut found: Option<(f32, usize)> = None;
         self.face_tree.ray((from, along), 2. * SKIN, |i, limit| {
             let face = &self.faces[i];
             let gone = face.door.is_some_and(|door| open.has(door));
-            let faces_us = !gone && !face.blocks && face.normal.dot(along) < 0.;
+            let faces_us = !gone && count(face) && !face.blocks && face.normal.dot(along) < 0.;
             let ours = |x: &f32| faces_us && (0. ..2. * SKIN).contains(x);
             let hit = face.hit(from, along).filter(ours).map(|x| (x, i));
             match hit.filter(|hit| found.is_none_or(|found| *hit < found)) {
@@ -643,6 +673,18 @@ impl<'a> Scene<'a> {
             Some((*open, Vec3::from(light[texel]) * takes))
         });
         layers.collect()
+    }
+
+    /// The page a face is lit from and the texel there nearest to a point of it.
+    pub(super) fn texel(&self, face: &Face, p: Vec3) -> Option<(usize, usize)> {
+        let Glow::Map { page, uv } = face.glow else {
+            return None;
+        };
+        let lightmap = self.world.lightmaps.get(page)?;
+        let size = super::page::size(lightmap);
+        let at = (face.light_uv(uv, p) * size).clamp(Vec2::ZERO, size - 1.);
+        let at = at.as_usizevec2();
+        Some((page, at.y * usize::from(lightmap.width) + at.x))
     }
 
     /// The map's own baked light where a look met one of its faces.

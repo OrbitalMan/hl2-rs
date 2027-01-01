@@ -467,3 +467,39 @@ fn light_that_cannot_be_kept_is_baked_all_the_same() {
     drop(own);
     assert!(!missing.exists());
 }
+
+/// What the brush commands write comes first among the files of a map, and has no style.
+#[test]
+fn the_light_of_a_style_with_its_own_sun_stays_whichever_file_has_the_style() {
+    let (folder, ground) = (Folder::new("moved"), compiled(2.));
+    let box_at = |x: i32| {
+        format!(
+            r#"[{{ "op": "add", "min": [{x}, -8, 0], "max": [{}, 8, 16], "material": "a/box" }}]"#,
+            x + 16
+        )
+    };
+    let edits = format!(
+        r#"{{ "game": "hl2", "map": "m", "name": "edits", "brushes": {} }}"#,
+        box_at(-64)
+    );
+    let style = format!(
+        r#"{{ "game": "hl2", "map": "m", "brushes": {}, "styles": [{{ "style": "n", "sun": {{ "position": [180, 45] }} }}] }}"#,
+        box_at(40)
+    );
+    let night = |maps: &[&str]| {
+        let mut library = crate::Library::parse(crate::DESCRIPTORS, maps).unwrap();
+        library.sources.folder = Some(("maps".into(), true));
+        library.using("n").unwrap()
+    };
+    let first = extensions(Some(&folder));
+    assert_eq!(built(&first, night(&[&style]), &ground).1[0], 2);
+    drop(first);
+    let both = [edits.as_str(), style.as_str()];
+    let edited = extensions(Some(&folder));
+    let made = built(&edited, night(&both), &ground).1[0];
+    assert_eq!(made, 1, "that of the edits, and not the map again");
+    drop(edited);
+    assert_eq!(folder.files().len(), 3, "the map's and each file's");
+    let again = extensions(Some(&folder));
+    assert_eq!(built(&again, night(&both), &ground).1, [0, 0]);
+}

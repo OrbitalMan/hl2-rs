@@ -377,7 +377,7 @@ impl Materials {
 
     /// What is shown in place of a material, which keeps the look it had where the new one has
     /// none of its own.
-    fn of(&self, name: &str) -> Option<String> {
+    pub(crate) fn of(&self, name: &str) -> Option<String> {
         let base = look::base(name).to_ascii_lowercase();
         let to = self.shown.get(&base);
         let to = to.or_else(|| self.shown.get(plain(&base, &self.map)))?;

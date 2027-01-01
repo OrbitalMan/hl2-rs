@@ -17,11 +17,11 @@ const LOOKS: usize = 32;
 
 impl Work<'_> {
     /// The coarse light of all that `Bakes` makes the finished one of. It is never kept.
-    pub(super) fn draft(&self, place: Place) -> Baked {
+    pub(super) fn coarse(&self, place: Place) -> Baked {
         let (world, before) = (self.world, self.before);
         let shape = Shape {
             doors: false,
-            ..Shape::of(world)
+            ..self.shape()
         };
         let mut gather = self.gather(&shape, LOOKS);
         let gathered = self.gathered(&gather, None);

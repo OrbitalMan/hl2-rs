@@ -106,7 +106,7 @@ Override only what differs. Objects merge by key, so brightness keeps the inheri
 | a lamp that breaks | `"health": 5` on it; `map_ext reload` mends it |
 | a lamp's shaft, glow, halo, sparks, flicker or cone | `"effects": { "beam": true, "glow": {}, "halo": true, "sparks": true, "pattern": true, "cone": { "outer": 30 } }` on it; `sparks` needs `health` |
 | a material all over the map, how strongly materials reflect | `materials`, `reflections` beside `buildings` |
-| the sky, sun disc and fog | `skybox`, `sun`, `fog` beside `buildings` or in a style; `--do "map_ext style"` prints the map's as keys to start from. No new light |
+| the sky, sun disc and fog | `skybox`, `sun`, `fog` beside `buildings` or in a style; `--do "map_ext style"` prints the map's as keys to start from. `sun.position` also moves the light of the whole map and the shadows; `light` then scales the sun's and `sky_light` the sky's |
 | another look of the map | `"styles": [{ "style": "night", "skybox": "...", "materials": {} }]` beside `buildings`; it may add buildings too; check it with `--style night` |
 | something far off, past the level: a tower, a skyline | `"in": "sky"` on a building, a `brushes` entry, a `models` entry or a static prop, in coordinates as seen from the map; nothing there moves or is solid |
 | a model standing by itself | `models` beside `buildings`: `{ "model", "origin", "angles", "scale" }` |
