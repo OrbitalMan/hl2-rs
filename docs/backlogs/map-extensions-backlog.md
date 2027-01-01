@@ -232,7 +232,7 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
   ```
 
 - **2D sky:** the name of an installed sky (six materials, `skybox/<name>rt` and so on), or the path of one material for all six sides.
-- **Sun disc:** `disc` is the map's `env_sun`, with its second sprite as `glare`; `false` takes either out, and a map without a sun gets one from `disc`. `position` moves the disc and, from 17 on, the light. `disc.position` moves the disc alone, because maps set the two apart: the station's disc stands 25 degrees high and its light comes from 35. E2 (17) takes `disc.position` out. Its colour is scaled to full strength when drawn, so a dark colour does not dim it; `brightness` does.
+- **Sun disc:** `disc` is the map's `env_sun`, with its second sprite as `glare`; `false` takes either out, and a map without a sun gets one from `disc`. `position` moves the disc and, from 17 on, the light. `disc.position` moves the disc alone, because maps set the two apart: the station's disc stands 25 degrees high and its light comes from 35. It stays an optional key (owner, 2027-01-01); without it the disc stands at `position`. Its colour is scaled to full strength when drawn, so a dark colour does not dim it; `brightness` does.
 - **Fog:** the world's and, as `fog.sky`, the 3D skybox's. `color2` is what it is looking the other way, as many maps have it; `color` alone is that all round. `false` takes it out.
 - **Shadows** under moving things fall away from `position`. A map that has them steeper than its light keeps that slant, so they stay beside what casts them; none is flatter than 15 degrees. A map without `shadow_control` keeps shadows straight down, and the console says so.
 - **Layers:** the installed map, then its files, then the style, key by key inside `{ }` too; `null` takes a key back to the map's.
@@ -264,10 +264,11 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
     ([performance.md](../performance.md), "Light of a style from nothing").
 - **Fixes first, before it is turned on for the night:**
   1. *How high the moon's light stands: decided (owner, 2027-01-01, corrected the same day).* The light always comes from
-     where the disc (`env_sun`) stands, for the sun and the moon: 23.5 degrees at night, not 35. A style has one
-     `position` for disc, light and the shadows of moving things; E2 takes the separate `disc.position` out of the
-     format. Known effect: at 23.5 degrees the station shades the plaza and the moon reaches 6% of its ground, against
-     40% from 35 and 43% for the day's sun. The third column of the night sheet shows the light from 35.
+     where the disc (`env_sun`) stands, for the sun and the moon: 23.5 degrees at night, not 35. One `position` places
+     disc, light and the shadows of moving things. `disc.position` stays as an optional key that moves the disc alone,
+     for maps set up as the installed station is (disc 25, light 35); the night does not use it. Known effect: at 23.5
+     degrees the station shades the plaza and the moon reaches 6% of its ground, against 40% from 35 and 43% for the
+     day's sun. The third column of the night sheet shows the light from 35.
   2. *Which lit faces are daylight.* 1,889 of the 1,907 recorded ones are window panes that glow with the day. The trial
      puts them out by their colour, which holds for this map alone. A rule is needed, for example that a lit face
      whose material the style replaces shines as the new one does.
@@ -459,7 +460,7 @@ What the night style of the station showed. Each item is one piece of work.
 | D1 | The first night swap took 84.7 s beside the game, nearly all of it the bake | done: 7.9 s, and the default's first bake 7.7 s instead of 23.3 s ([performance.md](../performance.md)) |
 | D2 | Every swap read the map and built both versions | done: the version on screen is kept (23 to 33 MB), so an unchanged reload takes 0.04 s instead of 0.4 to 0.6 s, one edited object 0.2 s instead of 0.4 s once its light is baked (7.4 s the first time, as before), a style 0.3 to 0.45 s instead of 0.9 s ([performance.md](../performance.md)) |
 | D3-D5 | The bake was kept in memory only, four of them, and the oldest went even if it was just used. A map load bakes before it goes on, so a first load of the night bakes the default and then the night | D3 done: the light of a map file and of each style is kept on disk, side by side, and read in 0.1 to 0.3 s; what changes no light (an NPC, a comment) bakes nothing, a moved model only models, and a moved lamp or brush what it reaches: in the game 3 s in the default (was 8) and 7 s at night, which bakes two files (was 15), 9 to 10 s for the first one after a start ([performance.md](../performance.md)). D4 done for light that is kept: a load of the station takes 0.8 s (default) and 1.0 s (night), was 8.1 and 14.3, and 0.55 s with no extension. D5, loads, done: with no light kept the station loads in 1.3 s (default) and 2.2 s (night), was 8.1 and 14.3, with a coarse draft of its light, and the finished light comes in 15 and 25 s later while the player plays; nobody and nothing on the map is disturbed by it. Open, D5: an edit still waits for its light, and what the player sees is not finished first |
-| E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | E1, the trial, done: with all light made from nothing the old sun's shadows are gone and the moon throws its own. The owner decided (2027-01-01): build it (E2: faces, characters, props, kept light), with the moon's light from where its disc stands, 23.5 degrees (corrected the same day, was 35): one position for disc, light and dynamic shadows, and no separate `disc.position`. Not in the game yet; after D5 |
+| E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | E1, the trial, done: with all light made from nothing the old sun's shadows are gone and the moon throws its own. The owner decided (2027-01-01): build it (E2: faces, characters, props, kept light), with the moon's light from where its disc stands, 23.5 degrees (corrected the same day, was 35): one position for disc, light and dynamic shadows, with `disc.position` kept as an optional key for maps that set the two apart. Not in the game yet; after D5 |
 
 ## Where map styles are going (owner's draft idea, 2026-12-22; nothing decided, no task yet)
 
