@@ -1,5 +1,46 @@
 # Performance measurements - 2026-10-05
 
+## Live swaps of a map extension from the version in use (2027-01-01)
+
+Apple M1 Pro, macOS Metal, release build, `d1_trainstation_02` with the station's file (1,405 edits), hidden muted game
+with its own rcon. The executable of `3305aad7` and the new one by turns, two runs a side, three counted rounds of these
+steps in each after one that bakes; load average 5 to 10. Time beside the game (the worker), median of each run. The
+light was in the bake's cache in every step.
+
+| Step | Before | After | In the game, before / after |
+|---|---:|---:|---:|
+| load after `clear` | 320, 323 ms | 204, 208 ms | 47 / 48 ms |
+| default, nothing changed | 385, 380 ms | 39, 39 ms | 3.5 / 2.8 ms |
+| default to night | 894, 888 ms | 424, 442 ms | 188 / 188 ms |
+| night, nothing changed | 643, 644 ms | 40, 41 ms | 3.8 / 3.2 ms |
+| night to default | 894, 887 ms | 310, 305 ms | 155 / 155 ms |
+| one object edited | 409, 422 ms | 207, 209 ms | 4.3 / 6.1 ms |
+| the edit taken back | 414, 410 ms | 206, 205 ms | 4.3 / 6.2 ms |
+| `clear` | 294, 283 ms | 100, 102 ms | 21 / 23 ms |
+
+What a swap was made of before (medians, probes in the game): reading, unpacking and decoding the map file 28 ms; building
+one version 46 ms for the map alone, 146 for the default, 274 for the night, and always two of them; models 10 ms, or
+325 when the style changes; comparing 8 to 54; brushes for collision 15; sound 13; ropes 5 to 8.
+
+- The version on screen is kept from one swap to the next, so a swap builds only the new one, and none when nothing that
+  goes into it changed.
+- Static decals were 65 to 113 ms of each version: each of 162 asked every triangle of the map. They now pass over runs of
+  32 triangles by their bounds.
+- Static props without baked vertex light trace 162 rays each: 249 ms one after another for an undimmed version. They are
+  lit on all cores, and the two versions' models are read at once. Map loads use the same code; their time is **not
+  measured**.
+
+Memory held by the kept version, as the allocator counts a copy of it: 23 MB for the default, 33 MB for the night, 6 MB
+after `clear`, and 2 MB for the map's own light. Its lightmap pages (50 to 93 MB) are the running map's, held once. The
+whole game's footprint after the rounds was 3.0 to 3.4 GB in the new runs and 3.4 to 3.5 GB in the old, too uneven to
+show it. Nothing is held before the first swap, nor after a map change.
+
+Not kept: the decoded map file. It would save 28 ms of a swap that builds something, for more than 50 MB.
+
+Not in these figures: light that is not in the bake's cache takes about 7 s as before, also the first time one object
+of the file moves (7.4 to 7.6 s, old and new). That cache holds four bakes
+and lets go of the oldest, used or not.
+
 ## Wires by the pixels they cover (2027-01-01)
 
 Apple M1 Pro, macOS Metal, release build, `test` profile, 1920x1080, uncapped, background. Same executable, only

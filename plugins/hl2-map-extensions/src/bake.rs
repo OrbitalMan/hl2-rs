@@ -183,7 +183,7 @@ pub(crate) fn light(
     let moved = patches.map(|(patch, place)| patch.moved(world, place, (&mut pages, base)));
     let moved = moved.collect();
     relight::take_out(&old, &mut world.surfaces);
-    world.lightmaps.extend(pages);
+    world.lightmaps.extend(pages.into_iter().map(Arc::new));
     world.lightmap_styles.extend(styled);
     world.entities.extend(light.passages.iter().cloned());
     (moved, light.faint)

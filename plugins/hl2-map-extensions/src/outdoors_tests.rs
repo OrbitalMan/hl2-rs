@@ -360,12 +360,15 @@ fn lit_world() -> World {
 
     let mut world = installed();
     let one = crate::bake::page::half(1.0);
-    world.lightmaps.push(Lightmap {
-        width: 1,
-        height: 1,
-        rgba: vec![one, one, one, one],
-        bump: None,
-    });
+    world.lightmaps.push(
+        Lightmap {
+            width: 1,
+            height: 1,
+            rgba: vec![one, one, one, one],
+            bump: None,
+        }
+        .into(),
+    );
     world.lightmap_styles.push(StyledLightmap {
         page: 0,
         x: 0,

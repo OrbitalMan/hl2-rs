@@ -172,6 +172,14 @@ pub trait WorldExtension: Send + Sync {
     /// Applies the contributor's edits; returns how many it applied (0 for none). `models` has
     /// the shapes of the models the world places.
     fn extend(&self, game: &str, map: &str, world: &mut World, models: &dyn ModelShapes) -> usize;
+    /// Stands for what `extend` would make of this map now: the same number from a contributor of
+    /// this id means the same edits, so a host that kept the result need not ask again. `None`
+    /// when it cannot tell.
+    fn fingerprint(&self, _game: &str, _map: &str) -> Option<u64> {
+        None
+    }
+    /// Called in place of `extend` when the host has what it would make, by its `fingerprint`.
+    fn stays(&self, _game: &str, _map: &str) {}
     /// Called once the models of the world have their rigs, to add animations to them.
     fn rigged(&self, _world: &mut World, _clips: &dyn ModelClips) {}
 }

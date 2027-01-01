@@ -5,7 +5,9 @@ use super::{Gameplay, WorldChange};
 use crate::assets::DecalLayer;
 use crate::world_swap::{Added, NewFaces, Prepared, append, npc_kind, unchanged};
 use hl2_simulation::physics::Physics;
-use modkit_core::{Lightmap, ModelInstance, Surface, World, world_extension::WorldExtension};
+use modkit_core::{
+    BrushSet, Lightmap, ModelInstance, Surface, World, world_extension::WorldExtension,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -166,7 +168,8 @@ impl Gameplay {
         self.exchange.overlays.extend(overlays);
         follow.unused_pages = self.swap_pages(new, extended);
         if !brushes.is_empty() {
-            let set = std::mem::take(&mut new.brushes);
+            let set = new.brushes.take();
+            let set = set.unwrap_or_else(|| BrushSet::new(self.world.brushes.clone()));
             physics.replace_world_brushes(&self.world, &brushes, set);
         }
         for &i in props.iter().chain(&returned) {
@@ -244,12 +247,12 @@ impl Gameplay {
         let mut unused = old.unwrap_or_else(|| (new.base_pages..world.lightmaps.len()).collect());
         unused.retain(|page| !new.pages.contains(page));
         for &page in &unused {
-            world.lightmaps[page] = Lightmap {
+            world.lightmaps[page] = Arc::new(Lightmap {
                 width: 1,
                 height: 1,
                 rgba: vec![0; 4],
                 bump: None,
-            };
+            });
         }
         world.lightmaps.extend(new.new_pages.iter().cloned());
         extended.pages = Some(new.pages.clone());

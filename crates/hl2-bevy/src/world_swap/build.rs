@@ -2,16 +2,16 @@
 //! both built by the load's own steps, and the difference between them.
 use super::entities::{
     Added, Lineup, NpcKind, complete_own, dress_citizens, line_up, live_goal_class, live_own,
-    load_decal, npc_kind, refused,
+    load_decal, refused,
 };
 use super::outdoors::{self, Outdoors};
 use super::ropes;
 use super::triangles::Triangles;
+use super::version::{Base, Kept, Key, Version};
 use crate::assets::{
     DecalLayer,
     envmap_select::{Reflection, set_strength, strength_of},
     late_models::{Gibs, finish_models, model_materials},
-    loading::extend_world,
     work::Cancellation,
 };
 use crate::audio::{late::PreparedLateAudio, preparation, reuse::AudioReuse};
@@ -28,6 +28,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 pub(super) type Extensions = Vec<Arc<dyn WorldExtension>>;
+type Pages = Vec<Arc<Lightmap>>;
+/// Lightmap pages by their places.
+type ChangedPages = Vec<(usize, Arc<Lightmap>)>;
 
 /// What the worker needs of the running map.
 pub(super) struct Input {
@@ -58,6 +61,8 @@ pub(super) struct Input {
     pub(super) waves: BTreeSet<String>,
     pub(super) audio: Arc<AudioReuse>,
     pub(super) ladder_cues: BTreeSet<String>,
+    /// The running map's version, from the swap that made it.
+    pub(super) kept: Option<Arc<Kept>>,
 }
 
 /// Triangles to add, under one surface key.
@@ -73,7 +78,8 @@ pub(crate) struct Prepared {
     /// The new version's brushes, openings and provenance, and the tables of models it needs;
     /// its surfaces, entities and lightmaps are in the fields below.
     pub(crate) world: World,
-    pub(crate) brushes: BrushSet,
+    /// `None` when they are those of before.
+    pub(crate) brushes: Option<BrushSet>,
     pub(crate) removed: Triangles,
     pub(crate) added: Vec<NewFaces>,
     /// The live overlays that change, by their places; those past the last are new.
@@ -83,9 +89,9 @@ pub(crate) struct Prepared {
     pub(crate) base_entities: usize,
     /// The live number of each page the extensions add now; the new ones follow the last.
     pub(crate) pages: Vec<usize>,
-    pub(crate) new_pages: Vec<Lightmap>,
+    pub(crate) new_pages: Pages,
     /// Base lightmap pages whose baked light changed (e.g. switching day/night styles).
-    pub(crate) base_pages_changed: Vec<(usize, Lightmap)>,
+    pub(crate) base_pages_changed: ChangedPages,
     /// Classes of the entities before, to check the live ones by.
     pub(crate) before: Vec<String>,
     pub(crate) entities: Vec<Added>,
@@ -106,146 +112,8 @@ pub(crate) struct Prepared {
     pub(crate) materials: BTreeMap<String, Loaded>,
     pub(crate) gibs: Gibs,
     pub(crate) audio: PreparedLateAudio,
-}
-
-/// The map's own counts, before any extension.
-struct Base {
-    entities: usize,
-    models: usize,
-    pages: usize,
-}
-
-/// One version of the map, with what the extensions added taken apart.
-struct Version {
-    world: World,
-    layered: Vec<(Surface, DecalLayer)>,
-    entities: Vec<Added>,
-    removed_props: BTreeSet<usize>,
-}
-
-impl Version {
-    fn new(mut world: World, input: &Input, extensions: &Extensions, base: &Base) -> Result<Self> {
-        let (game, map) = (&input.name.0, &input.name.1);
-        let mut errors = Vec::new();
-        let extensions = (&extensions[..], game.as_str(), map.as_str());
-        let layered = extend_world(&mut world, &input.vfs, extensions, &mut errors);
-        let short = world.entities.len() < base.entities
-            || world.brush_models.len() < base.models
-            || world.lightmaps.len() < base.pages;
-        if short {
-            bail!("an extension took out entities, brush models or lightmaps of the map");
-        }
-        let mut models: BTreeMap<usize, BrushModel> = world
-            .brush_models
-            .split_off(base.models)
-            .into_iter()
-            .map(|model| (model.id, model))
-            .collect();
-        // Wound back: `Gameplay::insert_brush_entity` takes a model as decoded.
-        crate::assets::render_winding(models.values_mut().flat_map(|m| &mut m.surfaces));
-        let entities = world.entities.split_off(base.entities);
-        let mut sky = std::mem::take(&mut world.background_entities);
-        let added: BTreeSet<usize> = sky
-            .iter()
-            .copied()
-            .filter(|&i| i >= base.entities)
-            .collect();
-        sky.retain(|i| !added.contains(i));
-        world.background_entities = sky;
-        let entities = entities.into_iter().enumerate().map(|(i, entity)| {
-            let model = entity.get("model").and_then(|m| m.strip_prefix('*'));
-            let model = model.and_then(|id| id.parse::<usize>().ok());
-            Added {
-                ambient: world.model_ambient.remove(&(base.entities + i)),
-                brush: model.and_then(|id| models.remove(&id)),
-                instance: None,
-                background: added.contains(&(base.entities + i)),
-                entity,
-            }
-        });
-        Ok(Self {
-            entities: entities.collect(),
-            removed_props: std::mem::take(&mut world.removed_static_props),
-            world,
-            layered,
-        })
-    }
-
-    /// Gives every face its live lightmap page.
-    fn renumber(&mut self, pages: &dyn Fn(usize) -> usize) {
-        let models = self.entities.iter_mut().filter_map(|e| e.brush.as_mut());
-        let faces = self.world.surfaces.iter_mut();
-        let faces = faces.chain(&mut self.world.overlays);
-        let faces = faces.chain(self.layered.iter_mut().map(|(surface, _)| surface));
-        for surface in faces.chain(models.flat_map(|m| &mut m.surfaces)) {
-            surface.lightmap = surface.lightmap.map(pages);
-        }
-        for face in &mut self.world.lightmap_styles {
-            face.page = pages(face.page);
-        }
-    }
-
-    /// Reads the models of the entities `fresh` and of the static props only this version has
-    /// (`other` lacks them, or shows them `relooked`), and merges those props into the faces, as
-    /// the load does for all.
-    fn read_models(
-        &mut self,
-        input: &Input,
-        bsp: &Bsp,
-        (other, relooked, fresh): (&BTreeSet<usize>, &BTreeSet<usize>, &[usize]),
-        returning: &mut [(usize, Added)],
-    ) {
-        let world = &mut self.world;
-        let props = 0..world.model_instances.len();
-        let shown = |i: &usize| {
-            (other.contains(i) || relooked.contains(i)) && !self.removed_props.contains(i)
-        };
-        world.removed_static_props = props.filter(|i| !shown(i)).collect();
-        let returning_models: Vec<usize> = returning
-            .iter()
-            .enumerate()
-            // An NPC's comes with its template.
-            .filter(|(_, (_, added))| added.brush.is_none() && npc_kind(&added.entity).is_none())
-            .map(|(i, _)| i)
-            .collect();
-        let fresh_sky = fresh
-            .iter()
-            .enumerate()
-            .filter(|(_, i)| self.entities[**i].background)
-            .map(|(n, _)| n);
-        let back_sky = returning_models
-            .iter()
-            .enumerate()
-            .filter(|(_, i)| returning[**i].1.background)
-            .map(|(n, _)| fresh.len() + n);
-        world.background_entities = fresh_sky.chain(back_sky).collect();
-        world.entities = fresh
-            .iter()
-            .map(|&i| self.entities[i].entity.clone())
-            .chain(
-                returning_models
-                    .iter()
-                    .map(|&i| returning[i].1.entity.clone()),
-            )
-            .collect();
-        source_assets::models::append_map_models(world, &input.vfs, input.root_lod, Some(bsp));
-        crate::assets::envmap_select::place_probes(world);
-        // What extensions add to rigs, for models that only the swap brings.
-        if !fresh.is_empty() || !returning_models.is_empty() {
-            let extensions = &input.versions[1];
-            modkit_core::world_extension::rig_world_extensions(extensions, world, &*input.vfs);
-        }
-        for instance in &world.model_instances {
-            if let Some(entity) = instance.entity {
-                if let Some(&slot) = fresh.get(entity) {
-                    self.entities[slot].instance = Some(instance.clone());
-                } else if let Some(&slot) = returning_models.get(entity - fresh.len()) {
-                    returning[slot].1.instance = Some(instance.clone());
-                }
-            }
-        }
-        world.model_instances.retain(|i| i.entity.is_none());
-    }
+    /// This version, to keep once it is in.
+    pub(super) kept: Option<Arc<Kept>>,
 }
 
 /// The static props whose look differs, by their places.
@@ -460,10 +328,15 @@ fn switched(world: &World, page: usize) -> impl Iterator<Item = impl PartialEq +
 /// Whether page `a` of one world and `b` of another have the same light, switched light included.
 fn same_page((one, a): (&World, usize), (other, b): (&World, usize)) -> bool {
     let (p, q) = (&one.lightmaps[a], &other.lightmaps[b]);
-    (p.width, p.height) == (q.width, q.height)
-        && p.rgba == q.rgba
-        && p.bump == q.bump
-        && switched(one, a).eq(switched(other, b))
+    let alike = Arc::ptr_eq(p, q)
+        || (p.width, p.height) == (q.width, q.height) && p.rgba == q.rgba && p.bump == q.bump;
+    alike && switched(one, a).eq(switched(other, b))
+}
+
+/// Those of the map's own pages whose light differs, as the new version has them.
+fn changed_pages(old: &World, new: &World, base: usize) -> ChangedPages {
+    let changed = (0..base).filter(|&i| !same_page((old, i), (new, i)));
+    changed.map(|i| (i, new.lightmaps[i].clone())).collect()
 }
 
 /// The live numbers of the old pages and of the new ones past the map's own, and the pages the
@@ -471,7 +344,7 @@ fn same_page((one, a): (&World, usize), (other, b): (&World, usize)) -> bool {
 fn number_pages(
     (old, new): (&World, &World),
     live: (Option<Vec<usize>>, usize, usize),
-) -> Result<(Vec<usize>, Vec<usize>, Vec<Lightmap>)> {
+) -> Result<(Vec<usize>, Vec<usize>, Pages)> {
     let (known, base, live_pages) = live;
     let old_pages = known.unwrap_or_else(|| (base..live_pages).collect());
     if old_pages.len() != old.lightmaps.len() - base {
@@ -492,28 +365,87 @@ fn number_pages(
     Ok((old_pages, pages, added))
 }
 
-/// Builds both versions and their difference; runs on a worker.
+/// Both versions, and what they are of.
+struct Versions {
+    old: Version,
+    new: Version,
+    base: Base,
+    /// `None` when both are the same: then nothing of the map file is needed.
+    bsp: Option<Bsp>,
+    kept: Option<Arc<Kept>>,
+}
+
+impl Versions {
+    /// Builds only what is not kept.
+    fn build(input: &Input, cancel: &Cancellation) -> Result<Self> {
+        let [then, now] = &input.versions;
+        let keys = [then, now].map(|version| Key::of(version, input));
+        let kept = input.kept.as_ref();
+        let kept = kept.filter(|kept| keys[0].as_ref() == Some(&kept.key));
+        if let Some(kept) = kept.filter(|_| keys[0] == keys[1]) {
+            let (game, map) = (&input.name.0, &input.name.1);
+            now.iter().for_each(|e| e.stays(game, map));
+            return Ok(Self {
+                old: kept.version.clone(),
+                new: kept.version.clone(),
+                base: kept.base,
+                bsp: None,
+                kept: Some(kept.clone()),
+            });
+        }
+        let map = &input.name.1;
+        let bytes = input.vfs.read(&format!("maps/{map}.bsp"))?;
+        let bytes = bytes.with_context(|| format!("maps/{map}.bsp not found"))?;
+        let bsp = Bsp::parse_with(&bytes, input.quality.1)?;
+        drop(bytes);
+        let mut decoded = bsp.world(map)?;
+        cancel.check()?;
+        let base = Base::of(&decoded);
+        let old = match kept {
+            Some(kept) => {
+                decoded.lighting.clone_from(&kept.lighting);
+                kept.version.clone()
+            }
+            None => Version::new(decoded.clone(), input, then, &base)?,
+        };
+        let lighting = decoded.lighting.clone();
+        let new = Version::new(decoded, input, now, &base)?;
+        let [_, key] = keys;
+        let kept = key.map(|key| {
+            Arc::new(Kept {
+                key,
+                base,
+                version: new.clone(),
+                lighting,
+            })
+        });
+        Ok(Self {
+            old,
+            new,
+            base,
+            bsp: Some(bsp),
+            kept,
+        })
+    }
+}
+
+/// Builds the versions that are not kept and their difference; runs on a worker.
 pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> {
     let map = &input.name.1;
-    let bytes = input.vfs.read(&format!("maps/{map}.bsp"))?;
-    let bytes = bytes.with_context(|| format!("maps/{map}.bsp not found"))?;
-    let bsp = Bsp::parse_with(&bytes, input.quality.1)?;
-    drop(bytes);
-    let decoded = bsp.world(map)?;
+    let Versions {
+        mut old,
+        mut new,
+        base,
+        bsp,
+        kept,
+    } = Versions::build(input, cancel)?;
+    let same = bsp.is_none();
     cancel.check()?;
-    let base = Base {
-        entities: decoded.entities.len(),
-        models: decoded.brush_models.len(),
-        pages: decoded.lightmaps.len(),
+    let base_pages_changed = changed_pages(&old.world, &new.world, base.pages);
+    let own = match same {
+        true => OwnChanges::default(),
+        false => check_base(&old.world, &new.world)?,
     };
-    let mut old = Version::new(decoded.clone(), input, &input.versions[0], &base)?;
-    let mut new = Version::new(decoded, input, &input.versions[1], &base)?;
-    cancel.check()?;
-    let base_pages_changed: Vec<(usize, Lightmap)> = (0..base.pages)
-        .filter(|&i| !same_page((&old.world, i), (&new.world, i)))
-        .map(|i| (i, new.world.lightmaps[i].clone()))
-        .collect();
-    let own = check_base(&old.world, &new.world)?;
     let mut returning = own_entities(&own.returning, &new, map)?;
     let retuned = retuned(input, &old.world, &new.world);
     let live = (input.pages.clone(), base.pages, input.live_pages);
@@ -547,7 +479,19 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let before = before.collect();
     // Only its faces are compared from here on.
     old.world.brush_side_materials.clear();
-    read_both_models(&mut old, &mut new, input, &bsp, &lineup, &mut returning);
+    if same {
+        for version in [&mut old, &mut new] {
+            version.world.surfaces.clear();
+            version.layered.clear();
+        }
+    }
+    read_both_models(
+        (&mut old, &mut new),
+        input,
+        bsp.as_ref(),
+        &lineup,
+        &mut returning,
+    );
     drop(bsp);
     cancel.check()?;
     let (left, added) = new_faces(&old, &mut new);
@@ -559,7 +503,7 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
     let audio = load_audio(input, &new.world);
     let props = [&mut old.world, &mut new.world].map(|w| std::mem::take(&mut w.model_instances));
     Ok(Prepared {
-        brushes: BrushSet::new(new.world.brushes.clone()),
+        brushes: (!same).then(|| BrushSet::new(new.world.brushes.clone())),
         world: new.world,
         removed: left,
         added,
@@ -582,16 +526,16 @@ pub(super) fn prepare(input: &Input, cancel: &Cancellation) -> Result<Prepared> 
         materials,
         gibs,
         audio,
+        kept,
     })
 }
 
 /// Reads both versions' models for the swap, and puts the returning entities back
 /// among the new version's entities. The caller drops `bsp` right after.
 fn read_both_models(
-    old: &mut Version,
-    new: &mut Version,
+    (old, new): (&mut Version, &mut Version),
     input: &Input,
-    bsp: &Bsp,
+    bsp: Option<&Bsp>,
     lineup: &Lineup,
     returning: &mut [(usize, Added)],
 ) {
@@ -604,8 +548,13 @@ fn read_both_models(
         .map(|(i, _)| i)
         .collect();
     let relooked = relooked(&old.world, &new.world);
-    old.read_models(input, bsp, (&removed[0], &relooked, &[]), &mut []);
-    new.read_models(input, bsp, (&removed[1], &relooked, &fresh), returning);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            crate::priority::set_current_thread(crate::priority::Priority::Background);
+            old.read_models(input, bsp, (&removed[0], &relooked, &[]), &mut []);
+        });
+        new.read_models(input, bsp, (&removed[1], &relooked, &fresh), returning);
+    });
     let back = returning.iter().map(|(_, added)| added.entity.clone());
     new.world.entities.extend(back);
 }
@@ -773,7 +722,7 @@ mod tests {
             ..StyledLightmap::default()
         };
         let world = |pages: &[u16], switched: Vec<StyledLightmap>| World {
-            lightmaps: pages.iter().map(|t| page(*t)).collect(),
+            lightmaps: pages.iter().map(|t| page(*t).into()).collect(),
             lightmap_styles: switched,
             ..World::default()
         };

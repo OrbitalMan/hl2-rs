@@ -153,7 +153,7 @@ impl Patch {
     /// Writes its light where it is: a brush entity keeps its faces.
     pub(super) fn stay(&self, world: &mut World) {
         page::set(
-            &mut world.lightmaps[self.page],
+            std::sync::Arc::make_mut(&mut world.lightmaps[self.page]),
             self.from,
             self.texels,
             &self.light,

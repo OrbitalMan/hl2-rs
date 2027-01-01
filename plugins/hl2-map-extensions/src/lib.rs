@@ -500,6 +500,12 @@ impl WorldExtension for MapExtensions {
         self.note_edits((game, map), library, applied);
         edits
     }
+    fn fingerprint(&self, game: &str, map: &str) -> Option<u64> {
+        Some(self.current().fingerprint(game, map))
+    }
+    fn stays(&self, _game: &str, _map: &str) {
+        self.note_same();
+    }
     fn rigged(&self, world: &mut World, models: &dyn ModelClips) {
         model_part::grant(world);
         ladder_climb::grant(world, models);
@@ -522,6 +528,17 @@ pub(crate) struct Applied {
 }
 
 impl Library {
+    /// Stands for all that `apply` makes of a map: the texts, the style in use, and the walls that
+    /// the files take from the map's template.
+    fn fingerprint(&self, game: &str, map: &str) -> u64 {
+        let mut all = DefaultHasher::new();
+        (game, map, &self.style).hash(&mut all);
+        (&self.sources.descriptors, &self.sources.maps).hash(&mut all);
+        let files = self.maps.iter().chain(self.added().map(|(file, _)| file));
+        files.for_each(|file| file.walls.hash(&mut all));
+        all.finish()
+    }
+
     /// Applies the map's files: each one's buildings, then its brush edits, with the `edits`
     /// file last (the `brush` commands name brushes as the world stands after the others). What
     /// the style in use adds follows, and then its materials go over everything: no light is

@@ -20,7 +20,7 @@ pub struct Bsp {
     static_prop_lighting_origins: BTreeMap<usize, Vec3>,
     shadowless_static_props: BTreeSet<usize>,
     details: Result<crate::details::DetailProps, String>,
-    lightmaps: Vec<modkit_core::Lightmap>,
+    lightmaps: Vec<std::sync::Arc<modkit_core::Lightmap>>,
     face_lighting: Vec<Option<crate::lighting::FaceLight>>,
     lightmap_styles: Vec<modkit_core::StyledLightmap>,
     /// Whether the HDR lighting copies are wanted (see [`crate::lighting::choose_hdr`]).
@@ -141,7 +141,7 @@ impl Bsp {
         let lightmap_styles = crate::lighting::styled_faces(&lumps, hdr, &face_lighting)?;
         let props = crate::models::read_static_props(data, &lumps[35])?;
         Ok(Self {
-            lightmaps,
+            lightmaps: lightmaps.into_iter().map(std::sync::Arc::new).collect(),
             face_lighting,
             lightmap_styles,
             static_props: props.instances,
@@ -325,7 +325,10 @@ impl Bsp {
     fn lightmap_fields(
         &self,
         model_index: usize,
-    ) -> (Vec<modkit_core::Lightmap>, Vec<modkit_core::StyledLightmap>) {
+    ) -> (
+        Vec<std::sync::Arc<modkit_core::Lightmap>>,
+        Vec<modkit_core::StyledLightmap>,
+    ) {
         if model_index == 0 {
             (self.lightmaps.clone(), self.lightmap_styles.clone())
         } else {

@@ -1,8 +1,12 @@
-use super::rotation;
+use super::{geometry::ModelLevels, prefetch, rotation};
+use crate::bsp::prop_light::PropLight;
 use crate::vpk::Vfs;
 use anyhow::{Context, Result};
 use glam::{Mat3, Vec2, Vec3};
-use modkit_core::{lighting::PropLamps, ModelInstance, Surface, Vertex, World};
+use modkit_core::{
+    lighting::{LightState, ModelIllumination, PropLamps, Reach},
+    ModelInstance, Surface, Vertex, World,
+};
 use std::collections::BTreeMap;
 
 pub(super) type PropBatchKey = (String, Option<usize>, bool, Option<usize>);
@@ -56,15 +60,88 @@ fn baked_color(
     })
 }
 
-/// The per-model geometry and VHV lookup context for one static prop.
+/// The light of one static prop.
+pub(super) struct Lit {
+    cubemap: Option<usize>,
+    reach: Option<Reach>,
+    steady: Option<LightState>,
+    /// The colors of its VHV, if it has one.
+    baked: Option<Vec<Vec<[u8; 4]>>>,
+}
+
+/// The light of every static prop that is shown, by its place. Rays are traced for those without
+/// baked vertices, which takes longer than all else about them: on all cores.
+pub(super) fn light_all(
+    world: &World,
+    vfs: &Vfs,
+    models: &BTreeMap<prefetch::ModelKey, ModelLevels>,
+    sampler: Option<&PropLight<'_>>,
+) -> BTreeMap<usize, Lit> {
+    let props = world.model_instances.iter().enumerate();
+    let props = props.filter(|(i, instance)| {
+        instance.entity.is_none() && !world.removed_static_props.contains(i)
+    });
+    let props = props.filter_map(|(i, instance)| {
+        let key = (instance.model.to_lowercase(), instance.skin, instance.body);
+        Some((i, instance, models.get(&key)?))
+    });
+    let props: Vec<_> = props.collect();
+    let lit = prefetch::parallel_map(&props, |(index, instance, model)| {
+        let known = world.illumination.get(&instance.asset_key()).copied();
+        let model = (known.unwrap_or(model.illumination), model.checksum);
+        Lit::of(world, vfs, (*index, instance), model, sampler)
+    });
+    props.iter().map(|(index, ..)| *index).zip(lit).collect()
+}
+
+impl Lit {
+    pub(super) fn of(
+        world: &World,
+        vfs: &Vfs,
+        (index, instance): (usize, &ModelInstance),
+        (illumination, checksum): (ModelIllumination, u32),
+        sampler: Option<&PropLight<'_>>,
+    ) -> Self {
+        let rotate = rotation(instance.angles);
+        let probe = prop_probe_origin(world, index, rotate, illumination.position);
+        // The pak-mounted VFS holds one VHV per BSP static-prop ordinal.
+        let vhv = vfs.read(&format!("sp_{index}.vhv")).ok().flatten();
+        let baked = vhv
+            .as_deref()
+            .and_then(|data| crate::vhv::parse(data).ok())
+            .filter(|lighting| lighting.checksum == checksum);
+        // A valid VHV already includes the reflected light. Styled lamps are drawn separately.
+        // The sampler reads the light as the map was compiled, so light that was tinted since comes
+        // from the map's samples, which are tinted too and have what added lamps hand on.
+        let data = world.lighting.as_deref();
+        let reach = data.map(|data| {
+            let ambient = sampler
+                .filter(|_| baked.is_none() && world.light_tint.is_none())
+                .and_then(|s| s.ambient(data, probe));
+            data.reach_with_ambient(probe, ambient)
+        });
+        let steady = data.zip(reach.as_ref()).map(|(data, reach)| {
+            let mut state = reach.steady().clone();
+            if illumination.ambient_boost() {
+                data.boost(&mut state, probe);
+            }
+            state
+        });
+        Lit {
+            cubemap: nearest_cubemap(&world.cubemap_origins, probe),
+            reach,
+            steady,
+            baked: baked.as_ref().map(baked_color_table),
+        }
+    }
+}
+
+/// The geometry of one static prop and its light.
 pub(super) struct StaticPropGeometry<'a> {
-    pub illumination: modkit_core::lighting::ModelIllumination,
-    pub checksum: u32,
-    pub vfs: &'a Vfs,
     pub root: &'a [Surface],
     /// The lamps of the map's static props so far.
     pub lamps: &'a mut PropLamps,
-    pub light: Option<&'a crate::bsp::prop_light::PropLight<'a>>,
+    pub lit: Lit,
 }
 
 /// The map's surfaces with its static props in them, the cube map of each, and the props' lamps.
@@ -86,46 +163,19 @@ pub(super) fn store(world: &mut World, batches: BTreeMap<PropBatchKey, Surface>,
 
 pub(super) fn append_static_prop_surfaces(
     world: &World,
-    index: usize,
     instance: &ModelInstance,
     geometry: StaticPropGeometry<'_>,
     batches: &mut BTreeMap<PropBatchKey, Surface>,
 ) {
-    let StaticPropGeometry {
-        illumination,
-        checksum,
-        vfs,
-        root,
-        lamps,
-        light: sampler,
-    } = geometry;
+    let StaticPropGeometry { root, lamps, lit } = geometry;
+    let Lit {
+        cubemap,
+        reach,
+        steady,
+        baked,
+    } = lit;
     let rotate = rotation(instance.angles);
-    let probe = prop_probe_origin(world, index, rotate, illumination.position);
-    let cubemap = nearest_cubemap(&world.cubemap_origins, probe);
-    // The pak-mounted VFS holds one VHV per BSP static-prop ordinal. Both
-    // locals live for this call so the parsed records can borrow the bytes.
-    let vhv_bytes = vfs.read(&format!("sp_{index}.vhv")).ok().flatten();
-    let baked = vhv_bytes
-        .as_deref()
-        .and_then(|data| crate::vhv::parse(data).ok())
-        .filter(|lighting| lighting.checksum == checksum);
-    // A valid VHV already includes the reflected light. Styled lamps are drawn separately.
-    // The sampler reads the light as the map was compiled, so light that was tinted since comes from
-    // the map's samples, which are tinted too and have what added lamps hand on.
-    let mut light_uv = Vec2::ZERO;
-    let light = world.lighting.as_deref().map(|data| {
-        let ambient = sampler
-            .filter(|_| baked.is_none() && world.light_tint.is_none())
-            .and_then(|s| s.ambient(data, probe));
-        let reach = data.reach_with_ambient(probe, ambient);
-        light_uv = lamps.list(&reach);
-        let mut state = reach.steady().clone();
-        if illumination.ambient_boost() {
-            data.boost(&mut state, probe);
-        }
-        state
-    });
-    let baked_colors = baked.as_ref().map(baked_color_table);
+    let light_uv = reach.map_or(Vec2::ZERO, |reach| lamps.list(&reach));
     let gamma_scale = world
         .light_tint
         .map(|tint| tint.map(|c| c.max(0.).powf(1. / 2.2)));
@@ -158,9 +208,9 @@ pub(super) fn append_static_prop_surfaces(
                     .flex_source
                     .as_ref()
                     .and_then(|flex| flex.baked_vertices.get(vi).copied());
-                let color = baked_color(baked_colors.as_deref(), source, gamma_scale)
-                    .unwrap_or_else(|| {
-                        light
+                let color =
+                    baked_color(baked.as_deref(), source, gamma_scale).unwrap_or_else(|| {
+                        steady
                             .as_ref()
                             .map_or(v.color, |state| lit_color(state, position, normal))
                     });
@@ -359,15 +409,17 @@ mod tests {
             let mut batches = BTreeMap::new();
             super::append_static_prop_surfaces(
                 &world,
-                index,
                 prop,
                 super::StaticPropGeometry {
-                    illumination: levels.illumination,
-                    checksum: levels.checksum,
-                    vfs: &vfs,
                     root: &levels.root,
                     lamps: &mut Default::default(),
-                    light: None,
+                    lit: super::Lit::of(
+                        &world,
+                        &vfs,
+                        (index, prop),
+                        (levels.illumination, levels.checksum),
+                        None,
+                    ),
                 },
                 &mut batches,
             );
@@ -468,15 +520,13 @@ mod tests {
         };
         let mut batches = Default::default();
         for (index, instance) in world.model_instances.iter().enumerate() {
+            let (vfs, model) = (crate::vpk::Vfs::default(), Default::default());
             let geometry = super::StaticPropGeometry {
-                illumination: Default::default(),
-                checksum: 0,
-                vfs: &crate::vpk::Vfs::default(),
                 root: &root,
                 lamps: &mut Default::default(),
-                light: None,
+                lit: super::Lit::of(&world, &vfs, (index, instance), model, None),
             };
-            super::append_static_prop_surfaces(&world, index, instance, geometry, &mut batches);
+            super::append_static_prop_surfaces(&world, instance, geometry, &mut batches);
         }
         let names: Vec<_> = batches.values().map(|s| s.material.as_str()).collect();
         assert_eq!(names, ["a/b", "a/b?glow=1"]);
@@ -572,16 +622,14 @@ mod tests {
                 ..Default::default()
             };
             let (mut batches, mut lamps) = Default::default();
+            let (vfs, model) = (crate::vpk::Vfs::default(), Default::default());
+            let instance = &world.model_instances[0];
             let geometry = super::StaticPropGeometry {
-                illumination: Default::default(),
-                checksum: 0,
-                vfs: &crate::vpk::Vfs::default(),
                 root: &root,
                 lamps: &mut lamps,
-                light: None,
+                lit: super::Lit::of(&world, &vfs, (0, instance), model, None),
             };
-            let instance = &world.model_instances[0];
-            super::append_static_prop_surfaces(&world, 0, instance, geometry, &mut batches);
+            super::append_static_prop_surfaces(&world, instance, geometry, &mut batches);
             let vertex = batches.values().next().unwrap().vertices[0].clone();
             (vertex.color, vertex.light_uv, lamps.lamps)
         };

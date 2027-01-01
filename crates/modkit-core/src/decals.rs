@@ -234,7 +234,45 @@ pub fn static_decal(
     size: Vec2,
     material: &str,
 ) -> Vec<Surface> {
-    project_static_decal(surfaces, center, size, material, true)
+    project_static_decal((surfaces, None), center, size, material, true)
+}
+
+/// As `static_decal`, for many on the same surfaces: `runs` are theirs.
+pub fn static_decal_near(
+    (surfaces, runs): (&[Surface], &FaceRuns),
+    center: Vec3,
+    size: Vec2,
+    material: &str,
+) -> Vec<Surface> {
+    project_static_decal((surfaces, Some(runs)), center, size, material, true)
+}
+
+/// The boxes around each few triangles of some surfaces, in their order: what is not near a decal
+/// need not be asked face by face.
+pub struct FaceRuns(Vec<Vec<[Vec3; 2]>>);
+
+impl FaceRuns {
+    const TRIANGLES: usize = 32;
+
+    pub fn of(surfaces: &[Surface]) -> Self {
+        let bounds = |surface: &Surface| {
+            let runs = surface.indices.chunks(Self::TRIANGLES * 3);
+            let runs = runs.map(|run| {
+                let empty = [Vec3::INFINITY, Vec3::NEG_INFINITY];
+                run.iter().fold(empty, |[min, max], &i| {
+                    let place = surface.vertices[i as usize].position;
+                    [min.min(place), max.max(place)]
+                })
+            });
+            runs.collect()
+        };
+        Self(surfaces.iter().map(bounds).collect())
+    }
+
+    fn near(&self, surface: usize, run: usize, center: Vec3, reach: f32) -> bool {
+        let [min, max] = self.0[surface][run];
+        center.cmpge(min - reach).all() && center.cmple(max + reach).all()
+    }
 }
 
 /// Static map decal (infodecal) on a brush entity's faces, including ambient-lit faces without a
@@ -245,11 +283,11 @@ pub fn entity_static_decal(
     size: Vec2,
     material: &str,
 ) -> Vec<Surface> {
-    project_static_decal(surfaces, center, size, material, false)
+    project_static_decal((surfaces, None), center, size, material, false)
 }
 
 fn project_static_decal(
-    surfaces: &[Surface],
+    (surfaces, runs): (&[Surface], Option<&FaceRuns>),
     center: Vec3,
     size: Vec2,
     material: &str,
@@ -260,10 +298,13 @@ fn project_static_decal(
         return Vec::new();
     }
     let half = size * 0.5;
+    // No point of it is farther from its center; the rest is for rounding.
+    let reach = half.length() + FACE_DISTANCE + 1.;
     let mut out: Vec<Surface> = Vec::new();
-    for surface in surfaces
+    for (place, surface) in surfaces
         .iter()
-        .filter(|s| (!require_lightmap || s.lightmap.is_some()) && !s.background)
+        .enumerate()
+        .filter(|(_, s)| (!require_lightmap || s.lightmap.is_some()) && !s.background)
     {
         let mut decal = Surface {
             background: false,
@@ -273,7 +314,11 @@ fn project_static_decal(
             lightmap: surface.lightmap,
             flex_source: None,
         };
-        for tri in surface.indices.as_chunks::<3>().0 {
+        let triangles = surface.indices.as_chunks::<3>().0;
+        let triangles = triangles.chunks(FaceRuns::TRIANGLES).enumerate();
+        let near = triangles
+            .filter(|(run, _)| runs.is_none_or(|runs| runs.near(place, *run, center, reach)));
+        for tri in near.flat_map(|(_, run)| run) {
             let v = tri.map(|i| &surface.vertices[i as usize]);
             let (p0, p1, p2) = (v[0].position, v[1].position, v[2].position);
             let Some(normal) = receiver_normal([p0, p1, p2], center) else {
@@ -496,6 +541,36 @@ mod tests {
                 assert_eq!(decals.len(), expected, "center {center:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_decal_among_many_faces_is_the_one_from_asking_them_all() {
+        let mut faces = vec![lit_wall(), lit_wall()];
+        for face in &mut faces {
+            let (own, corners) = (face.indices.clone(), face.vertices.clone());
+            for row in 1..40 {
+                let base = face.vertices.len() as u32;
+                let along = Vec3::new(100. * row as f32, 0., 0.);
+                face.vertices.extend(corners.iter().cloned().map(|mut v| {
+                    v.position += along;
+                    v
+                }));
+                face.indices.extend(own.iter().map(|i| base + i));
+            }
+        }
+        faces[1].vertices.iter_mut().for_each(|v| v.position.y = 6.);
+        let runs = FaceRuns::of(&faces);
+        let mut found = 0;
+        for x in -40..130 {
+            for y in [-3.9, 2.5, 9.9, 60.] {
+                let (center, size) = (Vec3::new(33. * x as f32, y, 50.), Vec2::new(64., 90.));
+                let all = static_decal(&faces, center, size, "ivy");
+                let near = static_decal_near((&faces, &runs), center, size, "ivy");
+                assert_eq!(format!("{near:?}"), format!("{all:?}"), "at {center}");
+                found += all.len();
+            }
+        }
+        assert!(found > 300, "{found}");
     }
 
     #[test]

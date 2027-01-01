@@ -620,7 +620,8 @@ mod tests {
                 height: 2,
                 rgba,
                 bump: None,
-            }],
+            }
+            .into()],
             ..Default::default()
         };
         let normals = [

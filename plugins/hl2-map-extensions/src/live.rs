@@ -30,7 +30,10 @@ pub(crate) struct Shown {
     name: (String, String),
     pub(crate) library: Arc<Library>,
     light: BTreeMap<u32, Vec<Lit>>,
+    faint: usize,
     bakes: Arc<Cache>,
+    /// What the console was told of it.
+    told: Vec<String>,
     /// The brushes that the style in use added or changed.
     #[cfg(feature = "bevy")]
     styled: Arc<BTreeSet<usize>>,
@@ -48,6 +51,9 @@ impl WorldExtension for Shown {
         self.library
             .apply((game, map), world, (&self.bakes, models))
             .edits
+    }
+    fn fingerprint(&self, game: &str, map: &str) -> Option<u64> {
+        Some(self.library.fingerprint(game, map))
     }
 }
 
@@ -200,26 +206,42 @@ impl MapExtensions {
             styled,
             ..
         } = applied;
+        let mut told = match edits {
+            0 => Vec::new(),
+            _ => vec![format!("map_ext: {edits} edits on {game}/{map}")],
+        };
+        told.extend(problems);
         let mut state = self.state();
         let name = (game.to_owned(), map.to_owned());
         state.light = light.clone();
         state.faint = faint;
         state.last = Some(name.clone());
         state.built.retain(|built| built.name != name);
+        state.report.extend(told.iter().cloned());
         state.built.push(Shown {
             name,
+            told,
             library,
             light,
+            faint,
             bakes: self.bakes.clone(),
             #[cfg(feature = "bevy")]
             styled: Arc::new(styled),
         });
-        if edits > 0 {
-            state
-                .report
-                .push(format!("map_ext: {edits} edits on {game}/{map}"));
-        }
-        state.report.extend(problems);
+    }
+
+    /// The map on screen is what the set in use makes of it: it need not be built, and the console
+    /// is told of it as if it had been.
+    pub(crate) fn note_same(&self) {
+        let mut state = self.state();
+        let Some(mut shown) = state.shown.clone() else {
+            return;
+        };
+        shown.library = state.library.clone();
+        state.faint = shown.faint;
+        state.report.extend(shown.told.iter().cloned());
+        state.built.retain(|built| built.name != shown.name);
+        state.built.push(shown);
     }
 
     /// The map last built under this name is on screen now.

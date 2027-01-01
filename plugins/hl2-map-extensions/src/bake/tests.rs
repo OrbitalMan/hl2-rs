@@ -148,9 +148,10 @@ fn at(world: &World, face: &Surface, p: Vec2) -> [f32; 4] {
     let uv = place(face, p);
     let layer = |rgba: &Vec<u16>| {
         let page = modkit_core::Lightmap {
+            width: page.width,
+            height: page.height,
             rgba: rgba.clone(),
             bump: None,
-            ..*page
         };
         sample(&page, uv).x
     };
@@ -537,12 +538,15 @@ fn hill(sun: f32) -> World {
         _ => 0.5f32.sqrt(),
     };
     let texels = (0..side * side).flat_map(|n| [sun * steep(n); 3].into_iter().chain([1.]));
-    world.lightmaps.push(modkit_core::Lightmap {
-        width: side as u16,
-        height: side as u16,
-        rgba: texels.map(page::half).collect(),
-        bump: None,
-    });
+    world.lightmaps.push(
+        modkit_core::Lightmap {
+            width: side as u16,
+            height: side as u16,
+            rgba: texels.map(page::half).collect(),
+            bump: None,
+        }
+        .into(),
+    );
     ground.lightmap = Some(0);
     world.terrain = vec![ground.clone()];
     world.surfaces.push(ground);

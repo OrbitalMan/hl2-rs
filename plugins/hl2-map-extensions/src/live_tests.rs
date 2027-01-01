@@ -695,6 +695,53 @@ fn the_map_on_screen_keeps_its_set_until_another_build_is_shown() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// A host that kept what the set made of the map asks by the fingerprint and builds nothing: the
+/// map stays on screen and the console is told what a build would say.
+#[test]
+fn an_unchanged_set_stays_on_screen_without_a_build() {
+    let styles = r#""styles": [{ "style": "other" }], "brushes""#;
+    let text = BOX.replacen(r#""brushes""#, styles, 1);
+    assert_ne!(text, BOX);
+    let root = folder("stays", &[], &[("m_ext.json", &text)]);
+    let extensions = MapExtensions::unloaded().unwrap();
+    let print = || extensions.fingerprint("hl2", "m").unwrap();
+    let shown = || extensions.shown().unwrap().fingerprint("hl2", "m").unwrap();
+    let empty = print();
+    extensions.stays("hl2", "m");
+    assert!(extensions.shown().is_none(), "nothing was built");
+    extensions.load(root.to_str(), None).unwrap();
+    // The files are read, and told of, once the set is asked for.
+    let first = print();
+    extensions.take_report();
+    materials(&extensions);
+    extensions.on_screen("m");
+    let told = extensions.take_report();
+    assert!(first != empty && shown() == first);
+    assert!(told[0].contains("edits on hl2/m"), "{told:?}");
+
+    for _ in 0..2 {
+        extensions.reload(None).unwrap();
+        assert_eq!(print(), first);
+        extensions.take_report();
+        extensions.stays("hl2", "m");
+        extensions.on_screen("m");
+        assert_eq!(shown(), first);
+        assert_eq!(extensions.take_report(), told);
+    }
+
+    extensions.reload(Some("other")).unwrap();
+    assert!(print() != first && shown() == first, "another style");
+    extensions.reload(Some("default")).unwrap();
+    assert_eq!(print(), first);
+    assert_ne!(extensions.fingerprint("hl2", "n"), Some(first));
+    let remove = r#"{ "op": "remove", "brush": [[0, 0, 0], [64, 16, 64]] }"#;
+    let remove = serde_json::from_str(remove).unwrap();
+    extensions.brush_edit_live("m", &remove).unwrap();
+    assert_ne!(shown(), first, "a live edit is on screen");
+    assert_eq!(print(), shown());
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// `.jsonc` files load like `.json` ones, an `edits` file stays the one it is, and the same file
 /// under both extensions is refused.
 #[test]

@@ -8,6 +8,7 @@ mod entities;
 mod outdoors;
 mod ropes;
 mod triangles;
+mod version;
 mod waters;
 
 pub(crate) use build::{NewFaces, Prepared};
@@ -47,6 +48,8 @@ pub(crate) struct WorldSwaps {
     job: Option<(Instant, Work<Prepared>)>,
     /// A prepared swap held until its NPCs' classes have loaded.
     waiting: Option<Waiting>,
+    /// What the last swap made of the map, for the next. Nothing before the first one.
+    kept: Option<Arc<version::Kept>>,
 }
 
 struct Waiting {
@@ -64,6 +67,7 @@ impl WorldSwaps {
             extended: Extended::at_load(loaded),
             job: None,
             waiting: None,
+            kept: None,
         }
     }
 }
@@ -123,9 +127,17 @@ pub(crate) fn poll(mut swaps: ResMut<WorldSwaps>, mut host: Host, mut drawing: D
     if swaps.waiting.as_ref().is_some_and(loading) {
         return;
     }
-    if let Some(Waiting { new, worker_ms, .. }) = swaps.waiting.take() {
+    if let Some(Waiting {
+        mut new, worker_ms, ..
+    }) = swaps.waiting.take()
+    {
         let installing = Instant::now();
+        let kept = new.kept.take();
         let outcome = install(new, &mut swaps.extended, &mut host, &mut drawing);
+        swaps.kept = kept.filter(|_| outcome.is_ok());
+        if let (Some(kept), Ok(swapped)) = (&swaps.kept, &outcome) {
+            kept.share_pages(Arc::make_mut(&mut host.game.world), &swapped.pages);
+        }
         let outcome = outcome.map(|swapped| Swapped {
             worker_ms,
             install_ms: installing.elapsed().as_secs_f64() * 1000.,
@@ -189,6 +201,7 @@ fn start(
             .unwrap_or_default(),
         audio: swaps.audio.clone(),
         ladder_cues: ladder_cues(&host.game),
+        kept: swaps.kept.clone(),
     };
     Work::spawn("hl2-world-swap", move |cancel| {
         build::prepare(&input, &cancel)

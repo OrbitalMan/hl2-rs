@@ -125,7 +125,11 @@ pub(super) fn upload(world: &modkit_core::World, images: &mut Assets<Image>) -> 
 impl LightmapPages {
     /// Uploads pages the running map got, numbered after the ones it has; their styled faces are
     /// composed in the same frame.
-    pub(crate) fn append(&mut self, new: &[modkit_core::Lightmap], images: &mut Assets<Image>) {
+    pub(crate) fn append(
+        &mut self,
+        new: &[std::sync::Arc<modkit_core::Lightmap>],
+        images: &mut Assets<Image>,
+    ) {
         for page in new {
             self.fresh.insert(self.handles.len());
             self.handles.push(images.add(image(page)));
@@ -265,7 +269,7 @@ impl LightmapPages {
         let (Some(base), Some(handle)) = (world.lightmaps.get(page), self.handles.get(page)) else {
             return;
         };
-        let mut lightmap = base.clone();
+        let mut lightmap = (**base).clone();
         compose_styles(&mut lightmap, page, &world.lightmap_styles, |s| {
             styles.value(s)
         });
@@ -371,7 +375,7 @@ mod tests {
             bump_styles: None,
         };
         let mut world = World {
-            lightmaps: vec![page()],
+            lightmaps: vec![page().into()],
             lightmap_styles: vec![switched(0)],
             ..World::default()
         };
@@ -383,7 +387,7 @@ mod tests {
         pages.values = styles.values().to_vec();
         let whole = BTreeSet::from([1]);
         assert!(pages.changed_faces(&world, &styles, &whole).is_empty());
-        world.lightmaps.push(page());
+        world.lightmaps.push(page().into());
         world.lightmap_styles.push(switched(1));
         pages.append(&world.lightmaps[1..], &mut images);
         assert_eq!(pages.fresh, whole);
@@ -398,22 +402,28 @@ mod tests {
     #[test]
     fn upload_builds_array_texture_only_for_bumped_pages() {
         let mut world = World::default();
-        world.lightmaps.push(Lightmap {
-            width: 2,
-            height: 2,
-            rgba: vec![0x3c00; 2 * 2 * 4],
-            bump: None,
-        });
-        world.lightmaps.push(Lightmap {
-            width: 2,
-            height: 2,
-            rgba: vec![0x3c00; 2 * 2 * 4],
-            bump: Some(Box::new([
-                vec![0x3c00; 2 * 2 * 4],
-                vec![0x3c00; 2 * 2 * 4],
-                vec![0x3c00; 2 * 2 * 4],
-            ])),
-        });
+        world.lightmaps.push(
+            Lightmap {
+                width: 2,
+                height: 2,
+                rgba: vec![0x3c00; 2 * 2 * 4],
+                bump: None,
+            }
+            .into(),
+        );
+        world.lightmaps.push(
+            Lightmap {
+                width: 2,
+                height: 2,
+                rgba: vec![0x3c00; 2 * 2 * 4],
+                bump: Some(Box::new([
+                    vec![0x3c00; 2 * 2 * 4],
+                    vec![0x3c00; 2 * 2 * 4],
+                    vec![0x3c00; 2 * 2 * 4],
+                ])),
+            }
+            .into(),
+        );
         let mut images = Assets::<Image>::default();
         let pages = upload(&world, &mut images);
         assert_eq!(pages.handles().len(), 2);

@@ -519,6 +519,7 @@ impl Light {
         }
         let steady = steady(world);
         for page in &mut world.lightmaps {
+            let page = std::sync::Arc::make_mut(page);
             scale_rgba16f(&mut page.rgba, scale);
             if let Some(bump) = &mut page.bump {
                 for sub in bump.iter_mut() {

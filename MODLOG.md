@@ -1,5 +1,27 @@
 # MODLOG
 
+## 2027-01-01 - Map extension reloads build only what changed
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - `world_swap/version.rs` (new): the version of the map on screen is kept from a swap to the next. The next one builds
+    only the new version, or none when every extension says by its fingerprint that nothing changed. It goes with the map.
+  - `WorldExtension::fingerprint` and `stays` (both with defaults): what stands for an extension's edits, and the call in
+    place of `extend` when the host has the result. An extension without a fingerprint is swapped as before.
+  - `World::lightmaps` holds shared pages, so the kept version and the running map have them once.
+  - Static decals pass over triangles by the bounds of runs of 32 (`modkit_core::decals::FaceRuns`), and a map's solid
+    brush entities are listed once for all decals. Static props are lit on all cores. Map loads use both.
+- Why: owner request (D2 of "Found at night" in the map extension backlog).
+- Tested how (Apple M1 Pro, macOS): on the owned station map every swap of the tests is prepared from the kept version and
+  anew and compared, then compared with a load: another light and back, one edited object, no change, no extension, an
+  entity lost in play, a kept version that is not the one on screen. Decals of two owned maps against asking every face.
+  Each new test was seen to fail with its fault put back. Packaged muted background game, old and new by turns: load,
+  night, default, one object edited and back, clear, with pictures of each. Full validation.
+- Result: unchanged 380 to 640 ms -> 40 ms beside the game, one object 410 -> 210, a style 890 -> 310 to 440,
+  `clear` 290 -> 100. Held: 23 MB (default) to 33 MB (night). docs/performance.md.
+- Still broken or not tested: the gain of a map load is not measured. Windows and Linux at run time are not tested.
+- Next: D3 to D5 and E of "Found at night".
+
 ## 2027-01-01 - The station's night: walls and models in the same light, no black doors, steady wires
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

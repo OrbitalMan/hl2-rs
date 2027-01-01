@@ -643,6 +643,7 @@ pub fn append_map_models(
     let prop_data = prepare_placed(world, vfs, &mut physics_report.1);
     let mut report = ModelReport::default();
     let cache = read_placed(world, vfs, root_lod, &mut report);
+    let mut lit = static_props::light_all(world, vfs, &cache, light.as_ref());
     let mut collision_attempted = BTreeSet::new();
     let mut breaks_read = BTreeSet::new();
     let mut physics_attempted = BTreeSet::new();
@@ -708,22 +709,17 @@ pub fn append_map_models(
             &mut world.model_ragdolls,
             &mut report,
         );
-        let illumination = *world
-            .illumination
-            .entry(instance.asset_key())
-            .or_insert(model.illumination);
-        if instance.entity.is_some() {
+        let illumination = world.illumination.entry(instance.asset_key());
+        illumination.or_insert(model.illumination);
+        let Some(lit) = lit.remove(&index) else {
             continue;
-        }
+        };
         let geometry = static_props::StaticPropGeometry {
-            illumination,
-            checksum: model.checksum,
-            vfs,
             root: &model.root,
             lamps: &mut prop_lamps,
-            light: light.as_ref(),
+            lit,
         };
-        append_static_prop_surfaces(world, index, instance, geometry, &mut batches);
+        append_static_prop_surfaces(world, instance, geometry, &mut batches);
     }
     static_props::store(world, batches, prop_lamps);
     append_runtime_looks(world, vfs, &mut report);
@@ -1826,18 +1822,15 @@ mod body_tests {
             .into_iter()
             .map(|((m, l, b), s)| ((m, l, b, None), s))
             .collect();
-        for index in 0..world.model_instances.len() {
+        for prop in world.model_instances.iter().enumerate() {
+            let model = Default::default();
             append_static_prop_surfaces(
                 &world,
-                index,
-                &world.model_instances[index],
+                prop.1,
                 static_props::StaticPropGeometry {
-                    illumination: Default::default(),
-                    checksum: 0,
-                    vfs: &Vfs::default(),
                     root: &root,
                     lamps: &mut Default::default(),
-                    light: None,
+                    lit: static_props::Lit::of(&world, &Vfs::default(), prop, model, None),
                 },
                 &mut batches,
             );

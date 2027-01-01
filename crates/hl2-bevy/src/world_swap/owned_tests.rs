@@ -1,7 +1,9 @@
 //! A swap on the owned station map against a load of the same version.
 
-use super::build::{self, Input};
+use super::build::{self, Input, Prepared};
+use super::ropes::Change;
 use super::triangles::Triangles;
+use super::version::Kept;
 use crate::assets::loading::{LoadInput, LoadMode, load};
 use crate::assets::{LoadedMap, envmap_select::Reflection, work::Cancellation};
 use crate::gameplay::Gameplay;
@@ -31,6 +33,11 @@ const OUTDOORS: usize = 6;
 /// The version without the map's music and the man on its screens, and with the player's start
 /// elsewhere.
 const WITHOUT_BREEN: usize = 7;
+/// The version in another light: of the map's pages, lamps and samples, and the tint that static
+/// props take.
+const LIT: usize = 8;
+/// Version 1 with one of its crates elsewhere.
+const EDITED: usize = 9;
 const PAINT: &str = "brick/brickwall031b";
 
 /// An extension with a little of everything, in one of its versions.
@@ -61,15 +68,30 @@ impl Fake {
         world.entities.push(entity);
     }
 
+    fn dim(world: &mut World) {
+        let page = Arc::make_mut(&mut world.lightmaps[0]);
+        page.rgba.iter_mut().for_each(|texel| *texel /= 2);
+        let lighting = Arc::make_mut(world.lighting.as_mut().unwrap());
+        for light in &mut lighting.lights {
+            light.intensity *= 0.2;
+        }
+        let samples = lighting.ambient.iter_mut().flat_map(|s| &mut s.cube);
+        samples.for_each(|face| *face *= 0.2);
+        world.light_tint = Some([0.1, 0.2, 0.3]);
+    }
+
     /// Faces of the map that move by `by` and take a page of their own.
     fn move_faces(world: &mut World, every: usize, by: Vec3) {
         let page = world.lightmaps.len();
-        world.lightmaps.push(Lightmap {
-            width: 4,
-            height: 4,
-            rgba: vec![every as u16; 64],
-            bump: None,
-        });
+        world.lightmaps.push(
+            Lightmap {
+                width: 4,
+                height: 4,
+                rgba: vec![every as u16; 64],
+                bump: None,
+            }
+            .into(),
+        );
         let count = world.surfaces.len();
         for i in (0..count).step_by(every) {
             let mut moved: Surface = world.surfaces[i].clone();
@@ -94,6 +116,9 @@ impl Fake {
 impl WorldExtension for Fake {
     fn id(&self) -> &str {
         "fake"
+    }
+    fn fingerprint(&self, _: &str, _: &str) -> Option<u64> {
+        Some(self.0 as u64)
     }
     fn extend(&self, _: &str, _: &str, world: &mut World, _: &dyn ModelShapes) -> usize {
         let version = self.0;
@@ -121,6 +146,10 @@ impl WorldExtension for Fake {
         if version == WITHOUT_BRUSH {
             let (own, _) = shown_brush(world);
             world.entities[own].properties = vec![("classname".into(), "info_null".into())];
+            return 1;
+        }
+        if version == LIT {
+            Self::dim(world);
             return 1;
         }
         if version == WITHOUT_BREEN {
@@ -153,6 +182,8 @@ impl WorldExtension for Fake {
             Self::entity(world, &[("classname", "env_fog_controller")], 0.);
             return 1;
         }
+        let moved = f32::from(u8::from(version == EDITED)) * 24.;
+        let version = if version == EDITED { 1 } else { version };
         // Both versions make the first change, each its own second one.
         Self::move_faces(world, 101, Vec3::Z * 8.);
         Self::move_faces(world, 37 + version, Vec3::X * 8.);
@@ -184,7 +215,8 @@ impl WorldExtension for Fake {
         let crate_model = "models/props_junk/wood_crate001a.mdl";
         let prop = [("classname", "prop_dynamic"), ("model", crate_model)];
         Self::entity(world, &[prop[0], prop[1], ("origin", &at)], 0.);
-        Self::entity(world, &[prop[0], prop[1], ("origin", "-2900 -1000 40")], 0.);
+        let at = format!("-2900 -1000 {}", 40. + moved);
+        Self::entity(world, &[prop[0], prop[1], ("origin", &at)], 0.);
         1
     }
 }
@@ -227,6 +259,7 @@ struct Live {
     vfs: Arc<source_assets::vpk::Vfs>,
     version: usize,
     known: BTreeMap<String, Reflection>,
+    kept: Option<Arc<Kept>>,
 }
 
 impl Live {
@@ -241,13 +274,14 @@ impl Live {
             extended,
             vfs: map.vfs,
             version,
+            kept: None,
         }
     }
 
     fn swap(&mut self, version: usize) -> crate::gameplay::Swapped {
         let versions = [self.version, version];
         let video = hl2_ui::config::Config::load_or_default().video;
-        let input = Input {
+        let mut input = Input {
             vfs: self.vfs.clone(),
             name: (GAME.into(), MAP.into()),
             versions: versions.map(|v| vec![Arc::new(Fake(v)) as Arc<dyn WorldExtension>]),
@@ -265,16 +299,34 @@ impl Live {
             waves: Default::default(),
             audio: Default::default(),
             ladder_cues: Default::default(),
+            kept: None,
         };
+        let anew = build::prepare(&input, &Cancellation::default()).unwrap();
+        input.kept = self.kept.take();
         let started = std::time::Instant::now();
         let mut new = build::prepare(&input, &Cancellation::default()).unwrap();
         let prepared = started.elapsed();
+        same_change(&new, &anew, versions[0] == version);
+        if versions[0] == version {
+            assert!(new.ropes.is_none(), "nothing differs");
+        }
+        self.kept = new.kept.take();
+        let kept = self.kept.as_ref().unwrap();
         let back: Vec<_> = new.returning.iter().map(|(_, a)| &a.entity).collect();
         self.game.want_npc_templates(&[], &back);
         crate::runtime_npcs::load_requested(&mut self.game, &self.vfs);
         let started = std::time::Instant::now();
         let swap = (self.game).install_swap(&mut new, &mut self.extended, &mut self.physics);
         let (swapped, _) = swap.unwrap();
+        let world = Arc::make_mut(&mut self.game.world);
+        for (page, light) in &new.base_pages_changed {
+            world.lightmaps[*page] = light.clone();
+        }
+        let before = world.lightmaps.clone();
+        kept.share_pages(world, &swapped.pages);
+        let mut pages = std::iter::zip(&before, &world.lightmaps);
+        let same = pages.all(|(a, b)| a.rgba == b.rgba && a.bump == b.bump);
+        assert!(same, "the same light, held once");
         new.outdoors.tell(&mut self.game);
         let retuned = new.retuned.keys().map(|name| (name.clone(), true));
         self.game.follow_reflections(retuned.collect());
@@ -368,6 +420,49 @@ impl Live {
         }
         assert!(hits > 1000, "{hits} of 4000 rays hit");
     }
+}
+
+/// A swap from the version that was kept is the one from a version built again.
+fn same_change(kept: &Prepared, anew: &Prepared, same: bool) {
+    let told = |new: &Prepared| {
+        let faces = new.added.iter();
+        let faces = faces.map(|f| format!("{:?} {:?} {:?}", f.surface, f.probe, f.layer));
+        let mut world = new.world.clone();
+        world.lightmaps.clear();
+        let ropes = match &new.ropes {
+            // Two builds of a version with its own light are two lights, though equal ones.
+            _ if same => String::new(),
+            None => "as they were".to_owned(),
+            Some(Change::Relit(lights)) => format!("{lights:?}"),
+            Some(Change::Strung(_)) => "strung".to_owned(),
+        };
+        [
+            ("faces", faces.collect::<Vec<_>>().join("\n")),
+            ("taken out", new.removed.count().to_string()),
+            ("overlays", format!("{:?}", new.overlays)),
+            ("pages", format!("{:?} {:?}", new.pages, new.new_pages)),
+            ("before", format!("{:?} {:?}", new.before, new.lineup)),
+            (
+                "entities",
+                format!("{:?} {:?}", new.entities, new.returning),
+            ),
+            ("own", format!("{:?} {:?}", new.emptied, new.repainted)),
+            ("reflections", format!("{:?}", new.retuned.keys())),
+            ("props", format!("{:?}", new.props)),
+            ("materials", format!("{:?}", new.materials.keys())),
+            ("ropes", ropes),
+            ("world", format!("{world:?}")),
+        ]
+    };
+    for ((what, a), (_, b)) in std::iter::zip(told(kept), told(anew)) {
+        assert!(a == b, "{what} differ from those of a version built again");
+    }
+    let pages = |new: &Prepared| {
+        let pages = new.base_pages_changed.iter();
+        let pages = pages.map(|(i, page)| (*i, page.rgba.clone(), page.bump.clone()));
+        pages.collect::<Vec<_>>()
+    };
+    assert!(pages(kept) == pages(anew), "the map's own pages differ");
 }
 
 /// Live entities by what they are, where they stand and whom they follow.
@@ -641,4 +736,53 @@ fn the_outdoors_change_without_a_load() {
         assert_eq!(live.swap(0).entities, [0, 2, 0]);
         same(&live, &whole);
     }
+}
+
+/// From the second swap on the running map's version is kept: another style and back, one edited
+/// object, a file that did not change and the map without the extension leave what a load gives.
+#[test]
+#[ignore = "requires an owned Half-Life 2 installation"]
+fn swaps_from_the_kept_version_leave_what_a_load_gives() {
+    let root = source_assets::install::discover().unwrap();
+    let [whole, one, lit, edited] = std::thread::scope(|scope| {
+        let loads = [0, 1, LIT, EDITED].map(|v| {
+            let root = &root;
+            scope.spawn(move || Live::new(loaded(root, v), v))
+        });
+        loads.map(|l| l.join().unwrap())
+    });
+    let base = whole.game.world.lightmaps.len();
+    let mut live = Live::new(loaded(&root, 1), 1);
+    let steps = [
+        (1, &one),
+        (1, &one),
+        (LIT, &lit),
+        (LIT, &lit),
+        (1, &one),
+        (EDITED, &edited),
+        (0, &whole),
+        (0, &whole),
+        (1, &one),
+    ];
+    let mut night = None;
+    for (version, load) in steps {
+        let swapped = live.swap(version);
+        live.check(load, base);
+        if version == EDITED {
+            assert_eq!((swapped.surfaces, swapped.entities), (0, [1, 1, 3]));
+        }
+        if version == LIT {
+            night = live.kept.clone();
+        }
+    }
+    // The kept version is not the one on screen, as after an edit made without a swap.
+    live.kept = night;
+    live.swap(EDITED);
+    live.check(&edited, base);
+    live.swap(1);
+    // Broken in play and wanted back, though the file did not change.
+    let glass = live.extended.entities.as_ref().unwrap()[1];
+    live.game.scene.remove_now(glass);
+    assert_eq!(live.swap(1).entities, [1, 1, 3]);
+    live.check(&one, base);
 }

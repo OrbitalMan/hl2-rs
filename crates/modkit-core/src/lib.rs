@@ -275,8 +275,9 @@ pub struct World {
     /// Collision convexes are separate from visible model triangles.
     #[serde(default)]
     pub model_collision: std::collections::BTreeMap<String, Vec<ConvexPiece>>,
+    /// Shared, as they are most of a map's size: a copy of the world costs only the pages it changes.
     #[serde(default)]
-    pub lightmaps: Vec<Lightmap>,
+    pub lightmaps: Vec<std::sync::Arc<Lightmap>>,
     /// Faces lit by light styles other than 0, recomposed when a style's value changes.
     #[serde(default)]
     pub lightmap_styles: Vec<StyledLightmap>,
