@@ -583,7 +583,7 @@ fn glass_takes_the_size_the_file_gives() {
     assert_eq!(pane.maxs, Vec3::new(0.2, 32., 64.));
 }
 
-fn half_to_f32(bits: u16) -> f32 {
+pub(crate) fn half_to_f32(bits: u16) -> f32 {
     let exponent = (bits >> 10) & 0x1f;
     let mantissa = (bits & 0x3ff) as f32;
     if exponent == 0 {

@@ -5,6 +5,7 @@
 //! **Whatever a bake comes to read has to be added here**, and a change of how it lights raises
 //! `VERSION`.
 
+use super::doors::Numbers;
 use super::page::Slot;
 use super::props::Props;
 use super::relight::Before;
@@ -16,7 +17,7 @@ use modkit_core::{Brush, Entity, StyleSamples, StyledLightmap, Surface, World, l
 use std::hash::{Hash, Hasher};
 
 /// The version of the bake. Light of another one is baked again.
-pub(super) const VERSION: u32 = 1;
+pub(super) const VERSION: u32 = 2;
 
 /// A sum over words that is the same on every computer and with every compiler.
 #[derive(Clone)]
@@ -62,7 +63,7 @@ impl Hasher for Sum {
 }
 
 impl Sum {
-    fn of(add: impl FnOnce(&mut Self)) -> u64 {
+    pub(super) fn of(add: impl FnOnce(&mut Self)) -> u64 {
         let mut sum = Self::default();
         add(&mut sum);
         sum.finish()
@@ -74,10 +75,10 @@ impl Sum {
         self.two([p.x, p.y]);
         self.write_u32(p.z.to_bits());
     }
-    fn flat(&mut self, p: Vec2) {
+    pub(super) fn flat(&mut self, p: Vec2) {
         self.two(p.to_array());
     }
-    fn halves(&mut self, values: &[u16]) {
+    pub(super) fn halves(&mut self, values: &[u16]) {
         self.write_usize(values.len());
         let (words, rest) = values.as_chunks::<4>();
         for [a, b, c, d] in words {
@@ -102,7 +103,7 @@ impl Sum {
             self.write_u32(plane.distance.to_bits());
         }
     }
-    fn surface(&mut self, surface: &Surface) {
+    pub(super) fn surface(&mut self, surface: &Surface) {
         self.material(&surface.material);
         (surface.background, surface.lightmap, &surface.indices).hash(self);
         self.write_usize(surface.vertices.len());
@@ -189,6 +190,26 @@ pub(super) fn faces(world: &World, before: &Before, props: &Props, slots: &[Slot
     })
 }
 
+/// What of it has no place of its own, for `again`: the rest are things, lamps and faces there.
+pub(super) fn rest(world: &World, before: &Before, sky: Vec3) -> u64 {
+    Sum::of(|sum| {
+        sum.write_u32(VERSION);
+        sum.place(sky);
+        Numbers::sum(world, sum);
+        world.light_tint.map(|t| t.map(f32::to_bits)).hash(sum);
+        if let Some(camera) = &world.background_camera {
+            sum.place(camera.origin);
+            sum.write_u32(camera.scale.to_bits());
+        }
+        let far = world.surfaces.iter().filter(|s| s.background);
+        far.for_each(|surface| sum.surface(surface));
+        before.style.hash(sum);
+        if before.style {
+            samples(world, sum);
+        }
+    })
+}
+
 /// The lights the map's compiler recorded and, for a style, the places of its samples.
 fn recorded(world: &World, style: bool, sum: &mut Sum) {
     let Some(lighting) = world.lighting.as_deref() else {
@@ -204,14 +225,22 @@ fn recorded(world: &World, style: bool, sum: &mut Sum) {
         light.attenuation.map(f32::to_bits).hash(sum);
     }
     if style {
-        for leaf in &lighting.leaves {
-            sum.place(leaf.mins);
-            sum.place(leaf.maxs);
-            (leaf.ambient_first, leaf.ambient_count).hash(sum);
-        }
-        let places = lighting.ambient.iter().map(|sample| sample.position);
-        places.for_each(|place| place.hash(sum));
+        samples(world, sum);
     }
+}
+
+/// The places of its light samples.
+fn samples(world: &World, sum: &mut Sum) {
+    let Some(lighting) = world.lighting.as_deref() else {
+        return;
+    };
+    for leaf in &lighting.leaves {
+        sum.place(leaf.mins);
+        sum.place(leaf.maxs);
+        (leaf.ambient_first, leaf.ambient_count).hash(sum);
+    }
+    let places = lighting.ambient.iter().map(|sample| sample.position);
+    places.for_each(|place| place.hash(sum));
 }
 
 /// The entities the faces' light comes from, with the brushes of those that are made of some.

@@ -17,7 +17,29 @@ times_of_the_styles -- --ignored --nocapture`. One run a side.
 - The night's times have the default's light in memory. The 15 to 25 ms more with light in memory are for the key, which
   is now made from what a bake reads and not from the file's text.
 - Files: default 25.1 MB, night 17.4 MB. Written by a thread of their own.
-- A lamp or something solid that moved still bakes all: 7.3 and 7.1 s (default), 6.5 s (night).
+- A lamp or something solid that moved still baked all then: 7.3 and 7.1 s (default), 6.5 s (night).
+
+### An edit bakes only what it reaches (2027-01-01)
+
+Same machine, test and map, load average 11 to 17, one run. Before is the version above; each edit is made to the built-in
+file, whose light is in memory. The first lamp is the first edit after a start, when no looks of new faces are kept yet.
+
+| Edit | Default, before | After | Night, before | After |
+|---|---:|---:|---:|---:|
+| nothing kept | 7,449 ms | 7,256 ms | 6,649 ms | 6,843 ms |
+| light in memory | 72 ms | 73 ms | 186 ms | 187 ms |
+| light on disk | 121 ms | 125 ms | 262 ms | 271 ms |
+| a circuit's lamp, first edit after a start | 7.3 s | 4.4 s | 6.5 s | 1.9 s |
+| a circuit's lamp, 20 units, a later edit | 7.3 s | 2.9 s | 6.5 s | 4.4 s |
+| a wider column in the pool | 7.1 s | 2.7 s | 6.5 s | 3.1 s |
+| a lamp of the night | 74 ms (not in it) | 73 ms | 6.5 s | 2.7 s |
+
+- Faces of the map lit again: 68 of 4,947 (default) and 1,067 of 7,332 (night) for the lamp; 1,217 in the night for the
+  column; 173 and single texels of 1,645 for the night's lamp.
+- What is left of the default's 2.9 s: texels of new faces and what they hand on 1.1 s, their layers and open doors 0.7 s,
+  the map's faces 0.5 s, models 0.3 s, composing 0.2 s. The night's is mostly the map's faces, 1.3 to 2.8 s.
+- Files: default 28.3 MB (25.1), night 19.0 MB (17.4), for the record of what each face depends on. Looks are in memory
+  alone, of the last two files: 57 MB for the default and the night.
 
 ## Live swaps of a map extension from the version in use (2027-01-01)
 

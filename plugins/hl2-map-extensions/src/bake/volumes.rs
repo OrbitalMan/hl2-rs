@@ -2,6 +2,7 @@
 //! their light from there, with the layers of lamps and doors as the walls have them.
 
 use super::doors::{Numbers, Solved};
+use super::layers::Circuit;
 use super::{Gather, in_parallel, layers};
 use glam::Vec3;
 use modkit_core::world_extension::{AmbientVolume, ModelAmbient};
@@ -16,7 +17,7 @@ impl Gather<'_> {
     pub(super) fn volumes(
         &self,
         volumes: &[AmbientVolume],
-        from: (&[Vec3], &Solved, &[(u16, Solved)]),
+        from: (&[Vec3], &Solved, &[Circuit]),
         numbers: &mut Numbers,
     ) -> Vec<Vec<(Vec3, ModelAmbient)>> {
         let all = volumes.iter().enumerate();

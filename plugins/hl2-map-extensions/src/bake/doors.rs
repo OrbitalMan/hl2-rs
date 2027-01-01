@@ -3,13 +3,15 @@
 //! adds up, so such parts give any state of the doors: for two in a row, what comes through both
 //! is a part more. Only pairs are followed: a third door stays closed.
 
-use super::layers::{Key, Parts};
+use super::inputs::Sum;
+use super::layers::{Circuit, Key, Parts};
 use super::page::{Normals, Texel};
 use super::{Gather, Handed, LOOKS, Lit, SETTLED, Weights, add, in_parallel, level};
 use crate::circuits;
 use glam::Vec3;
 use modkit_core::{Entity, World};
 use std::collections::BTreeMap;
+use std::hash::Hash;
 
 /// Light through two doors that is nowhere more than this is left out.
 const PAIR_SHOWS: f32 = 0.02;
@@ -39,7 +41,7 @@ impl Open {
     pub(super) fn doors(self) -> impl Iterator<Item = u16> {
         self.0.into_iter().flatten()
     }
-    fn within(self, other: Self) -> bool {
+    pub(super) fn within(self, other: Self) -> bool {
         self.doors().all(|door| other.has(door))
     }
     fn count(self) -> usize {
@@ -113,6 +115,13 @@ impl Numbers {
         numbers
     }
 
+    pub(super) fn all(&self) -> Vec<(Key, u16)> {
+        self.known
+            .iter()
+            .map(|(key, style)| (*key, *style))
+            .collect()
+    }
+
     /// Those that the world has no entity for.
     pub(super) fn given(&self) -> Vec<(Key, u16)> {
         let given = self.known.iter().filter(|(_, style)| **style >= self.first);
@@ -127,6 +136,23 @@ impl Numbers {
             self.next += 1;
             self.next - 1
         })
+    }
+
+    /// What stands for the order of the doors and the lamps' styles: a bake with others has
+    /// other numbers for the same.
+    pub(super) fn sum(world: &World, sum: &mut Sum) {
+        Doors::of(&world.entities).0.hash(sum);
+        let passages = world.entities.iter().filter_map(circuits::passage);
+        let steady = passages.filter(|(_, of)| *of == 0);
+        steady.for_each(|(doors, _)| doors.hash(sum));
+        let own = world.entities.iter();
+        let own = own.filter(|e| circuits::passage(e).is_none());
+        let named = own.filter_map(|e| {
+            let of = [circuits::KEY, circuits::LAMP].map(|key| e.get(key));
+            Some((circuits::style(e)?, of))
+        });
+        let named: std::collections::BTreeSet<_> = named.collect();
+        named.hash(sum);
     }
 
     /// The layers of steady light the world has.
@@ -185,7 +211,7 @@ impl Lit {
                 .filter(|(k, _)| k.of == of && k.open != Open::NO)
                 .for_each(|(k, _)| note(k.open));
         }
-        for crossing in &self.crossings {
+        for crossing in &self.looked.crossings {
             let past = crossing.doors.into_iter().flatten();
             let past = past.fold(Open::NO, |all, door| {
                 let path = all.with(door).unwrap_or(all);
@@ -211,6 +237,7 @@ impl Lit {
 
 /// A look that ends at a closed door: what comes from there, and what then with that door open,
 /// and with the next one open too if it ends at one again.
+#[derive(Clone)]
 pub(super) struct Crossing {
     look: u16,
     doors: [Option<u16>; 2],
@@ -237,6 +264,29 @@ impl Crossing {
         }
     }
 
+    /// The same with the texels it ends at where they are now, by `to`.
+    pub(super) fn moved(&self, to: impl Fn(usize) -> Option<u32>) -> Option<Self> {
+        let hit = |hit: &Handed| {
+            let open = match hit.open {
+                Some((texel, reflects)) => Some((to(texel as usize)?, reflects)),
+                None => None,
+            };
+            Some(Handed {
+                open,
+                ..hit.clone()
+            })
+        };
+        Some(Self {
+            hits: self.hits.iter().map(hit).collect::<Option<_>>()?,
+            ..*self
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn size(&self) -> usize {
+        size_of::<Self>() + size_of_val(&self.hits[..])
+    }
+
     /// What the look ends at with these open.
     fn hit(&self, open: Open) -> &Handed {
         let passed = self.doors.iter().map_while(|d| d.filter(|d| open.has(*d)));
@@ -246,6 +296,7 @@ impl Crossing {
 
 /// The settled light of the new faces: with every door closed, and what more there is with some
 /// open than with fewer of these.
+#[derive(Default)]
 pub(super) struct Solved {
     pub(super) shut: Vec<Vec3>,
     /// None for a pair whose light on new faces is too little to follow.
@@ -277,18 +328,65 @@ impl Solved {
     }
 }
 
-impl Gather<'_> {
-    pub(super) fn solved(&self, lit: &[Lit], shines: &[Option<f32>], shut: Vec<Vec3>) -> Solved {
-        self.solved_of(lit, shines, shut, 0)
+/// The texels of the new faces.
+pub(super) struct New<'a> {
+    pub(super) lit: &'a [Lit],
+    shines: &'a [Option<f32>],
+    /// Those that have anything to do with each door.
+    behind: Vec<Vec<u32>>,
+}
+
+impl<'a> New<'a> {
+    pub(super) fn of(lit: &'a [Lit], shines: &'a [Option<f32>], doors: usize) -> Self {
+        let mut behind = vec![Vec::new(); doors];
+        for (n, lit) in lit.iter().enumerate() {
+            let crossed = lit.looked.crossings.iter().filter_map(|c| c.doors[0]);
+            let through = lit.through.iter().map(|(open, _)| *open);
+            let through = through.chain(lit.switched.iter().map(|(key, _)| key.open));
+            for door in crossed.chain(through.flat_map(Open::doors)) {
+                let own: &mut Vec<u32> = &mut behind[usize::from(door)];
+                if own.last() != Some(&(n as u32)) {
+                    own.push(n as u32);
+                }
+            }
+        }
+        Self {
+            lit,
+            shines,
+            behind,
+        }
     }
 
-    pub(super) fn solved_of(
-        &self,
-        lit: &[Lit],
-        shines: &[Option<f32>],
-        shut: Vec<Vec3>,
-        of: u16,
-    ) -> Solved {
+    /// How much of what comes to a texel it takes: one that shines shows less of it.
+    pub(super) fn takes(&self, n: usize) -> f32 {
+        1. - self.shines[n].unwrap_or(0.).min(1.)
+    }
+
+    /// The texels that any of these doors has to do with.
+    fn behind(&self, open: Open) -> Vec<u32> {
+        let all = open.doors().map(|door| &self.behind[usize::from(door)]);
+        let mut all: Vec<u32> = all.flatten().copied().collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+
+    /// A sum of what comes straight from the lamps of a style, also through doors.
+    pub(super) fn direct(&self, style: u16) -> u64 {
+        Sum::of(|sum| {
+            for (n, lit) in self.lit.iter().enumerate() {
+                for (key, light) in lit.switched.iter().filter(|(key, _)| key.of == style) {
+                    (n, key.open.0).hash(sum);
+                    light.iter().for_each(|light| sum.place(*light));
+                }
+            }
+        })
+    }
+}
+
+impl Gather<'_> {
+    /// The light of style `of` that new faces have, with any doors open; `shut` with none.
+    pub(super) fn solved_of(&self, new: &New, shut: Vec<Vec3>, of: u16) -> Solved {
         let count = self.scene.doors() as u16;
         let mut solved = Solved {
             shut,
@@ -298,11 +396,9 @@ impl Gather<'_> {
         let mut active = vec![false; usize::from(count)];
         for door in 0..count {
             let open = Open([Some(door), None]);
-            let (light, most) = self.more_everywhere(lit, shines, (&solved, open, of), NONE);
+            let (light, most) = self.more_everywhere(new, (&solved, open, of), NONE);
             active[usize::from(door)] = most > NONE;
-            solved
-                .open
-                .push((open, if most > NONE { light } else { Vec::new() }));
+            solved.open.push((open, light));
         }
         for a in 0..count {
             for b in a + 1..count {
@@ -310,14 +406,11 @@ impl Gather<'_> {
                     continue;
                 }
                 let open = Open([Some(a), Some(b)]);
-                let (light, most) =
-                    self.more_everywhere(lit, shines, (&solved, open, of), PAIR_SHOWS);
-                let follow = most > PAIR_SHOWS;
-                if !follow && most > NONE {
+                let (light, most) = self.more_everywhere(new, (&solved, open, of), PAIR_SHOWS);
+                // The map's own faces may still have more of it.
+                if most <= PAIR_SHOWS && most > NONE {
                     solved.faint.push(open);
                 }
-                // The map's own faces may still have more of it.
-                let light = if follow { light } else { Vec::new() };
                 solved.open.push((open, light));
             }
         }
@@ -325,11 +418,10 @@ impl Gather<'_> {
     }
 
     /// What more light new faces have with these doors open than with fewer of them, and the most
-    /// of it before it is passed on. No more than `enough` is not followed.
+    /// of it before it is passed on. No more than `enough` is not followed: there is none then.
     fn more_everywhere(
         &self,
-        lit: &[Lit],
-        shines: &[Option<f32>],
+        new: &New,
         (solved, open, of): (&Solved, Open, u16),
         enough: f32,
     ) -> (Vec<Vec3>, f32) {
@@ -338,33 +430,46 @@ impl Gather<'_> {
             normals: [Vec3::Z; 4],
             scale: [1. / LOOKS as f32; 4],
         };
-        let all: Vec<_> = lit.iter().zip(shines).collect();
-        let takes = |own: Option<f32>| 1. - own.unwrap_or(0.).min(1.);
-        let first = in_parallel(&all, |(lit, own)| {
-            self.enters(lit, &up, (&parts, open, of))[0] * takes(**own)
+        let texels = new.behind(open);
+        let enters = in_parallel(&texels, |&n| {
+            let n = n as usize;
+            self.enters(&new.lit[n], &up, (&parts, open, of))[0] * new.takes(n)
         });
-        let most = first
-            .iter()
-            .map(|l| l.abs().max_element())
-            .fold(0., f32::max);
+        let most = enters.iter().map(|l| l.abs().max_element());
+        let most = most.fold(0., f32::max);
         if most <= enough {
-            return (vec![Vec3::ZERO; lit.len()], most);
+            return (Vec::new(), most);
         }
+        let mut first = vec![Vec3::ZERO; new.lit.len()];
+        for (n, light) in texels.iter().zip(enters) {
+            first[*n as usize] = light;
+        }
+        let light = self.settle_from(first, |n, light| {
+            passed(&new.lit[n], (light, &self.gives), open) / LOOKS as f32 * new.takes(n)
+        });
+        (light, most)
+    }
+
+    /// Passes the light that new faces have `first` on between them until it no longer changes.
+    /// `gets` gives what a texel gets of the light all have.
+    pub(super) fn settle_from(
+        &self,
+        first: Vec<Vec3>,
+        gets: impl Fn(usize, &[Vec3]) -> Vec3 + Sync,
+    ) -> Vec<Vec3> {
+        let all: Vec<(usize, &Vec3)> = first.iter().enumerate().collect();
         let mut light = first.clone();
-        let all: Vec<_> = all.iter().zip(&first).collect();
         for _ in 0..BOUNCES {
-            let next = in_parallel(&all, |((lit, own), first)| {
-                **first + passed(lit, &light, open) / LOOKS as f32 * takes(**own)
-            });
-            let change = next.iter().zip(&light);
-            let change = change.map(|(a, b)| (*a - *b).abs().max_element());
-            let change = change.fold(0., f32::max);
+            let next = in_parallel(&all, |&(n, first)| *first + gets(n, &light));
+            let changes = next.iter().zip(&light);
+            let changes = changes.map(|(a, b)| (*a - *b).abs().max_element());
+            let most = changes.fold(0., f32::max);
             light = next;
-            if change < SETTLED {
+            if most < SETTLED {
                 break;
             }
         }
-        (light, most)
+        light
     }
 
     /// What more comes to a texel straight through these doors, with the light that all is known
@@ -388,6 +493,7 @@ impl Gather<'_> {
                 .map_or_else(Texel::default, |(_, light)| *light)
         };
         for crossing in lit
+            .looked
             .crossings
             .iter()
             .filter(|c| c.doors[0].is_some_and(|d| open.has(d)))
@@ -464,7 +570,7 @@ impl Gather<'_> {
             // `own` counts in what is seen through the doors, and in what is seen anyway.
             let mut light = self.enters(lit, &weights, (&parts, *open, of));
             if !own.is_empty() {
-                for (look, handed) in handed_on(lit, own, *open, false) {
+                for (look, handed) in handed_on(lit, (own, &self.gives), *open, false) {
                     add(&mut light, handed, &weights, self.looks[usize::from(look)]);
                 }
             }
@@ -499,15 +605,15 @@ fn plus(a: Texel, b: &Texel, by: f32) -> Texel {
 /// `seen`: through the doors too, else only where `enters` does not count it.
 fn handed_on<'a>(
     lit: &'a Lit,
-    light: &'a [Vec3],
+    (light, gives): (&'a [Vec3], &'a [Vec3]),
     open: Open,
     seen: bool,
 ) -> impl Iterator<Item = (u16, Vec3)> + 'a {
-    let plain = lit
-        .open
-        .iter()
-        .map(|&(look, texel, r)| (look, light[texel as usize] * r));
-    let crossed = lit.crossings.iter();
+    let plain = lit.looked.open.iter().map(move |link| {
+        let texel = link.texel();
+        (link.look() as u16, light[texel] * gives[texel])
+    });
+    let crossed = lit.looked.crossings.iter();
     let crossed = crossed.filter(move |c| c.doors[0].is_some_and(|d| open.has(d)));
     let crossed = crossed.map(move |c| {
         let of = |hit: &Handed| hit.open.map_or(Vec3::ZERO, |(t, r)| light[t as usize] * r);
@@ -517,7 +623,7 @@ fn handed_on<'a>(
     plain.chain(crossed)
 }
 
-fn passed(lit: &Lit, light: &[Vec3], open: Open) -> Vec3 {
+fn passed(lit: &Lit, light: (&[Vec3], &[Vec3]), open: Open) -> Vec3 {
     handed_on(lit, light, open, true)
         .map(|(_, light)| light)
         .sum()
@@ -604,7 +710,7 @@ impl Gather<'_> {
         world: &World,
         texels: &[(u32, u16, u16)],
         closed_steady: &[Texel],
-        (solved, bounced): (&Solved, &[(u16, Solved)]),
+        (solved, bounced): (&Solved, &[Circuit]),
         through: &mut [Parts],
     ) {
         let leaves = RotatingLeaf::all(world);
@@ -659,7 +765,7 @@ impl Gather<'_> {
         slot: &super::page::Slot,
         at: (usize, usize),
         (closed_steady, closed_parts): (Texel, &Parts),
-        (solved, bounced): (&Solved, &[(u16, Solved)]),
+        (solved, bounced): (&Solved, &[Circuit]),
     ) -> Parts {
         let open_key = Open([Some(leaf.door), None]);
         let mut steady_sum = Texel::default();

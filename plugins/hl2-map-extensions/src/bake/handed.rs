@@ -1,20 +1,35 @@
 //! What the floors and walls in the light of a style's lamps hand on to the map's own light
 //! samples: what stands in the shade of a lamp, or has its middle inside a wall, has only that.
 
+use super::keep::Cubes;
 use super::{Gather, Light, in_parallel, shine};
 use crate::geometry::Aabb;
 use glam::Vec3;
 use modkit_core::World;
 use modkit_core::lighting::CUBE_AXES;
+use std::collections::BTreeMap;
 
 /// Looks from a sample, evenly to all sides.
 const LOOKS: usize = 56;
 /// How far from a sample the faces can be that count: farther ones hand on little of a lamp.
 const REACH: f32 = 512.;
 
+/// The room whose faces count for a sample.
+fn around(p: Vec3) -> Aabb {
+    Aabb {
+        min: p - REACH,
+        max: p + REACH,
+    }
+}
+
 impl Gather<'_> {
-    /// What each of the map's samples gets, of those that get any.
-    pub(super) fn handed_to_samples(&self, world: &World) -> Vec<(usize, [Vec3; 6])> {
+    /// What each of the map's samples gets, of those that get any. `last`: what they got, and the
+    /// lamps that are others since.
+    pub(super) fn handed_to_samples(
+        &self,
+        world: &World,
+        last: Option<(&Cubes, Vec<Light>)>,
+    ) -> Cubes {
         let Some(lighting) = world
             .lighting
             .as_deref()
@@ -33,7 +48,16 @@ impl Gather<'_> {
                 all.push((i, leaf.mins + (leaf.maxs - leaf.mins) * part));
             }
         }
-        let lit = in_parallel(&all, |&(i, p)| (i, self.handed_to(p)));
+        let (had, others) = last.unzip();
+        let had: BTreeMap<usize, [Vec3; 6]> = had.into_iter().flatten().copied().collect();
+        let lit = in_parallel(&all, |&(i, p)| {
+            let lit = |lamp: &Light| lamp.added && lamp.style == 0 && lamp.comes_to(around(p));
+            let same = (others.as_ref()).is_some_and(|others| !others.iter().any(lit));
+            match same {
+                true => (i, had.get(&i).copied().unwrap_or_default()),
+                false => (i, self.handed_to(p)),
+            }
+        });
         let some = lit.into_iter();
         some.filter(|(_, cube)| *cube != [Vec3::ZERO; 6]).collect()
     }
@@ -41,10 +65,7 @@ impl Gather<'_> {
     /// The light of the lamps by way of the faces around a point, on the sides of a cube there.
     pub(super) fn handed_to(&self, p: Vec3) -> [Vec3; 6] {
         let mut cube = [Vec3::ZERO; 6];
-        let around = Aabb {
-            min: p - REACH,
-            max: p + REACH,
-        };
+        let around = around(p);
         let lamps = self.lights.iter().filter(|lamp| lamp.comes_to(around));
         let lamps: Vec<&Light> = lamps.collect();
         if lamps.is_empty() {

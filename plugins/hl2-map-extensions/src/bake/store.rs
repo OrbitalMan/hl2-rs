@@ -60,10 +60,14 @@ fields!(Name {
 });
 
 impl Name {
-    /// Readable, and apart from others by the number at its end.
-    fn file_name(&self) -> String {
+    pub(super) fn sum(&self) -> u64 {
         let mut all = Vec::new();
         self.pack(&mut all);
+        sum(&all)
+    }
+
+    /// Readable, and apart from others by the number at its end.
+    fn file_name(&self) -> String {
         let plain = |text: &str| -> String {
             let plain = |c: char| if c.is_ascii_alphanumeric() { c } else { '_' };
             text.chars().take(48).map(plain).collect()
@@ -71,7 +75,7 @@ impl Name {
         let parts = [&self.game, &self.file, &self.style].map(|part| plain(part));
         let parts = parts.iter().filter(|part| !part.is_empty());
         let parts = parts.cloned().collect::<Vec<_>>().join("-");
-        format!("{parts}-{:08x}.{ENDING}", sum(&all) as u32)
+        format!("{parts}-{:08x}.{ENDING}", self.sum() as u32)
     }
 }
 
@@ -261,12 +265,14 @@ fn read(path: &Path, name: &Name, keys: Keys) -> Option<(Keys, Light)> {
     if sum(own) != head.sums.0 || sum(others) != head.sums.1 {
         return None;
     }
-    let faces = faces.then(|| packed::whole(own));
-    let models = models.then(|| packed::whole(others));
+    // One that is wanted and can not be read makes the whole file as good as none.
+    let faces = faces.then(|| packed::whole(own).ok_or(())).transpose();
+    let models = models.then(|| packed::whole(others).ok_or(())).transpose();
+    let light = (faces.ok()?, models.ok()?);
     // When it was last used, for `tidy`: not every disk notes when a file is read.
     let now = fs::File::options().append(true).open(path);
     let _ = now.and_then(|file| file.set_modified(SystemTime::now()));
-    Some((head.keys, (faces.flatten(), models.flatten())))
+    Some((head.keys, light))
 }
 
 fn write(
@@ -368,5 +374,38 @@ fn tidy(folder: &Path, known: &Known, limits: Limits, now: SystemTime) {
         if bytes > limits.bytes && ours && remove(file) {
             bytes -= file.bytes;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Its sums are right, and what they are of is no light: another build wrote it otherwise.
+    #[test]
+    fn light_that_cannot_be_read_makes_a_file_as_good_as_none() {
+        let own = format!("hl2-map-ext-unreadable-{}", std::process::id());
+        let path = std::env::temp_dir().join(own);
+        let (name, keys) = (Name::default(), (1, 2));
+        let (mut faces, mut models) = (Vec::new(), Vec::new());
+        Faces::default().pack(&mut faces);
+        Models::default().pack(&mut models);
+        let write = |own: &[u8], others: &[u8]| {
+            let head = Head {
+                name: name.clone(),
+                keys,
+                lengths: (own.len() as u64, others.len() as u64),
+                sums: (sum(own), sum(others)),
+            };
+            fs::write(&path, [&head.write(), own, others].concat()).unwrap();
+            read(&path, &name, keys).map(|(_, (faces, models))| (faces.is_some(), models.is_some()))
+        };
+        let found = [
+            write(&faces, &models),
+            write(&faces, &[9; 3]),
+            write(&[9; 3], &models),
+        ];
+        fs::remove_file(&path).unwrap();
+        assert_eq!(found, [Some((true, true)), None, None]);
     }
 }

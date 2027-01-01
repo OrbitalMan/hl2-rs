@@ -2,6 +2,7 @@
 //! `utils/vrad`): light straight from the sun, the sky and the lamps, shadowed by the edited
 //! world, and what every lit face hands on, the map's own with the light it was compiled with.
 
+mod again;
 mod cull;
 mod doors;
 mod handed;
@@ -9,6 +10,7 @@ mod inputs;
 mod keep;
 mod layers;
 mod lights;
+mod looks;
 mod packed;
 pub(crate) mod page;
 mod props;
@@ -17,15 +19,18 @@ mod scene;
 mod store;
 #[cfg(test)]
 mod tests;
+mod things;
 mod tree;
 mod volumes;
 
-use doors::{Crossing, Numbers, Open, Solved};
+use again::Trail;
+use doors::{New, Numbers, Open, Solved};
 use glam::{Vec2, Vec3};
 pub(crate) use keep::Cache;
 use keep::{Baked, Bakes, Faces, Handing, Models};
-use layers::{Layer, Parts};
+use layers::{Circuit, Layer, Parts};
 use lights::Light;
+use looks::{KeptLooks, Looked, Looks};
 use modkit_core::lighting::CUBE_AXES;
 use modkit_core::world_extension::{ModelAmbient, ModelShapes, VerticalLight};
 use modkit_core::{Surface, World};
@@ -51,14 +56,11 @@ const SETTLED: f32 = 1e-3;
 struct Lit {
     /// Light that is settled: straight from the lights, the sky and the map's own faces.
     settled: Texel,
-    /// Looks that ended at a new face: which look, the texel seen and the face's reflectivity.
-    open: Vec<(u16, u32, Vec3)>,
+    looked: Arc<Looked>,
     /// What comes straight from lamps that can be switched, by their styles.
     switched: Parts,
     /// What comes straight from the others when doors are open.
     through: Vec<(Open, Texel)>,
-    /// Looks that ended at a closed door.
-    crossings: Vec<Crossing>,
     /// All of it lies inside something solid.
     buried: bool,
 }
@@ -157,13 +159,21 @@ impl<'a> Work<'a> {
             let new = self.slots.iter().enumerate();
             let new: Vec<_> = new.map(|(i, s)| (i, s.surface)).collect();
             let (lights, sky) = lights::all(world, added);
+            let scene = Scene::new(world, (&Shape::of(world), self.props), &new);
+            let gives = self.slots.iter().flat_map(|slot| {
+                let gives = scene.reflects(&world.surfaces[slot.surface].material);
+                std::iter::repeat_n(gives, slot.texels())
+            });
             Gather {
-                scene: Scene::new(world, (&Shape::of(world), self.props), &new),
+                gives: gives.collect(),
+                scene,
                 slots: self.slots,
                 lights,
                 switched: lights::switched(world, added),
                 sky,
                 looks: looks(),
+                #[cfg(test)]
+                anew: Default::default(),
             }
         })
     }
@@ -171,7 +181,7 @@ impl<'a> Work<'a> {
 
 impl Bakes for Work<'_> {
     /// The light of every texel of `slots`, in their order, and of the map's that changed.
-    fn faces(&mut self) -> Faces {
+    fn faces(&mut self, (last, seen): (Option<&Faces>, Option<&Looks>)) -> (Faces, Looks) {
         let mut gather = self.gathers();
         let (world, before, slots) = (self.world, self.before, self.slots);
         let texels: Vec<(u32, u16, u16)> = (slots.iter().enumerate())
@@ -187,25 +197,27 @@ impl Bakes for Work<'_> {
             lights.1.retain(|l| !gather.hidden(l, &place));
             lights
         });
+        let rest = inputs::rest(world, before, gather.sky);
+        let looks = Looks::new(world, (&gather.scene, slots), rest);
+        let kept = seen.and_then(|last| KeptLooks::new(last, &looks, gather.scene.skybox()));
         let lit = in_parallel(&texels, |&(n, i, j)| {
-            let (slot, lights) = (&slots[n as usize], &lights[n as usize]);
-            gather.texel(slot, (usize::from(i), usize::from(j)), lights)
+            let (n, at) = (n as usize, (usize::from(i), usize::from(j)));
+            gather.texel((n, at), &lights[n], kept.as_ref())
         });
         let shines: Vec<Option<f32>> = (slots.iter())
             .map(|slot| scene::shines(&world.surfaces[slot.surface]))
             .collect();
         let shines: Vec<Option<f32>> = texels.iter().map(|t| shines[t.0 as usize]).collect();
-        let plain = settle(&lit, &shines);
+        let plain = settle(&lit, &shines, &gather.gives);
         let mut light: Vec<Texel> = lit
             .iter()
             .zip(&texels)
             .map(|(texel, &(n, ..))| gather.finish(texel, &slots[n as usize].normals, &plain))
             .collect();
-        let solved = gather.solved(&lit, &shines, plain);
-        let bounced: Vec<(u16, Solved)> = layers::settle_switched(&lit, &shines, &gather.switched)
-            .into_iter()
-            .map(|(style, shut)| (style, gather.solved_of(&lit, &shines, shut, style)))
-            .collect();
+        let new = New::of(&lit, &shines, gather.scene.doors());
+        let solved = gather.solved_of(&new, plain, 0);
+        let circuits = kept.as_ref().and_then(|kept| kept.circuits());
+        let bounced = gather.circuits(&new, circuits);
         let mut through = gather.layers(&lit, &texels, &solved, &bounced);
         gather.apply_open_leaves(world, &texels, &light, (&solved, &bounced), &mut through);
         for slot in slots {
@@ -228,13 +240,18 @@ impl Bakes for Work<'_> {
         let layers: Vec<_> = layers.collect();
         let plain = light.iter().zip(&shines);
         let plain: Vec<Vec3> = plain.map(|(t, own)| scene::shown(t[0], *own)).collect();
-        let old = relight::changed(
+        let (old, record) = relight::changed(
             world,
             (before, self.props),
-            &gather,
+            (&gather, &looks.things, last),
             (&plain, &solved, &mut numbers),
         );
-        let samples = gather.of_lamps(before, |lamps| lamps.handed_to_samples(world));
+        let last = last.and_then(|last| Some((&last.samples, record.lamps_since(&last.record)?)));
+        let samples = gather.of_lamps(before, |lamps| lamps.handed_to_samples(world, last));
+        let looked = (lit.into_iter()).map(|lit| (!lit.buried).then_some(lit.looked));
+        let looks = looks.with(looked.collect(), bounced.clone());
+        #[cfg(test)]
+        let looks = looks.counted(&gather);
         let mut handing = Vec::new();
         let faint = solved.faint.clone();
         Handing {
@@ -244,7 +261,7 @@ impl Bakes for Work<'_> {
         }
         .pack(&mut handing);
         self.gather = Some(gather);
-        Faces {
+        let faces = Faces {
             new: packed::Texels(light),
             layers,
             old,
@@ -252,7 +269,9 @@ impl Bakes for Work<'_> {
             numbers: numbers.given(),
             faint,
             handing,
-        }
+            record,
+        };
+        (faces, looks)
     }
 
     fn models(&mut self, faces: &Faces) -> Models {
@@ -293,7 +312,7 @@ fn lit_by_itself(e: &modkit_core::Entity) -> bool {
 fn solve_models(
     entities: &[modkit_core::Entity],
     gather: &Gather<'_>,
-    from: (&[Vec3], &Solved, &[(u16, Solved)]),
+    from: (&[Vec3], &Solved, &[Circuit]),
     numbers: &mut Numbers,
 ) -> Vec<(usize, ModelAmbient)> {
     let all: Vec<_> = entities.iter().enumerate().collect();
@@ -356,6 +375,11 @@ struct Gather<'a> {
     switched: Vec<Light>,
     sky: Vec3,
     looks: Vec<Vec3>,
+    /// The share of its light that each texel of `slots` hands on.
+    gives: Vec<Vec3>,
+    /// What a bake did not keep: `Looks::anew`.
+    #[cfg(test)]
+    anew: [std::sync::atomic::AtomicUsize; 2],
 }
 
 impl<'a> Gather<'a> {
@@ -369,16 +393,24 @@ impl<'a> Gather<'a> {
             switched: old(&self.switched),
             sky: self.sky,
             looks: self.looks.clone(),
+            gives: Vec::new(),
+            #[cfg(test)]
+            anew: Default::default(),
         }
     }
 }
 
 impl Gather<'_> {
+    #[cfg(test)]
+    fn count_anew(&self, of: usize, more: usize) {
+        self.anew[of].fetch_add(more, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// The light of a model, and its layers by the sides of the cube.
     fn model(
         &self,
         e: &modkit_core::Entity,
-        from: (&[Vec3], &Solved, &[(u16, Solved)]),
+        from: (&[Vec3], &Solved, &[Circuit]),
     ) -> Option<(ModelAmbient, [Parts; 6])> {
         if e.class() == crate::format::MODEL_DOOR {
             // The hinge can be inside the jamb. Each direction of the ambient
@@ -477,23 +509,33 @@ impl Gather<'_> {
         lit.into_iter().flatten().collect()
     }
 
-    /// The light of a texel of a new face.
+    /// The light of a texel of a new face, with the looks that are `kept`.
     fn texel(
         &self,
-        slot: &Slot,
-        at: (usize, usize),
+        (n, at): (usize, (usize, usize)),
         (lights, switched): &(Vec<&Light>, Vec<&Light>),
+        kept: Option<&KeptLooks>,
     ) -> Lit {
+        let slot = &self.slots[n];
         let points = self.open(|by| slot.point(at, by));
-        match points.is_empty() {
-            true => Lit {
+        if points.is_empty() {
+            return Lit {
                 buried: true,
                 ..Lit::default()
-            },
-            false => Lit {
-                switched: self.switched_by(&points, &slot.normals, switched),
-                ..self.gather_by((&points, &slot.normals), lights, &ALL)
-            },
+            };
+        }
+        let place = (&points[..], &slot.normals);
+        let known = kept.and_then(|kept| {
+            let ways = self.looks.iter().map(|look| out(slot.normals[0], *look));
+            let n = (n, at.1 * slot.luxels.0 + at.0);
+            kept.looked(&self.scene, n, (points[0], ways))
+        });
+        #[cfg(test)]
+        self.count_anew(0, usize::from(known.is_none()));
+        let looked = known.unwrap_or_else(|| Arc::new(self.looked(place, &ALL)));
+        Lit {
+            switched: self.switched_by(&points, &slot.normals, switched),
+            ..self.lit(place, (lights, &ALL), looked)
         }
     }
 
@@ -515,7 +557,7 @@ impl Gather<'_> {
     fn ambient(
         &self,
         origin: Vec3,
-        from: (&[Vec3], &Solved, &[(u16, Solved)]),
+        from: (&[Vec3], &Solved, &[Circuit]),
     ) -> Option<([Vec3; 6], [Parts; 6])> {
         let point = self.clear_of(origin)?;
         Some(self.cube(|_| point, from))
@@ -534,7 +576,7 @@ impl Gather<'_> {
     fn cube(
         &self,
         point: impl Fn(Vec3) -> Vec3,
-        (plain, solved, bounced): (&[Vec3], &Solved, &[(u16, Solved)]),
+        (plain, solved, bounced): (&[Vec3], &Solved, &[Circuit]),
     ) -> ([Vec3; 6], [Parts; 6]) {
         let mut layers: [Parts; 6] = Default::default();
         let mut cube = [Vec3::ZERO; 6];
@@ -565,8 +607,18 @@ impl Gather<'_> {
         lights: &[&Light],
         counts: &Counts,
     ) -> Lit {
-        let mut settled = Texel::default();
-        let mut through = Vec::new();
+        let looked = Arc::new(self.looked((points, normals), counts));
+        self.lit((points, normals), (lights, counts), looked)
+    }
+
+    /// What these lights bring, with what the looks do.
+    fn lit(
+        &self,
+        (points, normals): (&[Vec3], &Normals),
+        (lights, counts): (&[&Light], &Counts),
+        looked: Arc<Looked>,
+    ) -> Lit {
+        let (mut settled, mut through) = (looked.settled, looked.through.clone());
         for light in lights {
             let lamp = |ray, limit| (counts.lamp)(light, ray, limit);
             let (arrives, more) = shine_by(light, &self.scene, (points, normals), &lamp);
@@ -576,43 +628,27 @@ impl Gather<'_> {
             more.into_iter()
                 .for_each(|(open, light)| part(&mut through, open, light));
         }
-        let mut open = Vec::new();
-        let mut crossings = Vec::new();
-        let weights = self.weights(normals);
-        for (n, look) in self.looks.iter().enumerate() {
-            let ray = (points[0], out(normals[0], *look));
-            if !(counts.look)(ray) {
-                continue;
-            }
-            let (handed, door) = self.handed(&self.scene, ray, Open::NO);
-            if handed.light != Vec3::ZERO {
-                add(&mut settled, handed.light, &weights, *look);
-            }
-            open.extend((handed.open).map(|(texel, reflects)| (n as u16, texel, reflects)));
-            for (doors, light) in &handed.known {
-                let mut own = Texel::default();
-                add(&mut own, *light, &weights, *look);
-                part(&mut through, *doors, own);
-            }
-            crossings.extend(door.map(|door| {
-                let past = |open| self.handed(&self.scene, ray, open);
-                Crossing::new(n, handed, door, past)
-            }));
-        }
         Lit {
             settled,
-            open,
+            looked,
             through,
-            crossings,
             ..Lit::default()
         }
     }
 
     /// What comes along a look with these doors open, and the closed one it ends at.
-    fn handed(&self, scene: &Scene, ray: (Vec3, Vec3), open: Open) -> (Handed, Option<u16>) {
-        let (seen, through, door) = scene.look(ray, open);
+    fn handed(
+        &self,
+        scene: &Scene,
+        ray: Ray,
+        (open, trail): (Open, Option<&Trail>),
+    ) -> (Handed, Option<u16>) {
+        let look = scene.look(ray, open);
+        if let Some(trail) = trail {
+            trail.note(ray, look.far);
+        }
         let mut known = Vec::new();
-        let (light, open) = match seen {
+        let (light, open) = match look.seen {
             Seen::Sky => (self.sky, None),
             Seen::Dark => (Vec3::ZERO, None),
             Seen::Face(face, p) => match face.glow {
@@ -626,8 +662,13 @@ impl Gather<'_> {
                 }
             },
         };
-        let light = light + through;
-        (Handed { light, open, known }, door)
+        let light = light + look.through;
+        (Handed { light, open, known }, look.door)
+    }
+
+    /// What a texel of a new face gives of its `light`.
+    fn given(&self, light: &[Vec3], texel: usize) -> Vec3 {
+        light[texel] * self.gives[texel]
     }
 
     /// For each of a face's normals, one over all its looks' weights.
@@ -648,9 +689,9 @@ impl Gather<'_> {
     fn whole(&self, lit: &Lit, normals: &Normals, plain: &[Vec3]) -> Texel {
         let mut light = lit.settled;
         let weights = self.weights(normals);
-        for &(look, texel, reflects) in &lit.open {
-            let handed = plain[texel as usize] * reflects;
-            add(&mut light, handed, &weights, self.looks[usize::from(look)]);
+        for link in &lit.looked.open {
+            let handed = self.given(plain, link.texel());
+            add(&mut light, handed, &weights, self.looks[link.look()]);
         }
         light
     }
@@ -661,7 +702,7 @@ impl Gather<'_> {
         lit: &[Lit],
         texels: &[(u32, u16, u16)],
         solved: &Solved,
-        bounced: &[(u16, Solved)],
+        bounced: &[Circuit],
     ) -> Vec<Parts> {
         let all: Vec<_> = lit.iter().zip(texels).collect();
         in_parallel(&all, |(lit, (n, ..))| {
@@ -674,7 +715,7 @@ impl Gather<'_> {
         lit: &Lit,
         normals: &Normals,
         solved: &Solved,
-        bounced: &[(u16, Solved)],
+        bounced: &[Circuit],
     ) -> Parts {
         let mut parts = lit.switched.clone();
         if !lit.buried {
@@ -711,6 +752,7 @@ fn part(parts: &mut Vec<(Open, Texel)>, open: Open, light: Texel) {
     }
 }
 
+#[derive(Clone)]
 struct Handed {
     light: Vec3,
     /// What more it is with doors open, of a face of the map with layers for that.
@@ -736,11 +778,14 @@ type Ray = (Vec3, Vec3);
 struct Counts<'a> {
     lamp: &'a dyn Fn(&Light, Ray, f32) -> bool,
     look: &'a dyn Fn(Ray) -> bool,
+    /// Where the looks are noted.
+    trail: Option<&'a Trail>,
 }
 
 const ALL: Counts = Counts {
     lamp: &|_, _, _| true,
     look: &|_| true,
+    trail: None,
 };
 
 fn shine_by(
@@ -811,15 +856,16 @@ fn into(normal: Vec3, way: Vec3) -> Vec3 {
 
 /// Passes light between the new faces until it no longer changes; `shines` is the light each
 /// texel has of its own.
-fn settle(lit: &[Lit], shines: &[Option<f32>]) -> Vec<Vec3> {
+fn settle(lit: &[Lit], shines: &[Option<f32>], gives: &[Vec3]) -> Vec<Vec3> {
     let all: Vec<_> = lit.iter().zip(shines).collect();
     let mut light: Vec<Vec3> = all
         .iter()
         .map(|(t, s)| scene::shown(t.settled[0], **s))
         .collect();
     for _ in 0..BOUNCES {
+        let given: Vec<Vec3> = light.iter().zip(gives).map(|(l, r)| *l * *r).collect();
         let pass = |(t, own): &(&Lit, &Option<f32>)| {
-            let handed = t.open.iter().map(|(_, from, r)| light[*from as usize] * *r);
+            let handed = t.looked.open.iter().map(|link| given[link.texel()]);
             let falls = t.settled[0] + handed.sum::<Vec3>() / LOOKS as f32;
             scene::shown(falls, **own)
         };

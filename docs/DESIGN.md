@@ -7156,10 +7156,21 @@ file for each map and style, side by side.
   Cleaned after a build that wrote or read: other versions, styles and maps that the same folder of files no longer has,
   30 days unused, and above a size limit the longest unused. Only files with the plugin's ending and mark, never in
   folders below, never the ones in use.
-- **Parts of a changed bake** (`bake/again.rs`): the rays are the cost and the sums are cheap, so what rays found is kept
-  and the sums are made anew; finished light is never corrected by differences, which would drift. Between the kept
-  version and the new one, whatever solid, face or lamp differs makes a changed place; only what has a ray through one
-  is traced again. Should doors or circuits be numbered otherwise, all is baked.
+- **Parts of a changed bake** (`bake/again.rs`, `bake/relight/anew.rs`, `bake/looks.rs`): a face or texel keeps its
+  result whole or is made from scratch; finished light is never corrected by differences, which would drift. Between the
+  last bake of a file and the new one, whatever solid, face or lamp differs makes a changed place. A face of the map
+  stays when nothing changed near it, before its lamps or along its looks (kept as a set of cells of 128 units); for a
+  steady lamp only the texels it reaches are lit again. What looks off new faces end at is kept in memory and looked for
+  again only for texels with a look that meets a change; the sums over them are made anew. A circuit keeps its light
+  while its lamps and all looks are the same. Should doors or circuits be numbered otherwise, all is baked.
+  What makes light stale is decided in one place each: where two bakes have other things in `bake/things.rs` (for faces
+  and looks alike), whether a face or texel is looked at in `relight::Causes`, what comes straight from a lamp in
+  `Relight::straight`. A new input of the bake goes into `inputs` and into `Things` or the lamps of the record, a new
+  reason to light a texel into `Causes`; `inputs::VERSION` goes up whenever light or its record would be another.
+  A change of less than half of what settling leaves open (`NOISE`, 0.0005) in what new faces hand on is not followed;
+  the last light that was followed stays the measure, so small changes do not add up.
+- **Not done:** the night's key has the default's finished light in it and not its key. Should the default's file go and
+  be baked again after edits, it may differ in the last bit and the night is baked again too: time lost, never wrong light.
 - **Map loads** ask the same cache. A load with nothing kept still waits for the bake: going on without it needs light to
   show meanwhile, which is queue step D5.
 - **Validation:** kept, partly kept and fresh light of the owned map compared over a row of edits; each part of the key

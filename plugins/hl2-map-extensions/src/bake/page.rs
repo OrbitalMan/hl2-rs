@@ -2,10 +2,12 @@
 //! in the three directions of a bumped material.
 
 use super::cull::Extent;
+use super::inputs::Sum;
 use super::layers::{self, Layer};
+use super::scene::Scene;
 use crate::geometry::{Aabb, Facing};
 use glam::{Vec2, Vec3};
-use modkit_core::{Lightmap, StyledLightmap, Surface, Vertex};
+use modkit_core::{Lightmap, StyledLightmap, Surface, Vertex, World};
 
 /// World units a texel covers, as most of a compiled map.
 const LUXEL: f32 = 16.;
@@ -71,6 +73,14 @@ impl Slot {
         let all = face.vertices.iter().map(|v| v.position);
         let (min, max) = all.fold((Vec3::MAX, Vec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
         Extent::new(Aabb { min, max }, Some((self.plane, self.normal)))
+    }
+    /// What it is a face of, wherever that is among the others.
+    pub(super) fn sum(&self, world: &World, scene: &Scene) -> u64 {
+        let surface = &world.surfaces[self.surface];
+        Sum::of(|sum| {
+            sum.surface(surface);
+            sum.place(scene.reflects(&surface.material));
+        })
     }
     pub(super) fn texels(&self) -> usize {
         self.luxels.0 * self.luxels.1

@@ -83,6 +83,9 @@ impl Aabb {
     pub fn contains(self, p: Vec3) -> bool {
         p.cmpge(self.min).all() && p.cmple(self.max).all()
     }
+    pub fn touches(self, other: Self) -> bool {
+        self.min.cmple(other.max).all() && self.max.cmpge(other.min).all()
+    }
     pub fn is_empty(self) -> bool {
         (self.max - self.min).min_element() <= 0.
     }

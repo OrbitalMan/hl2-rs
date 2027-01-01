@@ -40,6 +40,8 @@ pub mod layout;
 mod leaf;
 pub use hl2_map_edit::geometry;
 #[cfg(test)]
+mod again_tests;
+#[cfg(test)]
 mod curve_tests;
 #[cfg(test)]
 mod demo_tests;

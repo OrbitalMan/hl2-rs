@@ -2,6 +2,7 @@
 //! adds, with the falloff the compiler gives them (Source SDK `utils/vrad/lightmap.cpp`).
 
 use super::cull::{Extent, Shaft};
+use super::packed::{Packed, fields};
 use super::scene::FAR;
 use crate::circuits;
 use crate::geometry::Aabb;
@@ -12,7 +13,7 @@ use modkit_core::{Entity, World};
 /// Light too faint to look for.
 const FAINT: f32 = 1e-4;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Shape {
     /// Parallel light from the sky, its rays spread by up to this much.
     Sun {
@@ -31,7 +32,7 @@ enum Shape {
 
 /// One over a quadratic of the distance, which stops growing at `cap`; with a `fade`, it goes
 /// from all to nothing between two distances.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Falloff {
     /// Constant, linear and quadratic.
     terms: [f32; 3],
@@ -85,7 +86,7 @@ impl Falloff {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Light {
     shape: Shape,
     pub(super) origin: Vec3,
@@ -98,6 +99,53 @@ pub(super) struct Light {
     pub(super) added: bool,
     /// The style that scales it, of an extension's that can be switched; else 0.
     pub(super) style: u16,
+}
+
+fields!(Falloff { terms, cap, fade });
+fields!(Light {
+    shape,
+    origin,
+    normal,
+    color,
+    radius,
+    added,
+    style
+});
+
+impl Packed for Shape {
+    fn pack(&self, to: &mut Vec<u8>) {
+        match self {
+            Self::Sun { spread } => (0u8, *spread).pack(to),
+            Self::Area => 1u8.pack(to),
+            Self::Point(falloff) => (2u8, *falloff).pack(to),
+            Self::Spot {
+                falloff,
+                inner,
+                outer,
+                exponent,
+            } => ((3u8, *falloff), [*inner, *outer, *exponent]).pack(to),
+        }
+    }
+    fn unpack(from: &mut &[u8]) -> Option<Self> {
+        Some(match u8::unpack(from)? {
+            0 => Self::Sun {
+                spread: f32::unpack(from)?,
+            },
+            1 => Self::Area,
+            2 => Self::Point(Falloff::unpack(from)?),
+            3 => {
+                let falloff = Falloff::unpack(from)?;
+                let [inner, outer, exponent] = Packed::unpack(from)?;
+                Self::Spot {
+                    falloff,
+                    inner,
+                    outer,
+                    exponent,
+                }
+            }
+            _ => return None,
+        })
+    }
 }
 
 /// Light arriving at a point: the way to its source and its strength square on.

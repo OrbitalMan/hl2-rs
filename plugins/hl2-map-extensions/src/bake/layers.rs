@@ -2,20 +2,19 @@
 //! light from its lamps plus radiosity bounce between new faces.
 
 use super::cull::Extent;
-use super::doors::{Numbers, Open};
+use super::doors::{New, Numbers, Open, Solved};
 use super::lights::Light;
 use super::page::{Normals, Texel};
 use super::relight::Changed;
-use super::{Gather, LOOKS, Lit, SETTLED, add, in_parallel, level, shine, uncover};
+use super::{Gather, LOOKS, Lit, add, level, shine, uncover};
 use crate::circuits::FIRST_STYLE;
 use glam::Vec3;
 use modkit_core::{StyleSamples, StyledLightmap};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// A face whose layer is nowhere brighter than this has none.
 const SHOWS: f32 = 0.004;
-/// How many radiosity bounces switched light takes between new faces.
-const SWITCHED_BOUNCES: usize = 16;
 
 /// The light one style gives a face's texels.
 #[derive(Clone)]
@@ -77,19 +76,20 @@ impl Gather<'_> {
         &self,
         lit: &Lit,
         normals: &Normals,
-        settled: &[(u16, super::doors::Solved)],
+        settled: &[Circuit],
         parts: &mut Parts,
     ) {
         if settled.is_empty() {
             return;
         }
         let weights = self.weights(normals);
-        for (style, solved) in settled {
+        for Circuit { style, light, .. } in settled {
+            let solved = &**light;
             let mut sum = Texel::default();
-            for &(look, texel, reflects) in &lit.open {
-                let handed = solved.shut[texel as usize] * reflects;
+            for link in &lit.looked.open {
+                let handed = self.given(&solved.shut, link.texel());
                 if handed != Vec3::ZERO {
-                    add(&mut sum, handed, &weights, self.looks[usize::from(look)]);
+                    add(&mut sum, handed, &weights, self.looks[link.look()]);
                 }
             }
             let shut_key = Key {
@@ -120,57 +120,53 @@ impl Gather<'_> {
             }
         }
     }
+
+    /// The light of each circuit that the new faces hand on. `kept`: what the last bake had, if
+    /// nothing but lamps is another since.
+    pub(super) fn circuits(&self, new: &New, kept: Option<&[Circuit]>) -> Vec<Circuit> {
+        let styles: BTreeSet<u16> = self.switched.iter().map(|l| l.style).collect();
+        let mut settled = Vec::new();
+        for style in styles {
+            let direct = new.direct(style);
+            let known = kept.and_then(|kept| kept.iter().find(|c| c.style == style));
+            if let Some(known) = known.filter(|known| known.direct == direct) {
+                settled.push(known.clone());
+                continue;
+            }
+            let key = Key {
+                of: style,
+                open: Open::NO,
+            };
+            let first = new.lit.iter().enumerate().map(|(n, lit)| {
+                let own = lit.switched.iter().find(|(k, _)| *k == key);
+                own.map_or(Vec3::ZERO, |(_, l)| l[0]) * new.takes(n)
+            });
+            let first: Vec<Vec3> = first.collect();
+            if first.iter().all(|l| l.max_element() <= SHOWS) {
+                continue;
+            }
+            let shut = self.settle_from(first, |n, light| {
+                let handed = new.lit[n].looked.open.iter();
+                let handed = handed.map(|link| self.given(light, link.texel()));
+                handed.sum::<Vec3>() / LOOKS as f32 * new.takes(n)
+            });
+            settled.push(Circuit {
+                style,
+                direct,
+                light: Arc::new(self.solved_of(new, shut, style)),
+            });
+        }
+        settled
+    }
 }
 
-/// Settles radiosity bounces between new faces for each switched light style.
-pub(super) fn settle_switched(
-    lit: &[Lit],
-    shines: &[Option<f32>],
-    lights: &[Light],
-) -> Vec<(u16, Vec<Vec3>)> {
-    let styles: BTreeSet<u16> = lights.iter().map(|l| l.style).collect();
-    let takes = |own: Option<f32>| 1. - own.unwrap_or(0.).min(1.);
-    let all: Vec<_> = lit.iter().zip(shines).collect();
-    let mut settled = Vec::new();
-    for style in styles {
-        let key = Key {
-            of: style,
-            open: Open::NO,
-        };
-        let first: Vec<Vec3> = all
-            .iter()
-            .map(|(t, own)| {
-                let direct = t
-                    .switched
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map_or(Vec3::ZERO, |(_, l)| l[0]);
-                direct * takes(**own)
-            })
-            .collect();
-        if first.iter().all(|l| l.max_element() <= SHOWS) {
-            continue;
-        }
-        let mut light = first.clone();
-        let pairs: Vec<_> = all.iter().zip(&first).collect();
-        for _ in 0..SWITCHED_BOUNCES {
-            let next = in_parallel(&pairs, |((t, own), first)| {
-                let handed = t.open.iter().map(|(_, from, r)| light[*from as usize] * *r);
-                **first + handed.sum::<Vec3>() / LOOKS as f32 * takes(**own)
-            });
-            let change = next
-                .iter()
-                .zip(&light)
-                .map(|(a, b)| (*a - *b).abs().max_element())
-                .fold(0., f32::max);
-            light = next;
-            if change < SETTLED {
-                break;
-            }
-        }
-        settled.push((style, light));
-    }
-    settled
+/// What the new faces hand on of the light of a circuit's lamps.
+#[derive(Clone)]
+pub(super) struct Circuit {
+    pub(super) style: u16,
+    /// What they get straight from them, as a sum.
+    pub(super) direct: u64,
+    pub(super) light: Arc<Solved>,
 }
 
 /// The layers of a face of `size` texels: the style parts of each texel, `None` for one inside

@@ -186,6 +186,8 @@ mod tests {
             let shape = super::super::Shape::of(&world);
             let (lights, sky) = super::super::lights::all(&world, 0);
             let gather = Gather {
+                gives: Vec::new(),
+                anew: Default::default(),
                 scene: super::super::Scene::new(&world, (&shape, &props), &[]),
                 slots: &[],
                 lights,

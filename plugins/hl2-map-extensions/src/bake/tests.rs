@@ -1,3 +1,4 @@
+mod again;
 mod door_edits;
 mod doors;
 mod kept;
@@ -814,7 +815,7 @@ fn cellar_stairs_see_no_sky_through_inter_storey_slab() {
     ] {
         let sky_hits = looks
             .iter()
-            .filter(|look| matches!(scene.look((p, out(n, **look)), Open::NO).0, Seen::Sky))
+            .filter(|look| matches!(scene.look((p, out(n, **look)), Open::NO).seen, Seen::Sky))
             .count();
         assert_eq!(sky_hits, 0, "sky leaked into cellar stairwell at {p:?}");
     }

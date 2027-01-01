@@ -1,8 +1,10 @@
 //! The light that is kept: in memory the last few bakes, whichever were used last, and the one of
 //! each map file and style on disk (`store`).
 
+use super::again::Record;
 use super::doors::{Numbers, Open, Solved};
-use super::layers::{Key, Layer};
+use super::layers::{Circuit, Key, Layer};
+use super::looks::Looks;
 use super::packed::{Packed, Texels, fields};
 use super::relight::Patch;
 use super::store::{Name, Store};
@@ -34,6 +36,8 @@ pub(crate) struct Faces {
     pub(super) faint: Vec<Open>,
     /// What models are lit by (`Handing`), packed: most of it is nothing.
     pub(super) handing: Vec<u8>,
+    /// What the next bake of the same file can tell by what it need not light again.
+    pub(super) record: Record,
 }
 fields!(Faces {
     new,
@@ -42,7 +46,8 @@ fields!(Faces {
     samples,
     numbers,
     faint,
-    handing
+    handing,
+    record
 });
 
 /// The light of models and of rooms' samples.
@@ -68,7 +73,7 @@ fields!(Models {
 pub(super) struct Handing {
     pub(super) plain: Vec<Vec3>,
     pub(super) solved: Solved,
-    pub(super) bounced: Vec<(u16, Solved)>,
+    pub(super) bounced: Vec<Circuit>,
 }
 fields!(Handing {
     plain,
@@ -162,15 +167,15 @@ impl Baked {
 }
 
 /// The last ones used of a kind, by what they were made from.
-struct Last<T>(Mutex<VecDeque<(u64, Arc<T>)>>);
+struct Last<T, const N: usize = KEPT>(Mutex<VecDeque<(u64, Arc<T>)>>);
 
-impl<T> Default for Last<T> {
+impl<T, const N: usize> Default for Last<T, N> {
     fn default() -> Self {
         Self(Mutex::default())
     }
 }
 
-impl<T> Last<T> {
+impl<T, const N: usize> Last<T, N> {
     fn all(&self) -> MutexGuard<'_, VecDeque<(u64, Arc<T>)>> {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -183,7 +188,7 @@ impl<T> Last<T> {
     fn put(&self, key: u64, light: &Arc<T>) {
         let mut all = self.all();
         all.retain(|(own, _)| *own != key);
-        all.truncate(KEPT - 1);
+        all.truncate(N - 1);
         all.push_front((key, light.clone()));
     }
 }
@@ -193,7 +198,9 @@ pub(super) type Keys = (u64, u64);
 
 /// Bakes what is not kept.
 pub(super) trait Bakes {
-    fn faces(&mut self) -> Faces;
+    /// The faces' light and their looks, after the last bake of the same file and its looks, of
+    /// which some may still hold.
+    fn faces(&mut self, last: (Option<&Faces>, Option<&Looks>)) -> (Faces, Looks);
     fn models(&mut self, faces: &Faces) -> Models;
 }
 
@@ -202,6 +209,10 @@ pub(super) trait Bakes {
 pub(crate) struct Cache {
     faces: Last<Faces>,
     models: Last<Models>,
+    /// The last bake of each file by its name, as a sum.
+    files: Last<Faces>,
+    /// Its looks. They take far more room than all the rest.
+    looks: Last<Looks, 2>,
     store: OnceLock<Store>,
     /// For tests of shapes: every new face is black, and nothing is solved.
     #[cfg(test)]
@@ -225,6 +236,22 @@ impl Cache {
         self.made
             .each_ref()
             .map(|n| n.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// How many texels of new faces looked again in the last bake, and how many faces of the
+    /// map were lit again, each with how many there are.
+    #[cfg(test)]
+    pub(crate) fn anew(&self) -> [(usize, usize); 2] {
+        let last = self.faces.all()[0].1.clone();
+        let all = [last.new.0.len(), last.record.faces.len()];
+        let anew = self.looks.all()[0].1.anew;
+        std::array::from_fn(|n| (anew[n], all[n]))
+    }
+
+    /// The bytes that the kept looks take.
+    #[cfg(test)]
+    pub(crate) fn looks_size(&self) -> usize {
+        self.looks.all().iter().map(|(_, looks)| looks.size()).sum()
     }
 
     /// Keeps light in files of this folder too.
@@ -263,7 +290,14 @@ impl Cache {
         for (made, known) in self.made.iter().zip([faces.is_some(), models.is_some()]) {
             made.fetch_add(usize::from(!known), std::sync::atomic::Ordering::Relaxed);
         }
-        let faces = faces.unwrap_or_else(|| Arc::new(bakes.faces()));
+        let file = name.sum();
+        let faces = faces.unwrap_or_else(|| {
+            let last = (self.files.get(file), self.looks.get(file));
+            let (faces, looks) = bakes.faces((last.0.as_deref(), last.1.as_deref()));
+            self.looks.put(file, &Arc::new(looks));
+            Arc::new(faces)
+        });
+        self.files.put(file, &faces);
         let models = models.unwrap_or_else(|| Arc::new(bakes.models(&faces)));
         self.faces.put(keys.0, &faces);
         self.models.put(keys.1, &models);

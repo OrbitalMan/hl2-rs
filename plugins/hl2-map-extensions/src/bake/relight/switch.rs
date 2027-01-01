@@ -2,13 +2,14 @@
 //! give is gathered anew where it changed; what comes through doors stays, less what came before
 //! and more what comes now, like the plain light.
 
+use super::super::again::Trail;
 use super::super::cull::Extent;
 use super::super::doors::{Numbers, Open, Solved};
 use super::super::layers::{self, Key, Layer, Parts};
 use super::super::lights::Light;
 use super::super::page::{Normals, Texel};
 use super::super::{Counts, Gather, in_parallel};
-use super::{Changed, FAR, Face, Patch, REACH, Relight};
+use super::{Changed, FAR, Face, Patch, REACH, Relight, switched};
 use crate::circuits::FIRST_STYLE;
 use crate::geometry::Aabb;
 use glam::Vec3;
@@ -17,6 +18,7 @@ use std::collections::BTreeMap;
 /// A face to look at again: for the light of its lamps, and for that through doors.
 struct Again<'a> {
     face: usize,
+    trail: &'a Trail,
     /// Those that may reach it, if any of their light is not what it was.
     lamps: Option<Vec<&'a Light>>,
     doors: Option<Doors<'a>>,
@@ -38,17 +40,20 @@ struct Found {
 
 impl Relight<'_> {
     /// Has the patches carry the switched light of their faces, and adds those of faces where it
-    /// is not what it was.
+    /// is not what it was. Only faces with a place for their looks are looked at.
     pub(super) fn switch(
         &self,
-        faces: &[Face],
+        (faces, trails): (&[Face], &[Option<&Trail>]),
         patches: &mut BTreeMap<usize, Patch>,
         numbers: &mut Numbers,
     ) {
         let steady = numbers.steady();
         let near = self.changed_doors();
-        let all: Vec<(usize, &Face)> = faces.iter().enumerate().collect();
-        let again = in_parallel(&all, |&(n, face)| {
+        let all = faces.iter().zip(trails).enumerate();
+        let all: Vec<_> = all
+            .filter_map(|(n, (face, t))| Some((n, face, (*t)?)))
+            .collect();
+        let again = in_parallel(&all, |&(n, face, trail)| {
             let place = face.extent();
             let mut lamps = self.gather.switched_at(&place);
             let hidden = |light: &Light| self.gather.hidden(light, &place);
@@ -59,6 +64,7 @@ impl Relight<'_> {
                 || !near.is_empty() && face.layers.iter().any(|l| steady.contains_key(&l.style));
             Again {
                 face: n,
+                trail,
                 lamps: reach.then(|| {
                     lamps.retain(|light| light.added || !hidden(light));
                     lamps
@@ -86,9 +92,7 @@ impl Relight<'_> {
             let (own, others) = rest.split_at(face.numbers().len());
             rest = others;
             let layers = relit((face, again), own, (&steady, numbers));
-            let had = face.layers.iter().filter(|l| l.style >= FIRST_STYLE);
-            let had: Vec<&Layer> = had.collect();
-            if layers::alike(&had, &layers.iter().collect::<Vec<_>>()) {
+            if layers::alike(&switched(&face.layers), &layers.iter().collect::<Vec<_>>()) {
                 continue;
             }
             let light = || face.numbers().map(|n| face.light(self.world, n as usize));
@@ -104,7 +108,7 @@ impl Relight<'_> {
     }
 
     /// The leaves of doors with a change near them, as far as light off faces is followed.
-    fn changed_doors(&self) -> Vec<Aabb> {
+    pub(super) fn changed_doors(&self) -> Vec<Aabb> {
         let leaves = self.gather.scene.leaves();
         leaves
             .filter(|leaf| self.places.iter().any(|place| meets(place, leaf)))
@@ -150,7 +154,7 @@ impl Relight<'_> {
         let lamps = lamps.unwrap_or_default();
         let mut doors = Parts::new();
         if let Some(lights) = &again.doors {
-            let rays = (had, lights.looks);
+            let rays = ((had, lights.looks), again.trail);
             let old = face.light(self.world, n);
             let now = (self.gather, self.solved, light.unwrap_or(old));
             doors = self.through((&points, normals), (rays, &lights.now), now);
@@ -172,7 +176,7 @@ impl Relight<'_> {
     fn through(
         &self,
         (points, normals): (&[Vec3], &Normals),
-        ((had, looks), lights): ((bool, bool), &[&Light]),
+        (((had, looks), trail), lights): (((bool, bool), &Trail), &[&Light]),
         (gather, solved, shut): (&Gather, &Solved, Texel),
     ) -> Parts {
         if !had && gather.scene.leaves().next().is_none() {
@@ -183,6 +187,7 @@ impl Relight<'_> {
         let counts = Counts {
             lamp: &|light, ray, limit| leaf(ray, limit) && (light.added || changed(ray, limit)),
             look: &|ray| looks && changed(ray, REACH) && (had || leaf(ray, f32::INFINITY)),
+            trail: Some(trail),
         };
         let lit = gather.gather_by((points, normals), lights, &counts);
         gather.through(&lit, normals, solved, &shut)
@@ -191,8 +196,7 @@ impl Relight<'_> {
 
 /// Whether two places are near enough for light off faces to be followed from one to the other.
 fn meets(a: &Aabb, b: &Aabb) -> bool {
-    let near = a.expanded(REACH);
-    b.min.cmple(near.max).all() && b.max.cmpge(near.min).all()
+    a.expanded(REACH).touches(*b)
 }
 
 /// All layers of the extensions' styles a face has now.

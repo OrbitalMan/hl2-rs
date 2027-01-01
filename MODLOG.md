@@ -1,5 +1,33 @@
 # MODLOG
 
+## 2027-01-01 - An edited lamp or object of a map extension bakes only what it reaches
+
+- Agent/model: Claude Code, `claude-opus-5-6`. One subagent (same model) reviewed the diff.
+- Changed:
+  - `bake/things.rs` (new): what a bake's light was made from, and where two bakes are not made from the same.
+  - `bake/again.rs`, `bake/relight/anew.rs` (new): a face of the map keeps its light when nothing changed near it, before
+    its lamps or along its looks; for a steady lamp only the texels it shines on are lit again. The record of this is in
+    the light's file, so it holds after a start too.
+  - `bake/looks.rs` (new): what the looks off new faces end at stays in memory for the last two files. A circuit keeps
+    its bounced light while its lamps and all looks are the same.
+  - A lamp of the map that a file shades is followed as far as its shadow falls. Farther than 512 units from the change
+    the shadow was there only on faces that a new lamp could reach as well.
+  - Of two faces in one place a ray always meets the same one; it was whichever the tree came to first.
+  - Light that cannot be read from a file's part has the whole file count as damaged.
+- Why: owner request (D3 of "Found at night"). Clean, readable light code is the owner's request too: each question of
+  what is stale is asked in one place.
+- Tested how (Apple M1 Pro, macOS): on the owned station map five edits in a row, default and night, one of them after a
+  start and one with a moved door, each against a fresh bake: no difference at all. The same for 9 rows of edits of
+  small maps (at most 0.001). 27 guards taken out one at a time: a test failed for each but two. One is covered by the
+  sums of the door leaves too; no test shows the other, a lamp beside light that the same file's own door gave a face of
+  the map, which would be off in its bump directions alone. All owned-map tests of the plugin.
+- Result: 2.7 to 4.4 s for a lamp or a brush (6.5 to 7.3 s), 1.9 s for the night after a circuit's lamp of the default.
+  docs/performance.md.
+- Still broken or not tested: the first edit after a start looks from all new faces again (1.7 s). A change below 0.0005
+  in what new faces hand on is not followed. A file that adds lamps and nothing else is not baked at all, as before.
+  Windows and Linux at run time are not tested.
+- Next: map loads with light kept.
+
 ## 2027-01-01 - Light of map extensions is kept on disk
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

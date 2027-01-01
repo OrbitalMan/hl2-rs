@@ -3,26 +3,28 @@
 //! shadows of static props that are gone. Everything else keeps the light it was compiled with,
 //! and what changes keeps it too, less what came before and more what comes now.
 
+use super::again::Trail;
 use super::cull::Extent;
-use super::doors::{Numbers, Open, Solved};
-use super::layers::{self, Layer};
+use super::doors::{Open, Solved};
+use super::inputs::Sum;
+use super::layers::{self, Key, Layer};
 use super::lights::Light;
 use super::packed::{Packed, Texels, fields};
 use super::page::{self, Normals, Shelf, Texel};
-use super::props::Props;
 pub(super) use super::scene::Changed;
-use super::scene::{FAR, Scene, Shape};
-use super::{ALL, Gather, add, out, shine};
+use super::scene::{FAR, Scene};
+use super::{ALL, Counts, Gather, add, out, shine};
 use crate::circuits::FIRST_STYLE;
 use crate::geometry::Aabb;
 use glam::{Vec2, Vec3};
 use hl2_map_edit::baked;
 use modkit_core::{Brush, Lightmap, StyledLightmap, Surface, Vertex, World};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 
 /// How far from a change the light off faces is looked at again; its shadow from the sun is
 /// followed as far as it falls.
-const REACH: f32 = 512.;
+pub(super) const REACH: f32 = 512.;
 /// A change smaller than this share of the light, or than this much, does not show.
 const SHOWS: (f32, f32) = (0.02, 0.004);
 /// Of so many looks, one tells whether a texel sees a change at all.
@@ -129,6 +131,12 @@ fields!(Patch {
     layers
 });
 
+/// Those of circuits and of light through doors.
+fn switched(layers: &[Layer]) -> Vec<&Layer> {
+    let own = layers.iter().filter(|l| l.style >= FIRST_STYLE);
+    own.collect()
+}
+
 impl Patch {
     fn of(face: &Face, light: Vec<Texel>) -> Self {
         Self {
@@ -144,6 +152,29 @@ impl Patch {
 
     pub(super) fn layers(&self) -> &[Layer] {
         &self.layers
+    }
+
+    /// Takes the layers it `had` in the last bake, each with the number that `style` gives it now.
+    fn keep_layers(&mut self, had: &Self, mut style: impl FnMut(u16) -> u16) {
+        let layers = had.layers.iter().map(|layer| Layer {
+            style: style(layer.style),
+            light: match layer.style {
+                // All that burns steadily: what its face has.
+                0 => self.light.0.clone(),
+                _ => layer.light.clone(),
+            },
+        });
+        self.layers = layers.collect();
+        self.layers.sort_by_key(|layer| layer.style);
+    }
+
+    pub(super) fn styles(&self) -> impl Iterator<Item = u16> + '_ {
+        self.layers.iter().map(|layer| layer.style)
+    }
+
+    /// Whether its light of circuits and through doors is what its face has.
+    fn switched_as(&self, face: &Face) -> bool {
+        layers::alike(&switched(&face.layers), &switched(&self.layers))
     }
 
     /// Takes the layers its face has, those of the extensions' styles as they are `found` now.
@@ -324,6 +355,36 @@ impl Face {
         .filter(|face| Shelf::takes(face.texels) && a.normal != Vec3::ZERO)
     }
 
+    /// What it is and the light it has, wherever that is kept.
+    fn sum(&self, world: &World, keys: &BTreeMap<u16, Key>) -> u64 {
+        Sum::of(|sum| {
+            let places = self.corners.iter().flatten().chain(&self.normals);
+            places.for_each(|p| sum.place(*p));
+            let corner = Vec2::new(self.from.0 as f32, self.from.1 as f32);
+            for v in self.ground.iter().flatten() {
+                sum.place(v.normal);
+                sum.flat(v.light_uv - corner);
+            }
+            let (origin, across, down) = self.plane;
+            let first = origin + across * corner.x + down * corner.y;
+            [first, across, down].iter().for_each(|p| sum.place(*p));
+            (self.texels, self.compiled).hash(sum);
+            for n in self.numbers() {
+                let light = self.light(world, n as usize);
+                light.iter().for_each(|light| sum.place(*light));
+            }
+            for layer in &self.layers {
+                // Those of light through doors by the doors: their numbers may be others.
+                match keys.get(&layer.style) {
+                    Some(Key { of, open }) => (of, open.0).hash(sum),
+                    None => layer.style.hash(sum),
+                }
+                let light = layer.light.iter().flatten();
+                light.for_each(|light| sum.place(*light));
+            }
+        })
+    }
+
     fn extent(&self) -> Extent {
         let flat = self.ground.is_empty();
         let plane = flat.then_some((self.corners[0][0], self.normals[0]));
@@ -495,6 +556,7 @@ fn root(first: &mut [usize], mut t: usize) -> usize {
 }
 
 /// What became of one texel.
+#[derive(Clone)]
 enum Now {
     Same,
     /// Inside something solid that was not there.
@@ -514,8 +576,6 @@ struct Relight<'a> {
     /// Light of the new faces, and all they have with doors open.
     plain: &'a [Vec3],
     solved: &'a Solved,
-    /// The way to the sun.
-    sun: Option<Vec3>,
 }
 
 /// What may give a face other light than before.
@@ -527,90 +587,24 @@ struct Causes<'a> {
     blocked: Vec<&'a Light>,
     /// A change is near enough for light off faces.
     looks: bool,
+    trail: &'a Trail,
 }
 
-/// The map's faces whose light is no longer what it was `before`.
-pub(super) fn changed(
-    world: &World,
-    (before, props): (&Before, &Props),
-    gather: &Gather,
-    (plain, solved, numbers): (&[Vec3], &Solved, &mut Numbers),
-) -> Vec<Patch> {
-    let entities = before.count.1;
-    // Where only props went, the map's faces and brushes are what they were.
-    let shape = match before.brushes.is_empty() {
-        true => Shape {
-            entities: &world.entities[..entities],
-            gone: &before.removed,
-            ..Shape::of(world)
-        },
-        false => Shape {
-            brushes: &before.brushes,
-            materials: &before.materials,
-            surfaces: &before.surfaces,
-            entities: &world.entities[..entities],
-            gone: &before.removed,
-        },
-    };
-    let sun = gather.lights.iter().find(|l| l.is_sun());
-    let changed = {
-        let gone = before.removed(world).into_iter();
-        let left = gone.flat_map(|prop| props.boxes(prop));
-        let before = (shape.brushes, shape.materials);
-        Changed::new(world, before, (&world.entities[entities..], left))
-    };
-    let lamps = gather.lights.iter().filter(|l| l.added);
-    let lamps = lamps.map(|l| Aabb {
-        min: l.origin,
-        max: l.origin,
-    });
-    let dimmed = world.light_tint.map_or(Vec3::ONE, Vec3::from_array);
-    let dimmed = dimmed.min(Vec3::ONE);
-    let relight = Relight {
-        places: changed.boxes.iter().copied().chain(lamps).collect(),
-        faint: SHOWS.1 * dimmed.element_sum() / 3.,
-        world,
-        gather,
-        before: gather.before(Scene::new(world, (&shape, props), &[])),
-        changed,
-        plain,
-        solved,
-        sun: sun.and_then(|l| Some(l.arrive(Vec3::ZERO, (0., 0.))?.toward)),
-    };
-    let faces = faces(world);
-    let causes = super::in_parallel(&faces, |face| relight.causes(face));
-    let texels: Vec<(u32, u32)> = (faces.iter().zip(&causes).enumerate())
-        .filter(|(_, (face, causes))| !face.compiled && relight.reaches(face, causes))
-        .flat_map(|(f, (face, _))| face.numbers().map(move |n| (f as u32, n)))
-        .collect();
-    let now = super::in_parallel(&texels, |&(f, n)| {
-        relight.texel((&faces[f as usize], &causes[f as usize]), n as usize)
-    });
-    let mut now = now.into_iter();
-    let mut patches = BTreeMap::new();
-    for part in texels.chunk_by(|a, b| a.0 == b.0) {
-        let now: Vec<Now> = now.by_ref().take(part.len()).collect();
-        if now.iter().any(|n| matches!(n, Now::Lit(_))) {
-            let f = part[0].0 as usize;
-            patches.insert(f, relight.patch(&faces[f], &now));
-        }
+impl Causes<'_> {
+    /// Whether anything may. This alone says so, for faces and for their texels: what a texel
+    /// has must not depend on what else its face is looked at for.
+    fn any(&self) -> bool {
+        self.looks || self.straight()
     }
-    relight.switch(&faces, &mut patches, numbers);
-    patches.into_values().collect()
+
+    /// The same of light straight from lamps, which reach as far as they shine.
+    fn straight(&self) -> bool {
+        !self.added.is_empty() || !self.blocked.is_empty()
+    }
 }
 
 impl Relight<'_> {
-    /// Whether any of a face may have other light than before. Lamps reach as far as they shine.
-    fn reaches(&self, face: &Face, causes: &Causes) -> bool {
-        let near = face.bounds.expanded(REACH);
-        let meets = |b: &Aabb| b.min.cmple(near.max).all() && b.max.cmpge(near.min).all();
-        let sunny = |sun: Vec3| !face.ground.is_empty() || sun.dot(face.normals[0]) > 0.;
-        !causes.added.is_empty()
-            || self.sun.is_some_and(sunny)
-            || self.changed.boxes.iter().any(meets)
-    }
-
-    fn causes(&self, face: &Face) -> Causes<'_> {
+    fn causes<'c>(&'c self, face: &Face, trail: &'c Trail) -> Causes<'c> {
         let place = face.extent();
         let lights = self.gather.lights_at(&place);
         let (mut added, old): (Vec<_>, Vec<_>) = lights.into_iter().partition(|l| l.added);
@@ -622,19 +616,15 @@ impl Relight<'_> {
             blocked: blocked.collect(),
             old,
             looks: self.changed.within(place.bounds.expanded(REACH)),
+            trail,
         }
     }
 
     fn texel(&self, (face, causes): (&Face, &Causes), n: usize) -> Now {
         let (p, normals) = &face.middle(n);
-        let p = *p;
-        let sunny = self.sun.filter(|sun| sun.dot(normals[0]) > 0.);
-        let near = |b: &Aabb| (p.clamp(b.min, b.max)).distance_squared(p) < REACH * REACH;
-        let near = self.changed.boxes.iter().any(near);
-        if !near
-            && causes.added.is_empty()
-            && !sunny.is_some_and(|sun| self.changed.meets((p, sun), FAR))
-        {
+        let near = |b: &Aabb| p.clamp(b.min, b.max).distance_squared(*p) < REACH * REACH;
+        let near = causes.looks && self.changed.boxes.iter().any(near);
+        if !near && !causes.straight() {
             return Now::Same;
         }
         let points = self.gather.open(|by| face.point(n, by));
@@ -648,13 +638,17 @@ impl Relight<'_> {
         let shows =
             |change: Vec3| change.abs().max_element() > SHOWS.0 * old[0].max_element() + self.faint;
         let lamps = self.added(&causes.added, &points, normals);
-        let change = self.change((&points, normals), causes, near && causes.looks);
+        let change = self.change((&points, normals), causes, near);
         if !shows(lamps[0] + change[0]) {
             return Now::Same;
         }
         let mut now = old;
         if shows(change[0]) {
-            let lit = self.gather.gather_by((&points, normals), &causes.old, &ALL);
+            let counts = Counts {
+                trail: Some(causes.trail),
+                ..ALL
+            };
+            let lit = (self.gather).gather_by((&points, normals), &causes.old, &counts);
             let all = self.gather.finish(&lit, normals, self.plain);
             for k in 0..4 {
                 // What no longer comes may not have come before either, and what comes now may
@@ -677,13 +671,24 @@ impl Relight<'_> {
     fn added(&self, lamps: &[&Light], points: &[Vec3], normals: &Normals) -> Texel {
         let mut sum = Texel::default();
         for light in lamps {
-            // Where none comes to the middle of the texel there is none.
-            if light.arrive(points[0], (0., 0.)).is_some() {
-                let (now, _) = shine(light, &self.gather.scene, points, normals);
-                (0..4).for_each(|k| sum[k] += now[k]);
-            }
+            let (now, _) = self.straight(light, points, normals);
+            (0..4).for_each(|k| sum[k] += now[k]);
         }
         sum
+    }
+
+    /// The light straight from a lamp that was added, and more of it with doors open. Of a steady
+    /// one there is none where none comes to the first point.
+    fn straight(
+        &self,
+        light: &Light,
+        points: &[Vec3],
+        normals: &Normals,
+    ) -> (Texel, Vec<(Open, Texel)>) {
+        match light.style == 0 && light.arrive(points[0], (0., 0.)).is_none() {
+            true => Default::default(),
+            false => shine(light, &self.gather.scene, points, normals),
+        }
     }
 
     /// What else comes now less what came before. `near`: light off faces is looked at too.
@@ -726,7 +731,8 @@ impl Relight<'_> {
         let weights = self.gather.weights(normals);
         for (look, way) in ways().filter(|(_, way)| meets(*way)) {
             let light = |scene: &Scene| {
-                let (handed, _) = self.gather.handed(scene, (p, way), Open::NO);
+                let noted = (Open::NO, Some(causes.trail));
+                let (handed, _) = self.gather.handed(scene, (p, way), noted);
                 let open = handed
                     .open
                     .map(|(texel, reflects)| self.plain[texel as usize] * reflects);
@@ -750,6 +756,8 @@ impl Relight<'_> {
     }
 }
 
+mod anew;
 mod switch;
+pub(super) use anew::changed;
 #[cfg(test)]
 mod tests;

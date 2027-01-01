@@ -1,5 +1,7 @@
 use super::super::lights;
 use super::*;
+use crate::bake::props::Props;
+use crate::bake::scene::Shape;
 use source_assets::{bsp::Bsp, install, vpk::Vfs};
 
 /// The slopes of installed maps: every lit one is found with the ground it lies on, and its light
@@ -28,6 +30,8 @@ fn owned_slopes_bake_as_compiled() {
         let props = Props::new(&world, &vfs);
         let (lights, sky) = lights::all(&world, world.entities.len());
         let gather = Gather {
+            gives: Vec::new(),
+            anew: Default::default(),
             scene: Scene::new(&world, (&Shape::of(&world), &props), &[]),
             slots: &[],
             lights,

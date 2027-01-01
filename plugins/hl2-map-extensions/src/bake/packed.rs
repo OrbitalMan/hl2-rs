@@ -2,10 +2,11 @@
 //! there are several of. What cannot be read is `None`, never a panic.
 
 use super::doors::{Open, Solved};
-use super::layers::{Key, Layer};
+use super::layers::{Circuit, Key, Layer};
 use super::page::{self, Texel};
 use glam::Vec3;
 use modkit_core::world_extension::{ModelAmbient, VerticalLight};
+use std::sync::Arc;
 
 pub(super) trait Packed: Sized {
     fn pack(&self, to: &mut Vec<u8>);
@@ -51,6 +52,11 @@ macro_rules! fields {
 pub(super) use fields;
 fields!(Key { of, open });
 fields!(Layer { style, light });
+fields!(Circuit {
+    style,
+    direct,
+    light
+});
 fields!(VerticalLight { base, step, levels });
 fields!(ModelAmbient {
     cube,
@@ -96,6 +102,15 @@ impl Packed for String {
         let (own, rest) = from.split_at_checked(length)?;
         *from = rest;
         Self::from_utf8(own.to_vec()).ok()
+    }
+}
+
+impl<T: Packed> Packed for Arc<T> {
+    fn pack(&self, to: &mut Vec<u8>) {
+        (**self).pack(to);
+    }
+    fn unpack(from: &mut &[u8]) -> Option<Self> {
+        T::unpack(from).map(Self::new)
     }
 }
 

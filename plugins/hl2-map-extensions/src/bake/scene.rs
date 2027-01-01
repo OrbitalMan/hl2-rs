@@ -1,6 +1,8 @@
 //! What light meets in the edited world: the solid brushes (with the sky their sides show), the
 //! terrain, the static props, and the lit faces that hand light on.
 
+mod things;
+
 use super::cull::Shaft;
 use super::doors::{Doors, Numbers, Open};
 use super::inputs::Sum;
@@ -150,9 +152,21 @@ pub(super) enum Seen<'a> {
     Dark,
 }
 
+/// A look along a ray.
+pub(super) struct Look<'a> {
+    pub(super) seen: Seen<'a>,
+    /// The light of the glowing faces it goes through.
+    pub(super) through: Vec3,
+    /// The closed door it ends at.
+    pub(super) door: Option<u16>,
+    /// How far it goes.
+    pub(super) far: f32,
+}
+
 pub(super) struct Scene<'a> {
     world: &'a World,
     solids: Vec<Solid>,
+    solid_boxes: Vec<Aabb>,
     solid_tree: Tree,
     /// The leaves of doors that let no light through, closed, with the door's number.
     leaves: Vec<(u16, Solid, Aabb)>,
@@ -232,6 +246,7 @@ impl<'a> Scene<'a> {
             passages: BTreeMap::new(),
             solids,
             solid_tree: Tree::new(&boxes),
+            solid_boxes: boxes,
             faces: Vec::new(),
             lamps: Vec::new(),
             face_tree: Tree::new(&[]),
@@ -262,11 +277,7 @@ impl<'a> Scene<'a> {
         for &(slot, surface) in new {
             scene.add(&shape.surfaces[surface], Some(slot), false);
         }
-        let boxes = scene.faces.iter().map(|f| Aabb {
-            min: f.corners[0].min(f.corners[1]).min(f.corners[2]) - 0.1,
-            max: f.corners[0].max(f.corners[1]).max(f.corners[2]) + 0.1,
-        });
-        let boxes: Vec<Aabb> = boxes.collect();
+        let boxes: Vec<Aabb> = scene.faces.iter().map(Face::place).collect();
         scene.face_tree = Tree::new(&boxes);
         let blocks = |i: &usize| scene.faces[*i].blocks;
         scene.ground = (0..scene.faces.len()).filter(blocks).collect();
@@ -324,7 +335,7 @@ impl<'a> Scene<'a> {
         }
     }
 
-    fn reflects(&self, material: &str) -> Vec3 {
+    pub(super) fn reflects(&self, material: &str) -> Vec3 {
         let known = &self.world.reflectivity;
         let base = look::base(material);
         let found = known.get(base);
@@ -369,6 +380,27 @@ impl<'a> Scene<'a> {
         limit: f32,
         open: Open,
     ) -> Option<(f32, bool, Option<u16>)> {
+        let mut found = self.stop_past_doors(ray, limit);
+        let mut shut = None;
+        for (door, leaf, bounds) in self.leaves.iter().filter(|(d, ..)| !open.has(*d)) {
+            let limit = found.map_or(limit, |(t, _)| t);
+            let near = bounds.ray_entry(ray.0, ray.1, limit);
+            if let Some((t, _)) = near.and_then(|_| leaf.entry(ray.0, ray.1, limit)) {
+                (found, shut) = (Some((t, false)), Some(*door));
+            }
+        }
+        // A room may have its wall or ceiling on a brush of the sky shell: the face there is
+        // what a ray meets, not the sky.
+        found.map(|(t, sky)| (t, sky && self.met(ray, t, open).is_none(), shut))
+    }
+
+    /// How far a ray gets with every door open.
+    pub(super) fn end_past_doors(&self, ray: (Vec3, Vec3)) -> f32 {
+        self.stop_past_doors(ray, FAR).map_or(FAR, |(t, _)| t)
+    }
+
+    /// What stops it then, and whether that is the sky.
+    fn stop_past_doors(&self, ray: (Vec3, Vec3), limit: f32) -> Option<(f32, bool)> {
         let mut found = None;
         self.solid_tree.ray(ray, limit, |i, limit| {
             match self.solids[i].entry(ray.0, ray.1, limit) {
@@ -390,17 +422,7 @@ impl<'a> Scene<'a> {
                 None => limit,
             }
         });
-        let mut shut = None;
-        for (door, leaf, bounds) in self.leaves.iter().filter(|(d, ..)| !open.has(*d)) {
-            let limit = found.map_or(limit, |(t, _)| t);
-            let near = bounds.ray_entry(ray.0, ray.1, limit);
-            if let Some((t, _)) = near.and_then(|_| leaf.entry(ray.0, ray.1, limit)) {
-                (found, shut) = (Some((t, false)), Some(*door));
-            }
-        }
-        // A room may have its wall or ceiling on a brush of the sky shell: the face there is
-        // what a ray meets, not the sky.
-        found.map(|(t, sky)| (t, sky && self.met(ray, t, open).is_none(), shut))
+        found
     }
 
     /// The doors that have to be open for a ray to get to the sky; `None` if it does not then
@@ -415,24 +437,27 @@ impl<'a> Scene<'a> {
         }
     }
 
-    /// The face a ray meets on the side that stops it at `t`, and where.
+    /// The face a ray meets on the side that stops it at `t`, and where. Of two in one place the
+    /// first of the world: which the tree comes to first is up to all else in it.
     fn met(&self, (from, along): (Vec3, Vec3), t: f32, open: Open) -> Option<(&Face, Vec3)> {
         let from = from + along * (t - SKIN);
-        let mut found = None;
+        let mut found: Option<(f32, usize)> = None;
         self.face_tree.ray((from, along), 2. * SKIN, |i, limit| {
             let face = &self.faces[i];
             let gone = face.door.is_some_and(|door| open.has(door));
             let faces_us = !gone && !face.blocks && face.normal.dot(along) < 0.;
-            let ours = |x: &f32| faces_us && (0. ..limit).contains(x);
-            match face.hit(from, along).filter(ours) {
-                Some(x) => {
-                    found = Some((face, from + along * x));
-                    x
+            let ours = |x: &f32| faces_us && (0. ..2. * SKIN).contains(x);
+            let hit = face.hit(from, along).filter(ours).map(|x| (x, i));
+            match hit.filter(|hit| found.is_none_or(|found| *hit < found)) {
+                Some((x, _)) => {
+                    found = hit;
+                    // A box of one in the same place may seem a little farther.
+                    (x + SKIN * 0.01).min(limit)
                 }
                 None => limit,
             }
         });
-        found
+        found.map(|(x, i)| (&self.faces[i], from + along * x))
     }
 
     /// The first lit face along a look, and where, if it faces the look. No brush stops one, as the
@@ -557,13 +582,8 @@ impl<'a> Scene<'a> {
                 .any(|(_, leaf, _)| leaf.sides.iter().all(behind))
     }
 
-    /// What a look ends at with these doors open, the light of the glowing faces it goes through,
-    /// and the closed door it ends at.
-    pub(super) fn look(
-        &self,
-        (from, along): (Vec3, Vec3),
-        open: Open,
-    ) -> (Seen<'_>, Vec3, Option<u16>) {
+    /// A look with these doors open.
+    pub(super) fn look(&self, (from, along): (Vec3, Vec3), open: Open) -> Look<'_> {
         let stop = self.stop_past((from, along), FAR, open);
         let limit = stop.map_or(FAR, |s| s.0);
         let before = |lamp: &&Face| {
@@ -585,7 +605,12 @@ impl<'a> Scene<'a> {
                 met.map_or(Seen::Dark, |(face, p)| Seen::Face(face, p))
             }
         };
-        (seen, through, stop.and_then(|s| s.2))
+        Look {
+            seen,
+            through,
+            door: stop.and_then(|s| s.2),
+            far: limit,
+        }
     }
 
     /// What more light one of the map's faces hands on with doors open, by the layers it has.
@@ -647,7 +672,7 @@ pub(super) struct Changed {
 
 impl Changed {
     /// Rays that pass this close to a change count as meeting it.
-    const NEAR: f32 = 8.;
+    pub(super) const NEAR: f32 = 8.;
 
     /// Between two versions of the map's brushes (an index stays its brush's) with the materials
     /// of their sides, what `entities`
@@ -695,6 +720,10 @@ impl Changed {
         boxes.extend(added.map(|(_, b)| b));
         boxes.extend(left);
         boxes.extend(lit);
+        Self::of(boxes)
+    }
+
+    pub(super) fn of(boxes: Vec<Aabb>) -> Self {
         let wide: Vec<_> = boxes.iter().map(|b| b.expanded(Self::NEAR)).collect();
         let tree = Tree::new(&wide);
         Self { boxes, wide, tree }
@@ -703,8 +732,7 @@ impl Changed {
     /// Whether any of it is in a box.
     pub(super) fn within(&self, space: Aabb) -> bool {
         let space = space.expanded(Self::NEAR);
-        let meets = |b: &Aabb| b.min.cmple(space.max).all() && b.max.cmpge(space.min).all();
-        self.boxes.iter().any(meets)
+        self.boxes.iter().any(|b| b.touches(space))
     }
 
     /// Whether a ray of those in `shaft` may meet any of it.
