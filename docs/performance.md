@@ -10,21 +10,23 @@ finished light. "Back" undoes the edit before it, whose light is in memory.
 | Edit | Style | Before: shown | Now: shown | Now: finished | Longest frame |
 |---|---|---:|---:|---:|---:|
 | A lamp of a circuit moved | default | 5.21 s | 0.55 to 0.58 s | 6.75 to 7.02 s | 38 to 41 ms |
-| | night | 8.98 s | 1.01 to 1.10 s | 11.27 to 11.93 s | 79 ms |
+| | night | 8.98 s | 1.01 to 1.22 s | 11.27 to 14.58 s | 79 ms |
 | A column widened | default | 3.12 s | 0.49 to 0.53 s | 4.15 to 4.27 s | 41 ms |
-| | night | 5.73 s | 0.66 to 0.72 s | 7.51 to 7.97 s | 44 ms |
-| A street lamp of the night moved | night | 3.10 s | 0.87 to 0.97 s | 4.49 to 4.75 s | 99 ms |
+| | night | 5.73 s | 0.66 to 0.78 s | 7.51 to 9.67 s | 44 ms |
+| A street lamp of the night moved | night | 3.10 s | 0.87 to 1.00 s | 4.49 to 5.63 s | 99 ms |
 | A box added | default | 0.33 s, finished 1.26 s | 0.39 to 0.43 s | 1.16 to 1.39 s | 25 ms |
-| | night | 1.10 s, finished 5.95 s | 0.64 to 0.77 s | 4.87 to 5.50 s | 64 ms |
+| | night | 1.10 s, finished 5.95 s | 0.64 to 0.77 s | 4.87 to 5.87 s | 64 ms |
 | Back, any of them | default | 0.28 s | 0.24 to 0.30 s | the same | not taken apart |
 | | night | 0.33 to 0.55 s | 0.33 to 0.55 s | the same | 106 ms (street lamp) |
 
+- **Over the limit of 1 s:** the lamp of the hall moved at night. The upper ends at night are from three runs of the same build with about two
+  cores taken by other programs, up to a fifth slower than the runs before.
 - **Five edits in a row**, 0.3 s apart: each shown after 0.44 to 0.55 s (default) and 0.83 to 1.05 s (night); the finished light came once, 6.65
   and 11.39 s after the last. Memory went from 3.0 to 3.4 GB and from 3.2 to 3.9 GB, within what single edits take.
 - **An edit while the load's own light is made**, with a lamp off and a door open: shown after 0.89 s (default) and 2.36 s (night, a
   coarse draft, as there is no finished light yet), finished after 10.56 and 24.10 s.
 - **Memory:** default 3.0 to 3.5 GB (before 3.1 to 3.5), night 3.2 to 4.5 GB (before 3.5 to 4.2).
-- **The finished light comes later than before** (by 1.1 to 1.7 s in the default, 1.4 to 3.0 s at night): the draft is made first, and the light on
+- **The finished light comes later than before** (by 1.1 to 1.7 s in the default, 1.4 to 3.0 s at night, without the slower runs): the draft is made first, and the light on
   six cores beside the game instead of ten.
 - **The draft alone**, ten cores: default 0.25 to 0.28 s, night 0.37 to 0.59 s. Big trees of boxes are built in two halves at once.
 - Not tested: a visible window, fewer cores, Windows, Linux.

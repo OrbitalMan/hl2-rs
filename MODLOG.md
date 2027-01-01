@@ -22,9 +22,10 @@
   The review of the diff found these faults, all fixed: the fix above cut layers of open doors that are less than with them
   closed; a shadow in the day's switched light fell twice under the night; a second box in the place of another took the
   shadow of both away; drafts cut such layers of doors too, and forgot light through two doors. The first three have a test.
-- Result: shown after 0.3 to 0.6 s (default) and 0.4 to 1.1 s (night), finished 1 to 12 s after the edit. Numbers: docs/performance.md.
+- Result: shown after 0.3 to 0.6 s (default) and 0.4 to 1.2 s (night), finished 1 to 15 s after the edit. Numbers: docs/performance.md.
 - Finishing first what the player sees was measured and not built: draft and finished light of the night look the same there.
-- Still broken or not tested: the lamp of the hall moved at night takes 1.0 to 1.1 s; what a moved lamp hands on from wall to
+- Over the limit of 1 s set for this step: the lamp of the hall moved at night, 1.0 to 1.2 s (9 s before). It keeps its draft: nothing flickers.
+- Still broken or not tested: what a moved lamp hands on from wall to
   wall stays until the finished light; a new circuit or a change in the 3D skybox gets a coarse draft, and so does an edit before the
   first finished light (2.4 s at night); the finished light comes 1 to 3 s later than it did. Windows, Linux, other maps and a
   visible window: **not tested**.
