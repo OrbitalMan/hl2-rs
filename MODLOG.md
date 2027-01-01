@@ -18,8 +18,10 @@
   Each new test was seen to fail with its fault put back. Packaged muted background game, old and new by turns: load,
   night, default, one object edited and back, clear, with pictures of each. Full validation.
 - Result: unchanged 380 to 640 ms -> 40 ms beside the game, one object 410 -> 210, a style 890 -> 310 to 440,
-  `clear` 290 -> 100. Held: 23 MB (default) to 33 MB (night). docs/performance.md.
-- Still broken or not tested: the gain of a map load is not measured. Windows and Linux at run time are not tested.
+  `clear` 290 -> 100. The first change of an object still bakes, about 7.5 s as before; the 210 ms is for light
+  already baked. The first reload after a map load has no kept version yet: about 250 ms (410). Held: 23 MB (default) to 33 MB (night). docs/performance.md.
+- Still broken or not tested: the gain of a map load is not measured. Nor are frame times while the worker
+  lights props on all cores. Windows and Linux at run time are not tested.
 - Next: D3 to D5 and E of "Found at night".
 
 ## 2027-01-01 - The station's night: walls and models in the same light, no black doors, steady wires

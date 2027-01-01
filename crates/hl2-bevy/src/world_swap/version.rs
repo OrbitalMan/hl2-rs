@@ -169,7 +169,7 @@ impl Version {
 /// What stands for all that goes into a version: what each extension would make of the map, by
 /// its own word, and whether the light is the HDR one.
 #[derive(Clone, PartialEq)]
-pub(super) struct Key(bool, Vec<u64>);
+pub(super) struct Key(pub(super) bool, pub(super) Vec<u64>);
 
 impl Key {
     /// `None` when an extension does not tell.

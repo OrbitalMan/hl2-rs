@@ -708,6 +708,89 @@ mod tests {
         assert!(added.is_empty());
     }
 
+    /// An extension that counts how often it is asked for its edits, and told that they stay.
+    #[derive(Default)]
+    struct Counted {
+        fingerprint: Option<u64>,
+        asked: std::sync::atomic::AtomicUsize,
+        told: std::sync::atomic::AtomicUsize,
+    }
+
+    impl WorldExtension for Counted {
+        fn id(&self) -> &str {
+            "counted"
+        }
+        fn extend(
+            &self,
+            _: &str,
+            _: &str,
+            _: &mut World,
+            _: &dyn modkit_core::world_extension::ModelShapes,
+        ) -> usize {
+            self.asked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        }
+        fn fingerprint(&self, _: &str, _: &str) -> Option<u64> {
+            self.fingerprint
+        }
+        fn stays(&self, game: &str, map: &str) {
+            assert_eq!((game, map), ("game", "map"));
+            self.told.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// The map file is not there, so only a swap that needs no version built gets through.
+    #[test]
+    fn an_extension_whose_edits_stay_is_told_and_not_asked() {
+        let build = |then: Option<u64>, now: Option<u64>| {
+            let counted = |fingerprint| Counted {
+                fingerprint,
+                ..Default::default()
+            };
+            let now = Arc::new(counted(now));
+            let kept = Kept {
+                key: Key(false, vec![7]),
+                base: Base::of(&World::default()),
+                version: Version {
+                    world: World::default(),
+                    layered: Vec::new(),
+                    entities: Vec::new(),
+                    removed_props: BTreeSet::new(),
+                },
+                lighting: None,
+            };
+            let input = Input {
+                vfs: Default::default(),
+                name: ("game".into(), "map".into()),
+                versions: [vec![Arc::new(counted(then))], vec![now.clone()]],
+                pages: None,
+                live_pages: 0,
+                entities: None,
+                overlays: Vec::new(),
+                lost: BTreeSet::new(),
+                root_lod: 0,
+                quality: (0, false, true),
+                sun: false,
+                known: BTreeSet::new(),
+                npcs: BTreeSet::new(),
+                waters: Default::default(),
+                waves: BTreeSet::new(),
+                audio: Default::default(),
+                ladder_cues: BTreeSet::new(),
+                kept: Some(Arc::new(kept)),
+            };
+            let built = Versions::build(&input, &Cancellation::default());
+            let counts =
+                [&now.asked, &now.told].map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
+            (built.map(|versions| versions.bsp.is_none()).ok(), counts)
+        };
+        assert_eq!(build(Some(7), Some(7)), (Some(true), [0, 1]));
+        for (then, now) in [(7, 8), (8, 8), (8, 7)] {
+            assert_eq!(build(Some(then), Some(now)), (None, [0, 0]));
+        }
+        assert_eq!(build(None, None), (None, [0, 0]), "it does not tell");
+    }
+
     #[test]
     fn a_page_whose_switched_light_alone_changes_is_a_new_one() {
         let page = |texel: u16| Lightmap {
