@@ -110,10 +110,12 @@ pub(super) fn append_static_prop_surfaces(
         .and_then(|data| crate::vhv::parse(data).ok())
         .filter(|lighting| lighting.checksum == checksum);
     // A valid VHV already includes the reflected light. Styled lamps are drawn separately.
+    // The sampler reads the light as the map was compiled, so light that was tinted since comes from
+    // the map's samples, which are tinted too and have what added lamps hand on.
     let mut light_uv = Vec2::ZERO;
     let light = world.lighting.as_deref().map(|data| {
         let ambient = sampler
-            .filter(|_| baked.is_none())
+            .filter(|_| baked.is_none() && world.light_tint.is_none())
             .and_then(|s| s.ambient(data, probe));
         let reach = data.reach_with_ambient(probe, ambient);
         light_uv = lamps.list(&reach);
@@ -478,6 +480,36 @@ mod tests {
         }
         let names: Vec<_> = batches.values().map(|s| s.material.as_str()).collect();
         assert_eq!(names, ["a/b", "a/b?glow=1"]);
+    }
+
+    #[test]
+    #[ignore = "requires owned Half-Life 2 installation"]
+    fn owned_props_without_baked_light_are_tinted_with_the_map() {
+        use crate::{bsp::Bsp, install, vpk::Vfs};
+        let vfs = Vfs::mount_game(&install::discover().unwrap(), "hl2").unwrap();
+        let map = vfs.read("maps/d1_trainstation_02.bsp").unwrap().unwrap();
+        let bsp = Bsp::parse(&map).unwrap();
+        let mean = |tint: Option<f32>| {
+            let mut lighting = bsp.model_lighting().unwrap();
+            for cube in lighting.ambient.iter_mut().map(|s| &mut s.cube) {
+                cube.iter_mut().for_each(|c| *c *= tint.unwrap_or(1.));
+            }
+            for light in &mut lighting.lights {
+                light.intensity *= tint.unwrap_or(1.);
+            }
+            let mut world = modkit_core::World {
+                model_instances: bsp.static_props.clone(),
+                lighting: Some(std::sync::Arc::new(lighting)),
+                light_tint: tint.map(|t| [t; 3]),
+                ..Default::default()
+            };
+            super::super::append_map_models(&mut world, &vfs, 0, Some(&bsp));
+            let light = |v: &modkit_core::Vertex| (f32::from(v.color[1]) / 255.).powf(2.2);
+            let all = world.surfaces.iter().flat_map(|s| &s.vertices);
+            all.clone().map(light).sum::<f32>() / all.count() as f32
+        };
+        let ratio = mean(Some(0.1)) / mean(None);
+        assert!((0.07..0.14).contains(&ratio), "{ratio}");
     }
 
     /// The light in a prop's vertices is there whatever happens to the lamps; these it names.

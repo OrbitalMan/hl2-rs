@@ -4252,8 +4252,10 @@ Reading the map's files and building both versions is 0.06 s (default) and 0.15 
 the host's part. The steps were timed with probes that are not in the source, the whole without them.
 
 With a style's lamps lighting doors, models and the map's 15,428 light samples too, and reaching past 512 units (later
-that day, without the game, old and new build by turns): first night bake 6.75, 7.13, 6.82 s before, 6.87, 6.88, 6.70 s
-after; default 7.6 s both.
+that day), without the game: two runs each of the old and the new build by turns, first night bake 7.13 and 6.82 s before,
+6.87 and 6.88 s after, default 7.62 and 7.64 s before, 7.66 and 7.82 s after. The last change of the samples' light came
+after these; one run of it alone: night 6.70 s, default 7.33 s. First night swap in the game, one run: 7,682 ms beside it,
+162.7 ms in it.
 
 Where the night's time went: of 241,303 texels that the 32 new lamps change, each was baked anew with all 1,973 lights
 and 256 looks, only to bound the change (476 of 488 million looks at a lamp), and the layers asked every light for
