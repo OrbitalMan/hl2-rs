@@ -51,6 +51,9 @@ One owner each, so that no two tasks solve the same thing:
 | 19 | `prompt`: an agent carries out one request with console commands | none | L | done (2026-12-23) |
 | 20 | Light that follows doors | 8 | L | done (2026-12-23) |
 | 21 | NPC waypoints for what a file builds | none | XL | open: following the player up a ladder is not tested (2026-12-23) |
+| 23 | New doors and rooms start from the building template, never from new measurements | none | M | open |
+| 24 | An agent reads a part of a map file, not all of it | none | S | open |
+| 25 | `use` in `styles`, `entities` and `brushes` | none | M | open |
 
 Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail buttons, now only in [retail-differences.md](retail-differences.md). 17 and 20 both change the light bake, so do not work on them at the same time.
 
@@ -374,6 +377,30 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
   idle), watches from the couch, gets up and presses it off; others sit in the sauna and attic.
 - Not done: NPCs using wall switches, stoves or bathtubs.
 
+### 23. New doors and rooms start from the building template, never from new measurements
+
+- **Do:** a door, window or room anywhere on a map takes its numbers from `map_ext template`. The agent asks once, edits the file and checks it once; it does not read brushes, measure walls or guess from pictures. The saving is the tool calls and work of measuring, which is more than any shorter text saves (owner, 2027-01-01).
+- **Now:** the template of `d1_trainstation_02` is there (`artifacts/map-templates/hl2/d1_trainstation_02.json`, not in git: it is measured off the owned game): 169 buildings, 237 facades, 892 windows and 54 doors with their places and sizes. 42 of the windows and 35 of the doors are marked likely. All six of the map's hinged door entities are in it. It is not always used: for the basement under the station the agent asked it once, then wrote a program of its own to read the brushes around.
+- **What it lacks, each a reason to measure again:**
+  - Space under the ground, and the brushes that stand in the way of a new room.
+  - From a shell, the rooms and openings that the map file has already built.
+  - 83 facades have a picture that is named as not measured.
+- **How:** close these gaps in the generator. Then the skill and the `prompt` instruction say: a number marked certain is used as it is; measure only what is marked likely or not measured, or a place the template does not have, and say so in the answer, as it is a gap to add here. A request that touches no wall, such as moving a chair, skips the template.
+- **Done when:** a door with a room behind it, asked for on three facades no file uses yet, far from each other, takes for each one template call, one edit and one check, with no measuring command (`map_ext wall`, `brush_find`, `brush_look`, `map_dump`, a program of its own), and fits at the first try.
+
+### 24. An agent reads a part of a map file, not all of it
+
+- **Now:** `read_file` of the `prompt` agent gives whole files. The station's map file is 73 KB, the key reference 35 KB and the guide 19 KB.
+- **Do:** an outline (ids and openings; about 5 KB for the station), then one building, room, style or entry of the reference by its id. `edit_file` stays as it is.
+- **Where to look:** `ext/offered.rs`, `read_file` in `plugins/hl2-debug/src/prompt/mcp.rs`.
+- **Done when:** a lamp is moved in one room by a live `prompt` request that reads the outline and that room alone.
+
+### 25. `use` in `styles`, `entities` and `brushes`
+
+- **Now:** only descriptors inherit from `"templates"` (`ext/variants.rs`).
+- **Do:** the same `use` for entries of these three lists. The night style repeats its pipes and the parts of its lamps, at most 8 KB of 19 KB. Not for rooms and buildings: they repeat about 0.2 KB of 13 KB.
+- **Done when:** the night style is written with it and builds exactly what it built before, and an unknown name or a cycle is an error that names the place.
+
 ## Where map styles are going (owner's draft idea, 2026-12-22; nothing decided, no task yet)
 
 The ultimate goal of styles is time travel: one map at any time of day, in any weather and season.
@@ -434,3 +461,5 @@ The ultimate goal of styles is time travel: one map at any time of day, in any w
 | `prompt` command and its setup skill | 19 |
 | Baked light that follows doors and lamps | 8 (lamps), 20 (doors) |
 | NPCs walk through what a file builds | 21 |
+| Trust the measured buildings instead of measuring again | 23 |
+| Less text read for each edit | 24, 25 |
