@@ -162,18 +162,6 @@ impl Moving {
         std::sync::Arc::from(kept)
     }
 
-    /// The current animated pose `(position, rotation)` of `bone` in model space.
-    pub(super) fn bone_pose(&self, bones: &Bones, name: &str) -> Option<(glam::Vec3, glam::Quat)> {
-        let idx = self
-            .rig
-            .bones
-            .iter()
-            .position(|b| b.name.eq_ignore_ascii_case(name))?;
-        let matrix = *bones.last_pose.get(idx)?;
-        let (_, rotation, translation) = matrix.to_scale_rotation_translation();
-        Some((translation, rotation))
-    }
-
     /// The current animated pose `(position, rotation)` of `attachment` in model space.
     pub(super) fn attachment_pose(
         &self,

@@ -36,9 +36,10 @@ pub struct LooseModel {
     pub model: String,
     pub origin: glam::Vec3,
     pub rotation: glam::Quat,
-    /// Linear; above 1 brightens.
+    /// A gamma value, as the shader takes it; above 1 brightens.
     pub tint: [f32; 3],
-    /// Optional linear tint override for `$selfillum`-masked glow areas.
+    /// The linear tint of `$selfillum`-masked glow areas, instead of the model's own. Either
+    /// shows as it is, whatever `tint` is.
     pub glow_tint: Option<[f32; 3]>,
     pub visible: bool,
     /// The sequence it is in; `None` for how it stands otherwise.
@@ -98,19 +99,6 @@ impl LooseModels {
             }
             _ => Some(triangles.clone()),
         }
-    }
-    /// The current animated pose `(position, rotation)` of `bone` in model space for `name`.
-    pub fn bone_pose(&self, name: &str, bone: &str) -> Option<(glam::Vec3, glam::Quat)> {
-        let shown = self.shown.get(name)?;
-        let bones = shown.bones.as_ref()?;
-        let Parts::Ready {
-            moving: Some(moving),
-            ..
-        } = self.parts.get(&shown.model)?
-        else {
-            return None;
-        };
-        moving.bone_pose(bones, bone)
     }
     /// The current animated pose `(position, rotation)` of `attachment` in model space for `name`.
     pub fn attachment_pose(
@@ -391,21 +379,28 @@ fn paint_shown(
             if let Some(light) = &light {
                 material.lighting = *light;
             }
-            material.tint = Vec3::from_array(wanted.tint).extend(material.tint.w);
-            if material.self_illum.w > 0.5 {
-                let glow = match wanted.glow_tint {
-                    Some([r, g, b]) => Vec3::new(
-                        r / wanted.tint[0].max(0.05),
-                        g / wanted.tint[1].max(0.05),
-                        b / wanted.tint[2].max(0.05),
-                    ),
-                    None => base_glow,
-                };
+            let glows = material.self_illum.w > 0.5;
+            let (tint, glow) = paint(wanted.tint, glows.then_some(base_glow), wanted.glow_tint);
+            material.tint = tint.extend(material.tint.w);
+            if let Some(glow) = glow {
                 material.self_illum = glow.extend(material.self_illum.w);
             }
         }
     }
     lamps
+}
+
+/// The material's tint and, for one with glowing areas (`own_glow`), their tint. The shader
+/// multiplies the glow by the tint too, which is divided out here.
+fn paint(tint: [f32; 3], own_glow: Option<Vec3>, glow: Option<[f32; 3]>) -> (Vec3, Option<Vec3>) {
+    let tint = Vec3::from_array(tint);
+    let Some(own) = own_glow else {
+        return (tint, None);
+    };
+    // A tint of 0 would take the glow with it; this one is still black.
+    let tint = tint.max(Vec3::splat(0.02));
+    let glow = glow.map_or(own, Vec3::from_array);
+    (tint, Some(glow / tint.powf(2.2)))
 }
 
 #[derive(Component)]
@@ -545,6 +540,32 @@ fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the shader makes of a material's glow tint: it multiplies it by the gamma tint.
+    fn seen(tint: Vec3, glow: Option<Vec3>) -> Vec3 {
+        glow.unwrap() * tint.powf(2.2)
+    }
+
+    #[test]
+    fn a_glow_shows_as_given_whatever_the_tint() {
+        let own = Vec3::new(0.9, 0.8, 0.7);
+        let given = [0.0, 1.0, 0.25];
+        let tints = [[1.; 3], [0.; 3], [2.; 3], [2., 0., 0.], [2.8, 1.25, 0.3]];
+        for tint in tints {
+            for (glow, wanted) in [(Some(given), Vec3::from_array(given)), (None, own)] {
+                let (material, illum) = paint(tint, Some(own), glow);
+                let off = (seen(material, illum) - wanted).abs().max_element();
+                assert!(off < 1e-3, "tint {tint:?} glow {glow:?}: {off}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_untinted_model_keeps_its_glow_and_one_without_glow_keeps_its_tint() {
+        let own = Vec3::new(0.9, 0.8, 0.7);
+        assert_eq!(paint([1.; 3], Some(own), None), (Vec3::ONE, Some(own)));
+        assert_eq!(paint([0.; 3], None, None), (Vec3::ZERO, None));
+    }
 
     #[test]
     fn a_model_is_shown_moved_and_taken_away_by_its_name() {

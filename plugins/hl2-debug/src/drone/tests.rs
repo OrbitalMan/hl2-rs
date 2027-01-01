@@ -443,50 +443,50 @@ fn clear_and_keep_orders_parse_and_push_out_of_solid_brushes() {
 }
 
 #[test]
-fn portal_core_tail_eye_and_color_orders_parse() {
+fn portal_core_tail_and_debug_light_orders_parse() {
     assert_eq!(order_of("tail claude 1"), Order::Tail(true));
     assert_eq!(order_of("tail claude off"), Order::Tail(false));
-    assert_eq!(order_of("eye claude theme"), Order::Eye(Eye::Theme));
-    assert_eq!(order_of("eye claude off"), Order::Eye(Eye::Off));
-    assert_eq!(
-        order_of("eye claude 0 255 255"),
-        Order::Eye(Eye::Color([0., 1., 1., 1.]))
-    );
-    assert_eq!(
-        order_of("eye claude 0 255 255 0.5"),
-        Order::Eye(Eye::Color([0., 1., 1., 0.5]))
-    );
-    assert_eq!(order_of("eye claude size 1.5"), Order::EyeSize(1.5));
-    assert_eq!(order_of("eye_size claude default"), Order::EyeSize(1.0));
-    assert_eq!(order_of("glow_color claude off"), Order::GlowColor(None));
-    let Order::GlowColor(Some(glow)) = order_of("glow claude 255 0 0 0.5") else {
-        panic!("glow_color");
-    };
-    assert!((glow[0] - 0.5).abs() < 1e-4 && glow[1] < 1e-4 && glow[2] < 1e-4);
     assert_eq!(order_of("debug_light claude"), Order::DebugLight);
     assert_eq!(
         parse(&["debug_light".into(), "clear".into()]).unwrap(),
         Command::DebugLightClear
     );
+}
+
+#[test]
+fn a_colour_multiplies_the_stock_look_from_black_to_twice_it() {
+    let tint = |words: &str| match order_of(words) {
+        Order::Color(Some(tint)) => tint,
+        other => panic!("{words}: {other:?}"),
+    };
+    let near = |words: &str, wanted: [f32; 3]| {
+        let got = tint(words);
+        let off = (0..3).map(|i| (got[i] - wanted[i]).abs());
+        assert!(off.fold(0., f32::max) < 0.01, "{words}: {got:?}");
+    };
+    near("color claude 255 255 255", [2.; 3]);
+    near("color claude 128 128 128", [1.; 3]);
+    near("color claude 0 0 0", [0.; 3]);
+    near("color claude 255 0 0", [2., 0., 0.]);
+    near("color claude 255 0 0 128", [1.5, 0.5, 0.5]);
+    near("color claude off", [1.; 3]);
     assert_eq!(order_of("color claude theme"), Order::Color(None));
-    assert_eq!(
-        order_of("color claude off"),
-        Order::Color(Some([1., 1., 1.]))
-    );
-    let Order::Color(Some(tint)) = order_of("color claude 255 0 255") else {
-        panic!("color");
+}
+
+#[test]
+fn glow_is_the_one_word_for_the_glow_and_the_eye_words_are_gone() {
+    assert_eq!(order_of("glow claude off"), Order::Glow(None));
+    let Order::Glow(Some(glow)) = order_of("glow claude 255 0 0 0.5") else {
+        panic!("glow");
     };
-    assert!((tint[0] - 1.).abs() < 1e-4 && tint[1] < 1e-4 && (tint[2] - 1.).abs() < 1e-4);
-    let Order::Color(Some(subtle)) = order_of("color claude 255 0 0 128") else {
-        panic!("rgba color");
-    };
-    assert!(
-        (subtle[0] - 1.).abs() < 1e-4
-            && (subtle[1] - 0.5).abs() < 0.01
-            && (subtle[2] - 0.5).abs() < 0.01,
-        "{subtle:?}"
-    );
-    let [r, g, b] = Theme::Agy.eye();
-    assert_eq!(Eye::Theme.color(Theme::Agy), Some([r, g, b, 1.]));
-    assert_eq!(Eye::Off.color(Theme::Agy), None);
+    assert!((glow[0] - 0.5).abs() < 1e-4 && glow[1] < 1e-4 && glow[2] < 1e-4);
+    for words in [
+        "glow_color claude off",
+        "eye claude off",
+        "eye claude 0 255 255",
+        "eye_size claude 2",
+    ] {
+        let words: Vec<String> = words.split(' ').map(str::to_owned).collect();
+        assert!(parse(&words).is_err(), "{words:?}");
+    }
 }

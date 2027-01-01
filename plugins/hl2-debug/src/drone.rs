@@ -56,7 +56,7 @@ impl Theme {
         Self::ALL.iter().find(|(_, n)| starts(n)).map(|t| t.0)
     }
 
-    /// What its body's textures are multiplied by (linear).
+    /// What its body's textures are multiplied by (a gamma value; above 1 brightens).
     pub const fn tint(self) -> [f32; 3] {
         match self {
             Self::Claude => [2.8, 1.25, 0.3],
@@ -75,16 +75,6 @@ impl Theme {
             Self::Opencode => [0.62, 0.62, 0.62],
         }
     }
-
-    /// Its signature glowing core eye colour (sRGB).
-    pub const fn eye(self) -> [f32; 3] {
-        match self {
-            Self::Claude => [0.96, 0.96, 0.98],
-            Self::Agy => [0.28, 0.64, 1.0],
-            Self::Codex => [0.05, 0.06, 0.08],
-            Self::Opencode => [0.96, 0.97, 1.0],
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -99,31 +89,6 @@ impl Quality {
         match self {
             Self::Low => "low",
             Self::Full => "full",
-        }
-    }
-}
-
-/// The glowing eye on the front of a drone's scanner lens.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Eye {
-    #[default]
-    Theme,
-    /// sRGB `[r, g, b]` in `0..=1` plus brightness/intensity `a` in `0..=1`.
-    Color([f32; 4]),
-    Off,
-}
-
-impl Eye {
-    /// The sRGB glow colour and brightness `[r, g, b, a]` for `theme`, or `None` when off.
-    pub fn color(self, theme: Theme) -> Option<[f32; 4]> {
-        match self {
-            Self::Theme => {
-                let [r, g, b] = theme.eye();
-                Some([r, g, b, 1.])
-            }
-            Self::Color(rgba) => Some(rgba),
-            Self::Off => None,
         }
     }
 }
@@ -147,14 +112,10 @@ pub enum Order {
     Keep(bool),
     /// Shows (`true`) or hides (`false`, default Portal-core look) the scanner's rear tail.
     Tail(bool),
-    /// Sets the front lens glow colour/brightness, resets it to the agent's theme, or turns it off.
-    Eye(Eye),
-    /// Scales the front lens glow radius (default `1.0`).
-    EyeSize(f32),
     /// Overrides the shell tint (`None` resets to the agent's theme).
     Color(Option<[f32; 3]>),
-    /// Overrides the `$selfillum`-masked glow elements (`None` uses the stock scanner glow).
-    GlowColor(Option<[f32; 3]>),
+    /// The colour of the `$selfillum`-masked glow (`None` is the stock scanner glow).
+    Glow(Option<[f32; 3]>),
     /// Traces sky leaks, direct lights, shadow casters and cubemap from the drone's aim.
     DebugLight,
     Pos,
@@ -202,10 +163,7 @@ const VERBS: &[&str] = &[
     "clear",
     "keep",
     "tail",
-    "eye",
-    "eye_size",
     "color",
-    "glow_color",
     "glow",
     "debug_light",
     "pos",
@@ -224,7 +182,7 @@ const VERBS: &[&str] = &[
 pub const fn spec<C: Host>() -> Spec<C> {
     Spec {
         name: COMMAND,
-        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | tail <name> <0|1> | eye <name> <r g b [a]|size <scale>|theme|off> | eye_size <name> <scale|default> | color <name> <r g b [a]|theme|off> | glow_color <name> <r g b [a]|off> | debug_light <name|clear> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
+        help: "drone [spawn <name> [claude|agy|codex|opencode] [x y z] | remove <name|all> | go <name> x y z [pitch yaw] | look <name> x y z | turn <name> pitch yaw | follow <name> | stay <name> | clear <name> <0|1> | keep <name> <0|1> | tail <name> <0|1> | color <name> <r g b [a]|theme|off> | glow <name> <r g b [a]|off> | debug_light <name|clear> | pos <name> | map <name> [radius] | npc <name> [radius] | geometry <name> [radius] [brushes|props|colliders|decals] | picture <name|player> [low|full] [force] | watch <name|off> | status <name> [text] | listen [name|player] [radius] [seconds] | listen [name|player] recent [radius] | say <name> <sound> [sound ...] | anim <name> [sequence|off] | flashlight [name] <0|1>]: an agent's flying point of view; alone, list them",
         args: &[
             Arg::Values(VERBS),
             Arg::Free,
@@ -305,10 +263,8 @@ fn usage(verb: &str) -> String {
         "clear" => "clear <name> <0|1>",
         "keep" => "keep <name> <0|1>",
         "tail" => "tail <name> <0|1>",
-        "eye" => "eye <name> <r g b [a] | size <scale|default> | theme | off>",
-        "eye_size" => "eye_size <name> <scale|default>",
         "color" => "color <name> <r g b [a] | theme | off>",
-        "glow_color" | "glow" => "glow_color <name> <r g b [a] | off>",
+        "glow" => "glow <name> <r g b [a] | off>",
         "debug_light" => "debug_light <name|clear>",
         "status" => "status <name> [text]",
         "listen" => {
@@ -376,15 +332,6 @@ fn order(verb: &str, rest: &[String]) -> Option<Order> {
         ("clear", [flag]) => Order::Clear(parse_toggle(flag)?),
         ("keep", [flag]) => Order::Keep(parse_toggle(flag)?),
         ("tail", [flag]) => Order::Tail(parse_toggle(flag)?),
-        ("eye", [word]) if word.eq_ignore_ascii_case("theme") => Order::Eye(Eye::Theme),
-        ("eye", [word]) if word.eq_ignore_ascii_case("off") || word == "0" => Order::Eye(Eye::Off),
-        ("eye", [tag, value]) if tag.eq_ignore_ascii_case("size") => {
-            Order::EyeSize(parse_eye_size(value)?)
-        }
-        ("eye", [_, _, _]) | ("eye", [_, _, _, _]) => {
-            Order::Eye(Eye::Color(parse_rgba_srgb(rest)?))
-        }
-        ("eye_size", [value]) => Order::EyeSize(parse_eye_size(value)?),
         ("color", [word]) if word.eq_ignore_ascii_case("theme") => Order::Color(None),
         ("color", [word])
             if word.eq_ignore_ascii_case("off") || word.eq_ignore_ascii_case("none") =>
@@ -394,16 +341,14 @@ fn order(verb: &str, rest: &[String]) -> Option<Order> {
         ("color", [_, _, _]) | ("color", [_, _, _, _]) => {
             Order::Color(Some(parse_rgba_tint(rest)?))
         }
-        ("glow_color" | "glow", [word])
+        ("glow", [word])
             if word.eq_ignore_ascii_case("off")
                 || word.eq_ignore_ascii_case("none")
                 || word.eq_ignore_ascii_case("theme") =>
         {
-            Order::GlowColor(None)
+            Order::Glow(None)
         }
-        ("glow_color" | "glow", [_, _, _]) | ("glow_color" | "glow", [_, _, _, _]) => {
-            Order::GlowColor(Some(parse_glow_linear(rest)?))
-        }
+        ("glow", [_, _, _]) | ("glow", [_, _, _, _]) => Order::Glow(Some(parse_glow_linear(rest)?)),
         ("debug_light", []) => Order::DebugLight,
         ("pos", []) => Order::Pos,
         ("watch", []) => Order::Watch,
@@ -569,14 +514,10 @@ pub struct Drone {
     pub keep_clear: bool,
     /// Whether the city scanner's rear tail is shown (false = Portal-core look).
     pub tail: bool,
-    /// Glowing eye mode on the front lens.
-    pub eye: Eye,
-    /// Radius scale for the front lens glow (default `1.0`).
-    pub eye_size: f32,
-    /// Optional custom linear shell tint (`None` uses `theme.tint()`).
+    /// What the shell's textures are multiplied by (`None` uses `theme.tint()`).
     pub color: Option<[f32; 3]>,
     /// Optional custom linear tint for `$selfillum`-masked glow elements.
-    pub glow_color: Option<[f32; 3]>,
+    pub glow: Option<[f32; 3]>,
     /// Made for one request: it goes when that ends.
     pub temporary: bool,
 }
@@ -664,10 +605,8 @@ impl Roster {
                 sequence: None,
                 keep_clear: false,
                 tail: false,
-                eye: Eye::Theme,
-                eye_size: 1.,
                 color: None,
-                glow_color: None,
+                glow: None,
                 temporary,
             }),
         }
@@ -807,32 +746,15 @@ fn parse_alpha(word: &str) -> Option<f32> {
         .filter(|v| v.is_finite() && (0. ..=1.).contains(v))
 }
 
-fn parse_rgba_srgb(words: &[String]) -> Option<[f32; 4]> {
-    let [r, g, b] = parse_rgb_srgb(words)?;
-    let a = match words.get(3) {
-        Some(word) => parse_alpha(word)?,
-        None => 1.,
-    };
-    Some([r, g, b, a])
-}
-
-fn parse_eye_size(word: &str) -> Option<f32> {
-    if word.eq_ignore_ascii_case("default") || word.eq_ignore_ascii_case("theme") {
-        return Some(1.);
-    }
-    word.parse::<f32>()
-        .ok()
-        .filter(|v| v.is_finite() && (0.1..=4.).contains(v))
-}
-
 fn parse_rgba_tint(words: &[String]) -> Option<[f32; 3]> {
     let [r, g, b] = parse_rgb_srgb(words)?;
     let alpha = match words.get(3) {
         Some(word) => parse_alpha(word)?,
         None => 1.,
     };
-    // Blend from untinted [1, 1, 1] at a = 0 to linear RGB at a = 255.
-    let blend = |c: f32| 1. + (c.powf(2.2) - 1.) * alpha;
+    // The shader takes the tint as a gamma value, so twice the colour leaves mid grey as
+    // the stock look and makes white brighter. `a` blends from untinted at 0.
+    let blend = |c: f32| 1. + (2. * c - 1.) * alpha;
     Some([blend(r), blend(g), blend(b)])
 }
 

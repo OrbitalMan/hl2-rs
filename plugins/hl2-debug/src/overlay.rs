@@ -267,64 +267,6 @@ impl OverlayPainter<'_> {
         self.centred(name, at, TITLE, Color::new(r, g, b, 1.));
     }
 
-    /// A soft layered Portal-core eye glow centred on `center`. `a` scales overall brightness;
-    /// dark eye colours render as a glossy obsidian lens with a crisp specular glint.
-    pub fn draw_core_eye(&self, center: Vec2, radius: f32, [r, g, b, a]: [f32; 4], pulse: f32) {
-        let a = a.clamp(0., 1.);
-        if a <= 0.001 {
-            return;
-        }
-        let disc = |at: Vec2, rad: f32, color: Color| {
-            let rows = (2. * rad).ceil() as i32;
-            for row in 0..rows {
-                let dy = row as f32 + 0.5 - rad;
-                let half = (rad * rad - dy * dy).max(0.).sqrt();
-                self.canvas.rectangle(
-                    (at.x - half).round(),
-                    (at.y - rad + row as f32).round(),
-                    (2. * half).round(),
-                    1.,
-                    color,
-                );
-            }
-        };
-        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if luma < 0.15 {
-            disc(center, radius * 1.15, Color::new(0., 0., 0., 0.45 * a));
-            disc(center, radius * 0.9, Color::new(r, g, b, 0.96 * a));
-            let glint = center + Vec2::new(-radius * 0.26, -radius * 0.26);
-            disc(
-                glint,
-                (radius * 0.22).max(1.),
-                Color::new(1., 1., 1., 0.85 * a),
-            );
-            return;
-        }
-        let layers = [
-            (
-                radius * 2.1,
-                Color::new(r, g, b, (0.14 * pulse * a).min(1.)),
-            ),
-            (
-                radius * 1.3,
-                Color::new(r, g, b, (0.34 * pulse * a).min(1.)),
-            ),
-            (radius * 0.85, Color::new(r, g, b, 0.88 * a)),
-            (
-                radius * 0.38,
-                Color::new(
-                    (r + 0.6).min(1.),
-                    (g + 0.6).min(1.),
-                    (b + 0.6).min(1.),
-                    0.95 * a,
-                ),
-            ),
-        ];
-        for (rad, color) in layers {
-            disc(center, rad, color);
-        }
-    }
-
     /// What someone is doing, under their name (`draw_tag` at the same place), gently pulsing.
     pub fn draw_status(&self, text: &str, at: Vec2, [r, g, b]: [f32; 3], seconds: f64) {
         let pulse = 0.75 + 0.25 * (seconds * 4.).sin() as f32;

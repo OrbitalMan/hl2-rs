@@ -1,5 +1,25 @@
 # MODLOG
 
+## 2027-01-01 - The debug drone's colour brightens too, leaves its glow alone, and the eye sprite is gone
+
+- Agent/model: Claude Code, `claude-sonnet-5-6`. No subagents.
+- Changed:
+  - `drone color` multiplies the stock textures by twice the colour, as the shader takes it: 128 128 128 is about the
+    stock look, white is brighter, black is dark. It had raised the colour to 2.2 twice and never went above stock.
+  - The glow (`$selfillum`) no longer takes the shell's tint, the agents' own tints included: without `glow` it is the
+    stock one, with it the colour given.
+  - `drone glow` is the only word for it; `glow_color` is gone.
+  - The eye sprite drawn over the lens is gone with `eye`, `eye_size`, the agents' eye colours and the bone pose lookup.
+- Why: owner request (item C of "Found at night" in the map extension backlog).
+- Tested how (Apple M1 Pro, macOS): new tests of the parsed colours, the removed words and what the shader makes of the
+  glow, seen to fail before. Packaged muted background game on `d1_trainstation_02`: pictures of the drone in stock,
+  white, mid grey, black and red, each with and without a green glow. Full validation.
+- Result: white is clearly lighter than stock, mid grey looks like stock, black is black but for its lamps, red reads
+  red, and the lamps look the same over every colour.
+- Still broken or not tested: a drone without `color` keeps its agent's tint, whose glow is now the stock one. The night
+  style was not pictured. Windows and Linux at run time.
+- Next: B1 to B5, D and E of "Found at night".
+
 ## 2027-01-01 - A live swap of a map file keeps the 3D skybox, brings NPCs back and relights ropes
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

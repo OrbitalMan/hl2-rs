@@ -34,7 +34,10 @@ It can also use its ears and body:
   instead of a sound (`drone say <name> follow me`) list lines that say so. A temporary drone stays until its queued line finishes.
 - `drone anim <name> [sequence|off]`: alone, lists what its body can do; `flare` opens the face, `retract` closes it.
 - `drone flashlight <name> 1`: before a full picture of a dark place.
-- Style & flight options: `drone color <name> <r g b [a]|theme|off>`, `drone glow_color <name> <r g b [a]|off>`, `drone eye <name> <r g b [a]|size <scale>|theme|off>`, `drone eye_size <name> <scale|default>`, `drone debug_light <name|clear>`,
+- `drone color <name> <r g b [a]|theme|off>`: twice the colour times the stock textures (`off`, and 128 128 128, are
+  the stock look; 255 is brighter; `a` blends from stock); `drone glow <name> <r g b [a]|off>`: the colour of its lamps,
+  as given whatever the shell's colour (`a` is the strength, `off` the stock glow).
+- Flight and light options: `drone debug_light <name|clear>`,
   `drone tail <name> <0|1>`, `drone clear <name> <0|1>` (push clear of solid brushes),
   `drone keep <name> <0|1>` (stay after the request ends).
 

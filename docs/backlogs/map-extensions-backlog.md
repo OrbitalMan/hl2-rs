@@ -416,7 +416,7 @@ What the night style of the station showed. Each item is one piece of work.
 | B3 | The black door at `64 46 2` seen from `-1538 -1173 0` is nearly black at night. What keeps light from it is not known | open, after B1 |
 | B4 | Wires flicker from afar. Not proven: `rope.wesl` has no least width in pixels under MSAA (0.3 without). Compare MSAA off and x4 with a camera that moves a little | open |
 | B5 | Rough edges of light and shadow on the cobbles (`-2535 -4867 0`, `-1637 -1891 0`). Not proven. Look with the night lamps removed first; what the old sun's shadows do is E | open |
-| C | The tint of the debug drone only darkens (`parse_rgba_tint` never goes above 1), and its glow is divided by a linear tint where the shader multiplies by the gamma one; without a glow given, the stock glow is tinted too | open |
+| C | The tint of the debug drone only darkened and also tinted its glow | done: `color` is twice the colour times the stock textures, `glow` (the one word for it) shows as given, and the drawn eye with `eye` and `eye_size` is removed |
 | D | Style swaps are slow: the first night swap took 122.7 s in a game beside other work, with the light kept 0.6 to 0.7 s, an unchanged default 0.4 s. The bake (8.4 s on 2026-12-22) is kept in memory only; every swap reads the map and builds both versions; a map load bakes before it goes on. Not timed: a load of the night with no light kept | open |
 | E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | open |
 

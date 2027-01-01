@@ -48,8 +48,6 @@ struct State {
     silhouette: Option<Silhouette>,
     silhouette_core: Option<Silhouette>,
     contours: BTreeMap<String, Contour>,
-    /// Live animated `"eyes"` attachment (front lens) pose in model space.
-    eye_poses: BTreeMap<String, (Vec3, glam::Quat)>,
     /// Live animated `"light"` attachment (top lamp) pose in model space, for flashlight cone/glare.
     light_poses: BTreeMap<String, (Vec3, glam::Quat)>,
     /// Pinned `drone debug_light` ray probe, cleared with `drone debug_light clear` or map change.
@@ -173,12 +171,6 @@ fn fly(
             && !sim.background_level;
         let key = model_name(&drone.name);
         models.show(&key, loose_model(drone, visible, state.clock));
-        if let Some(eye_pose) = models
-            .attachment_pose(&key, "eyes")
-            .or_else(|| models.bone_pose(&key, "Scanner.Eye"))
-        {
-            state.eye_poses.insert(drone.name.clone(), eye_pose);
-        }
         if let Some(light_pose) = models.attachment_pose(&key, "light") {
             state.light_poses.insert(drone.name.clone(), light_pose);
         }
@@ -220,7 +212,7 @@ fn loose_model(drone: &drone::Drone, visible: bool, clock: f64) -> LooseModel {
         origin: body.pose.origin + body.bob(),
         rotation: body.pose.rotation(),
         tint: drone.color.unwrap_or_else(|| drone.theme.tint()),
-        glow_tint: drone.glow_color,
+        glow_tint: drone.glow,
         visible,
         playing,
         hidden_bones: if drone.tail {
@@ -254,7 +246,6 @@ impl State {
             self.pictures.forget(name);
             self.abilities.forget(name);
             self.contours.remove(name);
-            self.eye_poses.remove(name);
             self.light_poses.remove(name);
             self.answers.retain(|(drone, _), _| drone != name);
         }
@@ -344,10 +335,8 @@ impl State {
             Order::Clear(on) => drone.keep_clear = on,
             Order::Keep(keep) => drone.temporary = !keep,
             Order::Tail(tail) => drone.tail = tail,
-            Order::Eye(eye) => drone.eye = eye,
-            Order::EyeSize(size) => drone.eye_size = size,
             Order::Color(color) => drone.color = color,
-            Order::GlowColor(glow) => drone.glow_color = glow,
+            Order::Glow(glow) => drone.glow = glow,
             Order::DebugLight => {
                 let Some(probe) = crate::geometry::light::probe(
                     &game.world,
@@ -604,36 +593,6 @@ impl RuntimeExtension for Drones {
             }
             let wall = || (context.simulation.physics).impact_ray(camera.origin, along, away);
             let lost = away > PLAIN_SIGHT || wall().is_some();
-            if !lost && let Some(eye_rgba) = drone.eye.color(drone.theme) {
-                let (eye_pos, eye_forward) = match state.eye_poses.get(&drone.name) {
-                    Some(&(local_pos, local_rot)) => {
-                        let rot = body.pose.rotation() * local_rot;
-                        let fwd = rot * Vec3::X;
-                        let up = rot * Vec3::Z;
-                        (
-                            origin + body.pose.rotation() * local_pos + fwd * 1.5 - up * 2.0,
-                            fwd,
-                        )
-                    }
-                    None => {
-                        let fwd = body.pose.rotation() * Vec3::X;
-                        (origin + fwd * 12.5, fwd)
-                    }
-                };
-                let to_cam = (camera.origin - eye_pos).normalize_or_zero();
-                if eye_forward.dot(to_cam) > 0.15
-                    && let Some(eye_at) = camera.project(eye_pos)
-                {
-                    let active = status.is_some() || state.abilities.speaking(&drone.name);
-                    let pulse = if active {
-                        1.0 + 0.18 * (state.clock * 8.0).sin() as f32
-                    } else {
-                        1.0
-                    };
-                    let radius = (280. / away).clamp(2.5, 16.) * drone.eye_size * painter.scale;
-                    painter.draw_core_eye(eye_at, radius, eye_rgba, pulse);
-                }
-            }
             let silhouette = match drone.tail {
                 true => &mut state.silhouette,
                 false => &mut state.silhouette_core,
