@@ -16,6 +16,8 @@
     selects 1, so saved keys go on working and none of them turns into `prompt`. The session
     greeting selects 1.
   - Pictures of a message are shrunk to at most 1600 pixels wide, as those of `prompt` were.
+    `geometry.json` gives the size and the rectangles of the shrunk picture; for `prompt` too it
+    gave those of the frame before.
   - The hint on what goes to the agent's provider says that the picture and state go only if
     needed, and shows once per run of the game for `say` and `prompt` together.
 - Why: owner requests. With snapshots read on demand a second command had no purpose.

@@ -182,7 +182,7 @@ fn take_message(mut messages: ResMut<Messages>, mut scene: Scene, mut camera: pi
         screen: menu || !world_only,
     });
     // Without a picture the crosshair still needs the shape of one.
-    let size = Some(pictures.size).filter(|s| s[0] > 0 && s[1] > 0);
+    let size = Some(pictures.file_size()).filter(|s| s[0] > 0 && s[1] > 0);
     let size = size.unwrap_or([1280, 720]);
     let snapshot = Snapshot {
         camera: view.map(|view| geometry::camera(view, size)),

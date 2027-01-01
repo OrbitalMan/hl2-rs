@@ -66,27 +66,44 @@ struct Pixels {
     data: Vec<u8>,
 }
 
+/// Wider pictures are shrunk by a whole factor: an agent's service takes a few megabytes at most,
+/// and every message keeps one.
+const WIDEST: u32 = 1600;
+
+/// The size of the file made from a picture of `size`, and the factor between them.
+fn file_size(size: [u32; 2]) -> ([u32; 2], u32) {
+    let factor = size[0].div_ceil(WIDEST).max(1);
+    let small = size.map(|side| side / factor);
+    if small.contains(&0) {
+        return (size, 1);
+    }
+    (small, factor)
+}
+
 /// The pictures of one message, on their way.
 pub(super) struct Pictures {
-    pub size: [u32; 2],
+    size: [u32; 2],
     count: usize,
     pixels: Receiver<Pixels>,
 }
 
 impl Pictures {
+    /// The size the files will have.
+    pub fn file_size(&self) -> [u32; 2] {
+        file_size(self.size).0
+    }
+
     /// Waits for them; one that does not come is left out. PNG files with their names.
-    /// `widest` shrinks a picture wider than that by a whole factor.
-    pub fn receive(self, widest: u32) -> impl Iterator<Item = (&'static str, Vec<u8>)> {
+    pub fn receive(self) -> impl Iterator<Item = (&'static str, Vec<u8>)> {
         let until = Instant::now() + PATIENCE;
         (0..self.count).filter_map(move |_| {
             let left = until.saturating_duration_since(Instant::now());
             let Pixels { name, data } = self.pixels.recv_timeout(left).ok()?;
-            let [width, height] = self.size;
             let png = rgb(&data, self.size)
                 .ok_or_else(|| "unexpected size".to_owned())
                 .and_then(|rgb| {
-                    let factor = width.div_ceil(widest.max(1)).max(1);
-                    let (size, rgb) = shrunk(rgb, [width, height], factor);
+                    let (size, factor) = file_size(self.size);
+                    let rgb = shrunk(rgb, self.size[0], size, factor);
                     source_assets::png::encode_rgb(size[0], size[1], &rgb)
                 });
             png.inspect_err(|error| bevy::log::warn!("agent message {name}: {error}"))
@@ -112,10 +129,9 @@ pub(in crate::bevy) fn rgb(data: &[u8], [width, height]: [u32; 2]) -> Option<Vec
 }
 
 /// Every `factor` by `factor` square of pixels as their average.
-fn shrunk(rgb: Vec<u8>, [width, height]: [u32; 2], factor: u32) -> ([u32; 2], Vec<u8>) {
-    let size = [width / factor, height / factor];
-    if factor < 2 || size.contains(&0) {
-        return ([width, height], rgb);
+fn shrunk(rgb: Vec<u8>, width: u32, size: [u32; 2], factor: u32) -> Vec<u8> {
+    if factor < 2 {
+        return rgb;
     }
     let (width, factor) = (width as usize, factor as usize);
     let mut out = Vec::with_capacity(size[0] as usize * size[1] as usize * 3);
@@ -133,7 +149,7 @@ fn shrunk(rgb: Vec<u8>, [width, height]: [u32; 2], factor: u32) -> ([u32; 2], Ve
             }
         }
     }
-    (size, out)
+    out
 }
 
 type HudGraph<'w, 's> = Query<'w, 's, (Entity, &'static mut CameraRenderGraph), With<HudCamera>>;
@@ -358,12 +374,15 @@ mod tests {
 
 #[cfg(test)]
 mod shrunk_tests {
-    use super::shrunk;
+    use super::{file_size, shrunk};
 
     #[test]
     fn squares_become_their_average() {
         let rgb = [[0, 0, 0], [8, 8, 8], [4, 4, 4], [4, 4, 4]].concat();
-        assert_eq!(shrunk(rgb.clone(), [2, 2], 2), ([1, 1], vec![4; 3]));
-        assert_eq!(shrunk(rgb.clone(), [2, 2], 1).1, rgb);
+        assert_eq!(shrunk(rgb.clone(), 2, [1, 1], 2), vec![4; 3]);
+        assert_eq!(shrunk(rgb.clone(), 2, [2, 2], 1), rgb);
+        assert_eq!(file_size([1600, 900]), ([1600, 900], 1));
+        assert_eq!(file_size([3456, 2168]), ([1152, 722], 3));
+        assert_eq!(file_size([0, 0]), ([0, 0], 1));
     }
 }

@@ -96,9 +96,6 @@ fn root() -> io::Result<PathBuf> {
     Ok(own)
 }
 
-/// An agent's service takes pictures of a few megabytes at most, and every message keeps one.
-const WIDEST: u32 = 1600;
-
 /// Writes a message and returns its line.
 fn save(
     Job {
@@ -129,7 +126,7 @@ fn save(
                 write(name, text.as_bytes())?;
             }
         }
-        for (name, png) in pictures.receive(WIDEST) {
+        for (name, png) in pictures.receive() {
             write(name, &png)?;
         }
         // Last: it says that the others are there.
