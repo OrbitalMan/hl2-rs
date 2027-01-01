@@ -209,7 +209,9 @@ pub fn early_error(agent: Agent, printed: &str, errors: &str) -> Option<String> 
         for line in errors.lines() {
             if let Some(at) = line.find("error.error=\"") {
                 let rest = &line[at + "error.error=\"".len()..];
-                let end = rest.rfind('"')?;
+                // An unterminated line (the buffer's live tail) hides no error yet; keep
+                // scanning the lines after it instead of giving up on all of them.
+                let Some(end) = rest.rfind('"') else { continue };
                 let text = rest[..end].replace("\\\"", "\"").replace("\\\\", "\\");
                 if !text.is_empty() {
                     return Some(text);

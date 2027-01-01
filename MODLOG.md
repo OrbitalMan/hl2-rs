@@ -1,5 +1,31 @@
 # MODLOG
 
+## 2027-01-01 - Waiting for a prompt no longer rereads all its output every frame
+
+- Agent/model: started by OpenCode, `opencode/muse-ember-1.1-free`, max (review and most
+  edits; stopped by its free limit before compiling); finished by Claude Code,
+  `claude-opus-5-6`. No subagents.
+- Changed (review findings on the two prompt entries below):
+  - `bevy/prompt/process.rs`: `early_provider_error` scans only the complete lines that came
+    since the last frame. Before, each frame copied both output buffers (up to 4 MiB each) and
+    parsed every line again. A character cut between two reads stays whole.
+  - `prompt/launch.rs`: an unterminated log line no longer hides an error in a later line.
+  - `messages/store.rs` owns the names `console.log` and `commands.md`, which its pruning and
+    the prompt both use.
+  - The `files` tool's description names the snapshot files and `commands.md` and says which
+    files are read-only; a test fails if the commands list outgrows its read limit; a
+    meaningless assertion is gone; the `hl2-prompt` skill's list is indented again.
+- Why: per-frame work that grew with the agent's output, and small defects, found in review.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug --features bevy` (250
+  passed; new: a cut character, each line scanned once, an error found while the program still
+  runs); the ignored test with the real OpenCode program passes in 2 s; full workspace
+  validation passes. Frame time was not measured. Typing `prompt` by hand in a running game is
+  **not tested**; Windows is **not tested**.
+- Result: the wait costs work only for new output; behavior is otherwise the same.
+- Still broken or not tested: as in the two entries below.
+- Plugin rules read: yes; exceptions: none.
+- Next: play the demo raid by hand once (still open from 2026-12-30).
+
 ## 2026-12-31 - Prompt context is fetched on demand, not pasted
 
 - Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.

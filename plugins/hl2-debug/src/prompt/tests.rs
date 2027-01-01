@@ -284,6 +284,13 @@ fn a_provider_error_shows_before_the_agent_ends() {
         Some("Not signed in")
     );
     assert!(early_error(Agent::Claude, text, "").is_none());
+    // A line whose quote has not arrived yet (the live buffer's tail) must not hide
+    // the complete error line after it.
+    let mixed = "timestamp=x error.error=\"cut off\ntimestamp=y error.error=\"later\"";
+    assert_eq!(
+        early_error(Agent::Opencode, "", mixed).as_deref(),
+        Some("later")
+    );
 }
 
 #[test]

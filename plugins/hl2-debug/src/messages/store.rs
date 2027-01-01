@@ -18,9 +18,14 @@ pub const NPCS: &str = "npcs.json";
 pub const UI: &str = "ui.json";
 pub const ENTITIES: &str = "entities.json";
 const FILES: [&str; 7] = [SUMMARY, VIEW, UI_VIEW, GEOMETRY, NPCS, UI, ENTITIES];
+/// The console as it was when a prompt request was sent, in the snapshot's folder. Named
+/// here, with `COMMANDS_FILE`, so pruning below and the prompt's own list cannot drift apart.
+pub const CONSOLE_LOG: &str = "console.log";
+/// Every command's help, generated per prompt request into the snapshot's folder.
+pub const COMMANDS_FILE: &str = "commands.md";
 /// Files a prompt request adds to a message folder; removed with it when pruned, so they
 /// stay for inspection until the message ages out (usually in a later session).
-const PROMPT_FILES: [&str; 2] = ["console.log", "commands.md"];
+const PROMPT_FILES: [&str; 2] = [CONSOLE_LOG, COMMANDS_FILE];
 
 /// The folder of one message.
 #[derive(Debug)]
@@ -214,8 +219,8 @@ mod tests {
         // Someone put a file of theirs into an old message.
         fs::write(temp.0.join("0002").join("notes.txt"), "mine").unwrap();
         // A prompt request added its own files to the same old message.
-        fs::write(temp.0.join("0002").join("console.log"), "the log").unwrap();
-        fs::write(temp.0.join("0002").join("commands.md"), "the commands").unwrap();
+        fs::write(temp.0.join("0002").join(CONSOLE_LOG), "the log").unwrap();
+        fs::write(temp.0.join("0002").join(COMMANDS_FILE), "the commands").unwrap();
         clean_up(&temp.0).unwrap();
         let names = temp.names();
         assert!(!names.contains(&"0003".to_owned()) && !names.contains(&"0004".to_owned()));
@@ -225,8 +230,8 @@ mod tests {
             b"mine"
         );
         assert!(temp.0.join("0002").join("notes.txt").exists());
-        assert!(!temp.0.join("0002").join("console.log").exists());
-        assert!(!temp.0.join("0002").join("commands.md").exists());
+        assert!(!temp.0.join("0002").join(CONSOLE_LOG).exists());
+        assert!(!temp.0.join("0002").join(COMMANDS_FILE).exists());
         assert!(!temp.0.join("0002").join(VIEW).exists());
         assert_eq!(names.len(), KEPT + 3);
     }

@@ -24,7 +24,7 @@ change the code, use `/hl2-session` instead.
 4. Tell the user:
    - `prompt make this wall brick` from the console, or a key: `bind F7 "prompt ..."`.
      Scripts, config files, map logic and RCON are refused.
-- The text goes to the agent's provider; the snapshot (position, angles, geometry), the
+   - The text goes to the agent's provider; the snapshot (position, angles, geometry), the
      console's recent lines and the commands list are offered on demand and upload only if the
      agent reads them (pictures via its `look` tool). Each request costs what the agent's plan charges.
    - Prompts sent while one runs wait their turn, up to five. `prompt_cancel` stops the running one,

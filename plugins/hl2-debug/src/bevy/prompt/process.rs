@@ -1,6 +1,7 @@
 //! The agent's process. It leads its own process group, so that ending it ends what it
 //! started; dropping it does that.
-use crate::prompt::launch::Launch;
+use crate::prompt::Agent;
+use crate::prompt::launch::{self, Launch};
 use std::io::{self, Read};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -20,6 +21,11 @@ pub(super) struct Process {
     readers: Option<[JoinHandle<()>; 2]>,
     printed: Arc<Mutex<String>>,
     errors: Arc<Mutex<String>>,
+    /// How much of each buffer `early_provider_error` has already scanned.
+    printed_scanned: usize,
+    errors_scanned: usize,
+    /// A provider error already found, so later polls return it without rescanning.
+    provider_error: Option<String>,
     files: Vec<std::path::PathBuf>,
 }
 
@@ -29,19 +35,69 @@ fn reader(from: impl Read + Send + 'static, kept: Arc<Mutex<String>>) -> JoinHan
     std::thread::spawn(move || {
         let mut from = from;
         let mut chunk = [0u8; 8192];
+        // The start of a character whose rest comes with the next read.
+        let mut pending: Vec<u8> = Vec::new();
         loop {
             match from.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
+                Ok(0) => break,
                 Ok(read) => {
-                    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
-                    if (kept.len() as u64) < PRINT_LIMIT {
-                        let room = (PRINT_LIMIT - kept.len() as u64) as usize;
-                        kept.push_str(&String::from_utf8_lossy(&chunk[..read.min(room)]));
-                    }
+                    pending.extend_from_slice(&chunk[..read]);
+                    append(&kept, &whole_characters(&mut pending));
                 }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
             }
         }
+        append(&kept, &String::from_utf8_lossy(&pending));
     })
+}
+
+/// Takes the text out of `bytes`, invalid bytes replaced, but leaves a character cut off at
+/// the end there.
+fn whole_characters(bytes: &mut Vec<u8>) -> String {
+    let mut text = String::new();
+    let mut taken = 0;
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        taken += chunk.valid().len();
+        let invalid = chunk.invalid();
+        let last = taken + invalid.len() == bytes.len();
+        if last && std::str::from_utf8(invalid).is_err_and(|e| e.error_len().is_none()) {
+            break;
+        }
+        if !invalid.is_empty() {
+            text.push(char::REPLACEMENT_CHARACTER);
+            taken += invalid.len();
+        }
+    }
+    bytes.drain(..taken);
+    text
+}
+
+fn append(kept: &Arc<Mutex<String>>, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    if (kept.len() as u64) < PRINT_LIMIT {
+        let room = (PRINT_LIMIT - kept.len() as u64) as usize;
+        kept.push_str(&text[..text.floor_char_boundary(room)]);
+    }
+}
+
+/// The complete lines of `buffer` past `scanned`, advancing `scanned` past them. The
+/// last, still-growing line is left for the next call. `scanned` only ever rests at 0
+/// or just past a `\n`, so slicing there is always on a character boundary.
+fn complete_lines(buffer: &Arc<Mutex<String>>, scanned: &mut usize) -> String {
+    let buffer = buffer.lock().unwrap_or_else(PoisonError::into_inner);
+    if buffer.len() <= *scanned {
+        return String::new();
+    }
+    let fresh = &buffer[*scanned..];
+    let up_to = fresh.rfind('\n').map_or(0, |at| at + 1);
+    let text = fresh[..up_to].to_owned();
+    *scanned += up_to;
+    text
 }
 
 fn buffered(buffer: &Arc<Mutex<String>>) -> String {
@@ -100,17 +156,24 @@ impl Process {
             readers: Some(readers),
             printed,
             errors,
+            printed_scanned: 0,
+            errors_scanned: 0,
+            provider_error: None,
             files,
         })
     }
 
-    /// What it has printed so far, stdout and stderr.
-    pub fn printed_so_far(&self) -> String {
-        buffered(&self.printed)
-    }
-
-    pub fn errors_so_far(&self) -> String {
-        buffered(&self.errors)
+    /// A provider error in what arrived since the last call, or the one already found.
+    /// Only complete lines are scanned, each line once, so polling this every frame
+    /// while the agent runs does not re-read and re-parse everything it has printed.
+    pub fn early_provider_error(&mut self, agent: Agent) -> Option<String> {
+        if let Some(error) = &self.provider_error {
+            return Some(error.clone());
+        }
+        let printed = complete_lines(&self.printed, &mut self.printed_scanned);
+        let errors = complete_lines(&self.errors, &mut self.errors_scanned);
+        self.provider_error = launch::early_error(agent, &printed, &errors);
+        self.provider_error.clone()
     }
 
     /// What it printed, once it has ended.
@@ -160,9 +223,11 @@ impl Drop for Process {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{Launch, Process};
+    use super::{Launch, Process, complete_lines, whole_characters};
+    use crate::prompt::Agent;
     use std::path::Path;
     use std::process::{Command, Stdio};
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     fn shell(script: &str) -> Launch {
@@ -216,7 +281,6 @@ mod tests {
     fn an_opencode_prompt_answers_or_fails_fast_through_the_games_mcp() {
         use crate::prompt::launch::{self, DEFAULT_MODEL, DEFAULT_VARIANT, Run};
         use crate::prompt::mcp::{Server, Tools};
-        use std::sync::Arc;
 
         struct Fake;
         impl Tools for Fake {
@@ -238,7 +302,7 @@ mod tests {
         }
 
         let program = launch::program(
-            crate::prompt::Agent::Opencode,
+            Agent::Opencode,
             std::env::var_os("PATH"),
             std::env::var_os("HOME"),
         )
@@ -252,17 +316,12 @@ mod tests {
             message: "The player's request:\nhi\n",
             model: Some((DEFAULT_MODEL, DEFAULT_VARIANT)),
         };
-        let launch =
-            launch::launch(crate::prompt::Agent::Opencode, &run, &std::env::temp_dir()).unwrap();
+        let launch = launch::launch(Agent::Opencode, &run, &std::env::temp_dir()).unwrap();
         let mut process = Process::start(&program, launch, &std::env::temp_dir()).unwrap();
         let start = Instant::now();
         let mut output = None;
         while start.elapsed() < Duration::from_secs(180) {
-            if let Some(error) = launch::early_error(
-                crate::prompt::Agent::Opencode,
-                &process.printed_so_far(),
-                &process.errors_so_far(),
-            ) {
+            if let Some(error) = process.early_provider_error(Agent::Opencode) {
                 // The provider refused and opencode keeps retrying silently; the game
                 // fails the request with this error instead of waiting it out. Dropping
                 // the process ends it here, as the job does.
@@ -277,7 +336,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(100));
         }
         let output = output.unwrap_or_else(|| panic!("opencode did not finish within 180 s"));
-        let answer = launch::answer(crate::prompt::Agent::Opencode, &output.printed);
+        let answer = launch::answer(Agent::Opencode, &output.printed);
         assert!(
             answer.is_ok(),
             "printed: {}\nstderr: {}",
@@ -285,6 +344,48 @@ mod tests {
             output.errors
         );
         assert!(!answer.unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_character_cut_between_two_reads_stays_whole() {
+        let mut bytes = "a\u{20ac}".as_bytes()[..3].to_vec();
+        assert_eq!(whole_characters(&mut bytes), "a");
+        bytes.extend_from_slice(&"\u{20ac}b".as_bytes()[2..]);
+        assert_eq!(whole_characters(&mut bytes), "\u{20ac}b");
+        assert!(bytes.is_empty());
+        // Invalid bytes are replaced and do not break a cut character after them.
+        bytes.extend_from_slice(b"x\xff\xe2\x82y\xe2\x82");
+        assert_eq!(whole_characters(&mut bytes), "x\u{fffd}\u{fffd}y");
+        assert_eq!(bytes, b"\xe2\x82");
+    }
+
+    #[test]
+    fn each_complete_line_is_scanned_once() {
+        let buffer = Arc::new(Mutex::new("one\ntw".to_owned()));
+        let mut scanned = 0;
+        assert_eq!(complete_lines(&buffer, &mut scanned), "one\n");
+        assert_eq!(complete_lines(&buffer, &mut scanned), "");
+        buffer.lock().unwrap().push_str("o\nthree");
+        assert_eq!(complete_lines(&buffer, &mut scanned), "two\n");
+        assert_eq!(complete_lines(&buffer, &mut scanned), "");
+    }
+
+    /// OpenCode logs the error in pieces, then neither prints nor ends.
+    #[test]
+    fn a_provider_error_is_found_while_the_program_still_runs() {
+        let launch = shell(
+            r#"printf 'starting\nerror.error="Free us' >&2; sleep 0.2; printf 'age limit"\n' >&2; sleep 60"#,
+        );
+        let mut process =
+            Process::start(Path::new("/bin/sh"), launch, &std::env::temp_dir()).unwrap();
+        let mut error = None;
+        assert!(waited(|| {
+            error = process.early_provider_error(Agent::Opencode);
+            error.is_some()
+        }));
+        assert_eq!(error.as_deref(), Some("Free usage limit"));
+        assert_eq!(process.early_provider_error(Agent::Opencode), error);
+        assert!(process.finished().is_none(), "it still runs");
     }
 
     #[test]

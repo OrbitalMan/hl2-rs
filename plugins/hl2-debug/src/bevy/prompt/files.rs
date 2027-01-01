@@ -16,10 +16,9 @@ const COMMANDS: &str = include_str!(concat!(
 ));
 /// Lines kept to find where new output starts.
 const MARK: usize = 3;
-/// The console as it was when the request was sent, in the snapshot's folder.
-pub(super) const CONSOLE_LOG: &str = "console.log";
-/// Every command's help, generated per request and read only if the agent asks.
-pub(super) const COMMANDS_FILE: &str = "commands.md";
+/// The console as it was when the request was sent, and every command's help generated per
+/// request: both named once in the message store, which also prunes them with the folder.
+pub(super) use crate::messages::store::{COMMANDS_FILE, CONSOLE_LOG};
 /// Files of this request the agent may read on demand, with the most taken from each. Nothing
 /// here is uploaded unless the agent reads it; pictures still come from `look`.
 pub(super) const ON_DEMAND: [(&str, usize); 6] = [
@@ -205,6 +204,14 @@ mod tests {
         let list = commands(&console);
         assert!(list.contains("Every command of this game"), "{list}");
         assert!(list.contains("sv_cheats"), "{list}");
+        // Past the read cap the tail commands would be cut with only a "... (cut)" marker:
+        // fail here, in a test, rather than silently in a prompt.
+        let cap = on_demand(COMMANDS_FILE).unwrap();
+        assert!(
+            list.len() <= cap,
+            "commands list is {} bytes, over the {cap}-byte read cap",
+            list.len()
+        );
     }
 
     #[test]

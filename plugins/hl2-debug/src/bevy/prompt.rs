@@ -372,11 +372,7 @@ impl Job {
         // A provider error can leave the agent retrying silently without ending (OpenCode
         // logs it at once, then neither prints nor exits): fail with it now instead of
         // sitting at "thinking" until the time limit.
-        if let Some(error) = launch::early_error(
-            self.agent,
-            &running.process.printed_so_far(),
-            &running.process.errors_so_far(),
-        ) {
+        if let Some(error) = running.process.early_provider_error(self.agent) {
             return failed(ui, error);
         }
         let output = running.process.finished()?;
@@ -564,12 +560,14 @@ mod tests {
     use super::{Bridge, files};
     use crate::messages::store;
     use crate::prompt::mcp::Tools;
-    use std::sync::{Arc, Mutex, mpsc};
+    use std::sync::{Mutex, mpsc};
 
     #[test]
     fn the_snapshot_is_listed_and_read_on_demand_only() {
         let folder =
             std::env::temp_dir().join(format!("hl2rs-prompt-bridge-{}", std::process::id()));
+        // Not a drop guard: clear a stale folder a panicked earlier run left behind.
+        let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         for (name, text) in [
             (store::SUMMARY, "mine"),
@@ -597,7 +595,6 @@ mod tests {
         );
         assert!(bridge.read_file("../console.log").is_err());
         assert!(bridge.read_file(store::VIEW).is_err());
-        assert_eq!(Arc::strong_count(&Arc::new(())), 1);
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
