@@ -77,7 +77,7 @@ impl Relight<'_> {
         let found = in_parallel(&texels, |&(again, n)| {
             let face = &faces[again.face];
             let had = face.layers.iter().any(|l| steady.contains_key(&l.style));
-            let light = patches.get(&again.face).map(|p| p.light[n as usize]);
+            let light = patches.get(&again.face).map(|p| p.light.0[n as usize]);
             self.found((again, face, n as usize), (had, light), &was)
         });
         let mut rest = &found[..];

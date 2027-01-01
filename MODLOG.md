@@ -1,5 +1,28 @@
 # MODLOG
 
+## 2027-01-01 - Light of map extensions is kept on disk
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - `bake/store.rs` (new): the finished light of each map file and of each of its styles in a file of its own in the
+    user's cache folder, read when a game starts again. A damaged file, one of another version or made from something
+    else is baked again. Written by a thread of its own under another name, then renamed. Files go when their style or
+    map file is gone from the folder, after 30 days unused and, above 512 MB, the longest unused first.
+  - `bake/inputs.rs` (new): light is known by what the bake reads and no longer by the file's text, so an NPC, a comment
+    or a circuit's state bakes nothing. Faces and models have a key each: a moved model bakes models alone.
+  - `bake/keep.rs` (new): the last six bakes in memory by use, not by age. `bake/packed.rs` (new): light as bytes.
+  - `hl2_bevy::cache_folder`: where the game may keep what it can make again. The application gives it to the plugin.
+  - `map_ext status` tells how many files there are and their size.
+- Why: owner request (D3 of "Found at night", decision D5 in the map extension backlog).
+- Tested how (Apple M1 Pro, macOS): new tests for what is baked again and what not (each input changed alone), a game
+  started again, damaged files, styles side by side, what is removed and what never, folders that cannot be written.
+  18 guards taken out one at a time: a test failed for each but the length of a file, which its sums cover too. All
+  owned-map tests of the plugin.
+- Result: a game started again builds the default in 0.12 s and the night in 0.26 s (7.4 and 6.6 s). docs/performance.md.
+- Still broken or not tested: a moved lamp or brush bakes all. Not run in the game yet. Windows and Linux at run time are
+  not tested. A file or style that adds lamps and nothing else is not baked at all, as before.
+- Next: bake only what a change reaches.
+
 ## 2027-01-01 - Map extension reloads build only what changed
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

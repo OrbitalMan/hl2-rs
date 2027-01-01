@@ -21,8 +21,7 @@ const OF_FILE: [&str; 5] = ["game", "map", "name", "styles", "placed"];
 /// A style of a map file.
 #[derive(Clone, Debug)]
 pub(crate) struct Style {
-    name: String,
-    text: String,
+    pub(crate) name: String,
     values: Values,
     /// Its sky, sun and fog.
     outdoors: outdoors::Keys,
@@ -76,7 +75,6 @@ impl Style {
         };
         Ok(Self {
             name,
-            text: Value::from(listed.clone()).to_string(),
             values,
             outdoors,
             added,
@@ -280,10 +278,10 @@ impl Library {
         own.map(|(_, style)| style)
     }
 
-    /// What the style in use adds to maps: map files, each with its text.
-    pub(crate) fn added(&self) -> impl Iterator<Item = (&MapExtension, &str)> {
+    /// What the style in use adds to maps: map files, each with the one it is a style of.
+    pub(crate) fn added(&self) -> impl Iterator<Item = (&MapExtension, &MapExtension)> {
         let added = self.in_use();
-        added.filter_map(|(_, style)| Some((style.added.as_ref()?, style.text.as_str())))
+        added.filter_map(|(file, style)| Some((style.added.as_ref()?, file)))
     }
 
     /// The materials shown in place of others on a map.

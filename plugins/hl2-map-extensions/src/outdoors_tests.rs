@@ -2,7 +2,7 @@
 //! style lays over them.
 
 use crate::styles::DEFAULT;
-use crate::{DESCRIPTORS, Library, MapExtensions, NO_MODELS, bake};
+use crate::{DESCRIPTORS, Library, MapExtensions, NO_MODELS};
 use glam::Vec3;
 use modkit_core::lighting::{EmitType, LightingData, WorldLight};
 use modkit_core::{Entity, World, world_extension::WorldExtension};
@@ -272,13 +272,6 @@ fn a_sky_and_sprites_that_are_not_there_are_refused() {
     );
     let glare = json!({ "sun": { "disc": { "glare": { "material": "sprites/x" } } } });
     assert!(check(glare).unwrap_err().contains("sprites/x"));
-}
-
-#[test]
-fn the_light_does_not_come_from_them() {
-    let bare = json!({ "game": "hl2", "map": "m" }).to_string();
-    let full = json!({ "game": "hl2", "map": "m", "skybox": "a", "sun": {}, "fog": {} });
-    assert_eq!(bake::source(&bare), bake::source(&full.to_string()));
 }
 
 #[test]

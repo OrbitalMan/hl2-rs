@@ -46,6 +46,7 @@ pub mod runtime_npcs;
 pub mod runtime_props;
 pub mod runtime_weapons;
 mod setup;
+pub use setup::cache_folder;
 mod shader_rows;
 mod shadows;
 pub mod simulation;

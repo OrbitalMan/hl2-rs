@@ -1,5 +1,24 @@
 # Performance measurements - 2026-10-05
 
+## Light of map extensions kept on disk (2027-01-01)
+
+Apple M1 Pro, macOS, release build of the plugin's tests, `d1_trainstation_02` with the station's file, load average 2
+to 6. Time to build the map with the extension, light included: `cargo test --release -p hl2-map-extensions
+times_of_the_styles -- --ignored --nocapture`. One run a side.
+
+| Step | Default, before | After | Night, before | After |
+|---|---:|---:|---:|---:|
+| nothing kept | 7,373 ms | 7,449 ms | 6,545 ms | 6,649 ms |
+| light in memory | 55 ms | 72 ms | 159 ms | 186 ms |
+| game started again, light on disk | baked: as nothing kept | 121 ms | baked | 262 ms |
+| an NPC turned | 6.2 to 7.2 s | 70 ms | 6.2 to 7.2 s | 185 ms |
+| a heater moved | 6.2 to 7.2 s | 457 ms | 6.2 to 7.2 s | 282 ms |
+
+- The night's times have the default's light in memory. The 15 to 25 ms more with light in memory are for the key, which
+  is now made from what a bake reads and not from the file's text.
+- Files: default 25.1 MB, night 17.4 MB. Written by a thread of their own.
+- A lamp or something solid that moved still bakes all: 7.3 and 7.1 s (default), 6.5 s (night).
+
 ## Live swaps of a map extension from the version in use (2027-01-01)
 
 Apple M1 Pro, macOS Metal, release build, `d1_trainstation_02` with the station's file (1,405 edits), hidden muted game

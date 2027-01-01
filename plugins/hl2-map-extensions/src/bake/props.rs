@@ -1,12 +1,14 @@
 //! The map's static props as what stops light: the pieces of their collision models, as the map
 //! compiler takes them (Source SDK `utils/vrad/vradstaticprops.cpp`).
 
+use super::inputs::Sum;
 use super::scene::Solid;
 use crate::geometry::Aabb;
 use glam::{Mat3, Vec3};
 use modkit_core::world_extension::ModelShapes;
 use modkit_core::{ConvexPiece, ModelInstance, World};
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::Hash;
 
 /// The pieces of every static prop that casts a shadow, by its place in
 /// `World::model_instances`.
@@ -36,6 +38,14 @@ impl Props {
     ) -> impl Iterator<Item = (Solid, Aabb)> + 'a {
         let standing = self.0.iter().filter(|(i, _)| !gone.contains(i));
         standing.flat_map(|(_, pieces)| pieces.iter().cloned())
+    }
+
+    /// Adds their shapes to what light is made from.
+    pub(super) fn sum(&self, sum: &mut Sum) {
+        for (prop, pieces) in &self.0 {
+            (prop, pieces.len()).hash(sum);
+            pieces.iter().for_each(|(solid, _)| solid.sum(sum));
+        }
     }
 
     /// The room one takes.

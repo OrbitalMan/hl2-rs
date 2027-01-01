@@ -7,6 +7,7 @@ use super::cull::Extent;
 use super::doors::{Numbers, Open, Solved};
 use super::layers::{self, Layer};
 use super::lights::Light;
+use super::packed::{Packed, Texels, fields};
 use super::page::{self, Normals, Shelf, Texel};
 use super::props::Props;
 pub(super) use super::scene::Changed;
@@ -32,10 +33,10 @@ const PUSH: f32 = 1.;
 /// The map before an extension's file changed it, as far as its light needs it.
 #[derive(Default)]
 pub(crate) struct Before {
-    brushes: Vec<Brush>,
-    materials: Vec<Vec<String>>,
+    pub(super) brushes: Vec<Brush>,
+    pub(super) materials: Vec<Vec<String>>,
     pub(crate) surfaces: Vec<Surface>,
-    removed: BTreeSet<usize>,
+    pub(super) removed: BTreeSet<usize>,
     /// How many surfaces and entities there were: those after them are added.
     pub(super) count: (usize, usize),
     /// How many ambient volumes there were.
@@ -114,10 +115,19 @@ pub(super) struct Patch {
     page: usize,
     from: (usize, usize),
     pub(super) texels: (usize, usize),
-    light: Vec<Texel>,
+    light: Texels,
     /// All its light by style, if some of it is switched.
     layers: Vec<Layer>,
 }
+fields!(Patch {
+    surface,
+    triangles,
+    page,
+    from,
+    texels,
+    light,
+    layers
+});
 
 impl Patch {
     fn of(face: &Face, light: Vec<Texel>) -> Self {
@@ -127,7 +137,7 @@ impl Patch {
             page: face.page,
             from: face.from,
             texels: face.texels,
-            light,
+            light: Texels(light),
             layers: Vec::new(),
         }
     }
@@ -145,7 +155,7 @@ impl Patch {
         self.layers = face.layers.iter().filter(own).cloned().collect();
         self.layers.extend(found.into_iter().flatten());
         if !face.compiled && !self.layers.is_empty() {
-            let light = self.light.clone();
+            let light = self.light.0.clone();
             self.layers.insert(0, Layer { style: 0, light });
         }
     }
@@ -156,7 +166,7 @@ impl Patch {
             std::sync::Arc::make_mut(&mut world.lightmaps[self.page]),
             self.from,
             self.texels,
-            &self.light,
+            &self.light.0,
         );
         if let Some(styled) = self.styled((self.page, self.from)) {
             let apart = |a: usize, w: usize, b: usize, x: usize| a + w <= b || b + x <= a;
@@ -183,7 +193,7 @@ impl Patch {
         (page, corner): (usize, (usize, usize)),
         (pages, base): (&mut [Lightmap], usize),
     ) -> Surface {
-        page::put(&mut pages[page], corner, self.texels, &self.light);
+        page::put(&mut pages[page], corner, self.texels, &self.light.0);
         let surface = &world.surfaces[self.surface];
         let old = surface.lightmap.map(|p| page::size(&world.lightmaps[p]));
         let place = |(x, y): (usize, usize)| Vec2::new(x as f32, y as f32);

@@ -27,6 +27,9 @@ fn main() -> anyhow::Result<()> {
         let extensions = std::sync::Arc::new(
             hl2_map_extensions::MapExtensions::unloaded().map_err(anyhow::Error::msg)?,
         );
+        if let Some(cache) = hl2_bevy::cache_folder() {
+            extensions.keep_light_in(cache.join("map-extensions"));
+        }
         // An extension file or folder for the first map load already.
         if let Some(path) = std::env::var_os("HL2_RS_MAP_EXTENSIONS") {
             extensions

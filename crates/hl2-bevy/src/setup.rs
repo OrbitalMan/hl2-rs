@@ -63,6 +63,24 @@ fn config_file() -> Result<PathBuf> {
         .join("hl2-rs/installation.json"))
 }
 
+/// The user's folder for what the game can make again at any time; `None` when it cannot be told.
+/// With settings of its own (`HL2_RS_CONFIG_DIR`) a game has that in there too.
+pub fn cache_folder() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("HL2_RS_CONFIG_DIR") {
+        return Some(PathBuf::from(path).join("cache"));
+    }
+    let of = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    #[cfg(target_os = "windows")]
+    let folder = of("LOCALAPPDATA").map(|base| base.join("hl2-rs/cache"));
+    #[cfg(target_os = "macos")]
+    let folder = of("HOME").map(|home| home.join("Library/Caches/hl2-rs"));
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let folder = of("XDG_CACHE_HOME")
+        .or_else(|| of("HOME").map(|home| home.join(".cache")))
+        .map(|base| base.join("hl2-rs"));
+    folder
+}
+
 fn read_saved(path: &Path) -> Result<Option<PathBuf>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(

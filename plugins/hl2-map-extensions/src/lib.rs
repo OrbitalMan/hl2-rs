@@ -341,6 +341,8 @@ pub struct Library {
 struct Sources {
     descriptors: Vec<String>,
     maps: Vec<String>,
+    /// The folder they were read from, and whether they are all of its map files.
+    folder: Option<(std::path::PathBuf, bool)>,
 }
 
 /// Refuses reflection keys and circuits that two files of the same game and map both set.
@@ -405,6 +407,7 @@ impl Library {
             sources: Sources {
                 descriptors: own(descriptors),
                 maps: own(maps),
+                folder: None,
             },
         })
     }
@@ -459,6 +462,11 @@ pub struct MapExtensions {
 }
 
 impl MapExtensions {
+    /// Keeps baked light in files of this folder from now on, so that it is not baked again when the
+    /// game starts again. Nothing is read or written there before a map file is used.
+    pub fn keep_light_in(&self, folder: std::path::PathBuf) {
+        self.bakes.keep_in(folder);
+    }
     /// The built-in descriptors and no map file.
     pub fn unloaded() -> Result<Self, String> {
         Self::parse(DESCRIPTORS, &[])
@@ -497,6 +505,7 @@ impl WorldExtension for MapExtensions {
         let library = self.current();
         let applied = library.apply((game, map), world, (&self.bakes, models));
         let edits = applied.edits;
+        library.tidy_light((game, map), &self.bakes);
         self.note_edits((game, map), library, applied);
         edits
     }
@@ -539,6 +548,45 @@ impl Library {
         all.finish()
     }
 
+    /// What the light of a map file is kept as, or of what a style adds to it.
+    fn light_name(&self, file: &MapExtension, style: &str) -> bake::Name {
+        let folder = self.sources.folder.as_ref();
+        let set = folder.map(|(folder, _)| folder.to_string_lossy().into_owned());
+        bake::Name {
+            set: set.unwrap_or_default(),
+            game: file.game.to_ascii_lowercase(),
+            file: file.stem(),
+            style: style.to_owned(),
+        }
+    }
+
+    /// Has the light on disk go that no longer serves, if this set has files for the map.
+    fn tidy_light(&self, (game, map): (&str, &str), bakes: &bake::Cache) {
+        let here = |file: &&MapExtension| file.is_for(game, map);
+        let Some(store) = bakes.store().filter(|_| self.maps.iter().any(|m| here(&m))) else {
+            return;
+        };
+        let names = |files: &mut dyn Iterator<Item = &MapExtension>,
+                     style: &dyn Fn(&str) -> bool| {
+            let own = files.flat_map(|file| {
+                let styles = file.looks.iter().map(|look| look.name.as_str());
+                let styles = styles.filter(|name| style(name)).chain([""]);
+                styles
+                    .map(|style| self.light_name(file, style))
+                    .collect::<Vec<_>>()
+            });
+            own.collect::<Vec<_>>()
+        };
+        let whole = self.sources.folder.as_ref().filter(|(_, whole)| *whole);
+        store.tidy(bake::Known {
+            set: self.light_name(&self.maps[0], "").set,
+            names: whole.map(|_| names(&mut self.maps.iter(), &|_| true)),
+            used: names(&mut self.maps.iter().filter(here), &|name| {
+                name == self.style
+            }),
+        });
+    }
+
     /// Applies the map's files: each one's buildings, then its brush edits, with the `edits`
     /// file last (the `brush` commands name brushes as the world stands after the others). What
     /// the style in use adds follows, and then its materials go over everything: no light is
@@ -551,23 +599,16 @@ impl Library {
         world: &mut World,
         (bakes, models): (&bake::Cache, &dyn ModelShapes),
     ) -> Applied {
-        let own = self.maps.iter().zip(&self.sources.maps);
-        let mut files: Vec<(&MapExtension, &str)> = own.map(|(m, t)| (m, t.as_str())).collect();
-        files.sort_by_key(|(m, _)| m.name.eq_ignore_ascii_case(format::EDITS));
+        // Each with the one whose light its own is kept beside.
+        let mut files: Vec<_> = self.maps.iter().map(|file| (file, file)).collect();
+        files.sort_by_key(|(file, _)| file.name.eq_ignore_ascii_case(format::EDITS));
         let own = files.len();
         files.extend(self.added());
         let installed = world.reflections.clone();
         let mut applied = Applied::default();
-        // All that the light of a file's changes comes from.
-        let mut made = DefaultHasher::new();
-        (game, map).hash(&mut made);
-        for text in &self.sources.descriptors {
-            bake::source(text).hash(&mut made);
-        }
-        bake::hash_lights(world, &mut made);
         let outdoors = self.outdoors(game, map);
         let mut plain = None;
-        for (i, (file, text)) in files.into_iter().enumerate() {
+        for (i, (file, of)) in files.into_iter().enumerate() {
             if !file.is_for(game, map) {
                 continue;
             }
@@ -575,14 +616,14 @@ impl Library {
                 plain = Some((world.brushes.clone(), world.brush_side_materials.clone()));
                 // Between what the style found and what it adds: the first keeps the bake it shares
                 // with the others, and the second is not dimmed with it.
-                applied.edits += outdoors.dim(world, &mut made);
+                applied.edits += outdoors.dim(world);
             }
-            Some(bake::source(text)).hash(&mut made);
-            file.walls.hash(&mut made);
             for (key, value) in &file.reflections {
                 world.reflections.insert(key.clone(), *value);
                 applied.edits += 1;
             }
+            let style = if i < own { "" } else { &self.style };
+            let name = self.light_name(of, style);
             let relights = !file.buildings.is_empty()
                 || !file.models.is_empty()
                 || !file.brushes.sky.is_empty()
@@ -606,7 +647,7 @@ impl Library {
                 standing::lend(world, &mut before);
             }
             let lent = leaf::lend(world, &leaves);
-            let (moved, faint) = bake::light(world, models, (&before, bakes, made.finish()));
+            let (moved, faint) = bake::light(world, models, (&before, bakes, &name));
             applied.faint += faint;
             leaf::take_back(world, &lent);
             before.end_standing(world);
@@ -616,7 +657,7 @@ impl Library {
             }
         }
         if plain.is_none() {
-            applied.edits += outdoors.dim(world, &mut made);
+            applied.edits += outdoors.dim(world);
         }
         if let Some((brushes, materials)) = plain {
             let shape = |b: &modkit_core::Brush| {

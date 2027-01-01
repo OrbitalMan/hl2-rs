@@ -9,7 +9,6 @@ use modkit_core::{Entity, World, lighting::EmitType, parse_vec3};
 use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
-use std::hash::Hasher;
 
 /// The keys of a map file and of a style.
 pub(crate) const KEYS: [&str; 4] = ["skybox", "sun", "fog", "light"];
@@ -232,16 +231,10 @@ impl Outdoors {
         (edits, notes)
     }
 
-    /// Dims the light the world has now, and has `made`, the key of what is lit after it, tell
-    /// that; counts the edits.
-    pub(crate) fn dim(&self, world: &mut World, made: &mut impl Hasher) -> usize {
-        let Some(light) = &self.light else {
-            return 0;
-        };
-        for part in light.scale().to_array() {
-            made.write_u32(part.to_bits());
-        }
-        light.apply(world)
+    /// Dims the light the world has now; counts the edits.
+    pub(crate) fn dim(&self, world: &mut World) -> usize {
+        let light = self.light.as_ref();
+        light.map_or(0, |light| light.apply(world))
     }
 
     /// Where the file says the sun is.

@@ -3,6 +3,7 @@
 
 use super::cull::Shaft;
 use super::doors::{Doors, Numbers, Open};
+use super::inputs::Sum;
 use super::props::Props;
 use super::tree::Tree;
 use crate::geometry::Aabb;
@@ -11,6 +12,7 @@ use glam::{Vec2, Vec3};
 use hl2_map_edit::{baked, sky};
 use modkit_core::{Brush, Entity, StyledLightmap, Surface, World, look};
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::Hasher;
 
 /// Solid, opaque and moveable contents stop light (Source SDK `public/bspflags.h`, MASK_OPAQUE).
 const OPAQUE: u32 = 0x4081;
@@ -55,6 +57,14 @@ impl Solid {
         Self {
             sides: sides.collect(),
             prop: true,
+        }
+    }
+
+    pub(super) fn sum(&self, sum: &mut Sum) {
+        sum.write_usize(self.sides.len());
+        for (normal, at, _) in &self.sides {
+            sum.place(*normal);
+            sum.write_u32(at.to_bits());
         }
     }
 

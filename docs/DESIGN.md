@@ -7136,3 +7136,31 @@ still drawn with the HUD.
 - **A rule, not advice.** On a map with a template a facade with its own numbers is an error that names the wall to use.
   Walls the file builds say so (`wall_of`, `profile_of`), and `wall_of` is checked against that room.
 - **Validation:** what the station and demo files build is compared before and after; each rewritten wall is looked at.
+
+## Light of map extensions that is kept (bounded plan, 2027-01-01)
+
+Steps D3 and D4 of "Found at night" in the map extension backlog. Decision D5 there: finished light stays on disk, one
+file for each map and style, side by side.
+
+- **Where 7.4 s go** (default, `d1_trainstation_02`, probes that are not in the source): looks off new faces 1.8 s, light
+  between new faces through doors and by circuits 1.9 s, the map's own faces 2.0 s and their layers 1.1 s, models and
+  rooms' samples 0.3 s. The night's 6.5 s: the map's own faces 4.8 s, their layers 0.8 s. A turned NPC took all of it, as
+  the key was the file's text.
+- **Key by what a bake reads**, not by text: brushes and the materials of their sides, faces with their light, lights,
+  doors, what casts shadows, static props and their shapes, the dimming, and a number of the bake's version. A text says
+  too much (an NPC) and too little (a change of the plugin's own code). Faces, and models with rooms' samples, have a key
+  each, so a moved heater lights only models. A style's step has the light it starts from in its key.
+- **On disk** (`bake/store.rs`): a file for each map file and one for each of its styles, in the user's cache folder that
+  the application gives the plugin; tests give none or one of their own. A header names format, version, key, length and
+  checksum; whatever does not fit is baked again. Written by a thread of its own under another name, then renamed.
+  Cleaned after a build that wrote or read: other versions, styles and maps that the same folder of files no longer has,
+  30 days unused, and above a size limit the longest unused. Only files with the plugin's ending and mark, never in
+  folders below, never the ones in use.
+- **Parts of a changed bake** (`bake/again.rs`): the rays are the cost and the sums are cheap, so what rays found is kept
+  and the sums are made anew; finished light is never corrected by differences, which would drift. Between the kept
+  version and the new one, whatever solid, face or lamp differs makes a changed place; only what has a ray through one
+  is traced again. Should doors or circuits be numbered otherwise, all is baked.
+- **Map loads** ask the same cache. A load with nothing kept still waits for the bake: going on without it needs light to
+  show meanwhile, which is queue step D5.
+- **Validation:** kept, partly kept and fresh light of the owned map compared over a row of edits; each part of the key
+  changed alone; damaged files; the removal rules in a temporary folder; times and sizes in performance.md.

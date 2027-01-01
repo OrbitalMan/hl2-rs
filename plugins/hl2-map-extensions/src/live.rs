@@ -499,8 +499,14 @@ impl MapExtensions {
             .as_ref()
             .map_or("built in or pushed".to_owned(), |f| f.display().to_string());
         let files = state.library.files().collect::<Vec<_>>().join(", ");
+        let kept = self.bakes.store().map(|store| store.size());
+        let kept = kept.map(|size| {
+            let (files, mb) = (size.files, size.bytes as f64 / f64::from(1 << 20));
+            format!("\nlight kept on disk: {files} files, {mb:.1} MB")
+        });
+        let kept = kept.unwrap_or_default();
         format!(
-            "map_ext: {descriptors} descriptors, {maps} map files ({files}); source: {source}{style}{faint}"
+            "map_ext: {descriptors} descriptors, {maps} map files ({files}); source: {source}{style}{faint}{kept}"
         )
     }
 }
@@ -563,7 +569,11 @@ pub(crate) fn parse_folder(
         crate::variants::bundle(text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     let descriptors: Vec<String> = descriptors.into_iter().map(|(_, text)| text).collect();
-    Library::parse_on(Surveys::beside(folder), &refs(&descriptors), &refs(&maps))
+    let mut library =
+        Library::parse_on(Surveys::beside(folder), &refs(&descriptors), &refs(&maps))?;
+    let path = std::path::absolute(folder).unwrap_or_else(|_| folder.to_owned());
+    library.sources.folder = Some((path, only.is_none()));
+    Ok(library)
 }
 
 /// The texts of the map files of `folder` (`only` these), and the files themselves as far as they

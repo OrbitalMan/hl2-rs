@@ -76,7 +76,11 @@ pub(super) fn baked(world: &World, state: Option<&[&str]>) -> World {
     let lent = leaf::lend(&mut world, &leaves);
     let mut before = Before::new(&world, true);
     before.count = (0, 0);
-    light(&mut world, &models(), (&before, &Cache::default(), 0));
+    light(
+        &mut world,
+        &models(),
+        (&before, &Cache::default(), &Name::default()),
+    );
     world.surfaces.truncate(world.surfaces.len() - lent.len());
     world
 }

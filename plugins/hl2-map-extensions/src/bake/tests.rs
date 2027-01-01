@@ -1,5 +1,6 @@
 mod door_edits;
 mod doors;
+mod kept;
 mod night;
 mod switched;
 
@@ -123,7 +124,11 @@ fn bake(world: &mut World) {
 fn added(world: &mut World, surfaces: usize, entities: usize) {
     let mut before = Before::new(world, true);
     before.count = (surfaces, entities);
-    light(world, &models(), (&before, &Cache::default(), 0));
+    light(
+        world,
+        &models(),
+        (&before, &Cache::default(), &Name::default()),
+    );
 }
 
 /// Where `p` lies on a rectangle's lightmap page.
@@ -386,28 +391,6 @@ fn the_same_world_bakes_to_the_same_texels() {
     assert!(a.rgba == b.rgba && a.bump == b.bump);
 }
 
-#[test]
-fn a_bake_is_kept_for_the_same_key() {
-    let cache = Cache::default();
-    let bake = |key: u64, sun: f32| {
-        let mut world = open_ground(sun, 0.);
-        let mut before = Before::new(&world, true);
-        before.count.0 = 0;
-        light(&mut world, &models(), (&before, &cache, key));
-        at(&world, &world.surfaces[0], Vec2::ZERO)[0]
-    };
-    assert!((bake(1, 1.) - 1.).abs() < 0.01);
-    assert!((bake(1, 2.) - 1.).abs() < 0.01, "the kept one");
-    assert!((bake(2, 2.) - 2.).abs() < 0.01);
-    for key in 3..20 {
-        bake(key, 0.5);
-    }
-    assert!(
-        (bake(1, 2.) - 2.).abs() < 0.01,
-        "only the last few are kept"
-    );
-}
-
 /// Open ground with light of its own on a page, as a map has it: what `bake` gives it.
 fn compiled(sun: f32) -> World {
     let mut world = open_ground(sun, 0.2);
@@ -424,7 +407,11 @@ fn changed(
 ) -> (Vec<f32>, usize) {
     let before = Before::new(world, true);
     change(world);
-    let (moved, _) = light(world, &models(), (&before, &Cache::default(), 0));
+    let (moved, _) = light(
+        world,
+        &models(),
+        (&before, &Cache::default(), &Name::default()),
+    );
     let faces = moved.len();
     world.surfaces.extend(moved);
     let ground = world.surfaces.iter().rfind(|s| !s.indices.is_empty());
@@ -685,34 +672,6 @@ fn a_glow_is_not_baked_into_its_own_face() {
     assert!(glowing.iter().all(|s| s.material == "a/box?glow=0.6"));
 }
 
-/// Files that differ only in gloss, in the map file or in a descriptor, are lit once; any other
-/// value of a look, and a face that moves among the others, are lit anew.
-#[test]
-fn gloss_alone_keeps_the_baked_light() {
-    let kinds = |look: &str| {
-        let part = format!(
-            r#"{{ "id": "x", "kind": "panel", "material": {look}, "thickness": 0, "repeat": 128 }}"#
-        );
-        [
-            source(&part),
-            source(&format!(r#"{{ "brushes": [{{ "material": {look} }}] }}"#)),
-        ]
-    };
-    let plain = kinds(r#""a/b""#);
-    assert_eq!(plain, kinds(r#"{ "base": "a/b", "gloss": 0.5 }"#));
-    let tinted = kinds(r#"{ "base": "a/b", "tint": [1, 2, 3] }"#);
-    assert_eq!(
-        tinted,
-        kinds(r#"{ "base": "a/b", "tint": [1, 2, 3], "gloss": 2 }"#)
-    );
-    assert_ne!(plain, tinted);
-    let mut world = open_ground(1., 1.);
-    floor(&mut world, 8., 64.);
-    let before = laid_out(&world, 1);
-    world.surfaces.swap(0, 1);
-    assert_ne!(laid_out(&world, 1), before);
-}
-
 /// Faces that brush edits add and uncover get light of their own, though the file has no
 /// building, and the map's ground around follows.
 #[test]
@@ -804,7 +763,11 @@ fn owned_station_faces_bake_as_compiled() {
         let faces = first..world.surfaces.len();
         let mut before = Before::new(&world, true);
         before.count = (first, entities);
-        light(&mut world, vfs, (&before, &Cache::default(), 0));
+        light(
+            &mut world,
+            vfs,
+            (&before, &Cache::default(), &Name::default()),
+        );
         let took = start.elapsed();
         let mut ratios = Vec::new();
         for (face, compiled) in world.surfaces[faces].iter().zip(&compiled) {
@@ -830,16 +793,6 @@ fn owned_station_faces_bake_as_compiled() {
         world.surfaces.truncate(first);
         world.lightmaps.pop();
     }
-}
-
-#[test]
-fn reflections_and_comments_leave_the_light_as_it_was_kept() {
-    let source = crate::bake::source;
-    let plain = source(r#"{ "map": "m", "buildings": [] }"#);
-    let glossy = r#"{ // gloss
-        "map": "m", "reflections": { "stone/floor": 2 }, "buildings": [] }"#;
-    assert_eq!(source(glossy), plain);
-    assert_ne!(source(r#"{ "map": "m", "buildings": [1] }"#), plain);
 }
 
 #[test]

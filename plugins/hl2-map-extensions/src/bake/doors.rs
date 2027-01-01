@@ -20,7 +20,7 @@ const BOUNCES: usize = 16;
 
 /// The doors that are open, all others being closed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Open([Option<u16>; 2]);
+pub(super) struct Open(pub(super) [Option<u16>; 2]);
 
 impl Open {
     pub(super) const NO: Self = Self([None; 2]);
@@ -102,6 +102,21 @@ impl Numbers {
             next: first,
             doors,
         }
+    }
+
+    /// With those `given` by a bake that is kept.
+    pub(super) fn known(world: &World, given: &[(Key, u16)]) -> Self {
+        let mut numbers = Self::of(world);
+        numbers.known.extend(given.iter().copied());
+        let next = given.iter().map(|(_, style)| style + 1).max();
+        numbers.next = numbers.next.max(next.unwrap_or(0));
+        numbers
+    }
+
+    /// Those that the world has no entity for.
+    pub(super) fn given(&self) -> Vec<(Key, u16)> {
+        let given = self.known.iter().filter(|(_, style)| **style >= self.first);
+        given.map(|(key, style)| (*key, *style)).collect()
     }
 
     pub(super) fn style(&mut self, key: Key) -> u16 {

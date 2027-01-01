@@ -47,7 +47,11 @@ fn a_new_face_has_a_layer_of_each_style_and_plain_light_without_them() {
         world.entities = lamps.to_vec();
         let mut before = Before::new(&world, true);
         before.count = (0, 0);
-        light(&mut world, &models(), (&before, &Cache::default(), 0));
+        light(
+            &mut world,
+            &models(),
+            (&before, &Cache::default(), &Name::default()),
+        );
         world
     };
     let dark = bake(&[]);
@@ -152,17 +156,6 @@ fn ground_with_the_compilers_styles_takes_a_layer_and_keeps_the_rest() {
 }
 
 #[test]
-fn whether_a_circuit_starts_lit_does_not_change_its_light() {
-    let source = |circuit: &str| {
-        super::super::source(&format!(
-            r#"{{ "map": "m", "circuits": {{ "hall": {circuit} }} }}"#
-        ))
-    };
-    assert_eq!(source(r#"{ "on": true }"#), source(r#"{ "on": false }"#));
-    assert_eq!(source("{}"), source(r#"{ "on": false }"#));
-}
-
-#[test]
 fn switched_light_bounces_onto_faces_turned_away_from_the_lamp() {
     let mut world = World::default();
     let reflects = Vec3::splat(0.8);
@@ -195,7 +188,11 @@ fn switched_light_bounces_onto_faces_turned_away_from_the_lamp() {
     world.entities.push(on(FIRST_STYLE, [-32., 0., 64.]));
     let mut before = Before::new(&world, true);
     before.count = (0, 0);
-    light(&mut world, &models(), (&before, &Cache::default(), 0));
+    light(
+        &mut world,
+        &models(),
+        (&before, &Cache::default(), &Name::default()),
+    );
     let away = &world.surfaces[1];
     let page = away.lightmap.expect("baked lightmap");
     let bounced = world
@@ -211,16 +208,4 @@ fn switched_light_bounces_onto_faces_turned_away_from_the_lamp() {
         bounced > 0.01,
         "expected bounced switched light on away-facing wall, got {bounced}"
     );
-}
-
-#[test]
-fn what_is_a_switch_does_not_change_the_light() {
-    let source = |own: &str| {
-        super::super::source(&format!(
-            r#"{{ "map": "m", "rooms": [{{ "fixtures": [{{ "fixture": "button.wall"{own} }}] }}] }}"#
-        ))
-    };
-    let own = r#", "controls": ["hall"], "switch": { "delay": 7 }"#;
-    assert_eq!(source(own), source(""));
-    assert_ne!(source(r#", "x": 7"#), source(""));
 }
