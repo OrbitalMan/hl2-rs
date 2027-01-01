@@ -121,11 +121,13 @@ fn each_key_changes_what_the_map_says_and_nothing_else() {
         .entities
         .iter()
         .filter(|e| e.class() == "shadow_control");
-    let shadows: Vec<_> = shadows.map(|e| e.get("angles").unwrap()).collect();
+    let shadows: Vec<_> = shadows
+        .map(|e| [e.get("angles"), e.get("sun_angles")].map(Option::unwrap))
+        .collect();
     assert_eq!(
         shadows,
-        ["60 90 0", "60 90 0"],
-        "they fall as those in the light do"
+        [["80 165 0", "60 90 0"], ["35 165 0", "60 90 0"]],
+        "they fall as the light does where it reaches, else the map's way"
     );
 
     let fog = json!({ "fog": { "color": [9, 8, 7], "end": 900, "density": 0.5,
@@ -269,20 +271,31 @@ fn a_sky_and_sprites_that_are_not_there_are_refused() {
 }
 
 #[test]
-fn shadows_follow_the_sun_but_never_leave_the_ground() {
-    let angles = |at: [f32; 2], own: &str| {
-        let mut world = installed();
-        world.entities[4] = entity(&[("classname", "shadow_control"), ("angles", own)]);
-        let (world, _) = made(world, json!({ "sun": { "position": at } }), DEFAULT);
-        world.entities[4].get("angles").unwrap().to_owned()
+fn shadows_follow_the_sun() {
+    let angles = |sun: Value, used: &str| {
+        let night = json!({ "style": "night", "sun": { "position": [10, 50] } });
+        let keys = json!({ "sun": sun, "styles": [night] });
+        let (world, _) = made(installed(), keys, used);
+        assert_eq!(world.entities[4].get("angles"), Some("80 165 0"));
+        world.entities[4].get("sun_angles").map(str::to_owned)
     };
+    let at = |position: [f32; 2]| angles(json!({ "position": position }), DEFAULT);
+    assert_eq!(at([165., 35.]), None, "the map's own choice");
+    assert_eq!(at([10., 35.]).unwrap(), "35 10 0");
     assert_eq!(
-        angles([165., 35.], "80 30 0"),
-        "80 30 0",
-        "the map's own choice"
+        at([10., 5.]).unwrap(),
+        "5 10 0",
+        "the core keeps it on the ground"
     );
-    assert_eq!(angles([10., 35.], "80 30 0"), "35 10 0");
-    assert_eq!(angles([10., -20.], "35 165 0"), "15 10 0");
+    let asked = json!({ "shadows": true });
+    assert_eq!(angles(asked.clone(), DEFAULT).unwrap(), "35 165 0");
+    assert_eq!(angles(asked, "night").unwrap(), "50 10 0");
+    let (_, notes) = made(
+        World::default(),
+        json!({ "sun": { "shadows": true } }),
+        DEFAULT,
+    );
+    assert!(notes.iter().any(|n| n.contains("no sun")), "{notes:?}");
     let mut none = installed();
     none.entities.retain(|e| e.class() != "shadow_control");
     let (_, notes) = made(none, json!({ "sun": { "position": [10, 35] } }), DEFAULT);

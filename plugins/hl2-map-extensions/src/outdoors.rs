@@ -15,8 +15,6 @@ use std::collections::BTreeSet;
 pub(crate) const KEYS: [&str; 5] = ["skybox", "sun", "fog", "light", "sky_light"];
 /// Within this many degrees of the map's own sun a position is that of the map, as `report` rounds.
 const SAME: f32 = 1.;
-/// The flattest shadows of the installed maps, in degrees; flatter ones would leave the ground.
-const LOWEST: f32 = 15.;
 
 /// These keys as a file or a style has them: `null` takes one back to what the map has.
 pub(crate) type Keys = Map<String, Value>;
@@ -90,6 +88,9 @@ type Position = [f32; 2];
 #[serde(deny_unknown_fields)]
 struct Sun {
     position: Option<Position>,
+    /// What its light reaches throws its shadow along it. One that is moved has it so anyway.
+    #[serde(default)]
+    shadows: bool,
     #[serde(default)]
     disc: Part<Disc>,
 }
@@ -244,7 +245,14 @@ impl Outdoors {
         }
         if let Some(sun) = &self.sun {
             edits += sun.apply(world);
-            if let Some(at) = sun.position.filter(|at| is_apart(towards(*at), suns)) {
+            let moved = sun.position.filter(|at| is_apart(towards(*at), suns));
+            let own = suns.first().filter(|_| sun.shadows);
+            if sun.shadows && suns.is_empty() {
+                notes.push(
+                    "map_ext: sun: this map has no sun, so \"shadows\" changes nothing".into(),
+                );
+            }
+            if let Some(at) = moved.or_else(|| own.map(|way| position(*way))) {
                 edits += turn_shadows(world, at, &mut notes);
             }
         }
@@ -252,9 +260,11 @@ impl Outdoors {
         (edits, notes)
     }
 
-    /// Dims the light the world has now; counts the edits.
-    pub(crate) fn dim(&self, world: &mut World) -> usize {
+    /// Dims the light the world has now, and notes by how much; counts the edits.
+    pub(crate) fn dim(&self, world: &mut World, added: &mut crate::bake::Added) -> usize {
         let light = self.light.as_ref();
+        let scale = light.map_or(Vec3::ONE, Light::scale);
+        added.dimmed = (world.entities.len(), scale);
         light.map_or(0, |light| light.apply(world))
     }
 
@@ -357,16 +367,17 @@ impl Sun {
     }
 }
 
-/// Has shadows fall away from a sun there, as those in the light do.
+/// Has the shadows of what the light of a sun there reaches fall away from it. All else keeps the map's
+/// own way.
 fn turn_shadows(world: &mut World, [yaw, height]: Position, notes: &mut Vec<String>) -> usize {
-    let angles = format!("{} {yaw} 0", height.max(LOWEST));
+    let angles = format!("{} {yaw} 0", height);
     let mut turned = 0;
     for shadows in of_class(world, "shadow_control") {
-        set(shadows, "angles", &angles);
+        set(shadows, "sun_angles", &angles);
         turned += 1;
     }
     if turned == 0 {
-        notes.push("map_ext: sun: this map sets no shadows (shadow_control), so theirs stay straight below things".into());
+        notes.push("map_ext: sun: this map sets no shadows (shadow_control), so those of things stay straight below them".into());
     }
     turned
 }

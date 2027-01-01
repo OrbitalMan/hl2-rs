@@ -28,6 +28,13 @@ pub(super) enum Look {
     Cell(UVec2, u32),
 }
 
+/// What casters are drawn by: the game, its simulation and the blend across a tick.
+pub(super) type Drawn<'a> = (
+    &'a Gameplay,
+    &'a Simulation,
+    Option<&'a crate::tick_blend::TickBlend>,
+);
+
 pub(super) struct Caster {
     pub id: usize,
     pub key: String,
@@ -38,6 +45,15 @@ pub(super) struct Caster {
     pub npc: bool,
     /// Pose parameters: the silhouette changes every frame (`SHADOWS_RENDER_TO_TEXTURE_DYNAMIC`).
     pub dynamic: bool,
+    /// Its shadow falls along the sun's light: the twin of another caster (`sun`).
+    pub sunlit: bool,
+    /// How much of the shadow is there, while it gives way to its twin's or comes in for it, and how much
+    /// was drawn last.
+    pub share: f32,
+    drawn_share: f32,
+    /// It gives way.
+    pub goes: bool,
+    pub(super) sun: super::sun::Sun,
     /// The sequence the bounds were taken for and those bounds (model space, scaled).
     sequence: Option<(String, (Vec3, Vec3))>,
     /// Where the frame was last built for (origin, rotation, straight down).
@@ -76,14 +92,28 @@ impl Caster {
             // CPropScalable::Spawn: EF_NOSHADOW.
             && ![scalable_props::CLASS, scalable_props::CORE_BALL].contains(&entity.class());
         casts.then(|| Self {
-            id,
             authored: entity
                 .get("disableshadows")
                 .is_none_or(|v| v.trim().parse::<i32>().unwrap_or(0) == 0),
             dynamic: !rig.pose_parameters.is_empty(),
             npc: entity.class().starts_with("npc_"),
+            ..Self::new(id, key, scale)
+        })
+    }
+
+    fn new(id: usize, key: String, scale: f32) -> Self {
+        Self {
+            id,
             key,
             scale,
+            authored: true,
+            npc: false,
+            dynamic: false,
+            sunlit: false,
+            share: 1.,
+            drawn_share: 1.,
+            goes: false,
+            sun: Default::default(),
             sequence: None,
             placed: None,
             at: Placement::new(Vec3::ZERO, glam::Quat::IDENTITY),
@@ -102,7 +132,19 @@ impl Caster {
             shown: false,
             use_atlas: false,
             rect: (Vec2::ZERO, Vec2::ONE),
-        })
+        }
+    }
+
+    /// The same caster with its shadow along the sun's light.
+    pub(super) fn twin(&self) -> Self {
+        Self {
+            authored: self.authored,
+            npc: self.npc,
+            dynamic: self.dynamic,
+            sunlit: true,
+            share: 0.,
+            ..Self::new(self.id, self.key.clone(), self.scale)
+        }
     }
 
     #[cfg(test)]
@@ -113,34 +155,25 @@ impl Caster {
         decal: Decal,
     ) -> Self {
         Self {
-            id: 0,
-            authored: true,
-            key: String::new(),
-            scale: 1.,
-            npc: false,
-            dynamic: false,
-            sequence: None,
-            placed: None,
-            at: Placement::new(Vec3::ZERO, glam::Quat::IDENTITY),
-            frame: None,
             moved: false,
             dirty: false,
-            last_silhouette: None,
-            texture: None,
-            size: 0,
-            area: None,
-            wanted: Look::Lod,
-            look: None,
             decal,
             transition: super::transition::Transition {
                 weight: f32::from(use_atlas),
                 ..Default::default()
             },
-            retained: false,
             shown,
             use_atlas,
             rect,
+            ..Self::new(0, String::new(), 1.)
         }
+    }
+
+    /// Takes note of whether it is shown, and how much of it; true when either is new.
+    pub fn show(&mut self, shown: bool) -> bool {
+        let new = (shown, self.share) != (self.shown, self.drawn_share);
+        (self.shown, self.drawn_share) = (shown, self.share);
+        new
     }
 
     /// Whether it has a shadow now: as authored, until an input says otherwise.
@@ -152,6 +185,15 @@ impl Caster {
     pub fn invalidate(&mut self) {
         self.placed = None;
         self.last_silhouette = None;
+        self.sun.forget();
+    }
+
+    /// The middle of its bounds as it is drawn now.
+    pub(super) fn middle(&mut self, (game, sim, blend): Drawn) -> Option<Vec3> {
+        let state = game.scene.states.get(self.id)?;
+        let (origin, rotation) = crate::tick_blend::drawn_pose(game, sim, blend, self.id)?;
+        let (lo, hi) = self.bounds(&game.world, &state.animation)?;
+        Some(Placement::new(origin, rotation).world((lo + hi) * 0.5))
     }
 
     /// Returns the current silhouette cache key for a dynamic caster when pose & rotation match.
@@ -208,11 +250,7 @@ impl Caster {
     /// the map's direction; true when it moved, turned or changed bounds since the last build.
     pub fn place(
         &mut self,
-        (game, sim, blend): (
-            &Gameplay,
-            &Simulation,
-            Option<&crate::tick_blend::TickBlend>,
-        ),
+        (game, sim, blend): Drawn,
         control: &ShadowControl,
         down: bool,
     ) -> Option<bool> {
@@ -230,7 +268,8 @@ impl Caster {
         self.frame = Some(if down {
             Frame::blob(bounds, &self.at, Vec3::NEG_Z, control.distance)
         } else {
-            Frame::render_to_texture(bounds, &self.at, control.direction, control.distance)
+            let (way, distance) = control.cast(self.sunlit);
+            Frame::render_to_texture(bounds, &self.at, way, distance)
         });
         self.dirty = true;
         Some(true)
@@ -239,12 +278,8 @@ impl Caster {
     /// The bounding sphere of the current bounds (world centre, radius).
     pub fn sphere(&self) -> Option<(Vec3, f32)> {
         let (_, (lo, hi)) = self.sequence.as_ref()?;
-        let centre = (*lo + *hi) * 0.5;
-        let world = self.at.origin
-            + self.at.axes[0] * centre.x
-            + self.at.axes[1] * centre.y
-            + self.at.axes[2] * centre.z;
-        Some((world, (*hi - *lo).length() * 0.5))
+        let centre = self.at.world((*lo + *hi) * 0.5);
+        Some((centre, (*hi - *lo).length() * 0.5))
     }
 
     /// Draws the silhouette from the model's coarsest level, posed by its rig, into `cell`.
@@ -284,7 +319,7 @@ impl Caster {
                 (Some(m), Some(w)) => modkit_core::animation::skin(v.position, w, m),
                 _ => v.position,
             } * scale;
-            at.origin + at.axes[0] * p.x + at.axes[1] * p.y + at.axes[2] * p.z
+            at.world(p)
         };
         textures.draw(images, cell, frame, (surfaces, &place));
     }

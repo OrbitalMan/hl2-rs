@@ -43,6 +43,25 @@ fn shadow_control_reads_angles_colour_distance_and_the_level_defaults() {
     assert_eq!(sun.color, [159, 168, 181]);
     close(sun.distance, 75., "distance");
     assert!(!sun.disabled);
+    assert_eq!(sun.sun, None, "one way for all");
+    let two = control(&[("angles", "80 165 0"), ("sun_angles", "30 90 0")]);
+    close3(two.direction, forward(80., 165.), "the map's own way");
+    let way = two.sun.expect("another in the sun");
+    close3(way, Vec3::new(0., 0.86603, -0.5), "sun_angles");
+    assert_eq!(two.cast(false), (two.direction, 50.));
+    close(two.cast(true).1, 50. * 0.98481 / 0.5, "down as far");
+    let flat = control(&[("angles", "80 165 0"), ("sun_angles", "1 90 0")]);
+    close3(
+        flat.cast(true).0,
+        forward(15., 90.),
+        "it stays on the ground",
+    );
+    close(
+        flat.cast(true).1,
+        50. * 0.98481 / 0.25882,
+        "nor is it endless",
+    );
+    assert_eq!(sun.cast(true), (sun.direction, 75.), "one way for all");
     let zero = control(&[("angles", "0 0 0")]);
     close3(
         zero.direction,

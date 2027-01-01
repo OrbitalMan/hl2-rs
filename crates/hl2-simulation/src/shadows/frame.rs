@@ -41,7 +41,7 @@ impl Placement {
         }
     }
 
-    fn world(&self, local: Vec3) -> Vec3 {
+    pub fn world(&self, local: Vec3) -> Vec3 {
         self.origin + self.axes[0] * local.x + self.axes[1] * local.y + self.axes[2] * local.z
     }
 

@@ -1,7 +1,7 @@
 //! Shadows of thin models on the faces behind them.
 
 use super::*;
-use crate::bake::relight::shade::shade;
+use crate::bake::relight::shade::{Added, shade};
 use crate::circuits::FIRST_STYLE;
 use hl2_map_edit::baked::weights;
 
@@ -73,8 +73,12 @@ fn lit(mut world: World) -> World {
     world
 }
 
-fn shaded(mut world: World) -> World {
-    shade(&mut world, &bar(), (0, &Crew::default()));
+fn shaded(world: World) -> World {
+    shaded_since(world, Added::to(&World::default()))
+}
+
+fn shaded_since(mut world: World, added: Added) -> World {
+    shade(&mut world, &bar(), (&added, &Crew::default()));
     world
 }
 
@@ -150,6 +154,45 @@ fn each_lamp_has_the_shadow_in_its_own_light() {
     let after = shaded(before.clone());
     assert_band(&dark(&before, &after, Some(LEFT)), thrown(-LAMPS.0, 0.));
     assert_band(&dark(&before, &after, Some(RIGHT)), thrown(LAMPS.0, 0.));
+}
+
+/// A style dims the light of the day's files before it adds its own.
+#[test]
+fn a_dimmed_lamp_has_the_same_shadow() {
+    let bright = lit_floor(&[0], 0.);
+    let mut before = bright.clone();
+    let mut added = Added::to(&World::default());
+    let keys = serde_json::json!({ "light": { "brightness": 0.3 } });
+    let night: crate::outdoors::Outdoors = serde_json::from_value(keys).unwrap();
+    assert!(night.dim(&mut before, &mut added) > 0);
+    let after = shaded_since(before.clone(), added);
+    let whole = shaded(bright.clone());
+    for n in -80..80 {
+        let p = Vec2::new(n as f32 / 2. + 0.01, 0.37);
+        let left = |before: &World, after: &World| {
+            light_at(after, p, None)[0] / light_at(before, p, None)[0]
+        };
+        let (dim, full) = (left(&before, &after), left(&bright, &whole));
+        assert!((dim - full).abs() < 0.02, "{p}: {dim} {full}");
+    }
+}
+
+#[test]
+fn of_two_bars_that_cross_both_throw_all_of_theirs() {
+    let mut world = dark_floor(&[0], 0.);
+    let mut across = world.entities.last().unwrap().clone();
+    across.properties.push(("angles".into(), "0 90 0".into()));
+    world.entities.push(across);
+    let before = lit(world);
+    let after = shaded(before.clone());
+    let first = thrown(-LAMPS.0, 0.);
+    // Under the first, and beside it, where only the second's falls but the first made the texels.
+    for x in [-2.5, -2., 0., 2., 2.5, 12.] {
+        let p = Vec2::new(first + x, 0.2);
+        let (was, is) = (light_at(&before, p, None), light_at(&after, p, None));
+        assert_eq!(is.len(), 1, "{x}");
+        assert!(is[0] < was[0] * 0.5, "{x}: {} {}", was[0], is[0]);
+    }
 }
 
 #[test]

@@ -16,11 +16,17 @@ pub const TEXELS_PER_UNIT: f32 = 2.;
 /// How much a shadow lightens at the end of its cast distance, of 255 (`MAX_FALLOFF_AMOUNT`).
 pub const MAX_FALLOFF: f32 = 240.;
 
+/// The flattest shadows of the installed maps, in degrees; flatter ones would leave the ground.
+const LOWEST: f32 = 15.;
+
 /// The map's shadow settings: `shadow_control`, else the engine's defaults.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShadowControl {
     /// Unit direction from caster toward receiver.
     pub direction: Vec3,
+    /// The same for a caster that the sun's light reaches, where the map wants another for those: the key
+    /// `sun_angles`, as `angles`; its light comes along it. No installed map has it, and the original does not know it.
+    pub sun: Option<Vec3>,
     /// Shadow colour (bytes, gamma space).
     pub color: [u8; 3],
     /// Cast distance beyond the caster, units.
@@ -54,6 +60,7 @@ impl ShadowControl {
         else {
             return Self {
                 direction: Vec3::new(0.1, 0.1, -1.).normalize(),
+                sun: None,
                 color: ambient_shadow_color(sky_ambient(world)),
                 distance: 50.,
                 disabled: false,
@@ -72,10 +79,28 @@ impl ShadowControl {
         let number = |key: &str| e.get(key).and_then(|v| v.trim().parse::<f32>().ok());
         Self {
             direction,
+            sun: parse3(e.get("sun_angles")).map(|a| forward(a.x, a.y)),
             color,
             distance: number("distance").unwrap_or(50.),
             disabled: number("disableallshadows").is_some_and(|v| v != 0.),
         }
+    }
+
+    /// The way a shadow falls and how far, along the sun's light or the map's own. The flatter way
+    /// goes further, so that what hangs in the air has a shadow from as high up in both. None is
+    /// flatter than [`LOWEST`].
+    pub fn cast(&self, sunlit: bool) -> (Vec3, f32) {
+        let Some(sun) = self.sun.filter(|_| sunlit) else {
+            return (self.direction, self.distance);
+        };
+        let (least, along) = LOWEST.to_radians().sin_cos();
+        let way = match -sun.z < least {
+            true => (sun.truncate().normalize_or_zero() * along).extend(-least),
+            false => sun,
+        };
+        let way = way.normalize_or(Vec3::NEG_Z);
+        let further = self.direction.z.abs() / way.z.abs();
+        (way, self.distance * further.max(1.))
     }
 }
 

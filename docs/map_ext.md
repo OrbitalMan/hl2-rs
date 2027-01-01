@@ -423,11 +423,15 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
   "skybox"                the map's; "sky_day01_09_hdr", an installed 2D sky, or "a/material" for all six sides
   "sun"                   the map's; false inside takes a part out. "map_ext style" prints this and the two beside it
     "position"            [yaw the light goes to, height], degrees: places the disc, the light in the map and the shadows of
-                          moving things. More than 1 degree from the map's own light all steady light is made anew from
+                          moving things that it reaches ("shadows"). More than 1 degree from the map's own light all steady light is made anew from
                           there, which takes half a minute beside the game and is kept. A face then shines no more if
                           "materials" replaces its own or "entities" removes what it is on (window panes of the day), and
                           one of the map's lamps follows what "entities" says of it: "remove", or another "_light" (not if a
                           circuit or a name switches it, and a moved lamp goes on shining from its old place)
+    "shadows"             false; true: a moving thing that the sun's light reaches throws its shadow along that light. All
+                          else, in the shade and indoors, keeps the map's own way, mostly a steep one. As it comes into
+                          the light or leaves it, the one shadow fades into the other in a second. With the sun moved it is
+                          always so. Makes no light anew
     "disc"                false or { "material": "a/sprite", "color": [r, g, b], "size", "brightness": 1, "position":
                           that of the sun; here it moves the disc alone, "glare": false or { "material", "color", "size" } }
   "fog"                   the map's; false or { "color": [r, g, b], "color2": none, seen looking the other way, "start",

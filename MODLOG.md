@@ -1,5 +1,28 @@
 # MODLOG
 
+## 2027-01-02 - Long shadows only where the moon or the sun reaches (F3)
+
+- Agent/model: Claude Code, `claude-opus-5-6`.
+- Changed:
+  - `shadow_control` may have `sun_angles`, a second direction for the shadows of casters that the sun's light reaches (`hl2-simulation::shadows`,
+    `hl2-bevy`, `shadows/sun.rs`). A caster asks with a ray to the sky and past added brushes when it has moved 8 units; over one second the one shadow
+    fades out and the other in. Along the flatter way a shadow goes further, so that a thing held up has one from the same height.
+  - Map files: a moved sun sets that key instead of turning all shadows, and `"sun": { "shadows": true }` sets it for the map's own sun. The
+    station has it, so `default` has long shadows in the sun too.
+  - The light probe of the debug tools names the casters of both ways.
+  - Two faults of F2's shadows that the review found (`bake/relight/shade.rs`): of two models whose shadows cross, the second's went missing where the first had
+    laid finer texels; and under a style that dims the light without moving the sun, a shadow from a steady lamp of the day's files was too dark.
+- Why: owner report: a bucket in a closed room had a shadow more than twice its height, away from the moon.
+- Tested how (Apple M1 Pro, macOS): unit tests of the key, the ray, the crossfade, the switch to Low detail and the live swap, each seen to fail with a fault put
+  in (18 faults). In a hidden game, night and day: the bucket, people and crates on both sides of the edge of the light, a citizen running into it, a
+  bucket carried into moonlight and back, a citizen in the hall's stripes, 24 citizens crossing the edge, day and night by turns.
+- Result: what is in the shade or indoors has the map's steep shadow again, what the light reaches a long one. 0.04 ms a frame with 24 people
+  (docs/performance.md). Maps without the key are as before.
+- Still broken or not tested: only brushes shade a caster, no trees, props or doors, and one point, its middle, answers for all of it. A wall that a map file took
+  out or cut a hole in still shades it. The two faults of F2 were not seen in the game: the station has neither case. A shadow goes through walls, as
+  all of this kind do, and the long ones go further. Windows and Linux: **not tested**.
+- Next: the lamps of the hall (F4).
+
 ## 2027-01-02 - The ladder's rails and rungs throw a shadow (F2, second half)
 
 - Agent/model: Claude Code, `claude-opus-5-6`.

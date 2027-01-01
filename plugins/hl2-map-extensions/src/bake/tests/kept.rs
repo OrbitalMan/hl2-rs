@@ -107,7 +107,7 @@ fn only_what_changes_light_is_baked_again() {
         ),
         (
             "the sky, the sun and fog",
-            file(r#", "skybox": "a", "sun": {}, "fog": {}"#),
+            file(r#", "skybox": "a", "sun": { "shadows": true }, "fog": {}"#),
         ),
         (
             "a style that is not in use",

@@ -250,6 +250,10 @@ fn layer(caster: &Caster, atlas: bool) -> Option<Layer<'_>> {
     } else {
         return None;
     };
+    let layer = Layer {
+        opacity: layer.opacity * caster.share,
+        ..layer
+    };
     (!layer.decal.is_empty()).then_some(layer)
 }
 

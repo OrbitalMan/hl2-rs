@@ -679,7 +679,7 @@ impl Library {
         let installed = world.reflections.clone();
         let mut applied = Applied::default();
         let outdoors = self.outdoors(game, map);
-        let (suns, first) = (outdoors::suns(world), world.entities.len());
+        let (suns, mut added) = (outdoors::suns(world), bake::Added::to(world));
         let day = self.turn_day(&outdoors, world, ((game, map), supply, models));
         applied.edits += usize::from(day.is_some());
         let mut plain = None;
@@ -692,7 +692,7 @@ impl Library {
                 // Between what the style found and what it adds: the first keeps the bake it shares
                 // with the others, and the second is not dimmed with it.
                 if day.is_none() {
-                    applied.edits += outdoors.dim(world);
+                    applied.edits += outdoors.dim(world, &mut added);
                 }
             }
             for (key, value) in &file.reflections {
@@ -739,11 +739,11 @@ impl Library {
                 overlays::follow(world, &before.surfaces, &sides);
             }
         }
-        supply.shade(world, models, first);
+        supply.shade(world, models, &added);
         match day {
             // What is not lit by the bake is dimmed as the sun is: reflections, grass.
             Some(day) => world.light_tint = Some(day.sun.to_array()),
-            None if plain.is_none() => applied.edits += outdoors.dim(world),
+            None if plain.is_none() => applied.edits += outdoors.dim(world, &mut added),
             None => {}
         }
         if let Some(plain) = plain {

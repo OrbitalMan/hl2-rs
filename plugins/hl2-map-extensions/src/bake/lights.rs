@@ -92,7 +92,7 @@ pub(super) struct Light {
     pub(super) origin: Vec3,
     /// The way it shines.
     normal: Vec3,
-    color: Vec3,
+    pub(super) color: Vec3,
     /// Models get none of it farther away; 0: they always do. Faces are lit past it, as the map's
     /// compiler lights them (Source SDK `utils/vrad/lightmap.cpp`).
     radius: f32,

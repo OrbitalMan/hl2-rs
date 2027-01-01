@@ -25,6 +25,11 @@ mode/global-vector contract; a full native scene comparison and all entity overr
 are **not tested**. SDK references: `GetShadowDirection`, `SetShadowDirection` and
 `game/client/c_baseentity.cpp` `GetShadowCastDirection`.
 
+HL2-RS has one addition that no installed map asks for: with the key `sun_angles` on the map's `shadow_control`, a
+caster that the sun's light reaches uses that direction at Medium/High, all others keep `angles`
+([non-retail-features.md](non-retail-features.md), "Shadows along the sun"). Without the key there is the one direction above, and no
+ray is cast.
+
 HL2-RS already follows this ordinary direction policy in `hl2-simulation::shadows` and
 `hl2-bevy::shadows`. No nearest-local-light direction change is made. Visible emitter
 brightness is addressed independently below; paper receiver policy is described next.

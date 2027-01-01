@@ -325,23 +325,51 @@ impl Fallen<'_> {
     }
 }
 
-/// Lays the shadows of the models that ask for them, among the entities from `first` on, on the
-/// faces of a world whose light is finished.
+/// What map files added to a world.
+pub(crate) struct Added {
+    /// Their first entity.
+    first: usize,
+    /// Before which entity the steady lamps were dimmed since with all the light there was, and by how much.
+    pub(crate) dimmed: (usize, Vec3),
+}
+
+impl Added {
+    /// What is added from now on.
+    pub(crate) fn to(world: &World) -> Self {
+        Self {
+            first: world.entities.len(),
+            dimmed: (0, Vec3::ONE),
+        }
+    }
+
+    /// Its lamps, as bright as their light lies in the world. The record has others, and some of these once more.
+    fn lamps(&self, world: &World) -> Vec<Light> {
+        let steady = |from: usize| {
+            let lamps = lights::all(world, from).0.into_iter();
+            lamps.filter(|lamp| lamp.added).collect::<Vec<_>>()
+        };
+        let (until, scale) = self.dimmed;
+        let mut lamps = steady(self.first);
+        let old = lamps.len() - steady(until.max(self.first)).len();
+        lamps[..old].iter_mut().for_each(|lamp| lamp.color *= scale);
+        let switched = lights::switched(world, self.first).into_iter();
+        lamps.extend(switched.filter(|lamp| lamp.added));
+        lamps
+    }
+}
+
+/// Lays the shadows of the added models that ask for them on the faces of a world whose light is finished.
 pub(in crate::bake) fn shade(
     world: &mut World,
     models: &dyn ModelShapes,
-    (first, crew): (usize, &Crew),
+    (added, crew): (&Added, &Crew),
 ) {
-    let marked = world.entities[first.min(world.entities.len())..].iter();
+    let marked = world.entities.iter().skip(added.first);
     let throwers: Vec<Thrower> = marked.filter_map(|e| Thrower::of(e, models)).collect();
     if throwers.is_empty() {
         return;
     }
-    // Only lamps of map files: the record has others, and some of these once more.
-    let mut lamps = lights::all(world, first).0;
-    lamps.extend(lights::switched(world, first));
-    lamps.retain(|lamp| lamp.added);
-    let whole = world.surfaces.len();
+    let lamps = added.lamps(world);
     let props = Props::new(world, models);
     for thrower in &throwers {
         let strips = {
@@ -351,8 +379,8 @@ pub(in crate::bake) fn shade(
             };
             let scene = Scene::new(world, (&solids, &props), &[]);
             let room = thrower.bounds.expanded(BEHIND);
-            let faces = faces_of(world, &Hills::new(), |n, surface| {
-                n < whole && !surface.background && comes_to(surface, room)
+            let faces = faces_of(world, &Hills::new(), |_, surface| {
+                !surface.background && comes_to(surface, room)
             });
             let faces = faces.into_iter();
             let faces = faces.filter(|f| f.bounds.touches(room) && f.is_flat());

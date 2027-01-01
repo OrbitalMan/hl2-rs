@@ -676,6 +676,8 @@
       ]
     }
   ],
+  // What the sun reaches throws a long shadow away from it, in every style; all else keeps the map's steep one.
+  "sun": { "shadows": true },
   // "map_ext reload night" shows it, "map_ext reload" goes back to day.
   "styles": [
     { "style": "night",

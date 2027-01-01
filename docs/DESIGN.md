@@ -7252,7 +7252,8 @@ draft of its light, and the same job as after a load finishes it.
 
 Task 17 of the map extension backlog. A style used to dim the compiled light; its shadows stayed those of the day's sun.
 
-- **One position.** `sun.position` places the disc, the sun of the baked light and the shadows of moving things. `disc.position`
+- **One position.** `sun.position` places the disc, the sun of the baked light and the shadows of moving things that this light reaches
+  (the others keep the map's own way since 2027-01-02). `disc.position`
   is optional and moves the disc alone, for maps whose disc stands apart from their light. More than one degree from
   every sun of the record the light of the map is made from nothing; else the compiled light stays as it is.
 - **The record is turned, then lit** (`daylight.rs`, `bake/relight/scratch.rs`). The sun gets the style's way and `light`, the sky

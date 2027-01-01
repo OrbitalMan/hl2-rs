@@ -14,13 +14,15 @@
 //! and with no caster up their parent chain; bounds as `C_BaseAnimating::GetRenderBounds`.
 //! Silhouettes come from the model's coarsest level, posed; casters with pose parameters redraw
 //! theirs every frame they are ranked. Only NPC shadows reach static props, and only at
-//! render-to-texture detail.
+//! render-to-texture detail. Where a map has its sun throw shadows another way, [`sun`] says which
+//! casters do.
 mod caster;
 mod draw;
 mod gpu;
 pub mod material;
 #[cfg(test)]
 mod owned_tests;
+mod sun;
 mod texture;
 mod transition;
 
@@ -189,7 +191,8 @@ impl MapShadows {
         serde_json::json!({
             "detail": self.detail.map(|d| format!("{d:?}")),
             "receiver_triangles": self.receivers.len(),
-            "casters": self.casters.len(),
+            "casters": self.casters.iter().filter(|c| !c.sunlit).count(),
+            "sunlit": self.casters.iter().filter(|c| c.sunlit && c.shown).count(),
             "with_geometry": built.clone().count(),
             "decal_triangles": built.map(|c| c.decal.indices.len() / 3).sum::<usize>(),
             "in_view": self.order.len(),
@@ -199,7 +202,8 @@ impl MapShadows {
             "silhouettes": self.silhouettes,
             "gpu_cells_submitted": self.textures.submitted.as_ref().map(|count|
                 count.load(std::sync::atomic::Ordering::Relaxed)),
-            "control": {"direction": self.control.direction.to_array(), "color": self.control.color,
+            "control": {"direction": self.control.direction.to_array(),
+                "sun": self.control.sun.map(|way| way.to_array()), "color": self.control.color,
                 "distance": self.control.distance, "disabled": self.control.disabled},
         })
     }
@@ -333,7 +337,7 @@ pub(crate) fn update(
         &mut shadows.casters,
         (&game, &sim, blend.as_deref()),
         (&shadows.control, mode, view.as_ref()),
-        &shadows.potentially_visible,
+        (&shadows.potentially_visible, time.delta_secs()),
     );
     if mode == Mode::Texture {
         shadows.textures.page.advance_frame();
@@ -349,8 +353,7 @@ pub(crate) fn update(
         }
         let started = !was_blending && caster.transition.blending();
         shadows.lod_transitions += u64::from(started);
-        any_changed |= caster.shown != is_shown;
-        caster.shown = is_shown;
+        any_changed |= caster.show(is_shown);
         if !is_shown {
             continue;
         }
@@ -411,18 +414,22 @@ fn to_bevy((origin, size): (glam::Vec2, glam::Vec2)) -> (Vec2, Vec2) {
 /// Places every caster's frame; which are shown this frame. Shown casters in view get their
 /// screen area; each keeps its look unless the mode changes it.
 fn place(
-    casters: &mut [Caster],
-    (game, sim, blend): (
-        &Gameplay,
-        &Simulation,
-        Option<&crate::tick_blend::TickBlend>,
-    ),
+    casters: &mut Vec<Caster>,
+    (game, sim, blend): caster::Drawn,
     (control, mode, view): (&ShadowControl, Mode, Option<&View>),
-    pvs: &[u8],
+    (pvs, seconds): (&[u8], f32),
 ) -> Vec<bool> {
     let mut shown = vec![false; casters.len()];
-    for index in 0..casters.len() {
-        let id = casters[index].id;
+    let down = ShadowControl {
+        sun: None,
+        ..*control
+    };
+    let control = if mode == Mode::Blob { &down } else { control };
+    // A caster may get a twin on the way.
+    for index in 0.. {
+        let Some(id) = casters.get(index).map(|caster| caster.id) else {
+            break;
+        };
         let hidden = mode == Mode::Off
             || !casters[index].casts(&game.scene)
             || pvs.get(id).copied().unwrap_or(0) == 1
@@ -435,6 +442,14 @@ fn place(
         if hidden {
             continue;
         }
+        if !caster.sunlit {
+            sun::share_out(casters, index, (game, sim, blend), (control, seconds));
+            shown.resize(casters.len(), false);
+        }
+        let caster = &mut casters[index];
+        if caster.share == 0. {
+            continue;
+        }
         let Some(moved) = caster.place((game, sim, blend), control, mode == Mode::Blob) else {
             continue;
         };
@@ -445,11 +460,9 @@ fn place(
             _ => Look::Lod,
         };
         // The shadow reaches its cast distance past the caster: the sphere stretched along it.
+        let (way, distance) = control.cast(caster.sunlit);
         let reach = |(centre, radius): (glam::Vec3, f32)| {
-            (
-                centre + control.direction * (control.distance * 0.5),
-                radius + control.distance * 0.5,
-            )
+            (centre + way * (distance * 0.5), radius + distance * 0.5)
         };
         if let (Some(view), Some(sphere)) = (view, caster.sphere())
             && view.sees(reach(sphere))
@@ -489,11 +502,11 @@ fn rank(
     } = shadows;
     order.clear();
     order.extend((0..casters.len()).filter(|&i| casters[i].area.is_some()));
+    // Of two shadows of one caster the one that comes in is first.
     order.sort_by(|&a, &b| {
-        casters[b]
-            .area
-            .unwrap_or(0.)
-            .total_cmp(&casters[a].area.unwrap_or(0.))
+        let area = |i: usize| casters[i].area.unwrap_or(0.);
+        let larger = area(b).total_cmp(&area(a));
+        larger.then(casters[a].goes.cmp(&casters[b].goes))
     });
     pin_outgoing_cells(casters, order, textures);
     let mut drawn = 0;

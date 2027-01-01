@@ -347,6 +347,27 @@ fn moving_caster_updates_shadow_verts_with_zero_mesh_rewrites() {
 }
 
 #[test]
+fn of_two_shadows_of_a_caster_each_is_drawn_by_its_share() {
+    let whole = (Vec2::ZERO, Vec2::ONE);
+    let mut casters =
+        [0., 50.].map(|x| Caster::synthetic(true, true, whole, quad_decal(x, 0., 255)));
+    (casters[0].share, casters[1].share) = (0.25, 0.75);
+    let opacities = |atlas| {
+        layers(&casters, atlas)
+            .map(|l| l.opacity)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(opacities(true), [0.25, 0.75]);
+    casters[1].transition.weight = 0.5;
+    let opacities = |atlas| {
+        layers(&casters, atlas)
+            .map(|l| l.opacity)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(opacities(true), [0.25, 0.375], "on its way to its blob too");
+}
+
+#[test]
 fn idle_repeat_sync_has_zero_dirty_rows_and_zero_ecs_mutations() {
     let mut f = Fixture::new(true);
     let casters = vec![

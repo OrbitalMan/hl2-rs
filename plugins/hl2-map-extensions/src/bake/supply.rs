@@ -4,7 +4,7 @@
 use super::crew::Crew;
 use super::keep::{Asked, Baked, Bakes, Cache};
 use super::page::Slot;
-use super::relight;
+use super::relight::{self, shade::Added};
 use super::store::Name;
 use modkit_core::World;
 use modkit_core::world_extension::ModelShapes;
@@ -76,14 +76,13 @@ impl<'a> Supply<'a> {
         Self { crew, ..self }
     }
 
-    /// Lays the shadows that models throw over the light of all files, for the entities since
-    /// `first`.
-    pub(crate) fn shade(&self, world: &mut World, models: &dyn ModelShapes, first: usize) {
+    /// Lays the shadows that models throw over the light of all files.
+    pub(crate) fn shade(&self, world: &mut World, models: &dyn ModelShapes, added: &Added) {
         #[cfg(test)]
         if self.cache.dark {
             return;
         }
-        relight::shade::shade(world, models, (first, &self.crew));
+        relight::shade::shade(world, models, (added, &self.crew));
     }
 
     /// The light of `slots` and of all else that `bakes`, of a file of this `name`, changes.

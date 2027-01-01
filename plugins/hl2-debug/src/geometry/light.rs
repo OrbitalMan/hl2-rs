@@ -4,6 +4,7 @@
 use super::{Camera, segment};
 use glam::{Vec2, Vec3};
 use hl2_map_edit::{geometry::Aabb, sky};
+use hl2_simulation::shadows::ShadowControl;
 use modkit_core::lighting::{EmitType, WorldLight};
 use modkit_core::{Brush, Entity, World};
 
@@ -376,30 +377,6 @@ fn check_entity_light(
     hits.push((dist, format!("{name} s{style}"), origin));
 }
 
-fn shadow_control(world: &World) -> (Vec3, f32) {
-    let control = world
-        .entities
-        .iter()
-        .find(|e| e.class() == "shadow_control");
-    let angles = control
-        .and_then(|e| e.get("angles"))
-        .and_then(modkit_core::parse_vec3)
-        .unwrap_or(Vec3::new(80., 30., 0.));
-    let (pitch, yaw) = (angles.x.to_radians(), angles.y.to_radians());
-    let dir = Vec3::new(
-        pitch.cos() * yaw.cos(),
-        pitch.cos() * yaw.sin(),
-        -pitch.sin(),
-    )
-    .normalize_or(Vec3::NEG_Z);
-    let dist = control
-        .and_then(|e| e.get("distance"))
-        .and_then(|s| s.trim().parse::<f32>().ok())
-        .filter(|&d| d > 0.)
-        .unwrap_or(75.);
-    (dir, dist)
-}
-
 fn trace_shadow_casters(
     world: &World,
     alive: Alive,
@@ -409,12 +386,45 @@ fn trace_shadow_casters(
     rays: &mut Vec<ProbeRay>,
     lines: &mut Vec<String>,
 ) {
-    let (d, max_dist) = shadow_control(world);
-    if normal.dot(d) > -0.01 {
-        lines.push("  shadows: surface faces away from shadow_control".into());
-        return;
+    let control = ShadowControl::from_world(world);
+    let sunlit = control.sun.map(|_| control.cast(true));
+    let steep = ("shadows", Some(control.cast(false)));
+    for (what, cast) in [steep, ("shadows of what the sun reaches", sunlit)] {
+        let Some((way, distance)) = cast else {
+            continue;
+        };
+        if normal.dot(way) > -0.01 {
+            lines.push(format!("  {what}: surface faces away from shadow_control"));
+            continue;
+        }
+        let casters = upwind(world, alive, solids, (point, normal), (way, distance));
+        lines.push(format!("  {what}: {} upwind caster(s)", casters.len()));
+        for (along, label, origin, blocked) in casters.into_iter().take(MAX_SHADOW_RAYS) {
+            let state = if blocked { "blocked" } else { "clear" };
+            lines.push(format!(
+                "    caster {label} at ({:.0}, {:.0}, {:.0}) d={along:.0} [{state}]",
+                origin.x, origin.y, origin.z
+            ));
+            rays.push(ProbeRay {
+                from: point,
+                to: origin,
+                kind: RayKind::ShadowCaster,
+                label: Some(format!("{label} [{state}]")),
+            });
+        }
     }
-    let back = -d;
+}
+
+/// What may throw a shadow along `way` on a point, the nearest first: how far it is, its name, its
+/// origin and whether a wall is between.
+fn upwind(
+    world: &World,
+    alive: Alive,
+    solids: &[SolidBrush],
+    (point, normal): (Vec3, Vec3),
+    (way, max_dist): (Vec3, f32),
+) -> Vec<(f32, String, Vec3, bool)> {
+    let back = -way;
     let mut casters = Vec::new();
     for (idx, entity) in world.entities.iter().enumerate() {
         let class = entity.class();
@@ -441,20 +451,7 @@ fn trace_shadow_casters(
         casters.push((along, format!("{name} ({class})"), origin, blocked));
     }
     casters.sort_by(|a, b| a.0.total_cmp(&b.0));
-    lines.push(format!("  shadows: {} upwind caster(s)", casters.len()));
-    for (along, label, origin, blocked) in casters.into_iter().take(MAX_SHADOW_RAYS) {
-        let state = if blocked { "blocked" } else { "clear" };
-        lines.push(format!(
-            "    caster {label} at ({:.0}, {:.0}, {:.0}) d={along:.0} [{state}]",
-            origin.x, origin.y, origin.z
-        ));
-        rays.push(ProbeRay {
-            from: point,
-            to: origin,
-            kind: RayKind::ShadowCaster,
-            label: Some(format!("{label} [{state}]")),
-        });
-    }
+    casters
 }
 
 fn trace_reflection(

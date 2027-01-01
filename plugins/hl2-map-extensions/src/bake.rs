@@ -44,7 +44,7 @@ use modkit_core::world_extension::{ModelAmbient, ModelShapes, VerticalLight, lev
 use modkit_core::{Surface, World};
 use page::{Normals, Sheet, Slot, Texel};
 use props::Props;
-pub(crate) use relight::{Before, from_nothing};
+pub(crate) use relight::{Before, from_nothing, shade::Added};
 pub(crate) use scene::CASTS;
 use scene::{Glow, Scene, Seen};
 use std::sync::Arc;

@@ -792,6 +792,24 @@ captures under `artifacts/perf-traces/`, macOS `xctrace` / `sample` recording,
 automated trace/waste/resource/GPU analysis with safe raw-trace pruning, and
 restoring the everyday non-trace build (`restore`).
 
+## Shadows along the sun (`sun_angles`)
+
+A map has one direction for all shadows of moving things (`shadow_control`), mostly a steep one, so that it does not look wrong in the shade and
+indoors. The key `sun_angles` on that entity, pitch, yaw and roll as in `angles`, gives a second one for those that the sun's light reaches: from a
+caster's middle the way back along it must come to the sky, past the compiled map and the brushes added since. All others keep `angles`.
+
+- **When:** a caster is asked about at first sight, again once it moved 8 units, and after a change of the map. One caster, one answer: a person
+  whose head is in the sun and whose middle is not has the steep shadow.
+- **Crossfade:** over 1 s the one shadow goes out while the other comes in; neither turns. If the caster turns back, it goes on from where it is. Meanwhile it has
+  two shadows, and both follow it. Each may be a silhouette or, beyond the 32 largest in view, a blob; the one that comes in is served first.
+- **Not at shadow detail Low:** those shadows are blobs straight down.
+- **Without the key**, as on all installed maps, nothing of this runs. Map extension files set it with `sun.shadows` or by moving the sun.
+- **Limits:** props, trees and doors do not shade a caster from the sun, only brushes do. A wall that a map file took out or cut a hole in still does, so a thing in the sun
+  that comes in there has the steep shadow. Like any shadow of the engine it goes through walls,
+  for its whole length.
+- **Length:** the map's `distance` holds for its own way. The flatter one goes further, so that a thing held up in the air
+  has a shadow from the same height in the sun as in the shade. No shadow falls flatter than 15 degrees, however low the sun is.
+
 ## Glows that fade slowly (`GlowFadeTime`)
 
 An `env_sprite` glow (`rendermode` 3 or 9) and an `env_lightglow` go out when something covers their middle, in retail within a sixteenth of a
@@ -843,7 +861,7 @@ without the game: `cargo run --release --locked -q --features survey -p hl2-map-
 
 `skybox`, `sun` and `fog`, at the top level of a map file or in a style, change
 the 2D sky, the sun's disc with its glare, the fog of the map and of its 3D
-skybox, and the way the shadows of moving things fall. They change live. The
+skybox, and the way the shadows of moving things fall where the sun reaches them. They change live. The
 light in the map stays as it was compiled. `map_ext style` prints those of the
 running map as keys to start from.
 

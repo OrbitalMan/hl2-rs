@@ -234,7 +234,7 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
 - **2D sky:** the name of an installed sky (six materials, `skybox/<name>rt` and so on), or the path of one material for all six sides.
 - **Sun disc:** `disc` is the map's `env_sun`, with its second sprite as `glare`; `false` takes either out, and a map without a sun gets one from `disc`. `position` moves the disc and the light. `disc.position` moves the disc alone, because maps set the two apart: the station's disc stands 25 degrees high and its light comes from 35. It stays an optional key (owner, 2027-01-01); without it the disc stands at `position`. Its colour is scaled to full strength when drawn, so a dark colour does not dim it; `brightness` does.
 - **Fog:** the world's and, as `fog.sky`, the 3D skybox's. `color2` is what it is looking the other way, as many maps have it; `color` alone is that all round. `false` takes it out.
-- **Shadows** under moving things fall away from `position`. Since `fa648535` they take the height of `position` too, also on a map that has them steeper than its light, as the station has (80 degrees); none is flatter than 15 degrees. Indoors that is wrong: F3. A map without `shadow_control` keeps shadows straight down, and the console says so.
+- **Shadows** of moving things that the sun's light reaches fall away from `position`, in its height too; none is flatter than 15 degrees. All others keep the map's own way (80 degrees steep on the station), indoors and in the shade of buildings: F3. `shadows: true` in `sun` gives the same without moving it. A map without `shadow_control` keeps shadows straight down, and the console says so.
 - **Layers:** the installed map, then its files, then the style, key by key inside `{ }` too; `null` takes a key back to the map's.
 - **Command:** `map_ext style` prints the running map's sky, sun and fog as these keys. Loaded as printed they change nothing.
 - **How:** `ext/outdoors.rs` rewrites the map's own entities, so a load needs nothing more. A live swap carries changed `env_sun`, `env_fog_controller`, `sky_camera`, `shadow_control` and sky name (`host/world_swap/outdoors.rs`); what inputs made of them in play (`TurnOff`, a colour, a fog change) stays where the map says the same as before.
@@ -492,7 +492,7 @@ before F4: a red-brown door under cold light looks darker still.
 |---|---|---|---|
 | F1 | P2 | The `noexit` doors of the hall are still too dark | done (2027-01-01): at night as bright as the wall beside them, by day as before |
 | F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | done (2027-01-01) |
-| F3 | P2 | Long shadows only where moon or sun reach, night and day | open |
+| F3 | P2 | Long shadows only where moon or sun reach, night and day | done (2027-01-02) |
 | F4 | P3 | The two big lamps of the hall: cold, and stronger than the lanterns | open |
 | F5 | P3 | A real lamp over the station's entrance, in both styles | open |
 
@@ -549,7 +549,11 @@ before F4: a red-brown door under cold light looks darker still.
 - **Cause:** a map has one direction for all its moving shadows (`shadow_control`), indoors too. The installed one is 80 degrees steep, so
   by day shadows stay under things. The night sets it to the moon's 23.5 degrees (`turn_shadows`, `ext/outdoors.rs`), and a shadow
   becomes 2.3 times as long as its caster is high.
-- **Do:** a caster that the moon does not reach keeps the map's own steep direction. A ray towards the moon, not "sees sky", and against
+- **Done:** `turn_shadows` leaves the map's `angles` alone and writes `sun_angles`, which the core takes for casters that the sun reaches
+  (`host/shadows/sun.rs`; [non-retail-features.md](../non-retail-features.md), "Shadows along the sun"). By day the file asks with `"sun": { "shadows": true }`. Seen
+  in both styles: the bucket, people and crates on both sides of the edge of the light, a citizen running into it, a bucket carried in and out,
+  a citizen through the hall's stripes.
+- **Asked:** a caster that the moon does not reach keeps the map's own steep direction. A ray towards the moon, not "sees sky", and against
   the walls that a map file adds too. Asked again when the caster has moved some units, not each frame, and the
   two shadows crossfade over 1 s, as a silhouette and its blob do now (owner, 2027-01-01).
 - **By day too** (owner, 2027-01-01): in `default` a caster in the sun gets a shadow along the baked sunlight (`light_environment`, 35 degrees

@@ -1,5 +1,22 @@
 # Performance measurements - 2026-10-05
 
+## Shadows along the sun where it reaches (2027-01-02)
+
+Apple M1 Pro (10 cores), macOS, packaged builds before and with `sun_angles`, hidden game, uncapped, shadow detail High, 24 citizens on
+`d1_trainstation_02`: standing in the light (NPC AI off), then running across its edge and back together (AI on). Mean of two runs a
+side in the order A-B-B-A; 8 s and 10 s a measure.
+
+| Mean ms a frame | Day before | Day after | Night before | Night after |
+|---|---|---|---|---|
+| Standing | 5.88 | 5.96 | 5.83 | 5.50 |
+| Running across | 6.19 | 6.23 | 5.96 | 6.12 |
+| `shadows` scope, both | 0.49 | 0.53 | 0.50 | 0.48 |
+| `shadows` scope, 99th percentile | 0.74 | 0.91 | 1.28 | 1.16 |
+
+Two runs of one build differ by up to 0.7 ms a frame, so only the scope by day shows a cost: 0.04 ms. A caster asks for the sun (two rays) when it
+has moved 8 units, and has two shadows for one second after the answer changed. Without the key no ray is cast and no second shadow made (unit test); a
+map without a map file was not measured on its own. The key makes no light anew: a style whose light is kept comes in after 0.9 to 1.0 s, finished after 1.5 s.
+
 ## The shadow of the ladder in `station_west` (2027-01-01)
 
 Apple M1 Pro (10 cores), macOS, packaged builds of one revision with and without `_lightingshadow` on the ladder. Three strips of finer

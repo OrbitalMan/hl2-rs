@@ -43,7 +43,7 @@ pub(super) fn follows(before: &Entity, after: &Entity) -> bool {
             key.starts_with("fog") || matches!(key, "farz" | "use_angles" | "angles")
         }
         "sky_camera" => key.starts_with("fog") || matches!(key, "use_angles" | "angles"),
-        "shadow_control" => matches!(key, "angles" | "direction"),
+        "shadow_control" => matches!(key, "angles" | "direction" | "sun_angles"),
         // Read when a game starts there.
         "info_player_start" => matches!(key, "angles" | "origin"),
         _ => false,
@@ -196,6 +196,7 @@ mod tests {
         assert!(!changes("env_fog_controller", "spawnflags"));
         assert!(changes("sky_camera", "fogend") && !changes("sky_camera", "scale"));
         assert!(changes("shadow_control", "angles") && !changes("shadow_control", "color"));
+        assert!(changes("shadow_control", "sun_angles"));
         assert!(changes("info_player_start", "origin"));
         assert!(!changes("light_environment", "pitch"));
         assert!(changes("npc_template_maker", "spawnflags"));
