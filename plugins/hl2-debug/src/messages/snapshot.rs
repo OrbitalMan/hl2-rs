@@ -1,6 +1,10 @@
 //! What a message saves. The frame copies a [`Snapshot`]; [`Snapshot::survey`] does the slow part
 //! elsewhere.
+use super::logs;
+use crate::build_info::Build;
+use crate::geometry::light;
 use crate::geometry::{Aim, Camera, Item, Survey, dump, line, list, tenth, tenths};
+use crate::local_time::LocalTime;
 use glam::{Quat, Vec3};
 use modkit_core::World;
 use serde::Serialize;
@@ -53,6 +57,10 @@ pub struct Snapshot {
     pub npc: Option<(usize, Vec3, f32)>,
     pub npcs: Value,
     pub ui: Value,
+    /// What the console printed, and the word to take out of it and of the terminal's lines.
+    pub console: Vec<String>,
+    pub password: String,
+    pub build: Option<Arc<Build>>,
 }
 
 /// One line of `entities.json`.
@@ -77,6 +85,8 @@ pub struct Surveyed {
     pub aim: Option<Aim>,
     pub geometry: Option<String>,
     pub entities: Option<String>,
+    /// What `debug_light` prints of the surface under the crosshair.
+    pub light: Option<String>,
 }
 
 impl Snapshot {
@@ -98,11 +108,40 @@ impl Snapshot {
         geometry.image = Some(super::store::VIEW.into());
         geometry.nearby = survey.nearby(&world, self.player.eye, &pose);
         let aim = survey.aim(&world, camera, &pose);
+        let alive = |id: usize| {
+            let seen = self.entities.get(id).filter(|seen| !seen.killed)?;
+            Some(seen.origin.unwrap_or_default())
+        };
+        let light = light::probe(&world, &alive, camera.origin, camera.forward);
         Surveyed {
             aim: self.npc_aim(&world, aim.as_ref()).or(aim),
             geometry: Some(geometry.to_text()),
             entities,
+            light: light.map(|probe| probe.lines.join("\n") + "\n"),
         }
+    }
+
+    /// The last lines of the console, and of what the `terminal` showed.
+    pub(crate) fn logs(&self, terminal: &str, size: logs::Size) -> [(&'static str, String); 2] {
+        let console = self.console.iter().map(String::as_str);
+        let log = |lines: &mut dyn Iterator<Item = &str>| logs::log_of(lines, &self.password, size);
+        [
+            (super::store::CONSOLE_LOG, log(&mut console.into_iter())),
+            (super::store::TERMINAL_LOG, log(&mut terminal.lines())),
+        ]
+    }
+
+    /// When it was taken, on the player's clock.
+    pub fn local_time(&self) -> Option<LocalTime> {
+        LocalTime::of(self.unix)
+    }
+
+    /// The console line that goes back there.
+    pub fn go_there(&self) -> String {
+        let Player {
+            feet, pitch, yaw, ..
+        } = self.player;
+        hl2_ui::console::getpos_text(feet.to_array(), pitch, yaw)
     }
 
     /// The NPC under the crosshair, when it is in front of everything else there.
@@ -156,7 +195,7 @@ impl Snapshot {
     }
 
     /// `summary.json`: small, because it is always read. `files` are the others beside it.
-    pub fn summary(&self, number: u32, aim: Option<&Aim>, files: &[&str]) -> String {
+    pub fn summary(&self, number: Option<u32>, aim: Option<&Aim>, files: &[&str]) -> String {
         let Player {
             feet,
             eye,
@@ -167,6 +206,8 @@ impl Snapshot {
             ("number", line(&number)),
             ("text", line(&self.text)),
             ("unix_time", line(&self.unix)),
+            ("local_time", line(&self.local_time().map(|t| t.text()))),
+            ("build", line(&self.build)),
             ("game", line(&self.game)),
             ("map", line(&self.map)),
             ("menu_background", line(&self.background)),
@@ -176,10 +217,7 @@ impl Snapshot {
             ("eye", line(&tenths(eye))),
             ("pitch", line(&tenth(pitch))),
             ("yaw", line(&tenth(yaw))),
-            (
-                "go_there",
-                line(&hl2_ui::console::getpos_text(feet.to_array(), pitch, yaw)),
-            ),
+            ("go_there", line(&self.go_there())),
             ("crosshair", line(&aim)),
             ("files", line(&files)),
         ];
@@ -276,7 +314,7 @@ mod tests {
         assert!(snapshot.world.is_none(), "the world is let go of");
         let aim = found.aim.as_ref().unwrap();
         assert_eq!(aim.item.label(), "func_door 1");
-        let summary = snapshot.summary(4, found.aim.as_ref(), &["view.png"]);
+        let summary = snapshot.summary(Some(4), found.aim.as_ref(), &["view.png"]);
         let summary: Value = serde_json::from_str(&summary).unwrap();
         assert_eq!(summary["number"], 4);
         assert_eq!(summary["text"], r#"make "this"; wider"#);
@@ -321,7 +359,7 @@ mod tests {
         let mut snapshot = Snapshot::default();
         let found = snapshot.survey();
         assert!(found.aim.is_none() && found.geometry.is_none());
-        let summary: Value = serde_json::from_str(&snapshot.summary(1, None, &[])).unwrap();
+        let summary: Value = serde_json::from_str(&snapshot.summary(None, None, &[])).unwrap();
         assert_eq!(summary["crosshair"], Value::Null);
         assert_eq!(snapshot.map_name(), "no map");
     }

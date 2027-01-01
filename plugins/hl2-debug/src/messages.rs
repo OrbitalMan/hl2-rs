@@ -1,7 +1,7 @@
 //! What the player says (`say`) goes to an agent: to the session that follows the game
 //! (`crate::session`), else to the installed agent of `prompt_agent` as one request
-//! (`crate::prompt`); with neither it is retail's chat,
-//! and the console tells how to get an agent.
+//! (`crate::prompt`); with neither it is retail's chat, and the console tells how to get an
+//! agent.
 //!
 //! It goes with a snapshot of the moment it was sent, so that the agent looks at what the player
 //! meant and not at where the player is by the time it reads. The line names the snapshot's
@@ -14,6 +14,7 @@ use hl2_ui::console::{Console, Effect};
 use hl2_ui::extensions::Chat;
 use std::path::Path;
 
+pub(crate) mod logs;
 pub mod snapshot;
 pub mod store;
 
@@ -86,7 +87,7 @@ pub(crate) fn is_say(line: &str) -> bool {
     first_word(line).0.eq_ignore_ascii_case(COMMAND)
 }
 
-fn first_word(line: &str) -> (&str, &str) {
+pub(crate) fn first_word(line: &str) -> (&str, &str) {
     let line = line.trim();
     let (first, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     (first, rest.trim())
@@ -125,7 +126,7 @@ pub(crate) fn request_line(to: &str, text: &str) -> String {
 }
 
 /// One console line is one message.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.trim().replace(char::is_control, " ")
 }
 

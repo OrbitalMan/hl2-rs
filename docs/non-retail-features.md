@@ -172,6 +172,7 @@ commands over the retail `-condebug` console log and `-usercon` Source RCON serv
 - `setpos_eyes <x> <y> [z]` (debug tools only, needs `sv_cheats 1`): moves the player so that the eye is at the point, so the numbers retail `getpos` prints can be pasted as they are. Without z the eye keeps its height.
 - `npc_dump [radius|id <entity>]`: prints nearby (default 512 units) or one entity's NPC AI, actbusy, and goal state as one `npc_dump {json}` line.
 - `say [text]`, when you say it: goes to the agent session that follows the game, else to your `prompt_agent` as one request, with a snapshot of the moment Enter was pressed (see below). With neither, `say` is retail's. `prompt` is another name for it.
+- `report <text>`: saves a report with pictures, logs and dumps ([below](#reports)).
 - `agent_session <seconds> [name]` (RCON only): an agent session follows the game for that long; 0 ends it. The session's watcher renews it.
 - A map file's `entities` list (at its top or in a style) removes, moves or changes the
   installed map's own entities by Hammer ID (`map_dump` shows them), keeping names and outputs,
@@ -294,12 +295,14 @@ The folder holds:
 
 | File | Content |
 | --- | --- |
-| `summary.json` | Text, number, time, map, feet, eye and angles with a line that goes there, and what is under the crosshair: kind, number, bounds, size, material, exact point. Written last |
+| `summary.json` | Text, number, time (UTC seconds and your clock), the build's commit and branch and whether it had uncommitted changes, map, feet, eye and angles with a line that goes there, and what is under the crosshair: kind, number, bounds, size, material, exact point. Written last |
 | `view.png` | The game without console and menus. With either open, also without HUD: the crosshair is the centre of the picture. Otherwise the frame as you see it |
 | `ui.png` | The screen with its menus, when one is open (the console alone is none) |
 | `geometry.json` | As beside a screenshot, plus up to 64 props and brush entities within 1024 units |
 | `entities.json` | Every entity, nearest first, with its state and all its keys |
 | `npcs.json` | What `npc_dump 2048` prints |
+| `light.txt` | What `debug_light` prints for the surface under the crosshair |
+| `console.log`, `terminal.log` | The last 200 lines of the console and of the terminal's log, repeats told once, what follows "password", "token" and the like removed |
 | `ui.json` | What `ui_dump` prints, the inventory, and the arguments of `agent_resume` |
 
 Folders are numbered on from the highest in `<temp>/hl2rs-agent-session/messages/`, so they
@@ -308,6 +311,29 @@ settings file. The newest 50 are kept; pictures are not compressed, but large on
 touches only folders with the feature's marker file, and only files it wrote. Nothing is written
 into the installed game, and no password or launch argument of the game is saved. The pictures
 need the offscreen game frame and are left out while the window is being resized.
+
+## Reports
+
+`report the lamp over the door flickers` saves a bug report, or a wish, for later. It goes to no
+agent and nowhere else: it stays in `reports/<dd.mm.yy-HH.MM.ss.SSS>/` of the checkout, which git
+ignores, or in `reports/` beside the settings file when the game runs outside one. The console prints the
+folder once it is written. Aim at what you mean. Quotes and semicolons of a typed line are kept;
+a key (`bind F8 "report ..."`), a script and the remote console can save one too.
+
+The folder is that of a message with more in it:
+
+| File | Content |
+| --- | --- |
+| `report.md` | Your words, time, commit, build, system, map, crosshair, the line that goes there, launch arguments, the last 20 warnings and errors, and the list of files |
+| `npcs.json` | Every NPC of the map that is alive and shown, not only the nearest |
+| `run-state.json` | What `--report` writes at the end of a run: simulation, AI, physics, sound, sky, shadows, tone mapping, water, visibility, the map extension files in use (`simulation.map_extensions`) and, with `--profile`, frame times |
+| `cvars.json` | Every setting of the console but the password |
+| `console.log`, `terminal.log` | All the game still has: 1,024 lines of the console, 512 KB of the terminal's log. What is printed past the log, such as a panic, is not in it |
+
+Reports are never removed by the game. The `.agents/skills/hl2-reports` skill turns them into
+items of the backlogs and removes their folders; `python3 .agents/skills/hl2-reports/scripts/reports.py list`
+lists them. The commit comes from `build-bevy-info.json`, which the build scripts write beside the
+game; a game started without it says "unknown".
 
 ## One request to an agent (`prompt_agent`)
 

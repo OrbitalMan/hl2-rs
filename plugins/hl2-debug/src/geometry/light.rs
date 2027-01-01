@@ -4,7 +4,6 @@
 use super::{Camera, segment};
 use glam::{Vec2, Vec3};
 use hl2_map_edit::{geometry::Aabb, sky};
-use hl2_simulation::entities::State as EntityState;
 use modkit_core::lighting::{EmitType, WorldLight};
 use modkit_core::{Brush, Entity, World};
 
@@ -157,13 +156,11 @@ fn hemisphere_dir(normal: Vec3, index: usize, count: usize) -> Vec3 {
     (a * (r * cos) + b * (r * sin) + normal * z).normalize_or(normal)
 }
 
+/// Where an entity is, unless it is gone.
+pub type Alive<'a> = &'a dyn Fn(usize) -> Option<Vec3>;
+
 /// Probes sky leaks, direct lights, and upwind shadow casters at the crosshair hit.
-pub fn probe(
-    world: &World,
-    states: &[EntityState],
-    eye: Vec3,
-    forward: Vec3,
-) -> Option<LightProbe> {
+pub fn probe(world: &World, alive: Alive, eye: Vec3, forward: Vec3) -> Option<LightProbe> {
     let solids = SolidBrush::from_world(world);
     let hit = nearest_hit(&solids, eye, forward.normalize_or(Vec3::X), FAR)?;
     let point = eye + forward.normalize_or(Vec3::X) * hit.t;
@@ -184,7 +181,7 @@ pub fn probe(
     let sky_hits = trace_sky(&solids, start, hit.normal, &mut rays, &mut lines);
     trace_lights(world, &solids, start, hit.normal, &mut rays, &mut lines);
     trace_shadow_casters(
-        world, states, &solids, point, hit.normal, &mut rays, &mut lines,
+        world, alive, &solids, point, hit.normal, &mut rays, &mut lines,
     );
     trace_reflection(
         world,
@@ -395,7 +392,7 @@ fn shadow_control(world: &World) -> (Vec3, f32) {
 
 fn trace_shadow_casters(
     world: &World,
-    states: &[EntityState],
+    alive: Alive,
     solids: &[SolidBrush],
     point: Vec3,
     normal: Vec3,
@@ -414,13 +411,9 @@ fn trace_shadow_casters(
         if !class.starts_with("prop_") && !class.starts_with("npc_") {
             continue;
         }
-        if states.get(idx).is_some_and(|s| s.killed) {
+        let Some(origin) = alive(idx) else {
             continue;
-        }
-        let origin = states
-            .get(idx)
-            .map(|s| s.origin)
-            .unwrap_or_else(|| entity.origin());
+        };
         let rel = origin - point;
         let along = rel.dot(back);
         if along <= 1. || along > max_dist + 48. {
@@ -644,7 +637,7 @@ mod tests {
         world.cubemap_origins.push(Vec3::new(32., 0., 48.));
         let result = probe(
             &world,
-            &[],
+            &|id| Some(world.entities[id].origin()),
             Vec3::new(0., -64., 32.),
             Vec3::new(0., 64., -32.),
         )

@@ -304,9 +304,17 @@ carry the request out with console commands, once you have chosen one with `prom
 an `/hl2-session` (below) is active, it gets the text instead. `prompt` is another name for `say`. It needs [Claude Code](https://claude.com/claude-code)
 (`claude`) or [OpenCode](https://opencode.ai) (`opencode`), installed and signed in by you;
 both are optional and nothing else uses them. `prompt_agent none` (the default) starts no program.
-**Your text goes to the agent's provider, and a picture and the state of the view if the agent needs them**, at what your
+**Your text goes to the agent's provider, and a picture, the state of the view and recent logs if the agent needs them**, at what your
 plan charges. The agent can also edit the running map's extension files. Set it up with the `.agents/skills/hl2-prompt` skill; details: [non-retail features](docs/non-retail-features.md)
 "One request to an agent". A `claude` request was answered on macOS; `opencode` with a model, and Windows, are **not tested**.
+
+### Reports (`report`)
+
+With `debug-tools`, `report <text>` in the developer console saves a bug report or a wish in
+`reports/<date-time>/`: your words, the build's commit, pictures, both logs and dumps of the map, NPCs, geometry,
+light and settings at that moment. Nothing is sent anywhere. The `.agents/skills/hl2-reports` skill has an AI coding assistant turn
+the saved reports into backlog items and removes their folders. Details:
+[non-retail features](docs/non-retail-features.md) "Reports".
 
 ### Live AI debug session (`/hl2-session`)
 

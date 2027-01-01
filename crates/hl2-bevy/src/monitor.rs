@@ -82,6 +82,7 @@ type ExitResources<'w> = (
     Option<Res<'w, bevy::diagnostic::DiagnosticsStore>>,
     Res<'w, studio_decals::StudioDecals>,
     Option<Res<'w, video::GameFrame>>,
+    ResMut<'w, crate::state_report::StateReports>,
 );
 pub(super) fn monitor(
     mut commands: Commands,
@@ -104,7 +105,7 @@ pub(super) fn monitor(
     status: Res<Status>,
     (adapter, pvs, tonemap, source_materials, material_slots, blend, water, switches): RenderResources,
     (cameras, draws, map_entities, all_cameras, meshes, images, geometry, two_textures, flipbooks): DiagnosticQueries,
-    (mut exit, performance, render_diagnostics, studio, frame): ExitResources,
+    (mut exit, performance, render_diagnostics, studio, frame, mut asked): ExitResources,
 ) {
     let _timing = performance::scope(performance.as_deref(), "diagnostics");
     if simulation.loading() {
@@ -120,6 +121,7 @@ pub(super) fn monitor(
         || control.requested
         || simulation.finished
         || simulation.shots.reporting.is_some()
+        || asked.asked()
         || options.reached(control.frames, simulation.host_tick)
         || console.quit_requested;
     if snapshot || report.map_metadata.get("map") != campaign.metadata.get("map") {
@@ -149,19 +151,12 @@ pub(super) fn monitor(
         if let Some(performance) = performance.as_deref() {
             performance.write_report(&mut report.presentation, render_diagnostics.as_deref());
         }
-        if let Some(adapter) = adapter {
-            report.adapter = Some(adapter.name.clone());
-            report.backend = Some(format!("{:?}", adapter.backend));
-        }
-        if let Ok(camera) = cameras.single() {
-            report.camera_source = bevy_to_source(camera.translation).to_array();
-            report.simulation["camera_forward"] =
-                serde_json::json!(bevy_to_source(*camera.forward()).to_array());
-        }
+        report_view(&mut report, adapter.as_deref(), cameras.single().ok());
         if let Some(name) = &simulation.shots.reporting {
             let shot = report.presentation.clone();
             report.shots.insert(name.clone(), shot);
         }
+        asked.answer(|| serde_json::to_value(&*report).unwrap_or_default());
     }
     advance_capture(
         &mut commands,
@@ -176,6 +171,23 @@ pub(super) fn monitor(
         },
         &mut exit,
     );
+}
+
+/// What draws the picture and from where.
+fn report_view(
+    report: &mut RunStatus,
+    adapter: Option<&RenderAdapterInfo>,
+    camera: Option<&Transform>,
+) {
+    if let Some(adapter) = adapter {
+        report.adapter = Some(adapter.name.clone());
+        report.backend = Some(format!("{:?}", adapter.backend));
+    }
+    if let Some(camera) = camera {
+        report.camera_source = bevy_to_source(camera.translation).to_array();
+        report.simulation["camera_forward"] =
+            serde_json::json!(bevy_to_source(*camera.forward()).to_array());
+    }
 }
 
 /// Whether each owned draw matches its pose as drawn this frame (the tick pose blended across

@@ -1,5 +1,35 @@
 # MODLOG
 
+## 2027-01-01 - `report <text>` saves a bug report with everything about the moment
+
+- Agent/model: Claude Code, `claude-opus-5-6`. No subagents.
+- Changed:
+  - `report <text>` (`debug-tools`) saves `reports/<dd.mm.yy-HH.MM.ss.SSS>/`: the text, the build's
+    commit, pictures, console and terminal logs, geometry, entities, every NPC, light, UI, all
+    settings and the state that `--report` writes. It is the snapshot of `say` with more in it,
+    and is sent nowhere. Reports stay until somebody removes them.
+  - The snapshot of `say` gained the local time, the build (commit, branch, uncommitted changes),
+    `console.log` and `terminal.log` (200 lines, secrets removed) and `light.txt`.
+  - The `hl2-reports` skill turns reports into backlog items and removes their folders.
+  - Core: `terminal_log::TerminalLog` keeps the last 512 KB of the log as the terminal shows it;
+    `state_report::StateReports` gives the state of `--report` while the game runs.
+  - The state of a run names the map extension files and style in use (`simulation.map_extensions`).
+  - An agent of a single request may also read `terminal.log` and `light.txt`.
+  - `build-bevy-info.json` says whether the build holds uncommitted changes, and on Windows also
+    the branch and commit.
+- Why: owner request.
+- Tested how (Apple M1 Pro, macOS): `cargo test --locked -p hl2-debug --features bevy` (262
+  passed), the new tests of `hl2-bevy`, `python3 scripts/checks/test_hl2_reports.py` (5 passed),
+  full validation. Packaged muted background game at Station 02, 1920x1080: one report typed into the console with quotes and a semicolon
+  and one as an executed command, each with all its files, 29 NPCs and a picture without the console; the
+  `rcon_password` set before was in none of them. One with the main menu open has `ui.png`; one in the
+  frame of a `map` command was saved without `run-state.json`. `light.txt` equals what `debug_light` printed there. The skill's script listed and removed them.
+- Result: in the frame of a report the copy takes 0.9 to 1.4 ms and the state 7.1 ms, once; the
+  other frames' diagnostics stage stays at 0.003 ms on average (`--profile`).
+- Still broken or not tested: a report in the middle of a load; `simulation.map_extensions` in a packaged game (unit test
+  only); a physical key; Windows and Linux at run time, `build-bevy.ps1` included; the skill's steps on a real
+  report. The terminal log lacks what is printed past the log, such as a panic.
+
 ## 2027-01-01 - `say` and `prompt` are one command
 
 - Agent/model: Claude Code, `claude-opus-5-6`. No subagents.

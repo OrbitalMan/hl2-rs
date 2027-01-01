@@ -1,7 +1,7 @@
 //! The console's `say ` prefix.
 //! What follows it is sent as typed, before command tokenization, and stays out of the saved
 //! history; a line with the prefix erased is a command.
-use crate::{messages, prompt};
+use crate::{messages, prompt, report};
 use hl2_ui::console::Console;
 use hl2_ui::extensions::{Extensions, LocalSubmit};
 
@@ -35,6 +35,11 @@ pub(super) fn configure(console: &mut Console, mode: Option<usize>) -> Result<()
 }
 
 fn route(console: &mut Console, line: &str) -> bool {
+    // Without a text it is a command, which tells its usage.
+    if let Some(effect) = report::typed(line).and_then(report::effect) {
+        console.defer(effect);
+        return true;
+    }
     let Some(text) = messages::typed(line) else {
         return false;
     };

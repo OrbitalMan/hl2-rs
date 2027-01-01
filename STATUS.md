@@ -834,7 +834,8 @@ Starting the checker with `RUST_LOG=hl2_bevy::capture=info` resolved both views.
 
 Player chat with a snapshot (2027-01-01): `say` took over from `say_context`, which is gone;
 `prompt` is another name for `say`, which goes to the active session, else to the
-`prompt_agent`. `chat_mode` is 0 or 1 (`say `). See MODLOG.
+`prompt_agent`. `chat_mode` is 0 or 1 (`say `). `report <text>` saves the same and more in
+`reports/`; the `hl2-reports` skill makes backlog items of them. See MODLOG.
 
 Chat shortcuts (2026-12-20): The macOS release accepted `chat_mode 1` (plain)
 and the session greeting selected 2 (snapshot). Six chat tests cover the

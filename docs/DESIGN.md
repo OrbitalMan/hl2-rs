@@ -1120,6 +1120,12 @@ name for `say` the same day.
   that a message survives a restart of the game. Numbers go on from the highest folder there.
   Without that folder: `agent-messages/` beside the settings file. The newest 50 stay. Clean-up
   removes only numbered folders that hold the feature's marker file, and in them only its files.
+- **Report.** `report` is a message that goes to nobody: the same queue, frame and thread, with
+  more in the folder and a folder that stays. Core gained two things anybody can ask for: the
+  terminal's last lines (`terminal_log::TerminalLog`, a second formatting layer without colors)
+  and the state of `--report` while the game runs (`state_report::StateReports`). The state is
+  built at the end of the frame in which it is asked for, which costs milliseconds, so only a
+  report asks.
 - **Cost.** Without a message every system is skipped by a run condition.
 
 Validation: unit tests for parsing, numbering, the line, clean-up, the prefill and the watcher; a

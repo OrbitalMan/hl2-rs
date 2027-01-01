@@ -6,6 +6,8 @@ pub const DEFAULT_NPC_DUMP_RADIUS: f32 = 512.0;
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum NpcDumpQuery {
+    /// Every NPC, whatever its distance (`report`).
+    All,
     Nearby(f32),
     Entity(usize),
 }
@@ -25,6 +27,8 @@ pub enum Request {
     BackgroundBlurOpacity(u8),
     BackgroundMapFov(Option<f32>),
     UiDump,
+    /// `report` (`crate::report`): what the player reports, with a snapshot.
+    Report(String),
     /// The player's `say` to the agent whose session follows the game, with a snapshot
     /// (`crate::messages`).
     AgentMessage {

@@ -161,7 +161,7 @@ impl Geometry {
             pitch.cos() * yaw.sin(),
             pitch.sin(),
         );
-        match light::probe(&game.world, &game.scene.states, eye, forward) {
+        match light::probe(&game.world, &|id| alive(game, id), eye, forward) {
             Some(probe) => {
                 for line in &probe.lines {
                     ui.source.log(line.clone());
@@ -200,6 +200,12 @@ fn movers(game: &Gameplay, physics: &Physics, boxes: &[NpcBoxes]) -> Vec<Mover> 
         }
     };
     boxes.iter().map(mover).collect()
+}
+
+/// Where an entity is, for the light probe; `None` once it is gone.
+pub(super) fn alive(game: &Gameplay, id: usize) -> Option<glam::Vec3> {
+    let state = game.scene.states.get(id).filter(|s| !s.killed)?;
+    Some(state.origin)
 }
 
 /// Where an entity stands in the way, drawn or not.

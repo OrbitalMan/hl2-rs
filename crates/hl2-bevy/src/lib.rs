@@ -52,9 +52,11 @@ pub mod simulation;
 mod sky;
 mod startup;
 mod startup_cameras;
+pub mod state_report;
 #[cfg(feature = "trace")]
 mod state_trace;
 mod studio_decals;
+pub mod terminal_log;
 mod tick_blend;
 mod tonemap;
 pub mod ui_host;
@@ -270,7 +272,8 @@ fn preload_material_shaders(mut commands: Commands, asset_server: Res<AssetServe
 }
 
 fn add_runtime_plugins(app: &mut App) {
-    app.add_audio_source::<audio::mixer::MixerStream>()
+    app.init_resource::<state_report::StateReports>()
+        .add_audio_source::<audio::mixer::MixerStream>()
         .add_systems(
             Startup,
             (

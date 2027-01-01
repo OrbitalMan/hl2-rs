@@ -184,29 +184,40 @@ fn select_npcs(
             .get(id)
             .map(|state| vec![(id, state.origin.distance(eye))])
             .unwrap_or_default(),
+        NpcDumpQuery::All => npcs_within(game, eye, f32::INFINITY),
         NpcDumpQuery::Nearby(radius) => {
-            let mut found: Vec<(usize, f32)> = game
-                .world
-                .entities
-                .iter()
-                .enumerate()
-                .filter_map(|(id, entity)| {
-                    if !entity.class().starts_with("npc_") {
-                        return None;
-                    }
-                    let state = game.scene.states.get(id)?;
-                    if state.killed || !state.visible || state.corpse {
-                        return None;
-                    }
-                    let dist = state.origin.distance(eye);
-                    (dist <= radius).then_some((id, dist))
-                })
-                .collect();
-            found.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+            let mut found = npcs_within(game, eye, radius);
             found.truncate(MAX_NEARBY_NPCS);
             found
         }
     }
+}
+
+/// The NPCs that are seen and alive, nearest first.
+fn npcs_within(
+    game: &hl2_bevy::gameplay::Gameplay,
+    eye: glam::Vec3,
+    radius: f32,
+) -> Vec<(usize, f32)> {
+    let mut found: Vec<(usize, f32)> = game
+        .world
+        .entities
+        .iter()
+        .enumerate()
+        .filter_map(|(id, entity)| {
+            if !entity.class().starts_with("npc_") {
+                return None;
+            }
+            let state = game.scene.states.get(id)?;
+            if state.killed || !state.visible || state.corpse {
+                return None;
+            }
+            let dist = state.origin.distance(eye);
+            (dist <= radius).then_some((id, dist))
+        })
+        .collect();
+    found.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    found
 }
 
 fn npc_entry(

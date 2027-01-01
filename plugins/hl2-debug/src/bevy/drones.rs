@@ -351,7 +351,7 @@ impl State {
             Order::DebugLight => {
                 let Some(probe) = crate::geometry::light::probe(
                     &game.world,
-                    &game.scene.states,
+                    &|id| super::geometry::alive(game, id),
                     pose.origin,
                     pose.forward(),
                 ) else {

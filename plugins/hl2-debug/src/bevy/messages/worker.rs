@@ -1,27 +1,43 @@
 //! The thread that writes messages, one after the other so that their numbers keep their order.
 //! It starts with the first message and ends with the game.
+use super::Goal;
 use super::picture::Pictures;
 use crate::bevy::host::session;
-use crate::messages::snapshot::Snapshot;
+use crate::messages::logs;
+use crate::messages::snapshot::{Snapshot, Surveyed};
 use crate::messages::store::{self, Folder, ensure_private_directory};
+use crate::report;
+use hl2_bevy::terminal_log::TerminalLog;
+use serde_json::{Map, Value};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::time::Duration;
+
+/// How long a report waits for the state, which comes at the end of the frame.
+const PATIENCE: Duration = Duration::from_secs(2);
 
 pub(super) struct Job {
     pub snapshot: Snapshot,
-    pub pictures: Pictures,
-    /// The agent of the session it goes to.
-    pub to: String,
-    /// For the `prompt` of this number: the folder comes back instead of a console line.
-    pub prompt: Option<u64>,
+    pub pictures: Option<Pictures>,
+    pub terminal: Option<TerminalLog>,
+    /// For a report.
+    pub more: Option<More>,
+    pub goal: Goal,
+}
+
+/// What only a report has.
+pub(super) struct More {
+    pub cvars: Map<String, Value>,
+    pub state: Option<Receiver<Value>>,
 }
 
 pub(super) enum Finished {
     Line(String),
     /// The folder for the `prompt` of that number.
     Folder(u64, Result<PathBuf, String>),
+    Report(Result<PathBuf, String>),
 }
 
 #[derive(Default)]
@@ -98,64 +114,126 @@ fn root() -> io::Result<PathBuf> {
     Ok(own)
 }
 
-/// Writes a message and returns its line.
-fn save(
-    Job {
-        mut snapshot,
-        pictures,
-        to,
-        prompt,
-    }: Job,
-) -> Finished {
-    let found = snapshot.survey();
-    let label = found.aim.as_ref().map(|aim| aim.item.label());
-    let saved = root().and_then(|root| {
-        let folder = Folder::claim(&root)?;
-        let mut files = Vec::new();
-        let mut write = |name: &'static str, bytes: &[u8]| {
-            files.push(name);
-            folder.write(name, bytes)
-        };
-        for (name, value) in [(store::NPCS, &snapshot.npcs), (store::UI, &snapshot.ui)] {
-            if !value.is_null() {
-                write(name, &serde_json::to_vec_pretty(value)?)?;
-            }
-        }
-        for (name, text) in [
-            (store::GEOMETRY, &found.geometry),
-            (store::ENTITIES, &found.entities),
-        ] {
-            if let Some(text) = text {
-                write(name, text.as_bytes())?;
-            }
-        }
-        for (name, png) in pictures.receive() {
-            write(name, &png)?;
-        }
-        // Last: it says that the others are there.
-        let summary = snapshot.summary(folder.number, found.aim.as_ref(), &files);
-        folder.write(store::SUMMARY, summary.as_bytes())?;
-        if let Err(error) = store::clean_up(&root) {
-            bevy::log::warn!("agent message: old messages were not removed: {error}");
-        }
-        Ok(folder)
-    });
-    let error = saved.as_ref().err().map(io::Error::to_string);
-    if let Some(number) = prompt {
-        let folder = match saved {
-            Ok(folder) => Ok(folder.path),
-            Err(_) => Err(error.unwrap_or_default()),
-        };
-        return Finished::Folder(number, folder);
+/// Makes the folder of a snapshot.
+fn claim(goal: &Goal, snapshot: &Snapshot) -> io::Result<Folder> {
+    if !matches!(goal, Goal::Report) {
+        return Folder::claim(&root()?);
     }
-    Finished::Line(crate::messages::line(
-        &to,
-        &snapshot.text,
-        snapshot.map_name(),
-        label.as_deref(),
-        match &saved {
-            Ok(folder) => Ok((folder.number, &folder.path)),
-            Err(_) => Err(error.as_deref().unwrap_or_default()),
-        },
-    ))
+    let executable = std::env::current_exe().ok();
+    let started_in = std::env::current_dir().ok();
+    let settings = hl2_ui::config::Config::config_path();
+    let root = report::root(executable.as_deref(), started_in.as_deref(), &settings);
+    std::fs::create_dir_all(&root)?;
+    let root = root.canonicalize()?;
+    let time = snapshot.local_time();
+    // Without a clock on the wall, the seconds since 1970 tell reports apart as well.
+    let name = time.map_or_else(|| format!("{:.3}", snapshot.unix), |time| time.name());
+    Folder::report(&root, &name)
+}
+
+/// The files of a folder that is being written.
+struct Files<'a> {
+    folder: &'a Folder,
+    names: Vec<&'static str>,
+}
+
+impl Files<'_> {
+    fn write(&mut self, name: &'static str, bytes: &[u8]) -> io::Result<()> {
+        self.names.push(name);
+        self.folder.write(name, bytes)
+    }
+
+    fn json(&mut self, name: &'static str, value: &Value) -> io::Result<()> {
+        match value {
+            Value::Null => Ok(()),
+            value => self.write(name, &serde_json::to_vec_pretty(value)?),
+        }
+    }
+}
+
+/// Writes a snapshot and says what there is to say of it.
+fn save(mut job: Job) -> Finished {
+    let found = job.snapshot.survey();
+    let saved = write(&mut job, &found);
+    let error = saved.as_ref().err().map(io::Error::to_string);
+    let path = |saved: io::Result<Folder>| saved.map(|f| f.path).map_err(|e| e.to_string());
+    match job.goal {
+        Goal::Prompt(number) => Finished::Folder(number, path(saved)),
+        Goal::Report => Finished::Report(path(saved)),
+        Goal::Session(to) => Finished::Line(crate::messages::line(
+            &to,
+            &job.snapshot.text,
+            job.snapshot.map_name(),
+            found.aim.as_ref().map(|aim| aim.item.label()).as_deref(),
+            match &saved {
+                Ok(folder) => Ok((folder.number, &folder.path)),
+                Err(_) => Err(error.as_deref().unwrap_or_default()),
+            },
+        )),
+    }
+}
+
+fn write(job: &mut Job, found: &Surveyed) -> io::Result<Folder> {
+    let snapshot = &job.snapshot;
+    let folder = claim(&job.goal, snapshot)?;
+    let mut files = Files {
+        folder: &folder,
+        names: Vec::new(),
+    };
+    for (name, png) in job.pictures.take().into_iter().flat_map(Pictures::receive) {
+        files.write(name, &png)?;
+    }
+    for (name, text) in [
+        (store::GEOMETRY, &found.geometry),
+        (store::ENTITIES, &found.entities),
+        (store::LIGHT, &found.light),
+    ] {
+        if let Some(text) = text {
+            files.write(name, text.as_bytes())?;
+        }
+    }
+    files.json(store::NPCS, &snapshot.npcs)?;
+    files.json(store::UI, &snapshot.ui)?;
+    let terminal = job.terminal.as_ref().map(TerminalLog::text);
+    let size = match job.more {
+        Some(_) => logs::ALL,
+        None => logs::MESSAGE,
+    };
+    let printed = snapshot.logs(&terminal.unwrap_or_default(), size);
+    for (name, text) in &printed {
+        files.write(name, text.as_bytes())?;
+    }
+    if let Some(more) = job.more.take() {
+        files.json(store::CVARS, &Value::Object(more.cvars))?;
+        let state = more
+            .state
+            .and_then(|state| state.recv_timeout(PATIENCE).ok());
+        let mut state = state.unwrap_or_default();
+        // The console's whole output again, which `console.log` has without its secrets.
+        let parts = state.get_mut("presentation");
+        if let Some(parts) = parts.and_then(Value::as_object_mut) {
+            parts.remove("console");
+        }
+        files.json(store::STATE, &state)?;
+        let page = report::Page {
+            snapshot,
+            found,
+            card: state["adapter"].as_str(),
+            terminal: &printed[1].1,
+            files: &files.names,
+        };
+        let page = page.text();
+        files.write(store::REPORT, page.as_bytes())?;
+    }
+    // Last: it says that the others are there.
+    let number = Some(folder.number).filter(|&number| number > 0);
+    let summary = snapshot.summary(number, found.aim.as_ref(), &files.names);
+    folder.write(store::SUMMARY, summary.as_bytes())?;
+    if number.is_some()
+        && let Some(root) = folder.path.parent()
+        && let Err(error) = store::clean_up(root)
+    {
+        bevy::log::warn!("agent message: old messages were not removed: {error}");
+    }
+    Ok(folder)
 }

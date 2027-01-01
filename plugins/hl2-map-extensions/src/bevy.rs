@@ -83,6 +83,11 @@ impl RuntimeExtension for Live {
         }
     }
 
+    /// Which files and style shape the map, as `map_ext status` tells it.
+    fn report(&self) -> Option<serde_json::Value> {
+        Some(serde_json::json!({"map_extensions": self.extensions.status()}))
+    }
+
     fn effect(&mut self, context: &mut Context<'_>, event: &serde_json::Value) -> bool {
         let Ok(request) = serde_json::from_value::<Request>(event.clone()) else {
             return false;
@@ -377,7 +382,11 @@ mod tests {
         assert!(auto_load(&loaded));
 
         let on = Arc::new(MapExtensions::unloaded().unwrap());
-        runtime(on.clone()).startup(&loaded);
+        let mut live = runtime(on.clone());
+        live.startup(&loaded);
         assert!(!on.status().contains("no map files"));
+        // The state of a run tells the files in use.
+        let report = live.report().unwrap();
+        assert_eq!(report["map_extensions"], on.status());
     }
 }

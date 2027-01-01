@@ -176,7 +176,7 @@ fn result(message: &Value, tools: &dyn Tools) -> Option<Value> {
             },
             {
                 "name": "files",
-                "description": "The names of the files you may read: this request's snapshot (summary.json, geometry.json, entities.json, npcs.json), console.log and commands.md, the map's extension files, the shared catalogs (entities/...) and the backlog. The snapshot, console.log and commands.md may not be edited; the rest may.",
+                "description": "The names of the files you may read: this request's snapshot (summary.json, geometry.json, entities.json, npcs.json, light.txt), console.log, terminal.log and commands.md, the map's extension files, the shared catalogs (entities/...) and the backlog. The snapshot, the logs and commands.md may not be edited; the rest may.",
                 "inputSchema": {"type": "object", "properties": {}}
             },
             {

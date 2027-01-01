@@ -64,11 +64,18 @@ try {
             sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
         }
     })
+    # Which source the build holds, as far as git can tell.
+    $gitOutput = {
+        try { (& git @args 2>$null | Out-String).Trim() } catch { '' }
+    }
     $packageMetadata = [ordered]@{
         built_utc = [DateTime]::UtcNow.ToString('o')
         profile = $profileName
         executable = 'bin/hl2-bevy.exe'
         sha256 = (Get-FileHash -LiteralPath $packageExecutable -Algorithm SHA256).Hash
+        git_branch = & $gitOutput rev-parse --abbrev-ref HEAD
+        git_commit = & $gitOutput rev-parse HEAD
+        git_dirty = [bool](& $gitOutput status --porcelain -- crates plugins apps Cargo.toml Cargo.lock)
         plugins = $Plugins
         assets = $shaderHashes
     } | ConvertTo-Json -Depth 4

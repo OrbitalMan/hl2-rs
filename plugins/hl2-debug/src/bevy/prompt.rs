@@ -150,7 +150,6 @@ struct Job {
     agent: Agent,
     limits: Limits,
     message: String,
-    console_log: String,
     cheats: bool,
     sent: Instant,
     /// Whether another request ran before it, after it was sent.
@@ -191,7 +190,6 @@ impl Control {
             agent: prompt::agent(&ui.source),
             limits: prompt::limits(&ui.source),
             message: text.to_owned(),
-            console_log: files::console_log(ui),
             cheats: ui.source.cheats,
             sent: now,
             waited: state.line.busy(),
@@ -405,8 +403,6 @@ impl Job {
         };
         let server =
             mcp::Server::start(token.clone(), Arc::new(bridge)).map_err(|e| e.to_string())?;
-        std::fs::write(folder.join(files::CONSOLE_LOG), &self.console_log)
-            .map_err(|e| e.to_string())?;
         std::fs::write(
             folder.join(files::COMMANDS_FILE),
             files::commands(&ui.source),

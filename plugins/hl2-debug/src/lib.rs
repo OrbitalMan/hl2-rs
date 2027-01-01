@@ -2,17 +2,20 @@
 pub mod agent;
 #[cfg(feature = "bevy")]
 pub mod bevy;
+mod build_info;
 mod chat_mode;
 pub mod commands;
 pub mod console_editing;
 pub mod drone;
 mod gameplay_console;
 pub mod geometry;
+mod local_time;
 pub mod messages;
 pub mod objectives;
 pub mod overlay;
 pub mod perf_record;
 pub mod prompt;
+pub mod report;
 mod session;
 pub mod shortcuts;
 pub mod spawn;
@@ -44,6 +47,8 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         ),
         ("HL2RS_AgentRconReady", "Agent session ready on"),
         ("HL2RS_AgentRconFailed", "Could not enable agent session"),
+        ("HL2RS_Report_Saved", "Report saved:"),
+        ("HL2RS_Report_Failed", "The report could not be saved:"),
         ("HL2RS_Console_ReverseSearch", "reverse-i-search"),
         (
             "HL2RS_Prompt_Setup",
@@ -64,7 +69,7 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         ("HL2RS_Prompt_Next", "Next prompt"),
         (
             "HL2RS_AgentUpload",
-            "Your words go to the agent's provider; a picture and the state of this view go only if the agent needs them.",
+            "Your words go to the agent's provider; a picture, the state of this view and recent logs go only if the agent needs them.",
         ),
         ("HL2RS_Prompt_Cancelled", "Prompt cancelled."),
         ("HL2RS_Prompt_TimedOut", "Prompt stopped: it took too long."),
@@ -82,6 +87,7 @@ pub fn register(extensions: &mut hl2_ui::extensions::Extensions) -> Result<(), S
         drone::spec::<hl2_ui::console::Console>(),
         gameplay_console::SPEC,
         session::SPEC,
+        report::SPEC,
         gameplay_console::SHOW,
     ])?;
     extensions.commands(&prompt::SPECS)?;

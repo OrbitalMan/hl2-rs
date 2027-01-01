@@ -17,19 +17,50 @@ pub const GEOMETRY: &str = "geometry.json";
 pub const NPCS: &str = "npcs.json";
 pub const UI: &str = "ui.json";
 pub const ENTITIES: &str = "entities.json";
-const FILES: [&str; 7] = [SUMMARY, VIEW, UI_VIEW, GEOMETRY, NPCS, UI, ENTITIES];
-/// The console as it was when a prompt request was sent, in the snapshot's folder. Named
-/// here, with `COMMANDS_FILE`, so pruning below and the prompt's own list cannot drift apart.
+/// The console and the terminal up to that moment.
 pub const CONSOLE_LOG: &str = "console.log";
-/// Every command's help, generated per prompt request into the snapshot's folder.
+pub const TERMINAL_LOG: &str = "terminal.log";
+/// What `debug_light` prints.
+pub const LIGHT: &str = "light.txt";
+/// Only in a report: itself, the state a run's `--report` writes, and every cvar.
+pub const REPORT: &str = "report.md";
+pub const STATE: &str = "run-state.json";
+pub const CVARS: &str = "cvars.json";
+/// What a report holds besides itself and its summary.
+#[cfg(test)]
+pub(crate) const REPORT_FILES: [&str; 11] = [
+    VIEW,
+    UI_VIEW,
+    GEOMETRY,
+    NPCS,
+    UI,
+    ENTITIES,
+    CONSOLE_LOG,
+    TERMINAL_LOG,
+    LIGHT,
+    STATE,
+    CVARS,
+];
+const FILES: [&str; 10] = [
+    SUMMARY,
+    VIEW,
+    UI_VIEW,
+    GEOMETRY,
+    NPCS,
+    UI,
+    ENTITIES,
+    CONSOLE_LOG,
+    TERMINAL_LOG,
+    LIGHT,
+];
+/// Every command's help, generated per prompt request into the snapshot's folder; removed with it
+/// when pruned.
 pub const COMMANDS_FILE: &str = "commands.md";
-/// Files a prompt request adds to a message folder; removed with it when pruned, so they
-/// stay for inspection until the message ages out (usually in a later session).
-const PROMPT_FILES: [&str; 2] = [CONSOLE_LOG, COMMANDS_FILE];
 
 /// The folder of one message.
 #[derive(Debug)]
 pub struct Folder {
+    /// 0 for a report.
     pub number: u32,
     pub path: PathBuf,
 }
@@ -56,7 +87,16 @@ impl Folder {
         }
     }
 
-    /// Writes one of [`FILES`]; it is whole as soon as it has its name.
+    /// Makes the folder `name` in `root`, for a report. Nothing here removes one.
+    pub fn report(root: &Path, name: &str) -> io::Result<Self> {
+        let path = root.join(name);
+        private_directory(&path)?;
+        let folder = Self { number: 0, path };
+        folder.write(MARKER, b"")?;
+        Ok(folder)
+    }
+
+    /// Writes one of the files above; it is whole as soon as it has its name.
     pub fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         let part = self.path.join(format!("{name}{PART}"));
         let mut options = OpenOptions::new();
@@ -88,7 +128,7 @@ pub fn clean_up(root: &Path) -> io::Result<()> {
 /// Removes a message's files (and a prompt's, if it used this folder), and its folder
 /// unless something else is in it.
 fn remove(path: &Path) -> io::Result<()> {
-    for name in FILES.iter().chain(PROMPT_FILES.iter()) {
+    for name in FILES.iter().chain(&[COMMANDS_FILE]) {
         for name in [(*name).to_owned(), format!("{name}{PART}")] {
             match fs::remove_file(path.join(name)) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),

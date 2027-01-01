@@ -168,6 +168,11 @@ EXE_SHA256=$(compute_sha256 "$PACKAGE_EXECUTABLE")
 BUILT_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 GIT_BRANCH="$(git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo "unknown")"
 GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo "unknown")"
+# Whether the build holds changes that are in no commit.
+GIT_DIRTY=false
+if [[ -n "$(git status --porcelain -- crates plugins apps Cargo.toml Cargo.lock 2>/dev/null)" ]]; then
+    GIT_DIRTY=true
+fi
 
 # Build shader asset array in JSON
 ASSETS_JSON="["
@@ -203,6 +208,7 @@ cat <<EOF > "$TMP_METADATA"
   "sha256": "$EXE_SHA256",
   "git_branch": "$GIT_BRANCH",
   "git_commit": "$GIT_COMMIT",
+  "git_dirty": $GIT_DIRTY,
   "plugins": "$PLUGINS",
   "assets": $ASSETS_JSON
 }

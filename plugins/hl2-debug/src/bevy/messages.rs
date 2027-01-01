@@ -1,7 +1,9 @@
-//! The player's `say` in the game (`crate::messages`). The command only queues the text. A system late
-//! in the same frame, when the camera that will draw it stands where it will, copies the state
-//! and asks for the picture; a thread writes the files, and then the console prints the line.
+//! The player's `say` and `report` in the game (`crate::messages`, `crate::report`). The command
+//! only queues the text. A system late in the same frame, when the camera that will draw it
+//! stands where it will, copies the state and asks for the picture; a thread writes the files,
+//! and then the console prints the line.
 use super::{agent, geometry, map_dump, prompt};
+use crate::build_info::Build;
 use crate::commands::{NpcDumpQuery, Request};
 use crate::messages::snapshot::{Player, Seen, Snapshot};
 use bevy::ecs::system::SystemParam;
@@ -10,6 +12,8 @@ use bevy::prelude::{
     Resource, TransformSystems, With,
 };
 use hl2_bevy::extensions::{Context, RuntimeExtension, WorldView};
+use hl2_bevy::state_report::StateReports;
+use hl2_bevy::terminal_log::TerminalLog;
 use hl2_bevy::{gameplay::Gameplay, simulation::Simulation, ui_host::Console};
 use hl2_ui::console::{Mode, Window};
 use source_ui::console::panel::Level;
@@ -27,12 +31,20 @@ const AIM_RANGE: f32 = 8192.;
 /// A text, with where the player was when it was sent: a later command of the same frame can
 /// move them, while the camera follows on the next one.
 struct Sent {
-    /// The agent of the session.
-    to: String,
+    goal: Goal,
     text: String,
     player: Player,
-    /// Taken for the `prompt` of this number: its folder goes to the agent and no line is printed.
-    prompt: Option<u64>,
+}
+
+/// What a snapshot is for.
+#[derive(Clone, Debug)]
+enum Goal {
+    /// The agent of the session: a line names the folder.
+    Session(String),
+    /// The `prompt` of this number: its folder goes to the agent and no line is printed.
+    Prompt(u64),
+    /// Kept for later, with more in it.
+    Report,
 }
 
 /// Messages sent and not yet looked at, oldest first.
@@ -46,8 +58,9 @@ struct Inbox {
 
 impl RuntimeExtension for Inbox {
     fn effect(&mut self, context: &mut Context<'_>, event: &serde_json::Value) -> bool {
-        let (to, text, prompt) = match serde_json::from_value(event.clone()) {
-            Ok(Request::AgentMessage { to, text }) => (to, text, None),
+        let (goal, text) = match serde_json::from_value(event.clone()) {
+            Ok(Request::AgentMessage { to, text }) => (Goal::Session(to), text),
+            Ok(Request::Report(text)) => (Goal::Report, text),
             Ok(Request::Prompt(text)) => {
                 let Some(ui) = context.console.as_deref_mut() else {
                     return false;
@@ -55,7 +68,7 @@ impl RuntimeExtension for Inbox {
                 let Some(number) = self.prompt.send(ui, &text) else {
                     return true;
                 };
-                (String::new(), text, Some(number))
+                (Goal::Prompt(number), text)
             }
             Ok(Request::PromptCancel { all }) => {
                 if let Some(ui) = context.console.as_deref_mut() {
@@ -67,12 +80,7 @@ impl RuntimeExtension for Inbox {
         };
         let player = player(context.simulation);
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
-        queue.push_back(Sent {
-            to,
-            text,
-            player,
-            prompt,
-        });
+        queue.push_back(Sent { goal, text, player });
         true
     }
 
@@ -84,6 +92,7 @@ impl RuntimeExtension for Inbox {
 #[derive(Resource)]
 pub(super) struct Messages {
     queue: Queue,
+    build: Option<Arc<Build>>,
     worker: worker::Worker,
 }
 
@@ -99,10 +108,9 @@ impl Messages {
     pub(super) fn picture_for_prompt(&self, sim: &Simulation, number: u64) {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         queue.push_back(Sent {
-            to: String::new(),
+            goal: Goal::Prompt(number),
             text: String::new(),
             player: player(sim),
-            prompt: Some(number),
         });
     }
 }
@@ -119,8 +127,11 @@ pub(super) fn install(app: &mut App) {
     }));
     super::drones::install(app, control.clone());
     prompt::install(app, control);
+    let executable = std::env::current_exe().ok();
+    let build = executable.and_then(|path| Build::beside(&path));
     app.insert_resource(Messages {
         queue,
+        build: build.map(Arc::new),
         worker: worker::Worker::default(),
     });
     picture::install(app);
@@ -158,6 +169,8 @@ struct Scene<'w, 's> {
     simulation: Res<'w, Simulation>,
     gameplay: Option<Res<'w, Gameplay>>,
     console: ResMut<'w, Console>,
+    terminal: Option<Res<'w, TerminalLog>>,
+    state: Option<ResMut<'w, StateReports>>,
     camera:
         Query<'w, 's, (&'static GlobalTransform, &'static Projection), With<hl2_bevy::FlyCamera>>,
 }
@@ -171,12 +184,12 @@ fn take_message(mut messages: ResMut<Messages>, mut scene: Scene, mut camera: pi
             .unwrap_or_else(PoisonError::into_inner);
         queue.pop_front()
     };
-    let Some(mut sent) = sent else {
+    let Some(sent) = sent else {
         return;
     };
     let start = std::time::Instant::now();
-    let prompt = sent.prompt;
-    let to = std::mem::take(&mut sent.to);
+    let goal = sent.goal.clone();
+    let report = matches!(goal, Goal::Report);
     let view = (scene.camera.single().ok())
         .and_then(|(at, projection)| WorldView::of(at, projection))
         .filter(|_| scene.gameplay.is_some());
@@ -191,18 +204,18 @@ fn take_message(mut messages: ResMut<Messages>, mut scene: Scene, mut camera: pi
     let size = size.unwrap_or([1280, 720]);
     let snapshot = Snapshot {
         camera: view.map(|view| geometry::camera(view, size)),
+        build: messages.build.clone(),
         ..scene.snapshot(sent, view)
     };
-    let (text, map) = (snapshot.text.clone(), snapshot.map_name().to_owned());
     let job = worker::Job {
         snapshot,
-        pictures,
-        to: to.clone(),
-        prompt,
+        pictures: Some(pictures),
+        terminal: scene.terminal.as_deref().cloned(),
+        more: report.then(|| scene.more()),
+        goal,
     };
     if let Err(error) = messages.worker.send(job) {
-        let line = crate::messages::line(&to, &text, &map, None, Err(&error.to_string()));
-        scene.console.source.print(Level::ChatLocal, line);
+        bevy::log::error!("agent message: {error}");
     }
     bevy::log::debug!("agent message: copied the frame in {:?}", start.elapsed());
 }
@@ -215,7 +228,27 @@ fn menu_open(console: &hl2_ui::console::Console) -> bool {
 }
 
 impl Scene<'_, '_> {
-    fn snapshot(&mut self, Sent { text, player, .. }: Sent, view: Option<WorldView>) -> Snapshot {
+    /// What only a report has.
+    fn more(&mut self) -> worker::More {
+        let console = &self.console.source;
+        let settings = console.commands().iter().filter_map(|spec| {
+            // The password is a secret, and a report may be passed on.
+            let value = spec.value.filter(|_| !spec.name.contains("password"))?;
+            Some((spec.name.to_owned(), value(console)?.into()))
+        });
+        worker::More {
+            cvars: settings.collect(),
+            state: self.state.as_mut().map(|state| state.ask()),
+        }
+    }
+
+    fn snapshot(&mut self, sent: Sent, view: Option<WorldView>) -> Snapshot {
+        let Sent { goal, text, player } = sent;
+        let report = matches!(goal, Goal::Report);
+        let npcs = match report {
+            true => NpcDumpQuery::All,
+            false => NpcDumpQuery::Nearby(NPC_RANGE),
+        };
         let sim = &*self.simulation;
         let game = self.gameplay.as_deref();
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -236,12 +269,20 @@ impl Scene<'_, '_> {
             world: game.map(|g| g.world.clone()),
             entities: game.map_or_else(Vec::new, |g| seen(sim, g)),
             npc: (game.zip(view)).and_then(|(g, view)| npc_aimed_at(sim, g, view)),
-            npcs: game.map_or(serde_json::Value::Null, |g| {
-                agent::npc_value(sim, g, NpcDumpQuery::Nearby(NPC_RANGE))
-            }),
+            npcs: game.map_or(serde_json::Value::Null, |g| agent::npc_value(sim, g, npcs)),
             ui,
+            console: console_lines(&self.console.source, report),
+            password: self.console.source.remote.rcon_password.clone(),
+            build: None,
         }
     }
+}
+
+/// What the console printed. The agents' chat is only in a report: an agent knows what it said.
+fn console_lines(console: &hl2_ui::console::Console, chat: bool) -> Vec<String> {
+    let output = console.shell.panel.output.iter();
+    let lines = output.filter(|line| chat || line.level != Level::ChatRemote);
+    lines.map(|line| line.text.clone()).collect()
 }
 
 fn seen(sim: &Simulation, game: &Gameplay) -> Vec<Seen> {
@@ -283,6 +324,14 @@ fn print_finished(
         match finished {
             worker::Finished::Line(line) => console.source.print(Level::ChatLocal, line),
             worker::Finished::Folder(number, folder) => prompt.folder(number, folder),
+            worker::Finished::Report(saved) => {
+                let (token, rest) = match &saved {
+                    Ok(folder) => ("#HL2RS_Report_Saved", folder.display().to_string()),
+                    Err(error) => ("#HL2RS_Report_Failed", error.clone()),
+                };
+                let said = console.source.resources().localization.text(token);
+                console.source.log(format!("{said} {rest}"));
+            }
         }
     }
 }
