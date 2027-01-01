@@ -36,11 +36,11 @@ use crew::in_parallel;
 use doors::{Open, Solved};
 use glam::{Vec2, Vec3};
 pub(crate) use keep::Cache;
-use layers::{Circuit, Parts};
+use layers::{Circuit, Parts, Sides};
 use lights::Light;
 use looks::{KeptLooks, Looked};
 use modkit_core::lighting::CUBE_AXES;
-use modkit_core::world_extension::{ModelAmbient, ModelShapes, VerticalLight};
+use modkit_core::world_extension::{ModelAmbient, ModelShapes, VerticalLight, levelled};
 use modkit_core::{Surface, World};
 use page::{Normals, Sheet, Slot, Texel};
 use props::Props;
@@ -184,18 +184,24 @@ impl<'a> Gather<'a> {
     }
 }
 
+/// The layers of a model's light: of one place, or of twelve from its foot up.
+enum ByHeight {
+    One(Sides),
+    Tall(Box<[Sides; 12]>),
+}
+
 impl Gather<'_> {
     #[cfg(test)]
     fn count_anew(&self, of: usize, more: usize) {
         self.anew[of].fetch_add(more, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// The light of a model, and its layers by the sides of the cube.
+    /// The light of a model, and its layers.
     fn model(
         &self,
         e: &modkit_core::Entity,
         from: (&[Vec3], &Solved, &[Circuit]),
-    ) -> Option<(ModelAmbient, [Parts; 6])> {
+    ) -> Option<(ModelAmbient, ByHeight)> {
         if e.class() == crate::format::MODEL_DOOR {
             // The hinge can be inside the jamb. Each direction of the ambient
             // cube samples the side facing it, just clear of the panel.
@@ -211,7 +217,7 @@ impl Gather<'_> {
                 cube,
                 ..Default::default()
             };
-            return Some((light, layers));
+            return Some((light, ByHeight::One(layers)));
         }
         let number = |key| {
             e.get(key)
@@ -227,7 +233,7 @@ impl Gather<'_> {
             .to_radians();
         let offset = glam::Quat::from_rotation_z(yaw) * Vec3::X * number("_lightingforward");
         let start = e.origin() + offset + Vec3::Z * number("_lightingheight");
-        let (cube, mut layers) = self.ambient(start, from)?;
+        let (cube, layers) = self.ambient(start, from)?;
         let mut light = ModelAmbient {
             cube,
             suppress_self_illum: e.get("_noselfillum") == Some("1"),
@@ -235,32 +241,24 @@ impl Gather<'_> {
         };
         let span = number("_lightingspan");
         if span > 0. {
-            let step = span / 11.;
-            let mut peak = 0.;
-            let mut levels = [0.; 12];
-            for (i, level) in levels.iter_mut().enumerate() {
-                let there = if i == 0 {
-                    Some((light.cube, layers.clone()))
-                } else {
-                    self.ambient(start + Vec3::Z * (i as f32 * step), from)
-                };
-                if let Some((cube, own)) = there {
-                    *level = cube.iter().sum::<Vec3>().element_sum();
-                    if *level > peak {
-                        peak = *level;
-                        (light.cube, layers) = (cube, own);
-                    }
-                }
+            let (base, step) = (start.z, span / 11.);
+            let mut cubes = [cube; 12];
+            let mut heights = Box::new([(); 12].map(|()| Sides::default()));
+            heights[0] = layers;
+            for i in 1..12 {
+                let there = self.ambient(start + Vec3::Z * (i as f32 * step), from);
+                (cubes[i], heights[i]) = there.unwrap_or_default();
             }
-            if peak > 0. {
-                light.profile = Some(VerticalLight {
-                    base: start.z,
-                    step,
-                    levels: levels.map(|l| l / peak),
-                });
+            let mut levels;
+            (light.cube, levels) = levelled(&cubes);
+            if !layers::shows(&light.cube) {
+                // Noise. A style's lamps may come onto it, at every height.
+                levels = [1.; 12];
             }
+            light.profile = Some(VerticalLight { base, step, levels });
+            return Some((light, ByHeight::Tall(heights)));
         }
-        Some((light, layers))
+        Some((light, ByHeight::One(layers)))
     }
 
     /// Runs `work` with the lamps that a style added as the only light; not for other files.

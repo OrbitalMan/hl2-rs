@@ -24,6 +24,12 @@ use std::{
 /// A leaf and a cell together identify a shared sample. Windows and doors often split a cell.
 type LightCell = ([i32; 3], Option<usize>);
 
+/// The light baked for a model with the lamps as they are now: its cube, and how it goes by height.
+type Baked = (
+    [glam::Vec3; 6],
+    Option<modkit_core::world_extension::VerticalLight>,
+);
+
 /// A model lit by its own light state.
 #[derive(Component)]
 pub struct ModelLit {
@@ -40,7 +46,7 @@ pub struct ModelLit {
     /// Entity lights (muzzle elights) lit this draw last time: relight once they end.
     dynamic: bool,
     /// The baked light it had last, whose light styles may change.
-    baked: Option<[glam::Vec3; 6]>,
+    baked: Option<Baked>,
     /// The lamps whose light styles its light depends on.
     lamps: StyleMark,
     /// The cubemap sample it reflects, for a material that reflects one; usize::MAX before any.
@@ -428,7 +434,7 @@ fn present_draw_lighting(
     };
     let room = room_ambient(ctx.game, lit, origin);
     let ambient = own_ambient(ctx.game, lit).or(room.as_ref());
-    let baked = ambient.map(|bake| bake.shown(|s| ctx.game.scene.lightstyles.value(s)));
+    let baked = ambient.map(|bake| bake.lit(|s| ctx.game.scene.lightstyles.value(s)));
     let same_baked = std::mem::replace(&mut lit.baked, baked) == baked;
     let lights = ambient.map_or(ctx.elights, |_| &ctx.elights[..ctx.unbaked]);
     let lit_dynamic = lights
@@ -608,7 +614,7 @@ fn compute_draw_uniform(
         let mut elights = ctx.elights;
         if let Some(bake) = ambient {
             cache.scratch = LightState {
-                ambient: lit.baked.unwrap_or(bake.cube),
+                ambient: lit.baked.map_or(bake.cube, |(cube, _)| cube),
                 ..Default::default()
             };
             elights = &ctx.elights[..ctx.unbaked];
@@ -632,7 +638,7 @@ fn compute_draw_uniform(
     }
     let mut uniform = ModelLighting::from_state(&state, lit.half_lambert);
     if let Some(bake) = ambient {
-        uniform.apply_bake(bake);
+        uniform.apply_bake(bake, lit.baked.and_then(|(_, profile)| profile));
     }
     uniform.basis = lit.lighting_basis(ctx.game).unwrap_or(uniform.basis);
     if lit.entity.is_none() {

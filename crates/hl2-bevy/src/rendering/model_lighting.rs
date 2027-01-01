@@ -4,6 +4,7 @@ use bevy::{
     math::{Mat4, Vec3, Vec4},
     render::render_resource::ShaderType,
 };
+use modkit_core::world_extension::{ModelAmbient, VerticalLight};
 
 /// Source model lighting for one entity: ambient cube plus up to four local
 /// lights, positions/directions in Bevy space and colors linear.
@@ -29,14 +30,15 @@ pub struct ModelLighting {
 }
 impl ModelLighting {
     /// Ambient w lanes hold the base height, inverse step, then four
-    /// triples of normalized bytes. Each 24-bit integer is exact in f32.
-    pub(super) fn apply_bake(&mut self, bake: &modkit_core::world_extension::ModelAmbient) {
+    /// triples of normalized bytes. Each 24-bit integer is exact in f32. `profile` is the light by
+    /// height with the lamps as they are now.
+    pub(super) fn apply_bake(&mut self, bake: &ModelAmbient, profile: Option<VerticalLight>) {
         // The shader reads this as "reflections fade with this light".
         self.color[0].w = 1.;
         if bake.suppress_self_illum {
             self.params.x = 2.;
         }
-        if let Some(profile) = bake.profile.filter(|p| p.step > 0.) {
+        if let Some(profile) = profile.filter(|p| p.step > 0.) {
             self.ambient[0].w = profile.base;
             self.ambient[1].w = profile.step.recip();
             for (lane, triple) in self.ambient[2..]
@@ -98,27 +100,23 @@ impl ModelLighting {
 
 #[cfg(test)]
 mod tests {
-    use super::ModelLighting;
-    use modkit_core::world_extension::{ModelAmbient, VerticalLight};
+    use super::*;
 
     #[test]
     fn vertical_profile_preserves_cube_rgb_and_survives_float_storage() {
         let mut lighting = ModelLighting::fallback(false);
         let original = lighting;
-        lighting.apply_bake(&ModelAmbient::default());
+        lighting.apply_bake(&ModelAmbient::default(), None);
         let mut faded = original;
         faded.color[0].w = 1.;
         assert_eq!(lighting, faded);
         let levels = std::array::from_fn(|i| i as f32 / 11.);
-        lighting.apply_bake(&ModelAmbient {
+        let bake = ModelAmbient {
             suppress_self_illum: true,
-            profile: Some(VerticalLight {
-                base: 196.,
-                step: 11.,
-                levels,
-            }),
             ..Default::default()
-        });
+        };
+        let (base, step) = (196., 11.);
+        lighting.apply_bake(&bake, Some(VerticalLight { base, step, levels }));
         assert_eq!(lighting.params.x, 2.);
         assert_eq!(lighting.ambient[0].w, 196.);
         assert_eq!(lighting.ambient[1].w, 1. / 11.);

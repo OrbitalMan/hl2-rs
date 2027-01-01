@@ -7,6 +7,7 @@ use super::page::{Normals, Texel};
 use super::{Gather, Lit, add, level, shine, uncover};
 use crate::circuits::FIRST_STYLE;
 use glam::Vec3;
+use modkit_core::world_extension::{ModelAmbient, levelled};
 use modkit_core::{StyleSamples, StyledLightmap};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -291,19 +292,41 @@ pub(super) fn alike(a: &[&Layer], b: &[&Layer]) -> bool {
             .all(|(a, b)| a.style == b.style && a.light.iter().zip(&b.light).all(close))
 }
 
+/// What the sides of a cube have of each layer.
+pub(super) type Sides = [Parts; 6];
+
+/// The cube of one layer.
+fn cube_of(sides: &Sides, key: Key) -> [Vec3; 6] {
+    sides.each_ref().map(|parts| {
+        let own = parts.iter().find(|(k, _)| *k == key);
+        own.map_or(Vec3::ZERO, |(_, light)| light[0])
+    })
+}
+
+/// Whether the light of a cube can be seen.
+pub(super) fn shows(cube: &[Vec3; 6]) -> bool {
+    cube.iter().any(|light| light.abs().max_element() > SHOWS)
+}
+
 /// The layers of a cube of light by style, from those of its sides; what shows on none is left
 /// out.
-pub(super) fn of_cube(sides: &[Parts; 6], numbers: &mut Numbers) -> Vec<(u16, [Vec3; 6])> {
+pub(super) fn of_cube(sides: &Sides, numbers: &mut Numbers) -> Vec<(u16, [Vec3; 6])> {
     let keys: BTreeSet<Key> = sides.iter().flatten().map(|(key, _)| *key).collect();
-    let light = |key: Key| {
-        sides.each_ref().map(|parts| {
-            let own = parts.iter().find(|(k, _)| *k == key);
-            own.map_or(Vec3::ZERO, |(_, light)| light[0])
-        })
-    };
-    let all = keys.into_iter().map(|key| (key, light(key)));
-    let shows = |(_, cube): &(Key, [Vec3; 6])| cube.iter().any(|l| l.abs().max_element() > SHOWS);
-    all.filter(shows)
+    let all = keys.into_iter().map(|key| (key, cube_of(sides, key)));
+    all.filter(|(_, cube)| shows(cube))
         .map(|(key, cube)| (numbers.style(key), cube))
         .collect()
+}
+
+/// The same for a tall model from those at its heights, each layer with levels of its own.
+pub(super) fn of_heights(light: &mut ModelAmbient, heights: &[Sides; 12], numbers: &mut Numbers) {
+    let parts = heights.iter().flatten().flatten();
+    let keys: BTreeSet<Key> = parts.map(|(key, _)| *key).collect();
+    for key in keys {
+        let (cube, levels) = levelled(&heights.each_ref().map(|sides| cube_of(sides, key)));
+        if shows(&cube) {
+            light.styles.push((numbers.style(key), cube));
+            light.levels.push(levels);
+        }
+    }
 }

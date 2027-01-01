@@ -7,6 +7,7 @@ mod kept;
 mod night;
 mod nothing;
 mod switched;
+mod tall;
 
 use super::page::sample;
 use super::scene::Shape;

@@ -7,6 +7,9 @@ use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+mod heights;
+pub use heights::{levelled, Levels};
+
 /// Baked diffuse light on one fixed model, in Source cube order.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub struct ModelAmbient {
@@ -16,10 +19,14 @@ pub struct ModelAmbient {
     /// What each light style adds to the cube, as the styles of a lightmapped face do.
     #[serde(default)]
     pub styles: Vec<(u16, [Vec3; 6])>,
+    /// For a model with a `profile`, which is then that of the cube alone: the same for each of
+    /// `styles`, as a lamp need not reach the heights that the other light does.
+    #[serde(default)]
+    pub levels: Vec<Levels>,
 }
 
 impl ModelAmbient {
-    /// The cube with its styles at these values.
+    /// The cube with its styles at these values, for light that is the same at every height.
     pub fn shown(&self, value: impl Fn(u16) -> f32) -> [Vec3; 6] {
         if self.styles.is_empty() {
             return self.cube;

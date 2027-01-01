@@ -1,5 +1,22 @@
 # MODLOG
 
+## 2027-01-01 - A tall model has the light of each lamp at its own heights (F2, first half)
+
+- Agent/model: Claude Code, `claude-opus-5-6`.
+- Changed: a model lit at twelve heights (`_lightingspan`) keeps twelve levels for the plain light and for each switched lamp
+  (`ModelAmbient::levels`, `world_extension/heights.rs`); they are put together from the lamps that are on. Kept light is baked once more
+  (`inputs::VERSION` 7).
+- Why: owner report: the ladder of `station_west` was too dark for its wall and equally bright from top to bottom. Its heights were measured in
+  the light without switched lamps, and since 2026-12-28 both lamps there have a switch: what was left was noise.
+- Tested how (Apple M1 Pro, macOS): unit tests of the heights in the core and of a ladder through two rooms in the bake, seen to fail with one
+  set of levels for all lamps; in a hidden game the ladder from above and below with each lamp, both and none, as it is and its light alone,
+  at night and by day.
+- Result: the ladder is as bright as the wall behind it at each height. With only the lamp of the attic on it goes dark below the hatch, at
+  the edge where the wall does. The stock look (`default`) changes in the same way: the ladder is brighter there too.
+- Still broken or not tested: the ladder throws no shadow on the wall yet. Windows and Linux light such a model per vertex, and a rail has few
+  of them at mid height: not tested. A style's steady lamps that are added to a model of the base file still take the plain light's levels.
+- Next: the shadow of rails and rungs.
+
 ## 2027-01-01 - The plaza's lamps at night glow softer and fade instead of blinking
 
 - Agent/model: Claude Code, `claude-opus-5-6`.

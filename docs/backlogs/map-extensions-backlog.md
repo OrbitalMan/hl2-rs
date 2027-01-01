@@ -491,7 +491,7 @@ before F4: a red-brown door under cold light looks darker still.
 | ID | Priority | Item | Status |
 |---|---|---|---|
 | F1 | P2 | The `noexit` doors of the hall are still too dark | done (2027-01-01): at night as bright as the wall beside them, by day as before |
-| F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | open |
+| F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | light at each height done (2027-01-01); shadow open |
 | F3 | P2 | Long shadows only where moon or sun reach, night and day | open |
 | F4 | P3 | The two big lamps of the hall: cold, and stronger than the lanterns | open |
 | F5 | P3 | A real lamp over the station's entrance, in both styles | open |
@@ -524,7 +524,9 @@ before F4: a red-brown door under cold light looks darker still.
   the hatch leaves the wall black below it, yet the ladder stays as bright there as above, and no rung has a shadow on the
   wall. Wanted: `setpos -3345.539062 -869.033813 320.031250; setang 45.897968 -2689.359619 0` with the flashlight. Pictures:
   `artifacts/reports/station-west-ladder-hatch-now.webp` and `-wanted.webp`.
-- **Cause of the one brightness (read and worked out, not run):** the ladder is lit at twelve heights (`_lightingspan`, `Gather::model`), which
+- **Light done:** each lamp has levels of its own (`ModelAmbient::levels`), put together from those that are on. Seen in both styles with either
+  lamp, both and none.
+- **Cause of the one brightness:** the ladder is lit at twelve heights (`_lightingspan`, `Gather::model`), which
   worked on 2026-12-21. The brightest height and the twelve levels are taken from the light without switched lamps, and since the
   switches of 2026-12-28 both lamps here have one. What is left is noise; it picked the top, inside the hatch. Each lamp needs
   levels of its own, put together when one is switched: with one set for all, the ladder glows below the hatch while the

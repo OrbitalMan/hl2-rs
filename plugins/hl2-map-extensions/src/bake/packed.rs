@@ -62,7 +62,8 @@ fields!(ModelAmbient {
     cube,
     profile,
     suppress_self_illum,
-    styles
+    styles,
+    levels
 });
 
 impl Packed for usize {

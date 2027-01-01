@@ -14,7 +14,7 @@ use super::props::Props;
 use super::relight::{self, Before};
 use super::scene::{self, Scene, Shape};
 use super::supply::Place;
-use super::{Gather, LOOKS, Lit, handed, inputs, lit_by_itself, looks, settle, uncover};
+use super::{ByHeight, Gather, LOOKS, Lit, handed, inputs, lit_by_itself, looks, settle, uncover};
 use glam::Vec3;
 use modkit_core::World;
 use modkit_core::world_extension::ModelAmbient;
@@ -349,7 +349,10 @@ fn solve_models(
     });
     let styled = |(i, mut light, layers): (usize, ModelAmbient, Option<_>)| {
         if let Some(layers) = layers {
-            light.styles = layers::of_cube(&layers, numbers);
+            match layers {
+                ByHeight::One(sides) => light.styles = layers::of_cube(&sides, numbers),
+                ByHeight::Tall(heights) => layers::of_heights(&mut light, &heights, numbers),
+            }
         }
         (i, light)
     };
