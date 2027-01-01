@@ -33,7 +33,7 @@ On the static spawn the rise is `render_graph` (3.3 -> 4.5 ms mean stage time, w
 1.3 -> 2.4 ms), the gamma-layer full-screen pass and the glow-depth proxy that `main` adds for retail
 glow blending and occlusion; `fixed_simulation` is unchanged (1.92 -> 1.88 ms). On the crowd the fixed
 step rises 5.29 -> 5.46 ms, within the alternating spread (the merged warmup matched the parent's).
-This is the cost tracked as O57 in `docs/optimization-backlog.md`; the slower path is `main`'s retail
+This is the cost tracked as O57 in `docs/backlogs/optimization-backlog.md`; the slower path is `main`'s retail
 implementation, kept as the only path. Windows is **not tested**.
 
 ## The station's pool (2026-12-28)
@@ -2563,7 +2563,7 @@ Everyday release build (`22332865`, `advanced-options,debug-tools`, no Chrome tr
 anisotropic 8x, VSync, with `--profile`, external once-a-second process sampler, and a 15 s macOS
 `Metal System Trace` auto-attached when gameplay started (`58%` idle GPU, `879 MB` swap before
 launch). Compare against Capture 3 (`48100633`, `trace-alloc`, 5,610 traced frames) in
-`docs/optimization-backlog.md` for CPU/allocation culprits (`O6`, `O13`, `O25`–`O29`).
+`docs/backlogs/optimization-backlog.md` for CPU/allocation culprits (`O6`, `O13`, `O25`–`O29`).
 
 - **Visible display pacing (`displayed-surfaces-interval`, 962 frames at 120 Hz):** **62.0 FPS effective**
   (899 repeated refreshes): 1 refresh `186` frames (19.3%), 2 refreshes (60 Hz) `723` (75.2%),

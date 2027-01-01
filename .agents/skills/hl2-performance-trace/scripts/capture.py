@@ -242,11 +242,11 @@ def _delete_path(path: Path) -> int:
 
 
 def lookup_backlog_item(repo: Path, item_id: str) -> Optional[dict[str, str]]:
-    """Return `{id, area, status, measure}` for `item_id` in `docs/optimization-backlog.md`, if present."""
+    """Return `{id, area, status, measure}` for `item_id` in `docs/backlogs/optimization-backlog.md`, if present."""
     target = item_id.strip().upper()
     if not target:
         return None
-    backlog_path = repo / "docs" / "optimization-backlog.md"
+    backlog_path = repo / "docs" / "backlogs" / "optimization-backlog.md"
     try:
         lines = backlog_path.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -271,7 +271,7 @@ def _resolve_backlog_item(
         return None, None
     found = lookup_backlog_item(repo, item_arg)
     if found is None:
-        return None, f"unknown backlog item {item_arg!r} in docs/optimization-backlog.md"
+        return None, f"unknown backlog item {item_arg!r} in docs/backlogs/optimization-backlog.md"
     return found, None
 
 

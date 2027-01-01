@@ -334,7 +334,7 @@ tools and no other MCP server; the fixed instruction goes to `claude` in a file,
 ## Map extensions proof of concept (2026-12-18, owner request; branch orbitalman/map-extension-poc)
 
 The next tasks, their order and the owner's decisions on them are in
-[map-extensions-backlog.md](map-extensions-backlog.md) (2026-12-22).
+[map-extensions-backlog.md](backlogs/map-extensions-backlog.md) (2026-12-22).
 
 Handles (task 7, 2026-12-22). Resolve hardware when a placement takes its
 size and motion. On model doors select the authored hardware group through
@@ -581,7 +581,7 @@ Goal: show that a retail map can gain rooms behind its facades from data alone, 
        - **Restore** (2026-12-19, owner request; `restore`, set by `map_ext reload` alone): entities destroyed in play count as gone and come back by the same path, children with a lost parent too. One whose parent stayed takes its place on it from both spawn poses (`Scene::follow_map_entities`), so glass returns to an open sash. Entities that `LIVE` lacks stay lost.
        - **Cost** (d1_trainstation_02, the station extension, M1 Pro, 1280 x 720): 160 to 210 ms on the worker; 7 ms on the frame to add everything, 3 ms to remove it, 1 ms when nothing or one thing differs. One frame of 39 ms against 19.5 ms. Frame time afterwards is that of a load. Frames without a swap do nothing.
        - Not done: entities removed leave their number unused until the map loads, so a long session of changes grows the list.
-    9. Styles (2026-12-22, owner request; sunlight to come): entries of a map file's `styles`, laid over what the file says at its top level; see [map-extensions-backlog.md](map-extensions-backlog.md), task 15. The one in use is part of the set (`Library`), so a live swap makes the old version with the old style and the new one with the new. What a style adds is applied and lit after the map files; reflections and materials go on last and light nothing anew, so the baked light of a set is the same under every style that adds nothing. Sky, sun disc and fog (task 16) are written into the map's own entities; core's swap carries what differs in those classes (`world_swap/outdoors.rs`) and keeps what inputs made of them in play. Core's swap compares the faces of the map's own brush entities apart from their shape and puts new materials on them where they stand.
+    9. Styles (2026-12-22, owner request; sunlight to come): entries of a map file's `styles`, laid over what the file says at its top level; see [map-extensions-backlog.md](backlogs/map-extensions-backlog.md), task 15. The one in use is part of the set (`Library`), so a live swap makes the old version with the old style and the new one with the new. What a style adds is applied and lit after the map files; reflections and materials go on last and light nothing anew, so the baked light of a set is the same under every style that adds nothing. Sky, sun disc and fog (task 16) are written into the map's own entities; core's swap carries what differs in those classes (`world_swap/outdoors.rs`) and keeps what inputs made of them in play. Core's swap compares the faces of the map's own brush entities apart from their shape and puts new materials on them where they stand.
     Later, on owner request: player point tools (spawn where aimed, carry with +USE and the gravity gun as a `func_physbox`, drag a face, spray-paint), over the same commands.
   - **Validation:** unit tests of the core additions with fake contributors; equivalence (a brush placed live gives the same entity, model and collider as one loaded from the edits file); frame time with 0 and 50 placed brushes (no cost with none); live `--background --mute` runs with screenshots; a prop moved and an NPC position noted before the edit, unchanged after.
 - **Brush editing (`hl2-map-edit`).** A headless plugin library, without Bevy or file access, holding the axis-aligned geometry (boxes, rectangles, triangle clipping, quads) and brush operations on a decoded `World`:
@@ -808,7 +808,7 @@ independent battery (every game since 2026-12-24). Check exhaustion and fresh-pr
 
 ## Retail world fidelity (2026-12-05)
 
-[Retail differences](retail-differences.md) owns the status of each gap. Use the same owned
+[Retail differences](backlogs/retail-differences.md) owns the status of each gap. Use the same owned
 map, camera, resolution, HDR mode and graphics settings in both games for visual checks.
 Capture at native resolution. Use a packaged replay for state and regression checks and a
 matched baseline and changed run for frame time. Record any missing evidence in MODLOG.
@@ -855,7 +855,7 @@ matched baseline and changed run for frame time. Record any missing evidence in 
 
 ## Responsiveness and reliability (2026-12-04)
 
-See [research notes](responsiveness-research.md) and [backlog measures](optimization-backlog.md#responsiveness-and-reliability-follow-up-2026-12-04).
+See [research notes](responsiveness-research.md) and [backlog measures](backlogs/optimization-backlog.md#responsiveness-and-reliability-follow-up-2026-12-04).
 This is a documentation and review checkpoint. Work starts with a measurement or an observable failure.
 
 1. **Replay evidence (O52, small).** Start in `scripts/checks/replays.py` with the console-map
@@ -4305,7 +4305,7 @@ One implementation since the merge of 2026-12-26: the surfaces, cubemaps, detail
 - **Mirror.** Two cameras (the 2D sky; the world, clipped two units under the surface) draw from the eye's mirror image, with the main view's lens (`rendering/water/reflection.rs`). They draw only the part of the picture that the surfaces in sight cover (`rendering/water/window.rs`), each camera draws only what its own eye can see (`visibility.rs::keep_apart`), and both rest while no water is in sight.
 - **Under water** the view fills with the colour and range of the surface's underside (`$abovewater 0`), and that surface bends what is above it and hides it by its own fog with the distance to the surface (`water_ps2x_helper.h`). The SDK draws what is above with the world's fog first; ours has none there. It is the camera that is in the water, not the player.
 - The last camera of a frame replaces the picture (`video/outputs.rs`), so the depth in its alpha never shows.
-- Cost: MODLOG "Merge main's session 85 into the retail-fidelity branch", and O64 in docs/optimization-backlog.md.
+- Cost: MODLOG "Merge main's session 85 into the retail-fidelity branch", and O64 in docs/backlogs/optimization-backlog.md.
 - Water that moves with a `func_water_analog` is such a surface too (`rendering/water/moving.rs`): the mirror and the fog under it follow the entity. One mirror height is chosen a frame, as for the map's waters.
 - Not built: decals, smoke and glass seen through water, the flashlight in the mirror, water on moving brushes mirrored at more than one height.
 
@@ -5487,7 +5487,7 @@ Layers, each opt-in so ordinary builds and runs pay nothing:
 8. Deferred: a compiler-instrumented call-count build (every function, counts per run, compared
    across scene sizes to find superlinear growth) and allocations per span.
 
-Findings and their status: docs/optimization-backlog.md. Capture and analysis automation lives in `.agents/skills/hl2-performance-trace/SKILL.md` (with a Claude stub at `.claude/skills/hl2-performance-trace/SKILL.md`).
+Findings and their status: docs/backlogs/optimization-backlog.md. Capture and analysis automation lives in `.agents/skills/hl2-performance-trace/SKILL.md` (with a Claude stub at `.claude/skills/hl2-performance-trace/SKILL.md`).
 
 Validation: each layer's own overhead is measured against the same headless run without it and
 recorded in MODLOG; numbers from different layers are not compared directly. Reversible by
@@ -6070,7 +6070,7 @@ separate short numeric editor with no arrow traversal.
 
 ## Material proxies: scrolls and flipbooks (bounded plan, 2026-12-12)
 
-Backlog rank 15 and the "Material proxies" row of docs/retail-differences.md. Installed census of the hl2 VMTs: 160 AnimatedTexture and 157 TextureScroll proxies. TextureScroll targets `$texture2transform` (UnlitTwoTexture, monitors: done), `$bumptransform` (water and refract: done), and `$basetexturetransform` on about 25 materials (combine shields, manhack wires, combine balls, volumetric light cones, stasis fields), almost all at a literal rate. AnimatedTexture targets water `$normalmap` (33 materials, about 31 maps: the most visible), `$basetexture` on about 100 materials (flipbook screens, effects), and UnlitTwoTexture `$basetexture` (screens).
+Backlog rank 15 and the "Material proxies" row of docs/backlogs/retail-differences.md. Installed census of the hl2 VMTs: 160 AnimatedTexture and 157 TextureScroll proxies. TextureScroll targets `$texture2transform` (UnlitTwoTexture, monitors: done), `$bumptransform` (water and refract: done), and `$basetexturetransform` on about 25 materials (combine shields, manhack wires, combine balls, volumetric light cones, stasis fields), almost all at a literal rate. AnimatedTexture targets water `$normalmap` (33 materials, about 31 maps: the most visible), `$basetexture` on about 100 materials (flipbook screens, effects), and UnlitTwoTexture `$basetexture` (screens).
 
 Source semantics (Source SDK `materialsystem` and `game/client` proxies): TextureScroll writes the matrix [[s, 0, oₛ], [0, s, oₜ]] with o = fract(rate · curtime · (cos a, sin a)) and s = `texturescrollscale` (default 1), replacing any static `$basetexturetransform`; AnimatedTexture shows frame trunc(rate · curtime) mod N (rate default 15).
 
@@ -6090,7 +6090,7 @@ Clock: `globals.time` keeps running while paused, as the water and refract scrol
 ## Phong specular on lit models (bounded plan, 2026-12-16)
 
 Backlog rank 14 and the "`$phong`, `$rimlight`, `$lightwarptexture`" row of
-docs/retail-differences.md (P1). Installed base-game census: 48 materials set
+docs/backlogs/retail-differences.md (P1). Installed base-game census: 48 materials set
 `$phong 1`, with `$phongexponent`, `$phongboost`, `$phongtint`,
 `$phongfresnelranges`, `$phongalbedotint` and (4 materials)
 `$phongexponenttexture`. No base material sets `$rimlight`,
@@ -6149,7 +6149,7 @@ dominated by sky-scroll temporal noise. Remaining features include
 
 ## env_entity_maker (bounded plan, 2026-12-16)
 
-P1 "Set-piece spawners" row of docs/retail-differences.md (with
+P1 "Set-piece spawners" row of docs/backlogs/retail-differences.md (with
 `env_headcrabcanister` and `npc_launcher`, which stay open). Installed HL2
 census: 70 makers in 30 maps, none with the AUTOSPAWN flag; spawnflags are
 0 (44), WAITFORDESTRUCTION (6, inert without AUTOSPAWN), CHECK_FOR_SPACE (5)
@@ -6430,7 +6430,7 @@ build gains no command). Validation: plugin unit tests for the command reaching 
 host and the footer line, strict Clippy, fmt. Packaged round-trip (run
 `getpos_feet`, paste into `setpos`, settle, `getpos_feet` again unchanged) is the
 remaining measure and stays **not tested** until a packaged run records it.
-(2) Backlog (`docs/objectives-backlog.md`): the anchor authoring rule in the objectives
+(2) Backlog (`docs/backlogs/objectives-backlog.md`): the anchor authoring rule in the objectives
 user guide — name the subject before the place, teleport only from an authored spawn,
 a BSP entity origin, a harvested `getpos_feet` pair or a computed subject offset,
 compute `setang` from eye to subject, always give all three coordinates, and delete

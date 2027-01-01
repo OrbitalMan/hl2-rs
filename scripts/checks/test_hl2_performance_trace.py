@@ -674,8 +674,8 @@ class TestCaptureOrchestrator(unittest.TestCase):
                 json.dumps({"profile": "release", "plugins": "advanced-options,debug-tools"}),
                 encoding="utf-8",
             )
-            docs = repo / "docs"
-            docs.mkdir()
+            docs = repo / "docs" / "backlogs"
+            docs.mkdir(parents=True)
             (docs / "optimization-backlog.md").write_text(
                 "| ID | Area | Status | Finding | Measure | Next |\n"
                 "|---|---|---|---|---|---|\n"

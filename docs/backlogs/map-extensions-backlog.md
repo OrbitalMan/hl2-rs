@@ -56,7 +56,7 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
 
 ### Every task
 
-- Follow [plugins.md](plugins.md) "Rules". Core changes must make sense without this plugin.
+- Follow [plugins.md](../plugins.md) "Rules". Core changes must make sense without this plugin.
 - `map_ext reload` applies the change live and gives the same result as a full load.
 - A file that does not use the new keys builds what it built before, except for the defaults a task changes on purpose: unmirrored fixtures (1), window frames that follow their wall (2) and handles (7). Unused features cost no frame time.
 - Keys of a fixture (`circuit`, `health`, `off`, `effects`, `switch`, `look`) may be set in its descriptor or where it is placed. The placed one wins.
@@ -140,11 +140,11 @@ Tasks 17, 18 and 19 can start now, in any order. Number 10 was the retail button
 
 - `ent_fire hall_off Trigger` and `ent_fire hall_on Trigger` switch the walls, the props and the lamp's own model. The relays hold the state: the one that matches it is disabled. `off` names the unlit model; the shared domes and cages have it, the dim ones too.
 - **Core:** a live swap carries light layers, renumbers their pages and composes new ones at the present values. A layer's number is a `u16`; `LightStyles` grows with the highest one in use. A named `light` that comes late is switched with its style.
-- **Plugin:** `ext/circuits.rs` has the one list of a lamp's parts and what turns each on and off (`PARTS`), the relays and the state. A switched part is named `<circuit>.<lamp>_light` and so on. `ext/bake/layers.rs` bakes the layers; how it works is in [DESIGN.md](DESIGN.md), "Light". `map_ext status` shows the layers, their faces and their memory.
+- **Plugin:** `ext/circuits.rs` has the one list of a lamp's parts and what turns each on and off (`PARTS`), the relays and the state. A switched part is named `<circuit>.<lamp>_light` and so on. `ext/bake/layers.rs` bakes the layers; how it works is in [DESIGN.md](../DESIGN.md), "Light". `map_ext status` shows the layers, their faces and their memory.
 - **State:** a swap leaves a circuit as it was switched, also when the file's `on` changed. `on` counts for a new circuit and after a full load.
 - **Limits:** none of Source's (decision D6). Styles from 64 up belong to the extensions; those of the compiled map keep their numbers. Doors: see 20.
 - **What later tasks build on:** 9 gives a lamp a style of its own; 11 triggers both relays, of which only the enabled one fires; 20 multiplies `LightStyles::value`, the one number per layer.
-- Numbers are in [performance.md](performance.md), "Lamp circuits".
+- Numbers are in [performance.md](../performance.md), "Lamp circuits".
 
 ### 9. Lamps that break (done 2026-12-22)
 
@@ -326,7 +326,7 @@ Done 2026-12-22. Keys at the top level of a map file and in its styles; all of t
 
 **Status (2026-12-22).** Opaque brush and model doors (`door.plain`) change the light on walls, floors, the map’s own faces and fixed props. Glazed doors do too (2026-12-24), letting light through their panes while closed.
 
-- See the door section under "Light" in [DESIGN.md](DESIGN.md) and the two-room and station trials in [performance.md](performance.md), "Light that follows doors".
+- See the door section under "Light" in [DESIGN.md](../DESIGN.md) and the two-room and station trials in [performance.md](../performance.md), "Light that follows doors".
 - **Characters and loose props (2026-12-23):** every added room now has light samples of its own (every 64 units, at heights 40 and 88), with the same layers as its walls. A model standing in a room, or within 16 units of it, takes its light from them; everything else reads the map's samples as before. Checked in the game (`game-tests/doorlight`): a character and a crate behind a door are black while it is shut and lit while it is open.
 - **Found on the way:** characters and props in a building with no facade were not drawn at all, as the visibility data culled them. Such a building now opens its bounds, as one with a facade does.
 - **Choice to confirm:** a doorway's outdoor side keeps the map's samples, and the installed map's own samples are never changed.

@@ -589,7 +589,7 @@ fn owned_props_move_ahead_of_the_player_as_natively() {
         (4.08, 276.4),
     ];
     // Ours falls behind from the second second on, by up to 30 units (open,
-    // docs/retail-differences.md).
+    // docs/backlogs/retail-differences.md).
     assert!(owned_pushes("models/props_c17/oildrum001.mdl", 110.3, &native) < 30.);
     // The native crate turned on its way and lost time there.
     let native = [

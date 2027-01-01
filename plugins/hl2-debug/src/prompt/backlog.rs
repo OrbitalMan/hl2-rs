@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 const NAME: &str = "backlog";
 /// Where it lies in a checkout.
-const FILE: &str = "docs/prompt-backlog.md";
+const FILE: &str = "docs/backlogs/prompt-backlog.md";
 const MAX_BYTES: usize = 256 * 1024;
 
 #[derive(Debug)]

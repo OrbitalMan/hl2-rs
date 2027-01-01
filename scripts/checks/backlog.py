@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structure of docs/optimization-backlog.md (run by architecture.py, so by validate.sh, CI and
+"""Structure of docs/backlogs/optimization-backlog.md (run by architecture.py, so by validate.sh, CI and
 the pre-commit hook; standard library only).
 
 Every item must say how its gain will be measured: the items table has the columns in HEADER,
@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-PATH = Path(__file__).resolve().parents[2] / "docs" / "optimization-backlog.md"
+PATH = Path(__file__).resolve().parents[2] / "docs" / "backlogs" / "optimization-backlog.md"
 HEADER = ["ID", "Area", "Status", "Finding", "Measure", "Priority", "Next", "Clarifications"]
 STATUSES = {"open", "measuring", "fixing", "partly done", "done", "rejected"}
 RULES = "## Measuring an item"
@@ -72,7 +72,7 @@ def check(text):
 def main():
     problems = check(PATH.read_text(encoding="utf-8"))
     for problem in problems:
-        print(f"FAIL docs/optimization-backlog.md: {problem}")
+        print(f"FAIL docs/backlogs/optimization-backlog.md: {problem}")
     return 1 if problems else 0
 
 

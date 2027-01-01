@@ -13,7 +13,7 @@ implementation detail and historical validation. Those features have since moved
 optional plugins ([plugins](plugins.md)), so older sections may name core types and paths
 that now differ, such as `AspectRatio::Flexible` and `video.flexible_aspect`. A
 section's present-tense statements describe the state at its date; current behavior is
-in README.md and [retail differences](retail-differences.md).
+in README.md and [retail differences](backlogs/retail-differences.md).
 
 ## 0. Conventions for UI, HUD and localization work
 
@@ -781,7 +781,7 @@ startup in full screen or No Border, Windows and Linux.
 ## 9. Unfinished work
 
 Remaining GameUI work is tracked by the Options development-status hints in this file and by
-[retail differences](retail-differences.md); the earlier session list in STATUS.md is no longer
+[retail differences](backlogs/retail-differences.md); the earlier session list in STATUS.md is no longer
 maintained. Open items include gamepad input, some stored-only audio settings, chapter
 progress locking and intro movies; platform behavior not exercised here stays **not tested**.
 

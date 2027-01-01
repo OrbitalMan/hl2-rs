@@ -11,7 +11,7 @@ Run from the HL2-RS repository root with Python 3 stdlib scripts under `.agents/
 1. **Preflight (`status` and disk headroom):**
    - Inspect build features, free disk space, running games, OS profilers, and the idle GPU/memory baseline:
      `python3 .agents/skills/hl2-performance-trace/scripts/capture.py status`
-   - Trace captures write `~1.8 MB/frame` (`~15–25 GB` for 45–90 seconds); keep at least `30 GiB` free before using `trace` or `trace-alloc`, and note idle GPU load before drawing conclusions (`docs/optimization-backlog.md` O12). `capture.py` refuses `trace` / `trace-alloc` launches below `10 GiB` free and sets `TRACE_CHROME_MAX_MB` (default `20 GiB` / `20480` MiB, clamped to leave at least `10 GiB` free unless already set; `0` disables) so unattended traces finish cleanly instead of filling the disk.
+   - Trace captures write `~1.8 MB/frame` (`~15–25 GB` for 45–90 seconds); keep at least `30 GiB` free before using `trace` or `trace-alloc`, and note idle GPU load before drawing conclusions (`docs/backlogs/optimization-backlog.md` O12). `capture.py` refuses `trace` / `trace-alloc` launches below `10 GiB` free and sets `TRACE_CHROME_MAX_MB` (default `20 GiB` / `20480` MiB, clamped to leave at least `10 GiB` free unless already set; `0` disables) so unattended traces finish cleanly instead of filling the disk.
 
 2. **Choose the lightest capture mode that answers the question:**
    - `stages`: everyday build (`advanced-options,debug-tools`) with `--profile` CPU stage timers. Lowest overhead.
@@ -52,13 +52,13 @@ Run from the HL2-RS repository root with Python 3 stdlib scripts under `.agents/
      - `.agents/skills/hl2-performance-trace/scripts/sample_summary.py --file <dir>/sample.txt`
    - **Always restore the everyday non-trace build** (`advanced-options,debug-tools`) when finished so normal play and replays are never left on a trace build:
      `python3 .agents/skills/hl2-performance-trace/scripts/capture.py restore`
-   - **Always update `docs/optimization-backlog.md`, `docs/performance.md`, and `MODLOG.md` after every completed capture** (once doc checks pass, commit the doc updates cleanly) and optionally relaunch at the captured `agent_resume` position/map if continuing a live `/hl2-session`.
+   - **Always update `docs/backlogs/optimization-backlog.md`, `docs/performance.md`, and `MODLOG.md` after every completed capture** (once doc checks pass, commit the doc updates cleanly) and optionally relaunch at the captured `agent_resume` position/map if continuing a live `/hl2-session`.
 
 6. **Headless A/B or regression captures:**
    - Compare each pair's environment sidecars with `python3 scripts/checks/benchmark_host.py compare <baseline/environment.json> <candidate/environment.json>`. Shared-host load, missing telemetry, or mismatched conditions leave the timings exploratory. For other workloads, use `scripts/checks/benchmark_host.py run` with a fresh sidecar path.
-   - Before benchmarking or marking an optimization backlog item `done`, read its `Measure` column in `docs/optimization-backlog.md` and run **every** scene and metric listed there — never substitute the crowd fight by habit for unrelated areas. If a listed measure is unrun, do not close the item and record it as **not tested**.
+   - Before benchmarking or marking an optimization backlog item `done`, read its `Measure` column in `docs/backlogs/optimization-backlog.md` and run **every** scene and metric listed there — never substitute the crowd fight by habit for unrelated areas. If a listed measure is unrun, do not close the item and record it as **not tested**.
    - Pass `--item <ID>` to `.agents/skills/hl2-performance-trace/scripts/capture.py` (`headless` or `launch`) when validating a backlog item so `capture_meta.json` stamps `executable_sha256`, `args`, `backlog_item`, and `backlog_measure`:
      `python3 .agents/skills/hl2-performance-trace/scripts/capture.py headless --mode <mode> --map <map> --frames 400 --item <ID> --out <dir> --analyze --delete-raw`
    - For unattended headless runs, use conditions that need no manual input (an unconditional `hold`, `entity_spawned`, `entities_alive`) or supply a movement script. Put setup lines in `on_start` (`spawn_at`, `ent_fire`, `give`), `"start_mode": "on_gameplay"` and `"on_finish": "auto_exit"`; pass it with `-- +objectives load <plan>` and keep the same plan file for every A/B run.
    - For A/B runs, verify `executable_sha256` differs between A and B, discard a cold warm-up run, alternate runs (`A-B-B-A`, at least three per side), and run an A/A control on the same target scene to measure the noise floor when deltas are small (do not use chaotic NPC crowds as a determinism target).
-   - Always update `docs/optimization-backlog.md`, `docs/performance.md`, and `MODLOG.md` with verified numbers (and explicit **not tested** notes for any skipped measure) when closing or measuring items.
+   - Always update `docs/backlogs/optimization-backlog.md`, `docs/performance.md`, and `MODLOG.md` with verified numbers (and explicit **not tested** notes for any skipped measure) when closing or measuring items.

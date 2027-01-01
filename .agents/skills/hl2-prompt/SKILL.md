@@ -32,11 +32,11 @@ change the code, use `/hl2-session` instead.
      (40) limit it.
    - The agent has console commands, the snapshot's pictures, and reads and edits the running
      map's extension files, the catalogs they share (`plugins/hl2-map-extensions/entities/`) and, in a checkout,
-     `docs/prompt-backlog.md`. It has no other files, shell or web.
+     `docs/backlogs/prompt-backlog.md`. It has no other files, shell or web.
      It may not run `quit`, `exec`, `bind`, `alias`, RCON settings, `prompt` and a few like
      them. Cheats work, after `sv_cheats 1`, which it may set.
 
-Faults it finds and cannot fix go to `docs/prompt-backlog.md`; the head of that file has the rules. Whoever fixes one in
+Faults it finds and cannot fix go to `docs/backlogs/prompt-backlog.md`; the head of that file has the rules. Whoever fixes one in
 the code takes the entry out.
 
 The fixed instruction (`plugins/hl2-debug/src/prompt/instruction.md`) and the command notes

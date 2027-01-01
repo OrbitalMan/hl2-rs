@@ -21,7 +21,7 @@ impostor would replace presentation work only. AI, physics, hitboxes, authored
 events and collision stay authoritative. A single quad per actor still incurs
 submission overhead unless instances can share a draw. Alpha-tested quads
 also shade unused pixels, and a full angle/clip atlas competes for memory and
-adds load work. [Optimization backlog](optimization-backlog.md).
+adds load work. [Optimization backlog](backlogs/optimization-backlog.md).
 
 An applicable experiment is to extend O53's render counts with actor screen
 size, skinned vertices, and draw/material changes. Compare the ordinary

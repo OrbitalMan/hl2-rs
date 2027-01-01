@@ -2,7 +2,7 @@
 
 `main` past `ac0d5d48` to `34d1355d` (23 commits, sessions 100 to 102) is merged into the map extension branch (2026-12-31): impacts solved one at a time, suitcases asleep, clip brushes blocking, striders on their paths, act-busy goals starting in the same think, marks on models, blood through movable props, and fades before bloom join the extension work. Full validation passes (4379 tests) and the 13 map-extension game-test suites pass. At `JOBS=1` 108 of 114 replay checks pass; the six physics-prop ones (`airboat`, `frag-wall`, physcannon pallet/props, player-on-box, player-walk-into-boxes) and the owned airboat test fail identically on `main` alone on this M1 Pro (expected outcomes recorded on Windows), so they are upstream's to look at, not merge regressions. Frame times at maxed Retina: static spawn `6.61 -> 6.58 ms` (unchanged), `mixed-crowd.json` `11.29 -> 11.59 ms` on the fixed step. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `ac0d5d48` (`34d1355d`)".
 
-`main` past `e820a170` to `ac0d5d48` (152 commits) is merged into the map extension branch (2026-12-30): gamma-space glows with glow-depth occlusion, models lit by the map's lamps, brush-glass fragments and hand-throw inertia, layered decals at the shared four-unit cutoff, atomic delayed-input restore, and the isolated antlion/hopper/monk/sniper/strider/turret/Dog decision modules join the extension, drone, demo and live-swap work. All 114 packaged replay and walk checks and the 13 map-extension game-test suites pass with no replay outcome changed; full validation passes (4327 tests). At maxed Retina on an M1 Pro the static spawn went `5.91 -> 7.05 ms` and `mixed-crowd.json` `11.49 -> 12.27 ms`, the rise in `render_graph` from the gamma-layer glow pass (fixed simulation unchanged on the static spawn); tracked as O57. The six physics-impact commits past `ac0d5d48` on their own session branch stay unmerged (their `ep1_citadel_00` walk fails there) and are noted in `docs/retail-differences.md`. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `e820a170` (`ac0d5d48`)".
+`main` past `e820a170` to `ac0d5d48` (152 commits) is merged into the map extension branch (2026-12-30): gamma-space glows with glow-depth occlusion, models lit by the map's lamps, brush-glass fragments and hand-throw inertia, layered decals at the shared four-unit cutoff, atomic delayed-input restore, and the isolated antlion/hopper/monk/sniper/strider/turret/Dog decision modules join the extension, drone, demo and live-swap work. All 114 packaged replay and walk checks and the 13 map-extension game-test suites pass with no replay outcome changed; full validation passes (4327 tests). At maxed Retina on an M1 Pro the static spawn went `5.91 -> 7.05 ms` and `mixed-crowd.json` `11.49 -> 12.27 ms`, the rise in `render_graph` from the gamma-layer glow pass (fixed simulation unchanged on the static spawn); tracked as O57. The six physics-impact commits past `ac0d5d48` on their own session branch stay unmerged (their `ep1_citadel_00` walk fails there) and are noted in `docs/backlogs/retail-differences.md`. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `e820a170` (`ac0d5d48`)".
 
 The demo raid's metrocops shoot now (2026-12-30, steps 7-8 of `cfg/demo_campaign.json`): they aimed
 and gestured with a full clip but fired 0 shots, because the pistol pickup the demo file places
@@ -399,7 +399,7 @@ speak, move their petals and carry a light" and docs/non-retail-features.md.
 Scanners no longer hang at walls (2026-12-28): the next waypoint of a route is taken early only when the flight to it is
 clear. Map extensions: whoever sits on added furniture is left alone by `habits`; `logic_case`, `logic_branch`,
 `logic_compare` and filters start on a running map; orders by name pass over removed NPCs. The in-game agent (`prompt`)
-also edits the shared catalogs and `docs/prompt-backlog.md`. Run `cargo test --locked -p hl2-simulation --lib scanner`
+also edits the shared catalogs and `docs/backlogs/prompt-backlog.md`. Run `cargo test --locked -p hl2-simulation --lib scanner`
 and `cargo test --locked -p hl2-map-extensions`. A live `prompt` request with the new files and Windows are **not
 tested**. See MODLOG "The tenant's evening goes on".
 
@@ -701,7 +701,7 @@ Material looks (2026-12-22). A map file may give a material its own tint,
 opacity, gloss and glow for one place (docs/DESIGN.md "Material looks"). The TV
 and the window glass have theirs in the plugin's entities/. Try
 `brush_paint look look wood/wooddoor015a?tint=255,90,60` on d1_trainstation_02.
-Limits: docs/map-extensions-backlog.md, task 5. Windows **not tested**.
+Limits: docs/backlogs/map-extensions-backlog.md, task 5. Windows **not tested**.
 
 Openings by two lines (2026-12-22). Holes, their sides, frames and glass of
 facade openings follow a front and a back line (docs/DESIGN.md "Walls by two
@@ -715,7 +715,7 @@ thick enough at the curve. Windows **not tested**.
 Shared fixtures (2026-12-22). The station's box-made fixtures are in the
 plugin's entities/ and hang unmirrored on every wall. A map file keeps only
 what fits one place of its map; a test lists those ids. Next work:
-docs/map-extensions-backlog.md. Fixtures with boxes on a ceiling were not
+docs/backlogs/map-extensions-backlog.md. Fixtures with boxes on a ceiling were not
 looked at in the game. Windows **not tested**.
 
 Diagonal entrance (2026-12-21). On d1_trainstation_02 climb the first eight
@@ -842,9 +842,9 @@ prefixes, draft preservation and binding commands. Physical keys and Windows
 **Fixed (2026-12-25):** a held weapon turned walls and props black on maps with fogged water below the eye (`d1_canals_01`, `d2_coast_01`). The viewmodel camera's copy into the game frame was alpha-blended; it now replaces the frame (`video/outputs.rs`, unit test). Captures with the crowbar, flashlight on and off, are right on both maps and `d1_trainstation_02`. Canals outdoors with a weapon takes 9.21 ms (10.35 with the flashlight), over budget. A live window and Windows are **not tested**.
 
 Chosen next (2026-12-26): the fresh captures for the
-[owner comparisons](docs/retail-differences.md#human-playtest-queue) and the first airboat. The
-full orders are in [retail differences](docs/retail-differences.md#selecting-work) and the
-[optimization backlog](docs/optimization-backlog.md#work-order-by-dependency), whose first stage (O56) is done; stage 2 is the new baseline.
+[owner comparisons](docs/backlogs/retail-differences.md#human-playtest-queue) and the first airboat. The
+full orders are in [retail differences](docs/backlogs/retail-differences.md#selecting-work) and the
+[optimization backlog](docs/backlogs/optimization-backlog.md#work-order-by-dependency), whose first stage (O56) is done; stage 2 is the new baseline.
 
 Tuning of O55, O1 and O3 awaits the owner comparisons; their live measurement does not.
 Foreground timing is a separate requirement. O33 remains rejected.
@@ -1291,7 +1291,7 @@ intervals before overrides. Compare native dispatch and wakeups through
 combat entry next. Native runtime and O33 performance measures are **not tested**.
 AI cadence remains unchanged.
 
-See the [dependency order](docs/optimization-backlog.md#work-order-by-dependency).
+See the [dependency order](docs/backlogs/optimization-backlog.md#work-order-by-dependency).
 
 ## Campaign entity transfer (2026-12-17)
 
@@ -1378,7 +1378,7 @@ draw and Windows execution are **not tested**.
 Every optimisation item that touches an area kept ahead by the fidelity
 triage now names its retail-differences row and current class: O1/O3
 and O55 (Water, Refraction, lighting), O33 (AI coordinators), O49 (Level
-transitions). The "Fidelity gates" table in docs/optimization-backlog.md
+transitions). The "Fidelity gates" table in docs/backlogs/optimization-backlog.md
 is the single place to update when a row closes or changes class.
 
 ## Optimisation-maturity triage (2026-12-16)
@@ -1629,7 +1629,7 @@ feet line instead of the retail eye line it matched since 2026-11-27 (retail
 spawn positions for playtest plans. Plugin tests (152, bevy feature), strict Clippy
 and fmt pass; the packaged paste-back round-trip is **not tested** yet. Bounded plan
 and backlog: [DESIGN](docs/DESIGN.md#playtest-spawn-grounding-2026-12-16) and
-[objectives backlog](docs/objectives-backlog.md). Next: owner packaged check, then
+[objectives backlog](docs/backlogs/objectives-backlog.md). Next: owner packaged check, then
 the anchor audit and spawn-check strengthening in the backlog.
 
 ## Playtest suit gives cleaned; suit brightness is retail self-illumination (2026-12-15)
@@ -1663,7 +1663,7 @@ side-by-side, HDR `sp_hdr_` selection, a no-VHV capture and Windows are
 On `012cd179` plus this debug plugin change, run
 `objectives load cfg/playtest_14_12_26.json` with sound on in a disposable session.
 Use 9 to revisit and 0 to skip. [Instructions](docs/non-retail-features.md#debug-objectives-timed-playtests)
-and [follow-ups](docs/objectives-backlog.md). The packaged macOS replay returned
+and [follow-ups](docs/backlogs/objectives-backlog.md). The packaged macOS replay returned
 to the handles card after death and reached the end of the 52-card route.
 The first Episode One pass had no active time under the map camera. The plan
 now disables that camera and tests death on Station 02. The sandbox blocked
@@ -1707,7 +1707,7 @@ On `145e2d51` with the new test, `cargo test --locked -p hl2-bevy --lib assets::
 ## Fidelity before optimization (2026-12-14)
 
 Documentation only, based on `d090a4f2`. Follow [Fidelity before optimization](docs/DESIGN.md#fidelity-before-optimization)
-and the [performance backlog schedule](docs/optimization-backlog.md#scheduling).
+and the [performance backlog schedule](docs/backlogs/optimization-backlog.md#scheduling).
 Record feature cost during delivery. Preserve the faithful build as the baseline
 for any later speedup. The 120 FPS goal and full O43 scope remain in effect.
 
@@ -1926,7 +1926,7 @@ and native-game visual comparisons are **not tested**.
 ## Vocabulary crosswalk and new retail gaps (2026-12-05)
 
 [docs/vocabulary-crosswalk.md](docs/vocabulary-crosswalk.md) maps common game-development terms
-to existing items. docs/retail-differences.md has three new open rows: gamepad input and rumble,
+to existing items. docs/backlogs/retail-differences.md has three new open rows: gamepad input and rumble,
 stair view smoothing, and foot IK. O53 (render state switches) is open. O54 was rejected because
 its audio-thread evidence predated the mixer. None of the new gaps is tested in play.
 
@@ -2703,7 +2703,7 @@ a 400-tick warm-up equalized bloom and the original comparison passed. Reproduce
 `NO_BUILD=1 python3 scripts/checks/check_weapon_blur.py`.
 
 ## `O42` `LightingIndex`, `32 x 32 x 128` cell cache, and `MeshTag` lighting dedup (2026-11-24)
-- **Shipped:** Implemented bit-exact `LightingIndex` in `modkit-core/src/lighting/{accel.rs,brushes.rs}` (`active_lights` `1,941 -> 51` on `d1_trainstation_02`, conservative `max_dist_sq`, stack `[_; MAX_LOCAL_LIGHTS]`, single-pass brush entry, axial `entry_aabb` + padded brush AABBs) built in `source-assets/src/model_lighting.rs`; added `StaticLightCache` in `hl2-bevy/src/rendering/lighting.rs` caching map-scoped `32 x 32 x 128` `cache_cell` centers (`4,096` cap, retail trace occlusion fallback), preserving static post-boost `LightState` across `elights`, caching `ModelIllumination` on `ModelLit`, skipping non-reflective `envmap` work, and deduplicating shared `MeshTag` sibling draws; added `O43` in `docs/optimization-backlog.md` to re-audit completed items using isolated hooks.
+- **Shipped:** Implemented bit-exact `LightingIndex` in `modkit-core/src/lighting/{accel.rs,brushes.rs}` (`active_lights` `1,941 -> 51` on `d1_trainstation_02`, conservative `max_dist_sq`, stack `[_; MAX_LOCAL_LIGHTS]`, single-pass brush entry, axial `entry_aabb` + padded brush AABBs) built in `source-assets/src/model_lighting.rs`; added `StaticLightCache` in `hl2-bevy/src/rendering/lighting.rs` caching map-scoped `32 x 32 x 128` `cache_cell` centers (`4,096` cap, retail trace occlusion fallback), preserving static post-boost `LightState` across `elights`, caching `ModelIllumination` on `ModelLit`, skipping non-reflective `envmap` work, and deduplicating shared `MeshTag` sibling draws; added `O43` in `docs/backlogs/optimization-backlog.md` to re-audit completed items using isolated hooks.
 - **Verified (macOS Apple M1 Pro / Metal):** `owned_station02_indexed_lighting_matches_unindexed_and_benchmarks` verified `200/200` bit-exact `state_at` equality (`20.90 -> 15.13 us/call`, `1.38x`); `hl2-bevy` (`10`), `modkit-core` (`15`), `source-assets` (`5` + `2` owned) tests, `scripts/checks/validate.sh`, `scripts/checks/check_windows.sh`, and `7/7` targeted lighting/effect replays (`33 s`) passed. Alternating 3-pair release A/B (`fa4db9f9` vs `f8f85a8d`): `mixed-crowd.json` maxed Retina `model lighting` **`0.419 -> 0.082 ms` (`-80.49%`**, `p95 0.851 -> 0.163 ms`); `mixed-crowd.json` `320x240` Potato `model lighting` **`1.000 -> 0.086 ms` (`-91.38%`**, `p95 2.526 -> 0.327 ms`), `PostUpdate` **`3.937 -> 3.175 ms` (`-19.35%`)**, `frame_total` **`7.668 -> 6.757 ms` (`-11.88%`)**; `animated-fire.json` maxed `model lighting` **`0.054 -> 0.018 ms` (`-66.45%`)**; `quiet.json` maxed flat (`0.007 -> 0.007 ms`). Windows runtime/linking **not tested** here.
 
 ## Subsystem isolation hooks, fine-grained `--profile` scopes, and standalone physics benchmark (2026-11-24)
@@ -2753,7 +2753,7 @@ The revised release (`db6ecd38`) passed all nine packaged face, gesture and moni
 
 ## Optimization backlog pass (2026-11-22, `804adadb`..`382fd37e`)
 
-Five measured changes on `orbitalman/performance_research` and one rejected item, each change with stages A/B (three alternating headless runs per side), frame-matched or visual captures, `scripts/checks/validate.sh`, Windows-target Clippy and the packaged replay suite (`109` checks; one run had a single load-only `pallet-launched-into-wall` outcome failure that passes alone): O28 PVS bitset rows and per-draw cluster lists (`source_pvs` -12%, identical culling), O13/O8 HUD canvas atlas (432 -> 4 HUD meshes, `render_assets` halved at the spawn), particles drawn per effect and material (crowd `frame_total` 19.65 -> 17.77 ms), O14 step 1 per-frame material values in a shared buffer (crowd 17.34 -> 16.72 ms; spawn `render_assets` 0.56 -> 0.19), O30 CPU side dense facial flex deltas (crowd 16.89 -> 15.91 ms, `animation` 3.47 -> 2.11). O26 rejected with evidence (the post-process nodes work on one camera only). Numbers in docs/performance.md and docs/optimization-backlog.md.
+Five measured changes on `orbitalman/performance_research` and one rejected item, each change with stages A/B (three alternating headless runs per side), frame-matched or visual captures, `scripts/checks/validate.sh`, Windows-target Clippy and the packaged replay suite (`109` checks; one run had a single load-only `pallet-launched-into-wall` outcome failure that passes alone): O28 PVS bitset rows and per-draw cluster lists (`source_pvs` -12%, identical culling), O13/O8 HUD canvas atlas (432 -> 4 HUD meshes, `render_assets` halved at the spawn), particles drawn per effect and material (crowd `frame_total` 19.65 -> 17.77 ms), O14 step 1 per-frame material values in a shared buffer (crowd 17.34 -> 16.72 ms; spawn `render_assets` 0.56 -> 0.19), O30 CPU side dense facial flex deltas (crowd 16.89 -> 15.91 ms, `animation` 3.47 -> 2.11). O26 rejected with evidence (the post-process nodes work on one camera only). Numbers in docs/performance.md and docs/backlogs/optimization-backlog.md.
 
 O6 per-tick pose memo: approved by the owner and done (partial skeletons only; crowd `fixed_simulation` p95 8.30 -> 7.21 ms). O14 step 2 lighting slots: done after a headless Metal A/B showed no GPU cost above the scene noise. Headless runs at maxed settings are GPU-bound at about 8.6 ms on the spawn, so CPU cuts there show as render-thread wait; live windowed play of these changes is **not tested**.
 
@@ -7545,7 +7545,7 @@ One list of priorities, with claims: an item someone takes gets a GitHub issue a
 - Done: HDR lightmap/sky image format fix, PR #2 by @OrbitalMan, merged by the owner 2026-10-08 (dc429c5).
 - Done: main menu, settings, console and UI options, PR #4 by @OrbitalMan, merged 2026-11-03 (f0c8934a); issue #3 is closed.
 - Done: performance research, retail graphics and the agent console, PR #5 by @OrbitalMan, merged 2026-12-27 (0695fb29).
-- Frame rate, the follow-up of PR #5: @OrbitalMan, starting from main of 2026-12-27; no PR is open yet. What session 88 measured and fixed on Windows for it is in docs/performance.md and in rows O34, O61 and O66 to O68 of docs/optimization-backlog.md. Leave the open rows alone unless the owner asks.
+- Frame rate, the follow-up of PR #5: @OrbitalMan, starting from main of 2026-12-27; no PR is open yet. What session 88 measured and fixed on Windows for it is in docs/performance.md and in rows O34, O61 and O66 to O68 of docs/backlogs/optimization-backlog.md. Leave the open rows alone unless the owner asks.
 - Save/load: deferred by the owner (2026-10-07) until entity/scene state settles; start with a design issue when it resumes.
 
 Native oracle (private work/hl2-decompiled/original-oracle): run_view_oracle.py <map> label=x,y,eyez,pitch,yaw[,fov] and run_security_gesture_oracle.py. Owner-verified cursor-safe setup (2026-10-07): -nomouse (SDK Init_Mouse returns early) + +cl_mouseenable 0 + the game window disabled (EnableWindow FALSE, WS_EX_NOACTIVATE) on appearance + focus guard + ClipCursor release. Earlier runs trapped the cursor (sessions T040936Z rejected, T053505Z had 91 focus grabs).

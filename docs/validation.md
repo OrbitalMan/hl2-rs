@@ -1665,7 +1665,7 @@ Muted 1280×800 captures used fixed flying eyes, pitch 0, notarget, an action at
 
 The City 17 control and changed build both reported unrelated Alyx shotgun and vehicle sound errors. No glass cue errors remained. Player walk-through and grenade damage were covered only by simulation touch and blast tests. Crossbow replay checks existing behavior only. Audible playback, native visual comparison, Windows and ordinary campaign play are **not tested**.
 
-Pending UI, input, timing, plugin, tooling, and Rust/Bevy inspection items are tracked in [qa-backlog.md](qa-backlog.md).
+Pending UI, input, timing, plugin, tooling, and Rust/Bevy inspection items are tracked in [qa-backlog.md](backlogs/qa-backlog.md).
 
 ## Replay positions in bounds (2026-11-28)
 

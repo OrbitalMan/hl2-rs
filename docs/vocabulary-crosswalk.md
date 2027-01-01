@@ -11,7 +11,7 @@ kept outside this repository. Nothing here is measured unless a backlog item say
 | Coyote time, jump buffering, hitstop, impact frame, perceived latency | [responsiveness-research.md](responsiveness-research.md) (research only, no change) |
 | Optimistic UI, graceful degradation, progressive disclosure, information scent | [responsiveness-research.md](responsiveness-research.md) |
 | Liveness, deadlock freedom, linearizability, vacuously true | [responsiveness-research.md](responsiveness-research.md) |
-| Frame pacing, percentile frame times, hitches | [optimization-backlog.md](optimization-backlog.md) O3, O9, O19, O22, O27 |
+| Frame pacing, percentile frame times, hitches | [optimization-backlog.md](backlogs/optimization-backlog.md) O3, O9, O19, O22, O27 |
 | CPU-bound vs GPU-bound, draw calls, instancing | [performance.md](performance.md); O1, O3, O37 |
 | Culling (PVS, areaportals), LOD | O28, O38; O29 |
 | Shader pipeline compiles | O9, O27 |
@@ -20,14 +20,14 @@ kept outside this repository. Nothing here is measured unless a backlog item say
 | State changes (pipeline, bind-group, material switches) | O53 |
 | Colour grading (`env_colorcorrection`, `mat_colorcorrection`) | [gameui.md](gameui.md) section 23b, implemented |
 | Screen shake (`env_shake`) | `hl2-simulation` `screen_shake.rs` |
-| Aim assist, mouse and gamepad sensitivity | [gameui.md](gameui.md); [retail-differences.md](retail-differences.md) Aim assist |
+| Aim assist, mouse and gamepad sensitivity | [gameui.md](gameui.md); [retail-differences.md](backlogs/retail-differences.md) Aim assist |
 | Easing curves (UI transitions) | [gameui.md](gameui.md) |
 | Root motion, friction, air control, step-up, slopes | [features.md](features.md) |
-| Sound occlusion, DSP room effects (reverb), voice mixing | [retail-differences.md](retail-differences.md) Audio |
+| Sound occlusion, DSP room effects (reverb), voice mixing | [retail-differences.md](backlogs/retail-differences.md) Audio |
 
 ## Retail gaps added from this mapping
 
-Each now has a row in [retail-differences.md](retail-differences.md); behaviour in play is **not
+Each now has a row in [retail-differences.md](backlogs/retail-differences.md); behaviour in play is **not
 tested**.
 
 - **Gamepad input and rumble** (HUD, GameUI and input): retail exposes `cl_rumblescale` and calls

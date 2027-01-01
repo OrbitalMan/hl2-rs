@@ -15,7 +15,7 @@ Fails when a change:
 - lowers a crate's active unit-test floor (`min_tests`) or adds an untested pure-crate module
   (`untested_modules`);
 - makes AGENTS.md longer than AGENTS_BYTES (it holds rules, one line each).
-- breaks the structure of docs/optimization-backlog.md (backlog.py: every item states how its gain
+- breaks the structure of docs/backlogs/optimization-backlog.md (backlog.py: every item states how its gain
   is measured).
 
 Existing offenders are in architecture-baseline.json and may only shrink. After shrinking one,
@@ -330,7 +330,7 @@ def measure():
     problems += unused.find_orphan_rust_files(REPO, packages, scan)
     problems += unused.find_orphan_shaders(REPO, packages, scan)
     problems += unused.find_unused_dependencies(REPO, packages, scan)
-    problems += [f"docs/optimization-backlog.md: {p}" for p in backlog.check(backlog.PATH.read_text(encoding="utf-8"))]
+    problems += [f"docs/backlogs/optimization-backlog.md: {p}" for p in backlog.check(backlog.PATH.read_text(encoding="utf-8"))]
     agents = REPO / "AGENTS.md"
     if agents.exists() and text_bytes(agents) > AGENTS_BYTES:
         problems.append(f"AGENTS.md is {text_bytes(agents)} bytes (limit {AGENTS_BYTES}): it holds "

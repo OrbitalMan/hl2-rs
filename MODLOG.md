@@ -1,5 +1,19 @@
 # MODLOG
 
+## 2027-01-01 - Backlogs moved into docs/backlogs
+
+- Agent/model: Claude Code, `claude-sonnet-5-6`. No subagents.
+- Changed: the six `*-backlog.md` files and `retail-differences.md` moved to `docs/backlogs/`;
+  paths and relative links, the source whitelist, the in-game `backlog` file path, the backlog
+  structure check and the trace capture script follow. `AGENTS.md` wording shortened to stay
+  within its limit.
+- Why: owner request, all backlogs in one folder.
+- Tested how: relative links and anchors of every tracked Markdown file, before and after; the
+  full local validation.
+- Result: no broken links.
+- Still broken or not tested: the in-game `backlog` file was not opened in a running game;
+  Windows **not tested**.
+
 ## 2027-01-01 - Waiting for a prompt no longer rereads all its output every frame
 
 - Agent/model: started by OpenCode, `opencode/muse-ember-1.1-free`, max (review and most
@@ -181,7 +195,7 @@
     - Scanner path task: this branch's stall count composes with `main`'s per-subject `unreached` record.
     - Push test: `main`'s scene-push test is adapted to this branch's superset API (`note_pushes` takes
       the controller, `take_push` answers pushed and give-way).
-    - `docs/retail-differences.md`: the physics-impacts row added last merge now reads implemented
+    - `docs/backlogs/retail-differences.md`: the physics-impacts row added last merge now reads implemented
       (partial), with the remaining old-way impacts named.
   - Trap check against both parents: input handlers (130), console names (136) and class strings (290)
     are exact unions, nothing lost or registered twice, fixed-tick systems unchanged; 4376 unique test
@@ -224,7 +238,7 @@
   - Merged `main` at `ac0d5d48` (152 commits past `e820a170`), by the owner's decision, in a separate
     worktree with `merge.conflictStyle=zdiff3`; only `main` was named, so the six commits past it on the
     physics-impact session branch and the documentation-only research branch stay unmerged (the physics
-    work is now a row in `docs/retail-differences.md` so it is not built twice here).
+    work is now a row in `docs/backlogs/retail-differences.md` so it is not built twice here).
   - From `main`: glows and beams add in gamma space (`rendering::gamma_layer`) with glow-depth occlusion
     clipped to the camera, near plane and culled or collision-only brushes; models follow the map's lamps
     (probes for unbaked static models, local reflections for unlit parts, styles tracked per cell);
@@ -279,7 +293,7 @@
   warmup then two alternating runs a side): static spawn (`quiet.json`) `5.91 -> 7.05 ms`, `mixed-crowd.json`
   `11.49 -> 12.27 ms`; the rise is `render_graph` (quiet 3.3 -> 4.5 ms), fixed simulation unchanged on the
   static spawn (1.92 -> 1.88 ms) — the cost of `main`'s gamma-layer glow pass and glow-depth proxy, recorded
-  on O57 in `docs/optimization-backlog.md`. Windows and Linux at run time are **not tested**.
+  on O57 in `docs/backlogs/optimization-backlog.md`. Windows and Linux at run time are **not tested**.
 - Result: the branch carries `main`'s sessions 91 to 99 and the parallel-day joins with the map-extension,
   drone, demo, lighting-style and live-swap work intact; no replay outcome changed.
 - Still broken or not tested: the frame-time rise above (accepted with the feature, tracked as O57); the
@@ -653,8 +667,8 @@
   grass follows style `"light"`; updated `world_swap::install` (`crates/hl2-bevy/src/world_swap.rs`) to capture
   `light_tint` and base lighting before `install_swap` consumes `new.world` and rescale all live `SourceMaterial`
   reflections and `DetailMaterial` tints in-place during `map_ext reload night` <-> day; cleared both resolved entries
-  from `docs/prompt-backlog.md`.
-- Why: both remaining `docs/prompt-backlog.md` items — reflective windows/station canopy glass stayed at full daytime
+  from `docs/backlogs/prompt-backlog.md`.
+- Why: both remaining `docs/backlogs/prompt-backlog.md` items — reflective windows/station canopy glass stayed at full daytime
   cubemap brightness under `map_ext reload night`, and detail-prop grass kept its baked daytime yellow-gold lighting.
 - Tested how (M1 Pro, macOS): `cargo test -p hl2-map-extensions --lib light_scales`, `cargo test -p hl2-bevy --lib
   world_swap`, `cargo test -p hl2-bevy --lib world_swap::owned_tests -- --ignored`, packaged `hl2-bevy` live
@@ -679,7 +693,7 @@
 - Result: unit tests and full workspace validation pass.
 - Still broken or not tested: interactive live brush/water/camera/two-texture swap walkthrough and Windows/Linux are
   **not tested**.
-- Next: fix the 2 open items in `docs/prompt-backlog.md` (style `"light"` cubemap reflections and detail-prop grass).
+- Next: fix the 2 open items in `docs/backlogs/prompt-backlog.md` (style `"light"` cubemap reflections and detail-prop grass).
 
 ## 2026-12-29 - Keep `world_swap` live for base baked light, `prop_dynamic`, and already-loaded water
 
@@ -804,7 +818,7 @@
   glowing lens eye via `OverlayPainter::draw_core_eye` in `plugins/hl2-debug/src/overlay.rs`, pulsing gently while
   speaking or active), and `drone color <name> <r g b | theme>` (custom shell tint override) in
   `plugins/hl2-debug/src/drone.rs` and `bevy/drones.rs`; added unit tests in `loose_models/moving.rs` and
-  `drone/tests.rs` and cleared the final open entry in `docs/prompt-backlog.md`.
+  `drone/tests.rs` and cleared the final open entry in `docs/backlogs/prompt-backlog.md`.
 - Why: owner asked for the drone to resemble a Portal core without the scanner's rear tail (optionally toggleable),
   plus customizable eye glow and shell color while keeping the flashlight white for accurate debug captures.
 - Tested how (M1 Pro, macOS): `cargo test -p hl2-bevy loose_models` (4 passed), `cargo test -p hl2-debug --features
@@ -812,7 +826,7 @@
   `drone tail claude 1`, plus glowing core eye on front view), and full workspace validation.
 - Result: tail collapses cleanly with zero artifacts, toggles back on cleanly, and all tests pass.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: all entries in `docs/prompt-backlog.md` are resolved; ready for the owner's next task.
+- Next: all entries in `docs/backlogs/prompt-backlog.md` are resolved; ready for the owner's next task.
 
 ## 2026-12-28 - Add NPC-to-NPC narrow-passage give-way via `COND_GIVE_WAY`
 
@@ -825,7 +839,7 @@
   `gordon_precriminal` without speaking `TLK_PLPUSH`); wired `COND_GIVE_WAY` interrupts for `GIVES_WAY`,
   `SCHED_FORCED_GO*`, and `SCHED_ACTBUSY_*` schedules (`crates/hl2-simulation/src/ai/humanoid/push.rs`,
   `humanoid.rs`); added unit test `blocked_companions_yield_after_grace_even_when_precriminal` and cleared the
-  resolved entry in `docs/prompt-backlog.md`.
+  resolved entry in `docs/backlogs/prompt-backlog.md`.
 - Why: residents meeting in narrow doorways, hallways, and stairs deadlocked indefinitely because only player pushing
   triggered `SCHED_MOVE_AWAY`.
 - Tested how (M1 Pro, macOS): `cargo test -p hl2-simulation push` (55 passed), `cargo test -p hl2-simulation humanoid`
@@ -846,14 +860,14 @@
   `plugins/hl2-debug/src/bevy/drones/abilities.rs` and `voices.rs` to track active voices (`speaking`) and try any
   loaded alternative wave before reporting `"not found in installed game"`; added unit test
   `clear_and_keep_orders_parse_and_push_out_of_solid_brushes` in `drone/tests.rs` and cleared the resolved entry in
-  `docs/prompt-backlog.md`. Zero core changes.
+  `docs/backlogs/prompt-backlog.md`. Zero core changes.
 - Why: drones sent into ceilings/floors gave no warning, temporary drones vanished at request end even mid-sentence,
   and missing sound-script waves gave an unclear read error.
 - Tested how (M1 Pro, macOS): `cargo test -p hl2-debug --features bevy` (240 passed) and full workspace validation.
 - Result: all 240 `hl2-debug` tests and full workspace validation pass.
 - Still broken or not tested: in-game interactive `drone say` / `drone keep` walkthrough and Windows/Linux are
   **not tested**.
-- Next: tackle #1 (NPC narrow-passage give-way) from `docs/prompt-backlog.md`.
+- Next: tackle #1 (NPC narrow-passage give-way) from `docs/backlogs/prompt-backlog.md`.
 
 ## 2026-12-28 - Add `light` style key to tint/dim baked daylight while keeping interior lamps bright
 
@@ -865,7 +879,7 @@
   local `Point`/`Spot`/`Surface` lights untouched; updated `world_swap/build.rs` to reload in place when base lightmap
   pages change; updated the `"night"` style in `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc`,
   documented `"light"` in `docs/map_ext.md`, added unit test `light_scales_daylight_and_keeps_switched_lamps_bright`
-  in `outdoors_tests.rs`, and cleared the resolved entry in `docs/prompt-backlog.md`.
+  in `outdoors_tests.rs`, and cleared the resolved entry in `docs/backlogs/prompt-backlog.md`.
 - Why: `map_ext reload night` changed sky, moon, and fog but left daytime baked lightmaps and prop lighting.
 - Tested how (M1 Pro, macOS): `cargo test -p hl2-map-extensions outdoors_tests` (8 passed), `style_tests` (11 passed),
   `cargo test -p hl2-bevy world_swap` (12 passed), in-game `d1_trainstation_02` capture with `+map_ext reload night`
@@ -873,7 +887,7 @@
   full workspace validation.
 - Result: night style genuinely relights the map and props while keeping switched interior lamps bright.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: tackle #1 (NPC narrow-passage give-way) and #10 (drone wishes) from `docs/prompt-backlog.md`.
+- Next: tackle #1 (NPC narrow-passage give-way) and #10 (drone wishes) from `docs/backlogs/prompt-backlog.md`.
 
 ## 2026-12-28 - Project `infodecal` onto built glass panes and sort brush-entity decals over glossy glass
 
@@ -885,7 +899,7 @@
   (`crates/hl2-bevy/src/rendering/main_pass.rs`, `map_draw.rs`, `brush_draws.rs`) so brush-entity decals sort
   back-to-front with `BlendedSurface` glass and draw in front of co-located glass on the same entity; removed the
   duplicate `window.poplar` / `glass.poplar` workaround from `plugins/hl2-map-extensions/maps/d1_trainstation_02_ext.jsonc`
-  and `plugins/hl2-map-extensions/src/fixture_tests.rs`, and cleared the resolved entry from `docs/prompt-backlog.md`.
+  and `plugins/hl2-map-extensions/src/fixture_tests.rs`, and cleared the resolved entry from `docs/backlogs/prompt-backlog.md`.
 - Why: decals on brush entities were tagged `SurfaceOverlay` and forced before `BlendedSurface` glass (letting the
   glass sheen draw over matt ivy), and `infodecal` skipped built `func_breakable` glass panes when world faces were
   also in reach.
@@ -896,7 +910,7 @@
 - Result: both arched windows on the square show glossy glass with matt ivy from the map's single `infodecal`, aligned
   with the surrounding wall and breaking with each pane.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (#1 — NPC narrow-passage give-way, #5 — night baked light,
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (#1 — NPC narrow-passage give-way, #5 — night baked light,
   or #10 — drone wishes).
 
 ## 2026-12-28 - Add `env_cubemap` reflection probe and 3D wireframe markers to `debug_light`
@@ -913,7 +927,7 @@
   caster boxes, and cyan sky-leak ray), and full workspace validation.
 - Result: all 4 ray categories, labels, and 3D wireframe boxes render cleanly with zero core changes.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (#4 — ivy in front of a glossy pane, or #5 — night baked
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (#4 — ivy in front of a glossy pane, or #5 — night baked
   light).
 
 ## 2026-12-28 - Add `debug_light [clear]` crosshair lighting, sky-leak and shadow-caster tracer
@@ -932,7 +946,7 @@
   validation.
 - Result: works cleanly with zero per-frame cost when no probe is pinned.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (#4 — ivy in front of a glossy pane, or #5 — night baked
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (#4 — ivy in front of a glossy pane, or #5 — night baked
   light).
 
 ## 2026-12-28 - Seal inter-storey cutout reveals against sky leaks and stop projected shadows bleeding through floors
@@ -948,7 +962,7 @@
     queried grid cells, preventing upper-storey projected RTT shadows from bleeding through floor/ceiling slabs onto
     walls below. Added unit test `upper_storey_shadow_does_not_bleed_through_floor_onto_lower_wall` in
     `crates/hl2-simulation/src/shadows/tests.rs`.
-  - Removed both resolved entries from `docs/prompt-backlog.md`.
+  - Removed both resolved entries from `docs/backlogs/prompt-backlog.md`.
 - Why: on `d1_trainstation_02` with `hl2-map-extensions`, `station_cellar`'s stairwell reveal (`z = 32..64`) had visual
   surfaces without solid brushes, letting 19–27/256 hemisphere rays escape to the sky shell (cold blue patches with the
   stairwell circuit off); meanwhile `station_west_suitcase_5` (`z = 74`) projected an RTT shadow through the `z = 64`
@@ -960,7 +974,7 @@
   workspace validation.
 - Result: both lighting/shadow artifacts are eliminated cleanly with zero regression to valid shadows.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (#4 — ivy in front of a glossy pane) or add the `debug_light`
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (#4 — ivy in front of a glossy pane) or add the `debug_light`
   diagnostic tool.
 
 ## 2026-12-28 - Break city scanner blocked-leg deadlock and stalled inspection loops
@@ -972,7 +986,7 @@
   inspections (`COND_INSPECT_DONE`) once `inspect_stalls >= 3`; `crates/hl2-simulation/src/ai/runtime/scanners.rs`
   clears `s.inspect` when `s.inspect_at` becomes `None` (dead/removed target). Added unit test
   `blocked_leg_at_waypoint_aborts_route_and_stalled_inspection_ends` and removed the resolved entry from
-  `docs/prompt-backlog.md`.
+  `docs/backlogs/prompt-backlog.md`.
 - Why: `next_leg` required `open(next)` even at `0` distance from `route[0]`, parking `pathscanner_1_scanner` dead still
   on a waypoint while `!route.is_empty()` or `SPOTLIGHT_HOVER`/`MOVE_TO_INSPECT` oscillation endlessly reset
   `inspect_end`.
@@ -982,7 +996,7 @@
   validation.
 - Result: stalled inspections finish cleanly and the scanner resumes patrolling.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (#6 + #7 — cellar stairs stranded light patches and pool hall
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (#6 + #7 — cellar stairs stranded light patches and pool hall
   slanted shadow).
 
 ## 2026-12-28 - Release and cool down unreachable actbusy hints on path failure
@@ -993,7 +1007,7 @@
   releases the hint, clears `forced_hint` if it matched, backs off for 2 s before retrying (and clears `forced` after
   3 consecutive failures so it falls back to `SEARCH_TIME`), and `crates/hl2-simulation/src/ai/runtime/actbusy_host.rs`
   skips hints in `hint_unreachable` during `HintSearch::offer`. Added unit test
-  `unreachable_hint_is_released_cooled_down_and_replaced` and removed the resolved entry from `docs/prompt-backlog.md`.
+  `unreachable_hint_is_released_cooled_down_and_replaced` and removed the resolved entry from `docs/backlogs/prompt-backlog.md`.
 - Why: when a forced actbusy hint had no valid path (e.g. a `citizen_random_individual` behind the Combine gate on
   `d1_trainstation_02` picking a cellar chair), `self.hint` was never released and `self.forced` bypassed `next_search`,
   causing an infinite `SCHED_ACTBUSY_START_BUSYING` -> `SCHED_FAIL` loop every tick (7500+ schedule changes).
@@ -1002,7 +1016,7 @@
 - Result: unreachable hints are unlocked, skipped for 30 s so another reachable seat can be picked, and forced searches
   back off cleanly instead of spinning.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (#2 — plaza scanner hovering on one spot behind the Combine gate).
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (#2 — plaza scanner hovering on one spot behind the Combine gate).
 
 ## 2026-12-28 - Stop orphaned physics scrape loops on killed/same-frame patches
 
@@ -1012,7 +1026,7 @@
   `scripts/checks/architecture-baseline.json`) and tracks same-frame spawned patch entities in `emitted` so a
   same-frame `PatchOp::Destroy` or `stop` despawns them; `crates/hl2-bevy/src/audio/playback.rs` marks patch players
   (`SoundPlayer::is_patch`) and despawns any whose `Audio::patches` entry is gone. Added unit tests in both crates and
-  removed the resolved entry from `docs/prompt-backlog.md`.
+  removed the resolved entry from `docs/backlogs/prompt-backlog.md`.
 - Why: when a killed entity or gib (such as a destroyed `npc_cscanner`'s metallic debris) slid on the ground,
   `ScrapeTracker::update` emitted `PatchOp::Play` and immediately `PatchOp::Destroy` in the same tick; `audio::queue`
   snapshotted `emitted` before the loop so `Destroy` missed the just-spawned looping entity, and `update_player` kept
@@ -1024,7 +1038,7 @@
 - Result: killed/non-alive bodies never start scrape patches, same-frame `Play`+`Destroy` leaves zero `SoundPlayer`
   entities, and any orphaned patch player is despawned on the next update.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (#3 — passer-by retrying an unreachable seat behind the gate).
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (#3 — passer-by retrying an unreachable seat behind the gate).
 
 ## 2026-12-28 - Hide HUD flashlight indicator with `sv_infinite_aux_power 1`
 
@@ -1032,7 +1046,7 @@
 - Changed: `crates/hl2-ui/src/hud/power.rs` tracks `battery_visible` against `!light.suit_power.infinite`, triggers
   `SuitFlashlightOff` / `SuitFlashlightOn` on transitions, and skips drawing `HudFlashlight` while infinite aux power is
   active. Added owned-install test `installed_flashlight_indicator_hides_with_infinite_aux_power` in
-  `crates/hl2-ui/src/hud/power/tests.rs` and removed the resolved entry from `docs/prompt-backlog.md`.
+  `crates/hl2-ui/src/hud/power/tests.rs` and removed the resolved entry from `docs/backlogs/prompt-backlog.md`.
 - Why: with `sv_infinite_aux_power 1` (and `sv_cheats 1`), the flashlight battery never drains, yet the HUD flashlight
   indicator stayed visible even while `HudSuitPower` hid.
 - Tested how (M1 Pro, macOS): `cargo test -p hl2-ui hud::power` (4 passed),
@@ -1042,7 +1056,7 @@
 - Result: flashlight beam remains lit and toggles normally while the HUD flashlight indicator disappears under
   `sv_infinite_aux_power 1` and returns when disabled.
 - Still broken or not tested: Windows and Linux are **not tested**.
-- Next: pick the next item from `docs/prompt-backlog.md` (e.g., phantom metal scraping loops on the square).
+- Next: pick the next item from `docs/backlogs/prompt-backlog.md` (e.g., phantom metal scraping loops on the square).
 
 ## 2026-12-28 - Crash under water with Advanced motion blur
 
@@ -1125,7 +1139,7 @@
   the rooms.
 - Frame time: docs/performance.md "The station's pool".
 - Still broken or not tested: two residents blocked each other for 100 s in the hall's new door, once in the two evenings
-  (docs/prompt-backlog.md). The deep of the water keeps a faint blue in the dark, as the colour of deep water takes no
+  (docs/backlogs/prompt-backlog.md). The deep of the water keeps a faint blue in the dark, as the colour of deep water takes no
   light. NPCs pushed into the pool, Windows and Linux are **not tested**.
 
 ## 2026-12-28 - A walk ends on the storey of its goal
@@ -1181,7 +1195,7 @@
   sauna's doorway in the one watched from the same place.
 - Frame time (M1 Pro, maxed Retina, uncapped, alternating, 4 runs a side, before and after): hall on the square 6.10 and
   6.20 ms, upper front room 6.11 and 6.12, start of the map 5.42 and 5.41. Light layers 25 and 40, 4.1 and 8.8 MB.
-- Limits: people who meet on the stairs or in a doorway can still block each other, as before (docs/prompt-backlog.md); on
+- Limits: people who meet on the stairs or in a doorway can still block each other, as before (docs/backlogs/prompt-backlog.md); on
   the stairs it came in all three evenings watched before the last edit of the map file, and in none of those above. Two people who pass the hall can switch its light
   several times within half a minute. The switch of the upper back room is left to the player: a resident got stuck behind the open door leaf beside it. Use beside the attic's ladder takes the ladder, so the
   switches there are on the wall opposite it.
@@ -1365,7 +1379,7 @@
 - Changed, `d1_trainstation_02_ext.jsonc`: a tenant watches TV, then strolls through both storeys for 90 s, again and
   again (its scripts may repeat now). City scanners ignore Barney in the bay.
 - Changed, `prompt`: the agent reads and edits the shared catalogs, may start one, and reads and edits
-  `docs/prompt-backlog.md`; an edit is refused if any map file no longer loads with it. Its next command after
+  `docs/backlogs/prompt-backlog.md`; an edit is refused if any map file no longer loads with it. Its next command after
   `map_ext reload` waits for the new world.
 - Why: owner's requests from a game session, its console log and the notes in the map file.
 - Causes of the "stuck" scanners, two of them. At walls: see above; the build before hung for 265 s at one spot. In front
@@ -1379,7 +1393,7 @@
   within 150 units is 24 s, before 265 s; a seated resident ignored an errand
   and did it when standing. A live change of one entity takes about 15 s beside the game and 3 to 5 ms in it.
 - Still broken or not tested: two residents can block each other in the bathroom for about 40 s
-  (`docs/prompt-backlog.md`). A live `prompt` request with the new files and the wait after a reload is **not tested**, as
+  (`docs/backlogs/prompt-backlog.md`). A live `prompt` request with the new files and the wait after a reload is **not tested**, as
   only the player's console may start one. The sauna seats were checked by position, not by a picture. Windows and Linux
   **not tested**.
 - Plugin rules read: yes; exceptions: none.
@@ -1727,7 +1741,7 @@
 
 - **Agent and model** — Claude Code desktop app, `claude-opus-5-6`.
 - **Changed** — `ep1_citadel_00` stands in `walks.UNFINISHED` with its reason, and as a gap in docs/playtests.md,
-  docs/retail-differences.md and the open list of STATUS.md. No code.
+  docs/backlogs/retail-differences.md and the open list of STATUS.md. No code.
 - **Why** — Its walk ends on the ledge with the impacts of session 100 (6 of 6 runs) and kept them out of `main`. The
   owner: Episode One is too far off while Half-Life 2 is not finished; record it and leave it for later.
 - **Tested how** — `python3 -m unittest discover -s scripts/checks`, the architecture check. The walk itself was not run
@@ -3122,7 +3136,7 @@
 - Result: green arcs and blue-green flashes in the clouds come and go around the Citadel in ep1_background02. In ep2_background01 17 systems with about 720 particles play behind the menu, none before.
 - The first change reaches every map that switches props this way: about 270 connections in 37 maps (broken walls and debris in place of whole ones, light beams, alarm lamps, props in hands). None of these was looked at one by one.
 - Still broken or not tested: the funnel is slightly paler than in the native picture; the native picture shows only green arcs in ep1_background02, so the flashes there were not compared; a hidden prop is not solid here, while the original only stops drawing it. ep1_background02 is much darker than in the owner's native picture. Frame time was not measured: other games were running; the same systems cost 0.2 ms in this view on 2026-12-26. Windows at run time.
-- Next: the work order of docs/retail-differences.md.
+- Next: the work order of docs/backlogs/retail-differences.md.
 
 ## 2026-12-27 - Three more overlapping replay checks are gone
 
@@ -3239,7 +3253,7 @@
 - Tested how: every line of both parents was looked for in the result; the repository checks.
 - Result: only the repaired and reworded lines differ.
 - Still broken or not tested: the findings themselves were not checked again.
-- Next: the next item of the work order in docs/retail-differences.md.
+- Next: the next item of the work order in docs/backlogs/retail-differences.md.
 
 ## 2026-12-26 - Merge main's session 86 into the retail-fidelity branch
 
@@ -3259,7 +3273,7 @@
 - Result: both routes reach the next map. Replays: 86 gameplay checks, two changed and recorded again: `frag-wall` (the grenade rolls on with the new friction and its blast reaches no prop, as main recorded) and `airboat` (the boat has a higher entity number, because five dropship containers come before it); the UI checks pass. The first `ep1_citadel_00` run fell into the gap, see the route above.
 - Frame time (3456x2168 maxed, uncapped, two alternating runs a side, before and after; 99th percentile in brackets): static spawn of `d1_trainstation_02` 6.05 and 6.05 ms (7.28 and 7.28); `mixed-crowd.json` 9.58 and 9.84 (16.03 and 16.25), runs differing by up to 0.3; the smoke of `d1_canals_05` 4.69 and 5.33 (6.05 and 6.76), nearly all of it `render_graph`: puffs that fill the view were not drawn before (backlog O65); a generator of `d3_citadel_03` 4.93 and 4.96; four charging cores there 6.43 and 6.28.
 - Still broken or not tested: a barrel the player pushes falls 20 units behind the native one in four seconds and a rolled grenade comes to rest 36 units away; both had been closer, on either side alone, and one look found no single cause. Main's collision shape stays, because with ours a hard throw went through thin walls. **Not tested** in the packaged game: a citizen's answer to Use and a cop's manhack (two tries each did not bring them about; both have tests), scanner flocks, the lab's displays, the effects around the teleporter's passenger. Nothing here was compared with the native game. Windows at run time.
-- Next: the next item of the work order in docs/retail-differences.md.
+- Next: the next item of the work order in docs/backlogs/retail-differences.md.
 
 ## 2026-12-26 session 86: grenades, a dropship, people who answer; effects that were missing; squads that take turns (Claude Code desktop, claude-opus-5-6)
 
@@ -3292,7 +3306,7 @@
 - Result: `d1_canals_01` ends after 335.7 s with 100 health (main 320.6 s, 95); `ep1_citadel_00` reaches `ep1_citadel_01` at 718.6 s with 93 health. In `d1_canals_03` the opened water fills the shaft and the crate in it floats up to the boards. The cop mans the gun after 2 s and fires 81 rounds in 11 s (main's build 79). The coast has its pale sky instead of a white band on the horizon and looks as on main, which compared it with the Windows game. Under water the surface's fog hides what is far, which main leaves out; the SDK shader has it. Replays: 86 gameplay checks, three changed and explained, 35 UI checks, none failed (one before, `hud_aspect`). The airboat floats on its pontoons alone (Source SDK `vehicle_airboat.cpp`, `SetBuoyancyRatio`) and stops up to 13 units from where it did, recorded again; a trial build with the old water forces on its hull gave the old places exactly; `effect-decal` and `effect-decal-door` expected five sand holes to be missing, which are there now, so they ask that none is.
 - Frame time (3456x2168 maxed, uncapped, Combine balls and `Alpha` merged in; runs alternate, before is 6ba57578; mean and, in brackets, 99th percentile): static spawn of `d1_trainstation_02` 6.00 and 5.96 ms (6.57 and 6.74), four runs a side; plaza crowd 9.93 and 9.65 (16.39 and 16.08), three; canal of `d1_canals_01` 7.30 and 7.11 (8.88 and 7.86), two; sea of `d2_coast_03` 6.41 and 6.63 (7.27 and 8.60), four. There the water reads and writes depth and draws its mirror. The first coast and crowd runs were disturbed and taken again. Backlog O64.
 - Still broken or not tested: main's own build shows more fallen leaves and less grass in the plaza's flower beds than this one, before and after the merge, and which is nearer to the native game is open; battle lines, ally managers, `point_hurt`, ground triggers and `SetBodyGroup` were not looked at in the packaged game; the APC's ride height, ways and rockets, and everything here, were not compared with the native game on this machine; water in monitors and moving water; Windows at run time.
-- Next: the next item of the work order in docs/retail-differences.md.
+- Next: the next item of the work order in docs/backlogs/retail-differences.md.
 ## 2026-12-26 - Combine balls, energy cores and the ball in the Citadel's core
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
@@ -3327,7 +3341,7 @@
 ## 2026-12-26 - The retail backlog audited against the installed maps
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
-- Changed: `docs/retail-differences.md`: rows for prisoner pods, the crane, triggers that wait for a look, mission failure, hopper mines, small effect entities and episode entities; snipers, hunters and antlion makers added to NPC classes; precipitation counted in the episodes; what main's unmerged branch `wip/session85-20261226` already has is named in its rows; work order 5 to 7; a rule to compare main's newest branches with the open rows after each fetch. No code.
+- Changed: `docs/backlogs/retail-differences.md`: rows for prisoner pods, the crane, triggers that wait for a look, mission failure, hopper mines, small effect entities and episode entities; snipers, hunters and antlion makers added to NPC classes; precipitation counted in the episodes; what main's unmerged branch `wip/session85-20261226` already has is named in its rows; work order 5 to 7; a rule to compare main's newest branches with the open rows after each fetch. No code.
 - Why: owner request, and to keep the backlog up to date.
 - Tested how: all classes and authored inputs of the installed maps against the code, by reading and with the `owned_campaign_inputs` test. Nothing was played, so "stops the campaign" is read from the map outputs.
 - Next: Combine balls, then the merge of main.
@@ -3347,7 +3361,7 @@
 - Tested how (macOS, Apple M1 Pro): unit tests, of which four (a script over a scene's sequence, an actor at its mark, the let-go gate, the ball sockets) were also seen to fail with their rule switched off; passing through an NPC's bones and the put-away glow have no unit test and were seen in the played map only; the packaged game played the whole map from its opening through a route file (`test-inputs/routes/ep1_citadel_00.json`), looked at in pictures; full validation; replays.
 - Result: the opening, climb, gate, wreck, ledge, jump, car, Dog's throw, van ride, crash and corridor play, and `ep1_citadel_01` begins at 707 s.
 - Frame time (d1_trainstation_02, 3456x2168 maxed, uncapped, mean of two runs, before and after; before is the build of 338a4c5f, two commits back): quiet spawn 6.01 and 6.02 ms (99th percentile 7.11 and 7.13), its simulation 1.02 and 1.01; plaza crowd 5.82 and 5.80 (8.38 and 8.37), its simulation 1.50 and 1.45. `ep1_citadel_00` itself was not timed.
-- Still broken or not tested: brushes that start at alpha 0 never show, since no entity takes `Alpha` or `Color`; the other inputs listed in the row of docs/retail-differences.md; the rule for ball sockets was not compared with the native game, nor was anything else here; Windows at run time.
+- Still broken or not tested: brushes that start at alpha 0 never show, since no entity takes `Alpha` or `Color`; the other inputs listed in the row of docs/backlogs/retail-differences.md; the rule for ball sockets was not compared with the native game, nor was anything else here; Windows at run time.
 - Next: the `Alpha` and `Color` inputs, then Combine balls.
 
 ## 2026-12-26 - The portal vortex over the Citadel (`prop_scalable`, `VolumeClouds`)
@@ -3375,7 +3389,7 @@
 ## 2026-12-26 - Missing features before performance: the new work order
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
-- Changed: `docs/retail-differences.md`: new work order, a row for `info_particle_system`, slight visual differences marked postponed, Combine effects corrected (`env_ar2explosion` came with main). `docs/optimization-backlog.md`: stages 3 to 6 paused. No code.
+- Changed: `docs/backlogs/retail-differences.md`: new work order, a row for `info_particle_system`, slight visual differences marked postponed, Combine effects corrected (`env_ar2explosion` came with main). `docs/backlogs/optimization-backlog.md`: stages 3 to 6 paused. No code.
 - Why: owner's decision; every new feature changes the frame costs again, and slight differences need captures of the Windows game.
 - Tested how: rows checked against the merged code by search; architecture and isolation checks. Nothing was built or run.
 - Result: particles come first, then the end of `ep1_citadel_00`, Combine balls, foot IK, NPC classes, vehicles.
@@ -4014,7 +4028,7 @@
 ## 2026-12-26 - Stage 5 attribution: crowd `PostUpdate` and the held weapon
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
-- Changed: `docs/performance.md`, `docs/optimization-backlog.md` (O59, O60, O61). No code.
+- Changed: `docs/performance.md`, `docs/backlogs/optimization-backlog.md` (O59, O60, O61). No code.
 - Why: two frame costs at maxed settings had no names.
 - Tested how: release builds at 3456x2168, muted; a Chrome trace of the static spawn and the crowd split by system, a temporary single-threaded-executor switch, three alternating untraced runs per case, one Metal System Trace each without a weapon, with a crowbar and with its blur off. Temporary edits removed. The weapon split added three rounds with the viewmodel camera forced on and one trace.
 - Result: of the crowd's untimed `PostUpdate` 92% has a name (executor gaps, Bevy visibility, change checks and transforms, studio decals, audio); none of it waits for the GPU. The weapon costs 1.93 ms: viewmodel motion blur 1.18, the rest 0.71 (empty viewmodel camera 0.15, model draw 0.56, by a temporary forced-camera switch). See `docs/performance.md`.
@@ -4024,7 +4038,7 @@
 ## 2026-12-26 - Record the coast differences against a recompiled Linux build
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
-- Changed: `docs/retail-differences.md`, new section "Open differences against a recompiled Linux build" with six `d2_coast_03` rows. No code.
+- Changed: `docs/backlogs/retail-differences.md`, new section "Open differences against a recompiled Linux build" with six `d2_coast_03` rows. No code.
 - Why: the pairs of 2026-12-25 differ strongly on the coast, but that build is not a proven picture of the Windows game, so the owner wants the differences recorded, not fixed.
 - Tested how: reading only (Source SDK, installed materials, map entities and strings, HL2-RS code) and pixel samples of the existing pairs. Nothing was built or run.
 - Result: the SDK supports HL2-RS that sky and land are visible from under water. It supports the Linux build on the fog and distortion of the surface from below, the specks and the leeches. The HDR fog colours behind the horizon are missing from the SDK but present in the installed Windows files. The deep water colour is undecided.
@@ -4034,7 +4048,7 @@
 ## 2026-12-26 - Document the glossy door wood and `$envmapfresnel`
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6 (`claude-opus-5-6`). No subagents.
-- Changed: `docs/retail-differences.md`: new section "Open differences against a recompiled Linux build" with two rows. No code.
+- Changed: `docs/backlogs/retail-differences.md`: new section "Open differences against a recompiled Linux build" with two rows. No code.
 - Why: the owner wants differences against that build documented, not fixed: it is not a proven picture of Windows retail.
 - Tested how: read the installed materials, the SDK shaders and the HL2-RS path; compared linear colors of the existing yaw 180 pair. Nothing was built or run.
 - Result: the likely cause of the door's gloss is `$envmaptint` used raw where the SDK's VertexLitGeneric converts it from gamma to linear. The predicted factor of 0.25 fits the measured 0.28 to 0.29, which includes some diffuse light.
@@ -4044,7 +4058,7 @@
 ## 2026-12-25 - Stage 3: matched 1920x1080 pairs of the six playtest rows
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
-- Changed: `docs/validation.md`, `docs/retail-differences.md`, `docs/optimization-backlog.md`. No code.
+- Changed: `docs/validation.md`, `docs/backlogs/retail-differences.md`, `docs/backlogs/optimization-backlog.md`. No code.
 - Why: the earlier 1280x720 views broke the same-resolution rule and had almost no native side.
 - Tested how: release build without plugins and a native reference run driven over its remote console; 44 pairs passed a check of image size, `getpos` view and read-back settings; stills viewed as montages; one ignored local page.
 - Result: see `docs/validation.md`. Strong differences on the coast; missing Canals buttress; glossier plaza door wood; drum position, a graffiti and a fence post differ; shield, glass and Combine wall close.
@@ -4054,7 +4068,7 @@
 ## 2026-12-25 - Stage 3: rewrite views of the six playtest rows
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
-- Changed: `docs/validation.md`, `docs/retail-differences.md`, `docs/optimization-backlog.md`. No code.
+- Changed: `docs/validation.md`, `docs/backlogs/retail-differences.md`, `docs/backlogs/optimization-backlog.md`. No code.
 - Why: the recorded views predate linear-light texture filtering.
 - Tested how: release build, muted background captures, 28 stills on one local ignored page, four paired with native frames recorded 2026-12-14.
 - Result: all six rows have rewrite views; see `docs/validation.md`. The plaza door wood looks glossier than in the recorded reference.
@@ -4067,7 +4081,7 @@
 - Changed:
   - `crates/hl2-bevy/src/video/outputs.rs`: `skip_covered_outputs` checks that the last camera's output mode is `REPLACE`, not only that it is not `Skip`; new test `a_camera_that_becomes_last_replaces_the_frame`.
   - `crates/hl2-bevy/src/rendering/material.rs`: the shader test of O56 names its file from the crate's folder, as the other tests do; no behavior change.
-  - `docs/performance.md`, `docs/optimization-backlog.md` (also the owner's target, O9 moved to stage 5, the first crowd CPU step), `STATUS.md`.
+  - `docs/performance.md`, `docs/backlogs/optimization-backlog.md` (also the owner's target, O9 moved to stage 5, the first crowd CPU step), `STATUS.md`.
 - Why: the viewmodel camera is always the last one when active, so it never passed through `Skip` and kept Bevy's default output mode, which alpha-blends over a cleared frame. Opaque surfaces have stored a water depth in alpha since `50a93ed5` (2026-12-13), 0 above the plane, so they came out black.
 - Tested how: headless captures on the old build, one change at a time (default settings, no motion blur, no MSAA, no HDR, weapon given at tick 150, pistol, indirect drawing, no model lighting, no effects, no HUD: all black); eight captures on the new build (two Canals views, `d2_coast_01`, `d1_trainstation_02`, flashlight on and off); the new test, which fails without the fix; six timing runs and four controls on Canals. macOS only.
 - Result: the picture is right in all eight. Canals outdoors with the crowbar: 9.21 ms (p95 10.06, p99 10.42), with the flashlight 10.35 (11.25, 11.64). No weapon: 7.28 and 8.32, as in stage 2. Old and new build cost the same with a weapon (9.14 and 9.19).
@@ -4077,7 +4091,7 @@
 ## 2026-12-25 - Rank the remaining frame-time costs (stage 2)
 
 - Agent/model: Claude Code desktop, Claude Sonnet 5.6 (`claude-sonnet-5-6`). No subagents.
-- Changed: `docs/performance.md` (stage 2 section), `docs/optimization-backlog.md` (stage 2 done, Next of O6, O31, O43, O53, O57, O58). No code.
+- Changed: `docs/performance.md` (stage 2 section), `docs/backlogs/optimization-backlog.md` (stage 2 done, Next of O6, O31, O43, O53, O57, O58). No code.
 - Why: the next tuning item has to be picked from measured costs.
 - Tested how: the O56 runs and traces, plus 12 `capture.py headless` runs on `d1_canals_01` (flashlight on and off, two views) and Metal System Traces of three Canals cases and the crowd; 3456x2168, maxed settings, muted; captures of each Canals view.
 - Result: main pass first; crowd main thread (8.2 ms) and GPU (8.9 to 9.5 ms) are both over budget; Canals outdoors with the flashlight 8.34 ms (p95 9.03, p99 9.34), without it 7.28.
@@ -4090,7 +4104,7 @@
 - Changed:
   - `crates/hl2-bevy/assets/shaders/source.wesl`: `bump_normal` compiles one derivative frame per pipeline and picks the vertex tangent with `select`; the window imposter's `discard` is behind `SOURCE_MAY_DISCARD`.
   - `crates/hl2-bevy/src/rendering/material.rs`: `MaterialKey::studio_normal` pushes `SOURCE_STUDIO_NORMAL`; a test keeps every `discard` gated and the two frames apart.
-  - `docs/performance.md`, `docs/optimization-backlog.md` (O56 done, O57 and O58 new), `STATUS.md`.
+  - `docs/performance.md`, `docs/backlogs/optimization-backlog.md` (O56 done, O57 and O58 new), `STATUS.md`.
 - Why: the game lost its 120 FPS between 2026-12-05 and 2026-12-16.
 - Tested how: builds of `4c578542`, 2026-12-17, `033c5a68` and the current one with one settings file; one setting off at a time; 27 versions of `source.wesl` in one build; three alternating pairs per scene; Metal System Trace; `sample` of the crowd; before and after captures of nine views, with the weapon and the flashlight; full validation. macOS only.
 - Result: static spawn 22.9 to 6.0 ms, door glass 40.3 to 6.4, shield 32.4 to 5.5, quiet 22.9 to 6.0, crowd 36.2 to 9.3, Canals spawn 8.4 to 4.1. The captures look alike. Packaged replays: 120 checks, 0 failed. Of the 2.7 ms the static scene still costs over 2026-12-05, 1.6 are the lamp halo (shown by a build without its frame copy).
@@ -4102,7 +4116,7 @@
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6. No subagents.
 - Changed: documentation only.
-  - `docs/optimization-backlog.md`: the work order is now six stages toward 120 FPS. O56 is P1 and starts with a control build of 2026-12-05 instead of `dfd8b7a0`, which was already slow. O6, O31, O43 and O53 wait for the new baseline.
+  - `docs/backlogs/optimization-backlog.md`: the work order is now six stages toward 120 FPS. O56 is P1 and starts with a control build of 2026-12-05 instead of `dfd8b7a0`, which was already slow. O6, O31, O43 and O53 wait for the new baseline.
   - `docs/performance.md`: the records that show when the frame rate went.
 - Why: owner request.
 - Tested how: reports and the Metal trace of 2026-12-16 compared with the records of 2026-12-01 and 2026-12-05; `scripts/checks/architecture.py` and `scripts/checks/test_hl2_performance_trace.py`.
@@ -4114,8 +4128,8 @@
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6. No subagents.
 - Changed: documentation only.
-  - `docs/retail-differences.md`: a new order of ready work. Combine balls are a P1 row of their own, split from Combine effects. Lowered: set-piece spawners (P1 to P2), NPC decision timing (P1 to P3), and to P3 the Keyboard page, console commands, push and hazard triggers, and speed and client commands, where little is left or only the deferred save system. Reports fixed on 2026-12-24 have no priority any more; those to confirm are in the playtest queue. The end of `ep1_citadel_00` and thumpers are in the triage. Dropships are 29 in 18 maps, not 58 in 36. The installed human models carry IK chains.
-  - `docs/optimization-backlog.md`: O4, O6 and O38 from P2 to P3. O53 waits for tooling, not for a foreground window. The human comparison holds back tuning of O1, O3 and O55, not their measurement. O9 has no open owner question.
+  - `docs/backlogs/retail-differences.md`: a new order of ready work. Combine balls are a P1 row of their own, split from Combine effects. Lowered: set-piece spawners (P1 to P2), NPC decision timing (P1 to P3), and to P3 the Keyboard page, console commands, push and hazard triggers, and speed and client commands, where little is left or only the deferred save system. Reports fixed on 2026-12-24 have no priority any more; those to confirm are in the playtest queue. The end of `ep1_citadel_00` and thumpers are in the triage. Dropships are 29 in 18 maps, not 58 in 36. The installed human models carry IK chains.
+  - `docs/backlogs/optimization-backlog.md`: O4, O6 and O38 from P2 to P3. O53 waits for tooling, not for a foreground window. The human comparison holds back tuning of O1, O3 and O55, not their measurement. O9 has no open owner question.
   - `STATUS.md`: the next task and its acceptance check.
 - Why: owner request. The previous review checked whether the rows were true, not their order or what they wait for.
 - Tested how: priorities against `docs/DESIGN.md` "Task priority"; entities and outputs read from the 79 installed Half-Life 2 maps, IK chain counts from twelve installed models; detailed rows compared with the triage; `scripts/checks/architecture.py` and `scripts/checks/test_hl2_performance_trace.py`.
@@ -4127,8 +4141,8 @@
 
 - Agent/model: Claude Code desktop, Claude Opus 5.6. No subagents.
 - Changed: documentation only.
-  - `docs/retail-differences.md`: reopened the weighted walk choice and the facing of walks without a `move_yaw` blend, both lost in the merge of 2026-12-24. Closed `$phong`, rim light and lightwarp. Corrected buttons, vehicles, breakable panes, door sounds, playback easing and the Episode One report. Added entity counts, and rows for NPC classes without AI, inputs without an effect, rappelling, vortigaunts that charge, thumpers, and what main's playtests had left only in STATUS.
-  - `docs/optimization-backlog.md`: added O56. Closed O15 and O17, which had no action of their own. Moved the eight rejected items to a section of their own. O16 says that its broad phase was replaced by Rapier's; O10 names the old map's late release as the next step; O40's broken table row is repaired.
+  - `docs/backlogs/retail-differences.md`: reopened the weighted walk choice and the facing of walks without a `move_yaw` blend, both lost in the merge of 2026-12-24. Closed `$phong`, rim light and lightwarp. Corrected buttons, vehicles, breakable panes, door sounds, playback easing and the Episode One report. Added entity counts, and rows for NPC classes without AI, inputs without an effect, rappelling, vortigaunts that charge, thumpers, and what main's playtests had left only in STATUS.
+  - `docs/backlogs/optimization-backlog.md`: added O56. Closed O15 and O17, which had no action of their own. Moved the eight rejected items to a section of their own. O16 says that its broad phase was replaced by Rapier's; O10 names the old map's late release as the next step; O40's broken table row is repaired.
   - `docs/performance.md`: the new baseline.
 - Why: owner request.
 - Tested how: every row read against the code at `f19a89a4`; entities counted in the 79 installed Half-Life 2 maps; headless captures of two builds (macOS, Apple M1 Pro); `scripts/checks/architecture.py` and `scripts/checks/test_hl2_performance_trace.py`.
@@ -4374,7 +4388,7 @@
   - `find_exit_hint`: an exit point counts whatever its hint group.
   - 33 replay outcomes of `d1_trainstation_02` recorded again after review.
 - Why: the trash can Metrocop, Alyx's climb in `ep1_citadel_00` and the ration queue
-  (docs/retail-differences.md). Sources: Source SDK `game/server/hl2/ai_behavior_actbusy.cpp`,
+  (docs/backlogs/retail-differences.md). Sources: Source SDK `game/server/hl2/ai_behavior_actbusy.cpp`,
   `game/server/ai_hint.cpp`, `game/server/baseflex.cpp`, `game/server/ai_moveprobe.cpp`.
 - Tested how: macOS, Apple M1 Pro.
   `cargo test --locked -p hl2-simulation --lib`: 1321 passed; with `-- --ignored` (owned files) 57 passed.
@@ -4491,7 +4505,7 @@
   vanished before, now folds open on the floor. `d1_trainstation_02`: a rebel hit with the crowbar
   bled before and does not now; a Metrocop still bleeds. `d3_c17_10a`: Use leaves a rebel alone, and
   recruits them with the cvar at 1.
-- Result: four rows fixed, two questions answered in docs/retail-differences.md.
+- Result: four rows fixed, two questions answered in docs/backlogs/retail-differences.md.
 - Still broken or not tested: the full validation was not run. `canals_shallow_and_bottom_walking`
   (owned) fails in its `descend_bank_shallow_to_waist` case. That case failed before this change too,
   with another message (stuck at tick 10; now it never reaches water level 1); the cause is not
@@ -4536,7 +4550,7 @@
 - Still broken or not tested: the map stops before the van without help. In two runs that only moved
   the player, Alyx stayed in the pit: `ss_alyx_climb` began at 185.1 s and never ended, she stood
   about 130 units from its mark, and later moves answered `ActorBusy`. Why the walk does not finish
-  is not established. The missing inputs are in the row of docs/retail-differences.md. Not tested:
+  is not established. The missing inputs are in the row of docs/backlogs/retail-differences.md. Not tested:
   the walk from the crashed van to the level change, Dog's scripts on the Half-Life 2 maps and Dog in
   `d3_c17_01`, the native game side by side, a visible window with a real keyboard, 1x speed,
   Windows, frame times of the opening (about 13 to 50 fps shown at 5x speed).
@@ -5186,7 +5200,7 @@ Next: item 21, NPC waypoints.
   54 on outcomes recorded earlier, mostly one trigger entry, and
   `background_reveal` and `options_status`.
 - Still broken or not tested — A few inputs that buttons send do nothing
-  yet (docs/retail-differences.md). The touch button in the game, Windows,
+  yet (docs/backlogs/retail-differences.md). The touch button in the game, Windows,
   interactive play and saved games **not tested**.
 - Next — Wall switches of map files (map extension task 11).
 
@@ -5231,7 +5245,7 @@ Next: item 21, NPC waypoints.
 - Still broken or not tested — The light in the map does not follow the sun
   (task 17). Windows, monitors, interactive play and saved games
   **not tested**.
-- Next — Brush and model buttons (docs/retail-differences.md).
+- Next — Brush and model buttons (docs/backlogs/retail-differences.md).
 
 ## 2026-12-22 — Persistent `map_ext enabled [0|1]` setting
 
@@ -5630,7 +5644,7 @@ Next: item 21, NPC waypoints.
   Footsteps on a tinted wall were tested by the surface's kind, not by ear. Glow in a
   turned building was tested without the game. Windows and an ordinary playthrough
   are **not tested**.
-- Next — docs/map-extensions-backlog.md: 6, 8, 13, 14, 15 or 19.
+- Next — docs/backlogs/map-extensions-backlog.md: 6, 8, 13, 14, 15 or 19.
 
 ## 2026-12-22 — Colour and opacity of doors and panes that come live
 
@@ -5677,7 +5691,7 @@ Next: item 21, NPC waypoints.
   lost its corners, and that the end of outside steps at an inset facade had no
   face; all are fixed, each with a test.
 - Still **not tested** — Windows.
-- Next — docs/map-extensions-backlog.md: 5, 8 or 14.
+- Next — docs/backlogs/map-extensions-backlog.md: 5, 8 or 14.
 
 ## 2026-12-22 — The room side of an opening follows the room's wall
 
@@ -5703,7 +5717,7 @@ Next: item 21, NPC waypoints.
   floor's edge there changed. A live change looks like a full load; it took 14 ms
   in the game and 7 s beside it.
 - Still **not tested** — Windows. A door with a leaf in a bent wall, in the game.
-- Next — docs/map-extensions-backlog.md: 4, 5 or 8.
+- Next — docs/backlogs/map-extensions-backlog.md: 4, 5 or 8.
 
 ## 2026-12-22 — One geometry for openings in outer walls; the left arched window matches the right
 
@@ -5736,7 +5750,7 @@ Next: item 21, NPC waypoints.
 - Still broken — The map's own ivy decal beside the left window also lies on its bars, as before,
   and shows more on the pale paint.
 - Still **not tested** — Windows. Walls that bend with height and floors, in the game.
-- Next — docs/map-extensions-backlog.md: 3.
+- Next — docs/backlogs/map-extensions-backlog.md: 3.
 
 ## 2026-12-22 — Map extension fixtures are shared and look right on any wall
 
@@ -5766,16 +5780,16 @@ Next: item 21, NPC waypoints.
   are the same. All views look as before. The live change took 4.1 ms in the
   game and 6.3 s beside it, as the light was baked for the changed files.
 - Still **not tested** — Windows. A fixture with boxes on a ceiling, in the game.
-- Next — docs/map-extensions-backlog.md: 2, 5 or 8.
+- Next — docs/backlogs/map-extensions-backlog.md: 2, 5 or 8.
 
 ## 2026-12-22 — Task list for the next map extension work
 
 - Agent/model — Claude Code, Claude Opus 5.6 (claude-opus-5-6), with Claude
   Code subagents (model not recorded) for reading and review.
-- Changed — docs/map-extensions-backlog.md: 14 tasks from the owner's request
+- Changed — docs/backlogs/map-extensions-backlog.md: 14 tasks from the owner's request
   about shared fixtures, curved openings, lamps, materials, windows and
   handles, with causes, order, checks and the owner's three decisions. A new row for
-  brush buttons in docs/retail-differences.md. No code.
+  brush buttons in docs/backlogs/retail-differences.md. No code.
 - Why — The request had five items that overlapped: windows were in three of
   them, reflections in two and lamp light in two.
 - Tested how — macOS. The causes were read in the code, and two review rounds
@@ -5785,7 +5799,7 @@ Next: item 21, NPC waypoints.
   so the use ray cannot reach it. The installed campaign has 74 in 21 maps.
 - Still **not tested** — Everything else in the list comes from reading.
 - Next — Task 1. The buttons are retail work and are tracked only in
-  docs/retail-differences.md (owner, 2026-12-22).
+  docs/backlogs/retail-differences.md (owner, 2026-12-22).
 
 ## 2026-12-22 — A removed brush door comes back live
 
@@ -5987,7 +6001,7 @@ Next: item 21, NPC waypoints.
 ## 2026-12-20 — Add sv_infinite_aux_power cheat cvar
 
 - Agent/model: Antigravity (Gemini Carbon, High).
-- Changed: `hl2-simulation`: added `infinite` / `infinite_aux_power` to `SuitPower`, `flashlight::Context`, and `PlayerFlashlight::set_infinite_aux_power`, making `SuitPower::drain` return `true` without draining (sprint, legacy flashlight, underwater breather, and device-removal cost) and recharging Episode Two's flashlight battery even while on (`game/server/hl2/hl2_player.cpp`). `hl2-ui`: added `sv_infinite_aux_power` (`commands.rs`, `commands/cheats.rs`, `console.rs`, `cvars.golden`), gated on `sv_cheats 1` via shared `cheat_bool_cvar` and reset when `sv_cheats 0` runs. `hl2-bevy`: wired `sv_infinite_aux_power` through `simulation/commentary.rs` and `flashlight.rs`. Added unit tests in `flashlight/tests.rs`, `flashlight/controller.rs`, and `commands/cheats.rs`; updated `docs/retail-differences.md` and `scripts/checks/architecture-baseline.json`.
+- Changed: `hl2-simulation`: added `infinite` / `infinite_aux_power` to `SuitPower`, `flashlight::Context`, and `PlayerFlashlight::set_infinite_aux_power`, making `SuitPower::drain` return `true` without draining (sprint, legacy flashlight, underwater breather, and device-removal cost) and recharging Episode Two's flashlight battery even while on (`game/server/hl2/hl2_player.cpp`). `hl2-ui`: added `sv_infinite_aux_power` (`commands.rs`, `commands/cheats.rs`, `console.rs`, `cvars.golden`), gated on `sv_cheats 1` via shared `cheat_bool_cvar` and reset when `sv_cheats 0` runs. `hl2-bevy`: wired `sv_infinite_aux_power` through `simulation/commentary.rs` and `flashlight.rs`. Added unit tests in `flashlight/tests.rs`, `flashlight/controller.rs`, and `commands/cheats.rs`; updated `docs/backlogs/retail-differences.md` and `scripts/checks/architecture-baseline.json`.
 - Why: Owner request to implement retail Half-Life 2's `sv_infinite_aux_power` cheat cvar (`hl2/bin/server.dll`).
 - Tested how: Focused `hl2-simulation` and `hl2-ui` unit tests (`infinite_aux_power_halts_suit_and_episode_two_battery_drain`, `infinite_aux_power_keeps_underwater_breather_charged`, `god_buddha_kill_phys_swap_and_cl_drawhud_respect_cheat_gating`, `every_cvar_matches_its_golden_transcript`, `every_spec_runs_its_own_handler`), `cargo fmt`, `scripts/checks/architecture.py`, and full workspace validation (`scripts/checks/validate.sh`) on macOS.
 - Result: Focused tests, golden transcript, architecture baseline, and workspace validation pass on macOS.
@@ -6017,7 +6031,7 @@ Next: item 21, NPC waypoints.
 ## 2026-12-20 — BindToggle console command
 
 - Agent/model: Antigravity (Gemini Carbon, High).
-- Changed: `hl2-ui`: added `bindtoggle` in `console/commands.rs` (`COMMANDS`) and `console/commands/binds.rs`, sharing `bind_command` with `bind`. `BindToggle <key> <cvar>` binds `<key>` to `incrementvar <cvar> 0 1 1` and logs `BindToggle <key> <cvar>: invalid syntax specified` on wrong arity or invalid key/cvar tokens, matching installed `bin/engine.dll`. Updated `docs/retail-differences.md` (`Common console commands`) and `scripts/checks/architecture-baseline.json`; added unit tests in `binds.rs`, `commands.rs`, and `hl2-bevy/src/input.rs`.
+- Changed: `hl2-ui`: added `bindtoggle` in `console/commands.rs` (`COMMANDS`) and `console/commands/binds.rs`, sharing `bind_command` with `bind`. `BindToggle <key> <cvar>` binds `<key>` to `incrementvar <cvar> 0 1 1` and logs `BindToggle <key> <cvar>: invalid syntax specified` on wrong arity or invalid key/cvar tokens, matching installed `bin/engine.dll`. Updated `docs/backlogs/retail-differences.md` (`Common console commands`) and `scripts/checks/architecture-baseline.json`; added unit tests in `binds.rs`, `commands.rs`, and `hl2-bevy/src/input.rs`.
 - Why: Owner request to implement the `bindtoggle` console command if present in retail Half-Life 2 (confirmed in installed `bin/engine.dll` `strings -a`).
 - Tested how: Focused `hl2-ui` (3 passed) and `hl2-bevy` (2 passed) unit tests covering syntax checks, key binding/clearing, `incrementvar` toggling, completion, and `route_command_keys` press cycling, plus full workspace validation (`scripts/checks/validate.sh`: `architecture.py`, `cargo test --workspace --locked --no-fail-fast`, strict `cargo clippy`, `cargo fmt --check`) on macOS.
 - Result: Focused tests, architecture baseline check, and workspace validation pass on macOS.
@@ -7224,7 +7238,7 @@ Next: item 21, NPC waypoints.
 ## 2026-12-16 — Explicit fidelity gates between the backlogs
 
 - Agent/model — OpenCode, subq-savant-1.4-free (docs, structure).
-- Changed — docs/optimization-backlog.md: a new "Fidelity gates" table maps O1/O3, O55, O33 and O49 to their retail-differences rows with class and priority, and each item's Next now carries "Gated by fidelity: ...". docs/retail-differences.md's triage intro points to it. AGENTS.md gains the upkeep rule and moves the local-check commands into docs/validation.md to stay under its 20 KB limit.
+- Changed — docs/backlogs/optimization-backlog.md: a new "Fidelity gates" table maps O1/O3, O55, O33 and O49 to their retail-differences rows with class and priority, and each item's Next now carries "Gated by fidelity: ...". docs/backlogs/retail-differences.md's triage intro points to it. AGENTS.md gains the upkeep rule and moves the local-check commands into docs/validation.md to stay under its 20 KB limit.
 - Why — The owner asked for explicit optimisation-item-to-retail-gap links, with their status kept current whenever a gap closes.
 - Tested how — Text-only changes: `scripts/checks/architecture.py` and repository validation (document checks, isolation, AGENTS.md size).
 - Result — Gates are explicit in both directions and the update convention is stated in the optimization backlog, retail differences and AGENTS.md.
@@ -7264,7 +7278,7 @@ Next: item 21, NPC waypoints.
 ## 2026-12-16 — Documentation and backlog audits
 
 - Agent/model — OpenCode, subq-savant-1.4-free, with two general subagents (documentation audit; backlog maturity refresh); the parent reviewed, corrected and committed.
-- Changed — README.md, AGENTS.md (Rapier 0.36.1) and 13 docs: stale paths, commands, versions and statuses corrected; docs/retail-differences.md gains a 49-row optimisation-maturity triage; docs/optimization-backlog.md gains a 2026-12-16 re-rank (O6 and O4 to P2, O48 to P3, O31 partly done, blocked/deferred lists); DESIGN records squad slice 3 and the canister status updates; gameui, bevy-migration, features, chapter-selection, plugins, non-retail-features, performance, validation and objectives-backlog refreshed.
+- Changed — README.md, AGENTS.md (Rapier 0.36.1) and 13 docs: stale paths, commands, versions and statuses corrected; docs/backlogs/retail-differences.md gains a 49-row optimisation-maturity triage; docs/backlogs/optimization-backlog.md gains a 2026-12-16 re-rank (O6 and O4 to P2, O48 to P3, O31 partly done, blocked/deferred lists); DESIGN records squad slice 3 and the canister status updates; gameui, bevy-migration, features, chapter-selection, plugins, non-retail-features, performance, validation and objectives-backlog refreshed.
 - Why — Keep the docs relevant after the recent fidelity slices, and confirm the fidelity backlog is mature enough to proceed with optimisation work.
 - Tested how — Text-only checks on macOS: `scripts/checks/architecture.py` and repository validation (tests, strict Clippy, fmt, isolation, AGENTS.md budget). No game run; Windows **not tested**.
 - Result — No P0 fidelity row; optimisation can proceed per area, with Vehicles, Level transitions, AI coordinators, Set-piece spawners, Water/Refraction and NPC decision timing kept ahead when the work touches them. Review rejected one class of edits: historical `.wesl` shader names had been renamed to `.wgsl`, and were restored (the shaders became `.wesl` on 2026-11-23).
@@ -7488,7 +7502,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-16 — env_headcrabcanister flights, landings and crab release
 
 - Agent/model — OpenCode, muse-ember-1.1-free (implementation, tests, validation, docs).
-- Changed — New `crates/hl2-simulation/src/headcrab_canisters.rs`: the canister subsystem (scan with dormant invisibility and START_IMPACTED pre-landing, FireCanister/OpenCanister/SpawnHeadcrabs inputs queued on `Scene::canister_inputs`, entry/impact traces, straight and solved-parabola parametric courses with 90°/s spin, swept entity strikes, detonate damage with the inner-radius falloff plus shake and `OnImpacted`, landing with the AfterLanding loop, the `open`→`idle_open` sequence timed by the model clip, and crab releases every 1–2 s after the opening). Crabs ride the maker creation flow (`create_from_template` from the class pool template with SF_NPC_FALL_TO_GROUND). The map loader now instances `env_headcrabcanister` with `headcrabcannister01a` (non-solid while dormant). Docs: bounded plan/status in `docs/DESIGN.md`, row in `docs/retail-differences.md`, evidence in `docs/validation.md` and `docs/performance.md`.
+- Changed — New `crates/hl2-simulation/src/headcrab_canisters.rs`: the canister subsystem (scan with dormant invisibility and START_IMPACTED pre-landing, FireCanister/OpenCanister/SpawnHeadcrabs inputs queued on `Scene::canister_inputs`, entry/impact traces, straight and solved-parabola parametric courses with 90°/s spin, swept entity strikes, detonate damage with the inner-radius falloff plus shake and `OnImpacted`, landing with the AfterLanding loop, the `open`→`idle_open` sequence timed by the model clip, and crab releases every 1–2 s after the opening). Crabs ride the maker creation flow (`create_from_template` from the class pool template with SF_NPC_FALL_TO_GROUND). The map loader now instances `env_headcrabcanister` with `headcrabcannister01a` (non-solid while dormant). Docs: bounded plan/status in `docs/DESIGN.md`, row in `docs/backlogs/retail-differences.md`, evidence in `docs/validation.md` and `docs/performance.md`.
 - Why — P1 set-piece spawners row. Census: 27 canisters in 6 maps; about ten are pre-landed set pieces (the coastal shanty pods) and the rest streak in on FireCanister. Deferred (recorded): the skybox flight phase and skybox-only refires (canisters pop in at the world-entry point), smoke trails and landed smoke, the broken-model swap at landing (the `open`/`idle_open` sequences live on `headcrabcannister01b`, so the hatch animation itself is not yet shown — the open timing still runs on the clip-length fallback), landed static collision, the player velocity impulse, the parented CrawlFromCanister (crabs spawn at the attachment instead), and detonation effects.
 - Tested how — On macOS (Apple M1 Pro, Metal): `headcrab_canisters` unit tests 2/2 (flight lands on the traced impact at FlightTime with OnImpacted counted, opens, releases both crabs; START_IMPACTED + WAIT_FOR_INPUT_TO_SPAWN_HEADCRABS holds crabs until the input); owned `owned_canals05_canisters_open_and_release` (`--ignored`, 1/1: 14+ real canisters carry the model, the pre-landed shanty_3 releases on SpawnHeadcrabs, shanty_1 completes FireCanister→land→Open→SpawnHeadcrabs); workspace validation + isolation pass. Packaged: muted release runs on `d1_canals_05` with `ent_fire cannister_shanty_3 SpawnHeadcrabs` create both crabs (runtime ids allocated, diagnostics crabs=2) and the landed canister is visible in the shanty; `frame_total` mean 20.61 → 20.57 ms, p95 25.50 → 25.17 ms (17–19 samples, inconclusive beyond no-large-regression).
 - Result — Canisters fly, detonate, land, open (timed, hatch mesh deferred) and release their headcrabs on map and runtime paths; pre-landed canisters behave as retail. No per-frame work beyond one canister scan per tick.
@@ -7498,7 +7512,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-16 — env_entity_maker template spawns
 
 - Agent/model — OpenCode, muse-ember-1.1-free (implementation, tests, validation, docs).
-- Changed — New `crates/hl2-simulation/src/entities/entity_maker.rs`: maker scan at map spawn (a maker naming no template is removed, as SDK Activate), `ForceSpawn`/`ForceSpawnAtEntityOrigin` inputs queued on `Scene::entity_maker_inputs` and run in the maker tick with physics+viewer, CHECK_FOR_SPACE (hull trace with the first instance's stored relative bounds + unmoved-blocker shortcut) and CHECK_PLAYER_LOOKING gates firing `OnEntityFailedSpawn`, `OnEntitySpawned` on spawn, the template `CreateInstance` transform (spawn pose × inverse template pose × child pose) per child, post-spawn velocity (direction, inherit-angles from the maker or its parent, per-axis variance, speed), and the AUTOSPAWN 0.5 s respawn think with WAITFORDESTRUCTION/IGNORE_FACING. Copies ride the `npc_template_maker` flow: simulation queues `CopyRequest`s, the host instantiates them (`ai::spawn::instantiate_angles` — full pitch/yaw/roll, with `instantiate` refactored onto it — and `Gameplay::create_from_template_angles`, which clears the copy's targetname unless the template preserves names), applies the velocity to the new physics body and adopts the created id. One viewer value now serves both maker ticks in `tick_stages`. Docs: bounded plan and status in `docs/DESIGN.md`, row in `docs/retail-differences.md`, evidence in `docs/validation.md` and `docs/performance.md`.
+- Changed — New `crates/hl2-simulation/src/entities/entity_maker.rs`: maker scan at map spawn (a maker naming no template is removed, as SDK Activate), `ForceSpawn`/`ForceSpawnAtEntityOrigin` inputs queued on `Scene::entity_maker_inputs` and run in the maker tick with physics+viewer, CHECK_FOR_SPACE (hull trace with the first instance's stored relative bounds + unmoved-blocker shortcut) and CHECK_PLAYER_LOOKING gates firing `OnEntityFailedSpawn`, `OnEntitySpawned` on spawn, the template `CreateInstance` transform (spawn pose × inverse template pose × child pose) per child, post-spawn velocity (direction, inherit-angles from the maker or its parent, per-axis variance, speed), and the AUTOSPAWN 0.5 s respawn think with WAITFORDESTRUCTION/IGNORE_FACING. Copies ride the `npc_template_maker` flow: simulation queues `CopyRequest`s, the host instantiates them (`ai::spawn::instantiate_angles` — full pitch/yaw/roll, with `instantiate` refactored onto it — and `Gameplay::create_from_template_angles`, which clears the copy's targetname unless the template preserves names), applies the velocity to the new physics body and adopts the created id. One viewer value now serves both maker ticks in `tick_stages`. Docs: bounded plan and status in `docs/DESIGN.md`, row in `docs/backlogs/retail-differences.md`, evidence in `docs/validation.md` and `docs/performance.md`.
 - Why — P1 set-piece spawners row. Census: 70 makers in 30 HL2 maps, none AUTOSPAWN; the campaign drives them with ForceSpawn (crate/ragdoll showers, box makers, the physgun/clipboard/crowbar weapon makers, global-newgame items). Without the class those spawns silently did nothing. `env_headcrabcanister` and `npc_launcher` remain open.
 - Tested how — On macOS (Apple M1 Pro, Metal): `entity_maker` unit tests 6/6 (CreateInstance transform for two children, looking gate + failed output to a counter, at-entity-origin ignoring gates, post-spawn velocity with and without inherit-angles, autospace respawn after the instance dies with the unmoved-blocker shortcut, template-less removal); owned `owned_canals06_crate_maker_spawns_its_template` (`--ignored`, 1/1: the real `eem_crate`/`pt_crate` pair queues the copy at the expected pose); workspace validation + isolation pass. Packaged: muted release runs on `d1_canals_06` firing `ent_fire eem_crate ForceSpawn` create exactly one runtime entity over the control (15 → 16 created, both camera pairs) and the crate is visible resting on the frame below the maker; `frame_total` mean 8.62 → 8.62 ms, p95 9.74 → 9.56 ms (113–118 samples). The Station 05 physgun maker's template lives only in `d3_breen_01`, so that maker is inert in both retail and here.
 - Result — `env_entity_maker` spawns its template copies on map and runtime paths with the SDK gates, outputs and post-spawn velocity; repeated ForceSpawn creates fresh copies each time. No new per-frame work beyond one maker scan per tick.
@@ -7508,7 +7522,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-16 — Phong specular on lit models (`$phong`)
 
 - Agent/model — OpenCode, muse-ember-1.1-free (implementation, tests, validation, docs).
-- Changed — New `crates/hl2-bevy/src/assets/phong.rs`: the SDK skin-helper resolution of `$phong`, `$phongexponent`, `$phongexponentfactor`, `$phongtint`, `$phongalbedotint`, `$phongboost`, `$phongfresnelranges` and `$basemapalphaphongmask` into `MaterialData::phong`. The map loader plans and decodes `$phongexponenttexture` with the other data textures (`loading_materials`, new `layers` child module), the upload drains it (`UploadedTextures::phong_exponents`), and `bind_phong_exponent`/`bind_lit_textures` set it on map draws and late runtime models (`mesh_build`, `runtime`, `model_cache`; `plain_materials` leaves it unbound). Shader: three appended uniform vec4s and bindings 23/24, `model_specular` + `phong_specular` in `source.wesl` (per-light `pow(saturate(R·L), exponent) · saturate(N·L) · color · atten`, exponent-texture and fast-path rules, fresnel ranges × boost × tint), and a `SOURCE_PHONG` MaterialKey variant so other lit materials keep their pipelines. Architecture extractions at unchanged behavior: `plan_camera`/`assemble_camera` to `loading_materials/camera.rs`, `assemble_extra_layers` to `layers.rs`, `plan_phong`/`plan_detail`/`assemble_reflection` helpers. Docs: the bounded plan in `docs/DESIGN.md`, the row in `docs/retail-differences.md`, evidence in `docs/validation.md` and `docs/performance.md`.
+- Changed — New `crates/hl2-bevy/src/assets/phong.rs`: the SDK skin-helper resolution of `$phong`, `$phongexponent`, `$phongexponentfactor`, `$phongtint`, `$phongalbedotint`, `$phongboost`, `$phongfresnelranges` and `$basemapalphaphongmask` into `MaterialData::phong`. The map loader plans and decodes `$phongexponenttexture` with the other data textures (`loading_materials`, new `layers` child module), the upload drains it (`UploadedTextures::phong_exponents`), and `bind_phong_exponent`/`bind_lit_textures` set it on map draws and late runtime models (`mesh_build`, `runtime`, `model_cache`; `plain_materials` leaves it unbound). Shader: three appended uniform vec4s and bindings 23/24, `model_specular` + `phong_specular` in `source.wesl` (per-light `pow(saturate(R·L), exponent) · saturate(N·L) · color · atten`, exponent-texture and fast-path rules, fresnel ranges × boost × tint), and a `SOURCE_PHONG` MaterialKey variant so other lit materials keep their pipelines. Architecture extractions at unchanged behavior: `plan_camera`/`assemble_camera` to `loading_materials/camera.rs`, `assemble_extra_layers` to `layers.rs`, `plan_phong`/`plan_detail`/`assemble_reflection` helpers. Docs: the bounded plan in `docs/DESIGN.md`, the row in `docs/backlogs/retail-differences.md`, evidence in `docs/validation.md` and `docs/performance.md`.
 - Why — P1 retail row. Census of the installed base game: 48 materials set `$phong 1` (Station 02 loads four: viewmodel hands and SMG1, the Breen sheet, strider decals); retail routes `$phong` VertexLitGeneric to the skin shader's specular. No base material sets `$rimlight`, `$diffusewarptexture` or `$lightwarptexture`, so the row stays partial for rim light, lightwarp, flashlight specular and `$phongwarptexture`.
 - Tested how — On macOS (Apple M1 Pro, Metal): `phong` unit tests 3/3 (sentinels, defaults, factor, ranges encoding), `phong_uniforms_and_exponent_binding_follow_the_definition` 1/1, owned `owned_trainstation_phong_materials_parse` (`--ignored`, 1/1: the four Station 02 materials with their constants, strider exponent texture decoded); `bash` workspace validate (tests, strict Clippy, fmt, architecture, isolation, plugin selection) passes; `NO_BUILD=1 ONLY="bg_compare hud"` replays 2/2. Visual: matched muted release captures on `d1_trainstation_02` before/after (stash cycle) — plaza yaw 12/pitch 10 (sky-scroll temporal diff dominates, viewmodel edges change) and sun-facing door yaw 200/pitch −5 (amplified diff localizes the new specular to the SMG viewmodel and hand). Frame cost: door pair `frame_total` mean 32.87 → 32.46 ms, p95 42.24 → 42.27 ms (56/49 samples); plaza pair sample counts differ (21/74), inconclusive.
 - Result — `$phong` materials render the retail per-light specular term on map, entity, weapon and viewmodel draws, with no per-frame CPU work (all constants are material uniforms; the term exists only in the new pipeline variant).
@@ -7518,7 +7532,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-16 — getpos_feet and a feet footer for playtest spawn authoring
 
 - Agent/model — OpenCode, muse-ember-1.1-free (implementation, tests, docs).
-- Changed — `plugins/hl2-debug/src/commands.rs`: new `getpos_feet` command (spec, handler and `Request::GetposFeet`; specs 20 -> 21). `plugins/hl2-debug/src/bevy/host.rs`: the host logs `getpos_text` over the player feet origin with the current view angles. `plugins/hl2-debug/src/overlay.rs`: `DeveloperFrame.eye` renamed to `feet` and the F1 location line prints the feet through `getpos_text`; `bevy/host/draw.rs` passes `sim.player.feet`. Tests in `ui_tests.rs` and `overlay.rs`. Docs: the bounded plan in `docs/DESIGN.md`, the command and spawn-authoring rules in `docs/non-retail-features.md`, backlog rows in `docs/objectives-backlog.md` (also dropping the merged `blocked` card), the plugin row in `docs/plugins.md`, and STATUS. No core (`crates/`) change.
+- Changed — `plugins/hl2-debug/src/commands.rs`: new `getpos_feet` command (spec, handler and `Request::GetposFeet`; specs 20 -> 21). `plugins/hl2-debug/src/bevy/host.rs`: the host logs `getpos_text` over the player feet origin with the current view angles. `plugins/hl2-debug/src/overlay.rs`: `DeveloperFrame.eye` renamed to `feet` and the F1 location line prints the feet through `getpos_text`; `bevy/host/draw.rs` passes `sim.player.feet`. Tests in `ui_tests.rs` and `overlay.rs`. Docs: the bounded plan in `docs/DESIGN.md`, the command and spawn-authoring rules in `docs/non-retail-features.md`, backlog rows in `docs/backlogs/objectives-backlog.md` (also dropping the merged `blocked` card), the plugin row in `docs/plugins.md`, and STATUS. No core (`crates/`) change.
 - Why — The December plan's 2026-12-15 spawn failures (inside solid, sunk, wrong facing, redundant teleports) kept hitting one mechanical trap: retail `getpos` prints the eye while `setpos` sets the feet, so harvesting a position by eye lifts the next spawn by 64 units. `getpos_feet` is the paste-ready twin for plan authors, and the F1 footer — the numbers actually copied while standing in a map — now prints feet instead of the eye line it matched to retail `getpos` since 2026-11-27. It lives in the plugin, not core: a core-only build must gain no command (plugin omission rule), and retail `getpos` stays eye-based.
 - Tested how — On macOS: `cargo test -p hl2-debug --features bevy` (152 passed, including `getpos_feet_comes_from_the_debug_plugin`, which also asserts core alone has no `getpos_feet`, and `the_last_line_names_the_feet_as_getpos_feet_prints_it`), `cargo clippy -p hl2-debug --features bevy --all-targets -- -D warnings` clean, `cargo fmt -p hl2-debug -- --check` clean, `scripts/checks/architecture.py` ok (the new spec initially pushed `specs()` to 106 lines; three entries moved to `*_spec` helpers).
 - Result — `getpos_feet` in a debug-tools build prints `setpos x y z; setang pitch yaw 0` over the feet origin; pasting it back needs no conversion. The F1 footer shows the same feet line. Core-only builds are unchanged.
@@ -7683,7 +7697,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `cargo test --locked -p source-assets surfaceprops` (`1/1`, `1` ignored), `cargo test --locked -p hl2-simulation physics_scrapes` (`3/3`: start threshold/slots/cue swap, idle/killed cleanup, and end-to-end Rapier sliding crate `Play`/`Destroy` cycle), `impacts` (`11/11`), `physics` (`90/90`), owned `d1_canals_01` check (`cargo test --locked -p hl2-bevy --lib -- --ignored physics_scrape_cues_are_prepared_as_looped_for_canals`: `1/1`), `bash scripts/checks/validate.sh`, and isolation check.
 - Result — All unit, Rapier integration, owned `d1_canals_01` looped scrape preload, architecture guardrails, Python helper tests, strict Clippy, `rustfmt`, and isolation checks pass.
 - Still broken or not tested — Airboat scrape overrides (`CPropAirboat::VPhysicsFriction`), unmuted by-ear playback in live play, full replays, and Windows **not tested**.
-- Next — Pick and investigate the next open retail-fidelity gap (`docs/retail-differences.md:126` `env_sprite` remaining render modes / frame animation / HDR scale).
+- Next — Pick and investigate the next open retail-fidelity gap (`docs/backlogs/retail-differences.md:126` `env_sprite` remaining render modes / frame animation / HDR scale).
 
 ## 2026-12-14 — Entity `renderfx` pulse, strobe, flicker, fade, distort, and hologram effects
 
@@ -7693,7 +7707,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `cargo test --locked -p hl2-simulation render_fx` (`3/3`), `env_sprite` (`3/3`), `env_beam` (`3/3`), `cargo test --locked -p hl2-simulation render_fx -- --ignored` (`owned_ep1_background01_and_canals_c17_03_register_render_fx` on `episodic/ep1_background01` & `hl2/d3_c17_03`: `1/1`), `cargo test --locked -p hl2-bevy --lib render_fx` (`3/3`), `portal_windows` (`1/1`), release build (`scripts/build-bevy.sh`), `NO_BUILD=1 ONLY="bg_compare" python3 scripts/checks/replays.py`, muted Apple M1 Pro Metal `1024×768` `ep1_background01` profile capture (`meshes 61`, `materials 61`, 120 Hz vsync `frame_total mean 8.335 ms`, `p95 8.879 ms`), `bash scripts/checks/validate.sh`, and isolation check.
 - Result — All unit tests, owned `ep1_background01` & `d3_c17_03` checks, release build, `bg_compare`, `validate.sh`, and isolation checks pass with clean `ep1_background01` Citadel glow visuals and unchanged `61` meshes.
 - Still broken or not tested — `CBaseEntity::InputAlpha` runtime keyvalue changes (`renderamt` updated mid-level by triggers), native side-by-side video comparison, full replay suite, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md` (physics `scraperough`/`scrapesmooth` sliding friction audio).
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md` (physics `scraperough`/`scrapesmooth` sliding friction audio).
 
 ## 2026-12-14 — Geiger counter (`HudGeiger` radiation proximity and clicking)
 
@@ -7703,7 +7717,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `hl2-simulation` unit tests (`geiger` `4/4`: SDK threshold table, quantization/cooldown, click rates, `Scene` OBB + disable behavior), owned-install `d1_canals_05` test (`cargo test -p hl2-bevy --lib -- --ignored geiger_beep_cues_are_prepared_and_emit_near_radiation_trigger`), `bash scripts/checks/validate.sh` (architecture guardrails, `151` Python tests, `4` plugin builds, full workspace test suite, strict Clippy, `rustfmt`), and isolation check.
 - Result — All unit tests, owned `d1_canals_05` audio preload + radiation trigger click check, `validate.sh`, and isolation check pass.
 - Still broken or not tested — Airboat 4x range suppression (`IsInAVehicle`), live interactive unmuted audio playthrough, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — Common console commands and Keyboard-page actions (`god`, `buddha`, `kill`, `cl_drawhud`, `changelevel`, `cvarlist`, `incrementvar`, `bind`/`unbind`/`unbindall`, `phys_swap`, `jpeg`, `pause`)
 
@@ -7713,7 +7727,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — Workspace unit & plugin tests (`hl2-ui` console `153/153`, config `14/14`, string audit `1/1`, `hl2-bevy` `input` `13/13` + `god_buddha_and_kill_control_player_damage_and_death` `1/1`, `hl2-debug` `107/107`), `bash scripts/checks/validate.sh` (architecture guardrails, `151` Python helper tests, `4` plugin builds, full workspace suite, strict Clippy, `rustfmt`), and isolation check.
 - Result — All workspace unit tests, plugin builds/tests, architecture guardrails, `151` Python tests, strict Clippy, formatting, and isolation checks pass.
 - Still broken or not tested — `impulse 50`, caption toggle keybind, `save` / `load` (`save quick` / `load quick`), `+moveup`, `+klook`, live interactive gameplay/screenshot capture of `cl_drawhud 0` / `F5` `jpeg` / `Pause`, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — HEV Suit Zoom (`+zoom`, `toggle_zoom`, `HudZoom`, and zoomed sensitivity)
 
@@ -7723,7 +7737,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `hl2-simulation` unit tests (`suit_zoom` `5/5`, `strip` `8/8`), `hl2-ui` unit & owned-install tests (`zoom` `4/4`, `quickinfo` `5/5`, `audit_no_hardcoded_user_visible_strings_in_ui_code_outside_fallback_constants` `1/1`, `-- --ignored owned_hud_zoom` `1/1`), `hl2-bevy` input unit tests (`12/12`), `bash scripts/checks/validate.sh` (architecture guardrails, `151` Python tests, `4` plugin builds, full workspace test suite, strict Clippy, `rustfmt`), isolation check, release build (`scripts/build-bevy.sh`), `NO_BUILD=1 ONLY="hud" python3 scripts/checks/replays.py`, and muted Apple M1 Pro Metal `1280×720` `d1_trainstation_02` before/during `toggle_zoom` captures (`--capture` PNG inspection + `.report` telemetry).
 - Result — All unit tests, owned-install `HudZoom` check, `validate.sh`, isolation check, release build, and `hud` replay pass. On `d1_trainstation_02` (`1280×720` muted release), camera vertical FOV transitions `[59.84°, 41.83°] -> [18.88°, 3.00°]` (viewmodel hidden), HUD draws go `70 -> 226` quads with unchanged `pooled_meshes: 15` (`0` quads emitted when inactive), and screenshot inspection confirms smooth darkened `vgui/zoom` corners, centered concentric yellow reticle rings and horizontal dashes, faded-out QuickInfo brackets, and crisp HUD panels.
 - Still broken or not tested — `zoom_sensitivity_ratio` cvar, full replay suite, interactive held-`Z` manual playtest, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — `trigger_waterydeath` and `trigger_weapon_strip`
 
@@ -7733,7 +7747,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `hl2-simulation` unit tests (`brush_triggers`, `player_damage`, `strip`), owned-install `d2_coast_01` & `d3_citadel_03` tests (`cargo test -p hl2-bevy --lib -- --ignored owned_coast_and_citadel_hazard_triggers watery_death_leech_loops_are_prepared_for_d2_coast_01`), `bash scripts/checks/validate.sh` (with tightened `gameplay.rs` baselines and raised `min_tests` for `hl2-bevy` `406` and `hl2-simulation` `1114`), and isolation check.
 - Result — All workspace unit tests, `validate.sh` (architecture guardrails, `151` Python tests, `4` plugin builds, strict Clippy, `rustfmt`), isolation check, and owned `d2_coast_01`/`d3_citadel_03` trigger + audio-preload checks pass.
 - Still broken or not tested — Visual `ent_watery_leech` swarm models, world-dropped weapon entities (instead of silent strip), NPC weapon stripping, live unmuted playthrough, full replays, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — `Modulate` shader (`$mod2x` and `$writez`)
 
@@ -7743,7 +7757,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `hl2-bevy` unit tests (`assets::modulate` + `rendering::material`, `14/14`), owned-install `ep1_background01` test (`cargo test -p hl2-bevy -- --ignored owned_ep1_background`), `bash scripts/checks/validate.sh` (architecture guardrails, replay coordinates, `151` Python helper tests, `4` plugin builds, workspace tests, strict Clippy, `rustfmt`), isolation check, release build (`scripts/build-bevy.sh`), muted Apple M1 Pro Metal `--profile` run on `ep1_background01` (`1024×768` uncapped, `240` frames / `120` measured), and `NO_BUILD=1 ONLY="bg_compare" python3 scripts/checks/replays.py` with screenshot inspection of `bg_compare-episodic.png` vs pre-change capture.
 - Result — All tests, `validate.sh`, isolation, release build, and `bg_compare` pass. On `ep1_background01` (Apple M1 Pro, Metal, `1024×768` uncapped muted): `meshes 61 -> 61`, `materials 61 -> 61`, `triangles 35174`, `frame_total mean_ms 2.387 -> 2.400 / p95 2.734 -> 2.731 / max 4.060 -> 4.060`, `mean_frame_ms 2.393 -> 2.405` (`mean_fps 417.9 -> 415.8`, `max_frame_ms 4.129 -> 4.063`). Visual inspection confirms `cit_cloud003` on the Citadel spiral cloud modulates the HDR vortex sky cleanly without washed-out translucent cards or hard seams.
 - Still broken or not tested — `Modulate` cloak pass, live map view of 1x / `$writez` (`vgui_overlay`) materials, full replay suite, native side-by-side comparison, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — Read HUD and caption fonts from `hl2_complete/resource/clientscheme.res`
 
@@ -7753,7 +7767,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `hl2-ui` unit tests (`375/375`), `hl2-ui` owned-install tests (`cargo test -p hl2-ui -- --ignored`: `23/24` passed, including `owned_hl2_complete_caption_and_hud_fonts_use_gordin`, `owned_movement_hint_draws_at_the_native_right_edge`, `owned_episode_one_caption_panel_reads_layout_scheme_and_fonts`; pre-existing `installed_episode_two_battery_is_independent_and_draws_both_states` fails identically on `on state also draws battery chunks` as recorded in commit `254ac167`, unrelated), `bash scripts/checks/validate.sh` (with tightened `hud.rs` baseline), isolation check, release build (`scripts/build-bevy.sh`), muted replay suite (`NO_BUILD=1 ONLY="hud power_hud captions hud_aspect" python3 scripts/checks/replays.py`: `4/4`), and screenshot inspection (`captions-closed_captions.png`, `hud.png`).
 - Result — All workspace unit tests, clippy, fmt, tightened architecture guardrails, isolation check, `4/4` HUD/caption replays, and visual capture inspection pass with crisp upright `GorDIN` text across HUD labels, weapon selection, key hints, and closed captions.
 - Still broken or not tested — Full replay suite and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — Static-prop `env_cubemap` reflections and `UnlitGeneric` prop lighting fix
 
@@ -7763,7 +7777,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `source-assets` unit tests (`165/165`, including `nearest_cubemap` and `append_static_prop_surfaces`), `hl2-bevy rendering::mesh_build` unit tests (`3/3` in `envmap_tests.rs`), owned-install `--ignored` tests (`owned_station_static_props_bind_nearest_cubemap` on `d1_trainstation_02`, `owned_ep1_background_static_props_reflect_and_keep_unlit_citadel_unlit` on `ep1_background01`), `bash scripts/checks/validate.sh` (architecture guardrails, `151` Python helper tests, `4` plugin builds, workspace tests, strict Clippy, `rustfmt`), isolation check, release build (`scripts/build-bevy.sh`), and muted Apple M1 Pro Metal release benchmarks/captures (`d1_trainstation_02` `1280×720` uncapped `240` frames / `133` measured; `NO_BUILD=1 ONLY="bg_compare" python3 scripts/checks/replays.py`).
 - Result — All tests, `validate.sh`, isolation, and `bg_compare` pass. On `d1_trainstation_02` (Apple M1 Pro, Metal, `1280×720` uncapped), triangle count is unchanged (`331567`), reflective static-prop splitting added `74` batches/materials (`meshes 1102 -> 1176`, `materials 889 -> 963`), and frame time improved marginally within noise (`mean_frame_ms 3.344 -> 3.309`, `mean_fps 299.1 -> 302.2`, `max_frame_ms 5.916 -> 5.587`). On `ep1_background01` (`bg_compare` `1024×768`), `meshes`/`materials` went `58 -> 61`, and visual inspection confirms `CombineInnerwallCluster1024_001a` ribs and plates catch warm sky/environment specular reflections cleanly without mirror glare or black seams.
 - Still broken or not tested — Baked per-vertex static-prop `.vhv` rendering, plaza green door light source, side-by-side native comparison, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — Underwater weapon restrictions and crossbow water bolt speed
 
@@ -7773,7 +7787,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Tested how — `cargo test -p hl2-simulation underwater` (`3/3`), owned-install `d1_canals_01` tests (`cargo test -p hl2-bevy --lib simulation::swimming -- --ignored`, `5/5` including `canals_underwater_weapon_restrictions`), `bash scripts/checks/validate.sh`, and isolation check.
 - Result — All workspace unit tests, strict Clippy, formatting, shrunk architecture baselines, `5/5` `d1_canals_01` swimming/weapon tests, and isolation checks pass.
 - Still broken or not tested — Live unmuted audio playback, underwater view overlay, and Windows **not tested**.
-- Next — Pick the next open retail-fidelity gap from `docs/retail-differences.md`.
+- Next — Pick the next open retail-fidelity gap from `docs/backlogs/retail-differences.md`.
 
 ## 2026-12-14 — Motion-disabled VPhysics props, `EnableMotion`, and Gravity Gun pickup across canal props
 
@@ -8347,7 +8361,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - **Tested how**: 3 unit tests (parser and frame wrap, candidate shaders and exclusions, frame keys and single upload) and 1 owned-install test (`breenscreen_static01_` BC1 25 frames, `servers_disp` BC3 4 frames: format kept, frame 0 equals the static decode, frames differ, budget enforced). Packaged d1_trainstation_05 at the server rack (eye -6700 -1290 50, yaw 92): the run report gives frame 1 at 6.91 s and frame 2 at 7.14 s (trunc(6 t) mod 4), and the captures differ on the rack's third display with the same brightness. d1_eli_01 and d1_canals_06 tag their flipbooks. An adversarial review (two reviewers, one verifier each) found frame 0 charged twice to the decoded-texture budget, the budget pre-check sizing block-compressed frames as RGBA, frames copied per material over a shared texture and the map loader's budget argument ignored; all fixed (frames 1.. decoded once per texture and shared, charged once, checked in their kept format). Not fixed: two late-loaded materials over one animated texture in the same batch decode its frames twice (the upload keeps one). `validate.sh`; replay suite 114/114 before the review fixes and 114/114 (314 s) after.
 - **Frame time** (Apple M1 Pro, the server-rack view, 900 profiled frames, two alternating runs): 2.65 / 2.65 ms with the flipbook against 2.66 / 2.64 ms with a temporary build holding frame 0 (noise). The slice-3 upper bound (15 material rebuilds a second, +0.015 ms) bounds the swap cost, far under the plan's 0.3 ms threshold for array textures. The plan named d1_canals_06; its Breen screen is a scripted brush hidden at spawn, so it was not measured in view.
 - **Still broken or not tested**: MaterialModifyAnimated flipbooks (8 materials: silo countdowns, Episode One Combine displays, power box bars) stay on frame 0; Modulate and Sprite flipbooks are left to the sprite item; native comparison **not tested**.
-- **Next**: the next open rows of docs/retail-differences.md.
+- **Next**: the next open rows of docs/backlogs/retail-differences.md.
 
 ## 2026-12-12 — UnlitTwoTexture flipbooks and a scene clock for shader proxies
 
@@ -8723,7 +8737,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - Registered the `rope_wind_dist` cvar (default `1000`) in `crates/hl2-ui/src/console.rs`, `console/commands.rs`, `console/commands/cheats.rs`, and `console/commands/cvars.golden`.
   - Added `crates/hl2-bevy/assets/shaders/rope.wesl` and `crates/hl2-bevy/src/rendering/ropes.rs` (`RopeMaterial`, `PreparedRopes::load`, `install`, `present_ropes`), extracted `mip_image_with_format` in `crates/hl2-bevy/src/rendering/material.rs` for linear normal-map uploads, and wired loading/installation/presentation and `"ropes"` map metadata through `rendering.rs`, `lib.rs`, `assets.rs`, `assets/loading.rs`, `startup.rs`, `map_install.rs`, and `launch.rs`.
   - Added unit tests in `crates/hl2-simulation/src/ropes.rs` and `crates/hl2-bevy/src/rendering/ropes.rs`.
-- Why — `move_rope` and `keyframe_rope` entities were previously not rendered (`docs/retail-differences.md` "Ropes and cables").
+- Why — `move_rope` and `keyframe_rope` entities were previously not rendered (`docs/backlogs/retail-differences.md` "Ropes and cables").
 - Tested how —
   - `validate.sh` (architecture guardrails, replay coordinates, 148 Python tests, all plugin feature builds, full workspace Rust tests, strict Clippy, rustfmt) and isolation check.
   - Built macOS Metal release binary (`scripts/build-bevy.sh`) and captured `1280×800` headless PNG (`d1_trainstation_02` at `-2200 -1100 180`, yaw `55`, pitch `20`, 60 frames).
@@ -8762,10 +8776,10 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-06 — Add mod and Steam Workshop support backlog
 
 - Agent/model — Antigravity (Gemini 4 Neon; exact model id not recorded).
-- Changed — Added `docs/mod-support-backlog.md` documenting retail Half-Life 2 (20th Anniversary) `custom/`, Steam Workshop (AppID `220`), and `sourcemods/` layouts, current `hl2-rs` baseline (`vpk.rs`, `install.rs`, `menu.rs`), compatibility tiers, safety constraints, and ordered backlog items `M1`–`M10`.
+- Changed — Added `docs/backlogs/mod-support-backlog.md` documenting retail Half-Life 2 (20th Anniversary) `custom/`, Steam Workshop (AppID `220`), and `sourcemods/` layouts, current `hl2-rs` baseline (`vpk.rs`, `install.rs`, `menu.rs`), compatibility tiers, safety constraints, and ordered backlog items `M1`–`M10`.
 - Why — Capture research on supporting and importing retail and Steam Workshop mods cleanly as a tracked backlog before implementation.
 - Tested how — Documentation-only change: `scripts/checks/architecture.py`, repository isolation check, and `.gitignore` whitelist check (`git check-ignore`).
-- Result — Checks pass; `docs/mod-support-backlog.md` is tracked under `!/docs/*.md`.
+- Result — Checks pass; `docs/backlogs/mod-support-backlog.md` is tracked under `!/docs/*.md`.
 - Still broken or not tested — No code changes or gameplay/build verification (documentation only); all items `M1`–`M10` are `open`.
 - Next — Start with `M1` (streaming header/tree-only `Vpk::open`) and `M2` (`custom/*` map discovery) when mod support work begins.
 
@@ -8930,8 +8944,8 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Agent/model — Claude Code desktop: claude-haiku-5-5 for commit 2ad0a8aa and the first triage (eleven read-only subagents on the same session model); claude-opus-5-5 for 8ea69b97 and this review.
 - Changed — Documentation only.
   - `docs/vocabulary-crosswalk.md`: maps a list of about 300 game-development terms to where HL2-RS tracks them, for the current focus (retail gaps and performance gains, owner 2026-12-05).
-  - `docs/retail-differences.md`: three new rows, all `open`: Gamepad input and rumble, Stair view smoothing, Foot IK.
-  - `docs/optimization-backlog.md`: O53 (count render state switches) added, open. O54 (audio voice limiting) added and then rejected: its premise was stale.
+  - `docs/backlogs/retail-differences.md`: three new rows, all `open`: Gamepad input and rumble, Stair view smoothing, Foot IK.
+  - `docs/backlogs/optimization-backlog.md`: O53 (count render state switches) added, open. O54 (audio voice limiting) added and then rejected: its premise was stale.
 - Why — Owner: research the vocabulary, keep what matters for HL2-RS, and update the docs and backlogs without repeating the retail-gap work already in progress.
 - Tested how — Each retail gap was checked three ways: against the Source SDK, against cvars in the installed binaries (`smoothstairs`, `cl_rumblescale`), and by searching this repository's code. Every doc path and backlog id cited was checked to exist. Isolation check passed.
 - Result — Review corrections to the first two commits:
@@ -9105,7 +9119,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-05 — NPC standing turns every tick
 
 - Agent/model — Claude Code desktop, claude-opus-5-5 (read-only research subagent, same model).
-- Changed — `AiHost::face` no longer writes the think's yaw step; it starts `Scene::ai_turn` (ideal yaw, `MaxYawSpeed` x 10 degrees a second, lapsing 0.2 s after the last think that renews it), and `Scene::step_ai_turns` turns the body every tick at that rate. Moving (`apply_movement`) and `ai_set_yaw` end a turn. Whether the NPC faces its ideal is still decided from the think's step, so AI timing is unchanged. `Scene::tick`'s flex decay moved into `decay_flex_controllers` (tick back under 100 lines; baseline updated). New rows in docs/retail-differences.md (NPC animation): standing turn, and the missing gun aim pose parameters.
+- Changed — `AiHost::face` no longer writes the think's yaw step; it starts `Scene::ai_turn` (ideal yaw, `MaxYawSpeed` x 10 degrees a second, lapsing 0.2 s after the last think that renews it), and `Scene::step_ai_turns` turns the body every tick at that rate. Moving (`apply_movement`) and `ai_set_yaw` end a turn. Whether the NPC faces its ideal is still decided from the think's step, so AI timing is unchanged. `Scene::tick`'s flex decay moved into `decay_flex_controllers` (tick back under 100 lines; baseline updated). New rows in docs/backlogs/retail-differences.md (NPC animation): standing turn, and the missing gun aim pose parameters.
 - Why — Owner: NPCs aiming at a new enemy snap their gun to it in one frame. A standing NPC turned only on its 0.1 s think, by up to 35 degrees (Combine attacking) or 45 (metropolice), more when thinks are thinned, and the step was drawn within one 15 ms tick. Retail steps the same per think (Source SDK `ai_motor.cpp` `UpdateYaw`) but draws NPCs `cl_interp` back, spreading each step over 0.1 s; HL2-RS draws NPCs one tick back, so the turn itself now runs per tick at the same rate.
 - Tested how — Unit tests: a 90-degree turn at 350 degrees a second never moves more than one tick's share and ends in 18 ticks; an unrenewed or overridden turn ends. Full `scripts/checks/validate.sh`; packaged replays 114 of 114 unchanged. Headless `mixed-crowd` fight sampled every tick (ticks 700-1100), standing NPCs' body yaw per tick, build before against after: p95 36.7 -> 6.8 degrees, ticks turning over 20 degrees 8.2% -> 0.5% (the rest are gaps between the script's sparse samples before tick 700).
 - Result — Standing NPCs swing toward a new target over about a quarter second instead of jumping.
@@ -9135,7 +9149,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-05 — Record ep1_background01 visual differences against retail
 
 - Agent/model — Claude Code desktop, claude-opus-5-5 (findings from read-only subagents, same model).
-- Changed — docs/retail-differences.md World rendering: new rows for HDR sky faces from `$hdrbasetexture`, static prop baked vertex lighting (`sp_<n>.vhv`, lighting origin), the `Modulate` shader, UnlitGeneric static props taking prop lighting (unverified), precipitation and brush/model `renderfx`; Map fog, `$detail` textures, Model envmaps and lighting, and Smoke, steam, dust rows updated with Episode One evidence and counts.
+- Changed — docs/backlogs/retail-differences.md World rendering: new rows for HDR sky faces from `$hdrbasetexture`, static prop baked vertex lighting (`sp_<n>.vhv`, lighting origin), the `Modulate` shader, UnlitGeneric static props taking prop lighting (unverified), precipitation and brush/model `renderfx`; Map fog, `$detail` textures, Model envmaps and lighting, and Smoke, steam, dust rows updated with Episode One evidence and counts.
 - Why — The owner's Episode One menu comparison showed a deep-red swirl (retail orange), missing grey haze and flatter lighting. The sky VMTs define only `$hdrbasetexture`, which is not read, so the 8-bit LDR faces draw; `func_smokevolume`, fog and baked static-prop lighting are not implemented.
 - Tested how — Installed VMT/VTF/BSP inspection and code reading only; documentation-only change, architecture check run.
 - Result — Rows recorded; no code changed.
@@ -9169,8 +9183,8 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Why — The crowbar always played `misscenter1` / `hitcenter1`: the other variants were never loaded and every viewmodel lookup took the first weighted sequence. Retail `SendWeaponAnim` re-rolls `SelectWeightedSequence` per send (Source SDK `game/shared/animation.cpp`, `game/server/basebludgeonweapon.cpp`). The pistol's dry fire named a sequence (`dryfire`) its model does not have, so the idle showed and the 0.2 s fallback timed it.
 - Tested how — Unit tests (every weighted variant reached in 60 sends, spread stream untouched, same seed same order; pistol dry fire sends its activity, .357 only clicks). Owned test on the installed crowbar, pistol and shotgun rigs after `prepare_weapons` (all five swing variants and `fireempty` / `dryfire` reached and loaded). `scripts/checks/validate.sh`; the packaged replay suite.
 - Result — The crowbar plays all three hit and both miss swings, the pistol shows its dry-fire sequence. The packaged suite ran 114 checks: 111 passed; `studio-decal-cop`, `trace-bleed-cop-wall` and `pallet-on-npc-hull` failed, and the e0eeee2d build (before this and the leg change) fails the same three, so they predate both changes (STATUS).
-- Still broken or not tested — Interactive play and a retail side-by-side are **not tested**. The lowered weapon posture, holster-only sequences and the pistol's empty idle/draw stay open in docs/retail-differences.md. The per-tick `idle_override` lookups of the RPG, crossbow and bugbait still allocate a String each tick (unchanged, first weighted choice).
-- Next — Lowered weapon posture needs the model's sequence transition graph first (docs/retail-differences.md).
+- Still broken or not tested — Interactive play and a retail side-by-side are **not tested**. The lowered weapon posture, holster-only sequences and the pistol's empty idle/draw stay open in docs/backlogs/retail-differences.md. The per-tick `idle_override` lookups of the RPG, crossbow and bugbait still allocate a String each tick (unchanged, first weighted choice).
+- Next — Lowered weapon posture needs the model's sequence transition graph first (docs/backlogs/retail-differences.md).
 
 ## 2026-12-04 — NPC legs follow move_yaw and directional ground speed
 
@@ -9179,7 +9193,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Why — The base pose always played the central (0°) blend, so NPCs that aimed while moving slid sideways or backward with forward-striding legs. Retail `CAI_Motor::MoveFacing` sets move_yaw from the path and `CAI_BlendedMotor` recomputes ground speed from the posed blend every step (Source SDK `game/server/ai_motor.cpp`, `ai_blended_movement.cpp`). Every installed human, Combine and metrocop walk/run is a 9-way move_yaw blend; there are no strafe sequences to add. Not a regression of the 2026-12-02 motor fix: that fix let sideways movers reach full speed, which made the existing leg mismatch visible.
 - Tested how — New modkit-core unit test (base clip follows its blend grid; no parameters keep the central blend). New owned test on `models/combine_soldier.mdl` `runall`: sideways and backward strides are 0.6–0.9 of forward, the move_yaw 0 pose matches the central blend and the 90° pose differs by more than 0.3 rad on some bone. Existing owned aim-stride test, `scripts/checks/validate.sh` (tests, strict Clippy, fmt, architecture). Packaged d1_trainstation_02 plaza fight (eight SMG Combine, player in god mode firing) from private copies of the previous and new builds, 1280x720 timelapse captures, and alternating before/after/after/before `--profile --uncapped` runs.
 - Result — In the new build a soldier strafing across the view while aiming at the player steps sideways; the previous build shows a forward running stride at the same kind of moment. Frame total mean 5.527/5.033 ms before and 5.279/5.066 ms after; animation stage mean 0.271/0.251 ms before and 0.266/0.254 ms after (combat diverges between runs, so these show no measurable cost rather than an exact delta). Forward walking takes the same single-sample path as before.
-- Still broken or not tested — Retail side-by-side, foreground interactive play and Windows runtime are **not tested**. Facing without a move_yaw blend, per-class turn rates, weighted walk choice and blended-motor playback easing remain open in docs/retail-differences.md.
+- Still broken or not tested — Retail side-by-side, foreground interactive play and Windows runtime are **not tested**. Facing without a move_yaw blend, per-class turn rates, weighted walk choice and blended-motor playback easing remain open in docs/backlogs/retail-differences.md.
 - Next — None for the leg mismatch.
 
 ## 2026-12-04 — Match aiming leg cadence to the authored directional stride
@@ -9285,7 +9299,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-02 — Add pending QA and inspection backlog doc
 
 - Agent/model — Antigravity (Gemini), documentation shape aligned with Codex.
-- Changed — Added [docs/qa-backlog.md](docs/qa-backlog.md) tracking open inspection/testing items `Q1`–`Q4` (multi-locale × viewport packaged UI matrix, interrupted-input and persistence replays, FPS-cap timing and clock ownership, and optional-plugin UX/debug inspection) plus standing review/skill conventions, and added a discoverability link at the top of [docs/validation.md](docs/validation.md).
+- Changed — Added [docs/backlogs/qa-backlog.md](docs/backlogs/qa-backlog.md) tracking open inspection/testing items `Q1`–`Q4` (multi-locale × viewport packaged UI matrix, interrupted-input and persistence replays, FPS-cap timing and clock ownership, and optional-plugin UX/debug inspection) plus standing review/skill conventions, and added a discoverability link at the top of [docs/validation.md](docs/validation.md).
 - Why — Preserve the vetted UI, input, timing, plugin, and skill-authoring findings from the `kociden/sakurai-skill` checklist review as an actionable backlog without starting implementation work now or overriding HL2 retail fidelity.
 - Tested how — `python3 scripts/checks/architecture.py`, `git diff --check`, repository isolation check on added lines, and `git status -s` / whitelist verification.
 - Result — Architecture guardrails, diff hygiene, whitelist check, and repository isolation check passed.
@@ -9295,7 +9309,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-01 — Live foreground Canals standing & moving pacing verification (O1/O9/O20/O22)
 
 - Agent/model — Antigravity (Gemini).
-- Changed — Recorded live foreground `d1_canals_01` standing and moving `pacing` traces at `d574afa6` (`docs/performance.md`, `docs/optimization-backlog.md`), closing `O22` and updating `O1`, `O9`, and `O20`.
+- Changed — Recorded live foreground `d1_canals_01` standing and moving `pacing` traces at `d574afa6` (`docs/performance.md`, `docs/backlogs/optimization-backlog.md`), closing `O22` and updating `O1`, `O9`, and `O20`.
 - Why — Verify live 120 Hz frame pacing and GPU budget on `d1_canals_01` after Ultra world blur removal, `O20` viewmodel blur reductions, and `O9` sky warm-up.
 - Tested how — Foreground `bin/hl2-bevy` (`advanced-options,debug-tools`, maxed Retina `(3456, 2234)` / 120 Hz, 4x MSAA, full HDR, Advanced motion blur) running a 4-task objectives plan (`standing_prep`, `standing`, `prepare_move`, `outdoor_action`) with sequential `10 s` standing and `15 s` moving Metal System Traces plus `resources.jsonl` sampling, followed by `validate.sh`.
 - Result — Standing (`1,253` shown): **`99.6%`** (`1,248`) 1-refresh, `9` repeated refreshes, **`119.1 FPS` effective**, GPU busy **mean `5.56`, p95 `6.66`, p99 `7.24 ms`** (`1/1,256 > 8.33 ms`); Moving (`1,843` shown): **`99.6%`** (`1,836`) 1-refresh, `15` repeated refreshes, **`119.0 FPS` effective**, GPU busy **mean `5.18`, p95 `6.28`, p99 `8.22 ms`** (`17/1,847 > 8.33 ms`), active `viewmodel_animation_blur` `0.453 ms` (`0.811` p99) and `weapon_reduce_4` `0.068 ms/f` (up from `423f463c`'s `89.3%` / `250` repeated / `103.9 FPS` and `11.62 ms` p99).
@@ -9369,7 +9383,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - `crates/hl2-simulation/src/attention.rs`: add `fade_random_for_scripted`, `needs_candidates`, and `candidate_targets` so `think` skips candidate gathering, eye-attachment resolution, and LOS rays when the random glance timer is not due (+ unit test).
   - `crates/hl2-bevy/src/{shadows.rs,shadows/caster.rs}`: track three-state draw PVS marks (`0` untested / fail open, `1` all culled, `2` visible) in `potentially_visible` / `place`, extract `pin_outgoing_cells`, and cache posed dynamic silhouette keys (`last_silhouette` / `silhouette_key`, cleared in `Caster::invalidate`) so static-pose dynamic casters do not re-rasterize unchanged silhouettes (+ unit test).
   - `crates/hl2-bevy/src/{visibility.rs,rendering/animated.rs,rendering.rs}`: add `camera_cluster_stable` / `point_visible` (`test_index`) and `skip_culled_animation` / `animation_sample_key` so already-sampled `AnimatedMesh` entities skip skinning and facial flexes when hidden or PVS-culled in a known view (+ unit tests).
-  - Update `docs/optimization-backlog.md` (`O18`, `O46` baseline numbers, `O47`) and `docs/performance.md`.
+  - Update `docs/backlogs/optimization-backlog.md` (`O18`, `O46` baseline numbers, `O47`) and `docs/performance.md`.
 - Why — Stage timings and `sample` on `d1_trainstation_02` crowds showed high per-frame shadow silhouette rebuilds, off-screen skinning/flex work, and unconditional AI attention candidate scans.
 - Tested how — `cargo test -p hl2-bevy --lib` (`340` passed, `0` failed, `30` ignored), `validate.sh` (`architecture: ok (none grown)`, `147` Python tests OK, `4` plugin builds OK, workspace unit tests OK, `clippy`, `fmt`, isolation), `check_windows.sh`, `build-bevy.sh`, targeted replays (`flashlight_shadows`, `monitors-breen-screen`, `attention`, `face-security-1805`: `4/4` passed in `37 s`), `mixed-crowd.json` `--profile` A/B (`shadows 0.708 -> 0.450 ms` `-36.5%`, `silhouettes 61,172 -> 32,702` `-46.5%`, `animation 0.998 -> 0.901 ms`, `PostUpdate 4.119 -> 3.935 ms`, `0` pipeline compiles), and `sector_locality.py --rounds 1 --require-local` A/B (`crowds`: `rebuilds -68.4%`, `silhouettes -70.2%`, `shadows 0.730 -> 0.268 ms`, `animation 0.570 -> 0.297 ms`, `face_flex 0.140 -> 0.049 ms`, `p95` improved on all 6 stops; `fights`: `rebuilds -51.4%`, `silhouettes -61.5%`, `shadows 0.591 -> 0.245 ms`, `animation 0.622 -> 0.296 ms`, `before-trashcan` `frame_total 7.42 -> 6.77 ms`).
 - Result — validation, Windows check, targeted replays, and heavy-crowd shadow/animation reductions verified cleanly on Apple M1 Pro / Metal.
@@ -9397,7 +9411,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - `crates/hl2-bevy/src/effects/warmup.rs`, `crates/hl2-bevy/src/rendering/lighting.rs`: add `spawn_ragdoll_fade_warmups` and `skinned_morphed_triangle_mesh` to warm distinct `AlphaMode::Blend` variants for skinned (and morphed) `ModelLit` draws during `VariantWarmup`, promoting `envmap_tint.w = 1.0` when `lit.reflects()` is true.
   - `plugins/hl2-advanced-options/src/bevy.rs`, `bevy/host.rs`, `bevy/viewmodel_blur.rs`: add `BlurFrame::paused` so `ViewmodelCamera` keeps `MotionVectorPrepass` and GPU motion textures while paused (with `WeaponBlur.max = 0.0` and 3-frame re-warm on resume) instead of recompiling non-prepass weapon variants on menu/console pause transitions.
   - `crates/hl2-bevy/src/performance/pipeline_compiles.rs`: append non-default `cull=`, `depth=`, and `blend=` tags in `describe` for `--profile` diagnostics.
-  - Update `docs/optimization-backlog.md` (`O9`) and `docs/performance.md`.
+  - Update `docs/backlogs/optimization-backlog.md` (`O9`) and `docs/performance.md`.
 - Why — Capture 5 (`d1_canals_01`) and `mixed-crowd.json` hit mid-play `source.wesl` `SKINNED` + `MORPH_TARGETS` (`SOURCE_ENVMAP`) ragdoll-fade compiles and pause/unpause weapon compiles.
 - Tested how — workspace validation (`architecture`, `replay_coords`, 146 Python tests, all 4 plugin selections, workspace unit tests including new warm-up, pause-prepass, and `pipeline_compiles` tests, strict `clippy`, `fmt`), Windows cross-check, packaged release build (`scripts/build-bevy.sh`), headless `mixed-crowd.json` (`--profile`), and targeted motion-blur replays (`motion_blur_options`, `viewmodel_motion_blur`).
 - Result — validation and Windows check passed; headless `mixed-crowd.json` mid-play `pipeline_compiles` dropped **`2 -> 0`** (`render_graph` mean `2.827 ms`, `frame_total` mean `7.835 ms`); `2/2` targeted motion-blur replays passed (`40 s`).
@@ -9410,7 +9424,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Changed — remove the `Ultra` tier and world-camera motion-vector prepass/reconstruction from `plugins/hl2-advanced-options`:
   - Remove `MotionBlurMode::Ultra`, `"#HL2RS_MotionBlurUltra"`, `world_blur.rs`, `weapon_blur/world.rs`, and the world reconstruction shader paths in `assets/shaders/weapon_blur.wesl`.
   - Keep `Disabled`, `Enabled` (retail camera blur), and `Advanced` (retail camera blur + full `1.0x` viewmodel animation blur); map legacy saved `motion_blur_world: true` configs to `Advanced` (`legacy_blur_world`) and clear `motion_blur_world` when any blur choice is selected in Options.
-  - Remove `scripts/checks/check_world_blur.py`, update `replays.py`, `check_weapon_blur.py`, `check_blur_performance.py`, `check_cutout_alpha.py`, `README.md`, `docs/non-retail-features.md`, `docs/plugins.md`, `docs/performance.md`, and `docs/optimization-backlog.md`; keep `crates/` completely untouched.
+  - Remove `scripts/checks/check_world_blur.py`, update `replays.py`, `check_weapon_blur.py`, `check_blur_performance.py`, `check_cutout_alpha.py`, `README.md`, `docs/non-retail-features.md`, `docs/plugins.md`, `docs/performance.md`, and `docs/backlogs/optimization-backlog.md`; keep `crates/` completely untouched.
 - Why — live `d1_canals_01` Metal tracing showed Ultra world blur costing `~1.11 ms/f` in 5 world blur passes plus a full-scene `3456x2168` 4x MSAA world `early prepass` (`0.936 + 0.333 ms/f` total across cameras) for negligible visual difference over retail camera blur.
 - Tested how — `validate.sh` (architecture guardrails, 146 Python tests, all 4 plugin builds, workspace unit tests including 56/56 in `hl2-advanced-options`, strict `clippy`, `fmt`, isolation check), `check_windows.sh`, packaged release build (`scripts/build-bevy.sh`), targeted replays (`motion_blur_options`, `viewmodel_motion_blur`), and a 10 s headless `d1_canals_01` Metal System Trace at `3456x2168` (`artifacts/perf-traces/20261201-no-ultra-canals`).
 - Result — `validate.sh`, `check_windows.sh`, and `2/2` targeted replays passed. Headless `d1_canals_01` Metal trace (`1,623` frames) recorded `0` world blur passes (`raw_world` `0`), `early prepass` `0.411` Frag + `0.060` Vert (`0.9/f`, vs `2.0/f` before), single 4x motion texture (`119.9 MB`), GPU busy **mean `2.91 ms`, p95 `4.17`, p99 `4.96`** (`3/1,623` > `8.33 ms`), and `--profile` `frame_total` `4.340 ms` mean (`p99 5.537 ms`).
@@ -9420,7 +9434,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-12-01 — Live Canals 01 pacing, outdoor Metal GPU trace, and F3/F4 check (O1, O3, O9, O20, O22, O50)
 
 - Agent/model — Antigravity (Gemini; model id not recorded); the owner played in front.
-- Changed — documentation only: recorded Capture 5 (`artifacts/perf-traces/20261201-live-canals-pacing`) in `docs/performance.md`, `docs/optimization-backlog.md` (`O1`, `O3`, `O9`, `O20`, `O22`, `O50`), and `MODLOG.md`; removed the temporary objectives file after analysis.
+- Changed — documentation only: recorded Capture 5 (`artifacts/perf-traces/20261201-live-canals-pacing`) in `docs/performance.md`, `docs/backlogs/optimization-backlog.md` (`O1`, `O3`, `O9`, `O20`, `O22`, `O50`), and `MODLOG.md`; removed the temporary objectives file after analysis.
 - Why — capture Metal GPU pass timings inside a slower outdoor Canals stretch (after `live-20261128`'s Metal window landed on a fast stretch), verify `O9` flashlight/effect warm-ups in live play, and measure `O50` late `F3`/`F4` spawns.
 - Tested how — everyday release package at `aa2a7eec` (`advanced-options,debug-tools`, `executable_sha256` `3f97994631ed5b02`), foreground window on Apple M1 Pro / Metal at maxed Retina `3456x2168` (`(3456,2234)` surface, 120 Hz, 4x MSAA, full HDR, Ultra motion blur) on `d1_canals_01` with `--profile`, `resource_sampler.py`, guided objectives (`outdoor_pacing` 30.01 s, `dev_late_precache` 25.78 s covering `F3` loadout, SMG grenade/frag, and `F4` spawn), and a 15 s Metal System Trace attached outdoors (`gpu.trace` `375.1 MiB` pruned after XML export).
 - Result — Metal pacing (`1,753` displayed frames): `94.9%` 1-refresh, `4.8%` (`84`) 2-refresh, `0.1%` 3-refresh, `0.2%` 4-refresh, `97` repeated refreshes, **effective `113.7 FPS`**. Metal GPU busy (`1,755` frames): **mean `6.86 ms`, p50 `6.36`, p95 `10.34`, p99 `11.43`, max `12.46`, `322/1,755` frames (`18.3%`) > `8.33 ms`**; top GPU costs are `main_pass_3d` (`2.685` Frag + `0.479` Vert `ms/f`), `early prepass` (`0.936 + 0.333`), Ultra world motion blur (`~1.112 ms/f` across passes at `0.9/f`), active `viewmodel_animation_blur` spikes (`2.293 ms` mean, `4.098 ms` p99, `4.48 ms` max at `0.2/f`, plus `weapon_reduce_4` `0.452` mean / `1.38` max), `source_bloom` (`0.512 + 0.107`), and `simple_pass_3d` (`0.508 + 0.071`). `--profile` (`163,325` samples): `frame_total` mean `8.533 ms` (`p95 <=9.250`, `p99 <=17.500`), `render_views` mean `4.349`, `render_graph` mean `1.764`, `PostUpdate` mean `1.864` (`F3`/`F4` peaks `12.76` / `13.86 ms`). `pipeline_compiles` (`16` total): `0` flashlight depth-shadow compiles; `10` in ordinary play (`3` `effects.wesl`, `7` `source.wesl`), `6` in `dev_late_precache` / post-spawn (`source.wesl` only, `1` + `4` after `F4` + `1`). `resources.jsonl`: RSS p50 `1,115.5 MB` (max `1,218.0`), swap `-19.5 MB`, `outdoor_pacing` GPU busy mean `95.0%` (max `99.0%`).
@@ -9696,7 +9710,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-30 — Retail differences sweep
 
 - Agent/model — Claude Code desktop (claude-opus-5-5) with workflow subagents (same model).
-- Changed — new docs/retail-differences.md: about 60 verified gaps between retail and HL2-RS
+- Changed — new docs/backlogs/retail-differences.md: about 60 verified gaps between retail and HL2-RS
   in HUD/GameUI/input, world rendering, map entities, audio and player systems. Each gap
   gives retail behavior, the HL2-RS state, installed-content counts, and whether the docs
   already tracked it. Linked from the README's "Fidelity work remaining" and from
@@ -10409,7 +10423,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-28 — Move runtime NPC/prop mesh, LOD, image, and gib building off-thread (O50)
 
 - Agent/model — Antigravity (Gemini; model id not recorded).
-- Changed — `crates/hl2-bevy/src/rendering.rs`, `rendering/model_cache.rs`, `rendering/face_split.rs`, `rendering/lod.rs`, `rendering/runtime.rs`, `rendering/runtime_prebuilt.rs` (new), `effects.rs`, `assets.rs`, `runtime_weapons.rs`, `runtime_npcs.rs`, `runtime_props.rs`, `scripts/checks/architecture-baseline.json`, `docs/DESIGN.md`, `docs/optimization-backlog.md`. Added off-thread builders (`model_cache::prebuild_materials`, `effects::prebuild_models`, `runtime_prebuilt::prebuild_body_draws`, `runtime_prebuilt::prebuild_npc_template_draws`) so late-precached NPCs and props decode VTF `Image`s and construct root/LOD/morph/skinned meshes and gib meshes on their `Priority::Background` workers, leaving only handle insertion, Rapier setup, and entity spawning for `PostUpdate`; reused `prebuild_materials` and `prebuild_models` in `runtime_weapons`; added cached `Known` definition/texture snapshots on `RuntimeNpcs` and `RuntimeProps` (eliminating per-request `BTreeMap` clones and `Config::load_or_default()` disk reads on prop spawns); capped `runtime_props::poll` heavy installs at 1 per frame; removed dead `assets::{prepare_model,prepare_model_with_config}` wrappers; tightened `hl2-bevy` `too_many_arguments` baseline (`6 -> 5`); added unit test `prebuild_body_and_prop_install_match_entity_components`.
+- Changed — `crates/hl2-bevy/src/rendering.rs`, `rendering/model_cache.rs`, `rendering/face_split.rs`, `rendering/lod.rs`, `rendering/runtime.rs`, `rendering/runtime_prebuilt.rs` (new), `effects.rs`, `assets.rs`, `runtime_weapons.rs`, `runtime_npcs.rs`, `runtime_props.rs`, `scripts/checks/architecture-baseline.json`, `docs/DESIGN.md`, `docs/backlogs/optimization-backlog.md`. Added off-thread builders (`model_cache::prebuild_materials`, `effects::prebuild_models`, `runtime_prebuilt::prebuild_body_draws`, `runtime_prebuilt::prebuild_npc_template_draws`) so late-precached NPCs and props decode VTF `Image`s and construct root/LOD/morph/skinned meshes and gib meshes on their `Priority::Background` workers, leaving only handle insertion, Rapier setup, and entity spawning for `PostUpdate`; reused `prebuild_materials` and `prebuild_models` in `runtime_weapons`; added cached `Known` definition/texture snapshots on `RuntimeNpcs` and `RuntimeProps` (eliminating per-request `BTreeMap` clones and `Config::load_or_default()` disk reads on prop spawns); capped `runtime_props::poll` heavy installs at 1 per frame; removed dead `assets::{prepare_model,prepare_model_with_config}` wrappers; tightened `hl2-bevy` `too_many_arguments` baseline (`6 -> 5`); added unit test `prebuild_body_and_prop_install_match_entity_components`.
 - Why — eliminate synchronous `PostUpdate` mesh, LOD, morph-target, GPU skin-attribute, `Image`, and gib construction spikes during uncached late NPC and prop spawns (`O50` Workstream B).
 - Tested how — `scripts/checks/validate.sh` (unit tests, strict Clippy, fmt, architecture, isolation), `scripts/checks/check_windows.sh` (Windows-target strict Clippy), packaged release build (`scripts/build-bevy.sh --plugins advanced-options,debug-tools`), headless `--profile` + `/usr/bin/time -l` uncached late-spawn A/B on `d1_trainstation_02` (`1280x720`, `impulse 101` + `npc_combine_s` + `npc_zombie` + `npc_vortigaunt` + `oildrum001_explosive.mdl` + `furniturechair001a.mdl`, 3 `before` + 6 `after` runs), owned-install `--ignored` tests (`owned_prepare_npc_template_loads_vortigaunt_and_combine_without_errors`, `owned_unarmed_station02_skips_viewmodels_until_async_loadout_equips_crowbar_first`), and full packaged replays (`scripts/checks/replays.py`).
 - Result — `validate.sh` and `check_windows.sh` passed (`0` Clippy warnings; `325/325` `hl2-bevy` unit tests passed), owned-install tests passed (`2/2`), and replays passed (`111/111`, `243 s`, `0` failures). In headless late-spawn A/B (identical final geometry/materials across runs: `meshes 1133`, `materials 913`, `gpu_skinned 197`, `triangles 331535`, `visible_any_view_meshes 75`): `PostUpdate` install-frame peak dropped **`22.55–23.25 ms -> 4.18–4.48 ms`** across warm steady runs (`after-0/2/4/5`; `after-3` `5.95 ms` install / `8.27 ms` sample 719; `after-1` `4.64 ms` install with one system-wide preemption stall at sample `353` across `Last`/`PostUpdate`/`RunFixedMainLoop`/`render_graph`), install-frame `frame_total` dropped **`36.25–37.63 -> 18.54–20.08 ms`** (`-46%` to `-50%`), next-frame `npc_zombie` `render_assets` GPU upload went `25.26–35.01 -> 30.00–38.76 ms` steady (`66.64 ms` on cold-fault `after-0` with `291` page faults; `54.33 ms` on `after-1`), 2-frame sum (`install + upload`) dropped **`80.14–90.51 -> 69.00–76.11 ms`** steady, prop `install_ms` (Rapier/entity creation only) stayed `~1.3–1.7 ms` / `~0.7–1.0 ms`, and peak RSS stayed flat (`3,226–3,380 -> 3,367–3,381 MB`).
@@ -10531,7 +10545,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-28 — Selective map-load weapon precaching & async `runtime_weapons` loader (O50, Workstream A)
 
 - Agent/model — Antigravity (Gemini; model id not recorded).
-- Changed — `crates/hl2-simulation/src/gameplay/precache.rs`, `gameplay.rs`, `actors.rs`, `npc_weapons.rs`: kept `gameplay::definitions` lightweight (`.txt` scripts only), split player-exclusive viewmodel selection (`required_weapons`: `extra` / carried / script weapons + BSP `weapon_*` + `game_player_equip`) from NPC world-model/physics selection (`npc_weapons::required_npc_weapons`), added `actors::prepare_selected_weapons`, `projectile_models`, `extra_sound_cues`, and switch-free `Inventory::grant_without_switch`. `crates/hl2-bevy/src/simulation/script.rs`, `options.rs`, `effects.rs`, `assets/names.rs`, `audio/{cues.rs,preparation.rs}`, `assets/loading.rs`, `campaign{.rs,/loading.rs}`: scanned replay scripts for `Action::Loadout`, `impulse 101`, pickup spawns, and NPC equipment so replays stay deterministic while unarmed maps preload and warm zero viewmodels; filtered viewmodel materials, fixed weapon sound cues, and weapon projectile models by `precached_weapons`; extracted `PreparedAudio::plan` / `loading::load` / `map_install::install_map` helpers under 100 lines. `crates/hl2-bevy/src/runtime_weapons.rs` (new), `gameplay{.rs,/empty.rs,/tick_stages.rs,/weapons_stage.rs}`, `simulation.rs`, `runtime_npcs.rs`, `map_install.rs`, `launch.rs`, `rendering.rs` & submodules (`lod.rs`, `animated.rs`, `runtime.rs`, `lighting.rs`, `model_cache.rs`): added mod-ready generic weapon/attachment bundles (`WeaponBundleSpec`, `AttachmentSpec`, `PendingWeaponGrant`), gated `request_loadout` (`F3` / `impulse 101`) and runtime weapon pickups (`weapons_stage`) on `precached_weapons`, built viewmodels/attachments/rigs/`Image`s/projectiles/late audio off-thread on `AsyncComputeTaskPool` (`Priority::Background`), installed at most 1 bundle per frame in `PostUpdate` (`weapon_crowbar` prioritized on `F3`), and shared `load_world_weapon_models` / `load_frag_projectile` helpers across map load (`assets::loading`) and late NPC precaching (`runtime_npcs`). `docs/DESIGN.md`, `docs/optimization-backlog.md`, `scripts/checks/architecture-baseline.json`: documented design + `O50` tracking and tightened `gameplay.rs` baseline (`2777 -> 2760`).
+- Changed — `crates/hl2-simulation/src/gameplay/precache.rs`, `gameplay.rs`, `actors.rs`, `npc_weapons.rs`: kept `gameplay::definitions` lightweight (`.txt` scripts only), split player-exclusive viewmodel selection (`required_weapons`: `extra` / carried / script weapons + BSP `weapon_*` + `game_player_equip`) from NPC world-model/physics selection (`npc_weapons::required_npc_weapons`), added `actors::prepare_selected_weapons`, `projectile_models`, `extra_sound_cues`, and switch-free `Inventory::grant_without_switch`. `crates/hl2-bevy/src/simulation/script.rs`, `options.rs`, `effects.rs`, `assets/names.rs`, `audio/{cues.rs,preparation.rs}`, `assets/loading.rs`, `campaign{.rs,/loading.rs}`: scanned replay scripts for `Action::Loadout`, `impulse 101`, pickup spawns, and NPC equipment so replays stay deterministic while unarmed maps preload and warm zero viewmodels; filtered viewmodel materials, fixed weapon sound cues, and weapon projectile models by `precached_weapons`; extracted `PreparedAudio::plan` / `loading::load` / `map_install::install_map` helpers under 100 lines. `crates/hl2-bevy/src/runtime_weapons.rs` (new), `gameplay{.rs,/empty.rs,/tick_stages.rs,/weapons_stage.rs}`, `simulation.rs`, `runtime_npcs.rs`, `map_install.rs`, `launch.rs`, `rendering.rs` & submodules (`lod.rs`, `animated.rs`, `runtime.rs`, `lighting.rs`, `model_cache.rs`): added mod-ready generic weapon/attachment bundles (`WeaponBundleSpec`, `AttachmentSpec`, `PendingWeaponGrant`), gated `request_loadout` (`F3` / `impulse 101`) and runtime weapon pickups (`weapons_stage`) on `precached_weapons`, built viewmodels/attachments/rigs/`Image`s/projectiles/late audio off-thread on `AsyncComputeTaskPool` (`Priority::Background`), installed at most 1 bundle per frame in `PostUpdate` (`weapon_crowbar` prioritized on `F3`), and shared `load_world_weapon_models` / `load_frag_projectile` helpers across map load (`assets::loading`) and late NPC precaching (`runtime_npcs`). `docs/DESIGN.md`, `docs/backlogs/optimization-backlog.md`, `scripts/checks/architecture-baseline.json`: documented design + `O50` tracking and tightened `gameplay.rs` baseline (`2777 -> 2760`).
 - Why — every map previously preloaded and warmed all 11 player viewmodels, all NPC weapon world models, and all 6 weapon-specific projectile models even on unarmed maps (`d1_trainstation_01`/`02`), wasting load time/memory and not scaling to mods with many custom weapons or attachments.
 - Tested how — unit tests (`required_weapons_collects_bsp_equip_and_extra_sources_and_excludes_npc_only_weapons`, `required_npc_weapons_limits_unpooled_maps_and_tracks_pool_and_outputs`, `requested_weapons_collects_loadout_impulse_pickups_and_npc_equipment`, `amortized_poll_installs_priority_weapon_first_and_one_bundle_per_frame`), `scripts/checks/validate.sh` (architecture guardrails, 137 Python helpers, 4 plugin builds, workspace unit/doc tests, strict Clippy, fmt), `scripts/checks/check_windows.sh`, packaged release build (`scripts/build-bevy.sh`), owned-install tests (`owned_unarmed_station02_skips_viewmodels_until_async_loadout_equips_crowbar_first`, `owned_prepare_npc_template_loads_vortigaunt_and_combine_without_errors`), full packaged replays (`scripts/checks/replays.py`), and headless `--map d1_trainstation_02 --frames 60 --background --mute --no-setup --profile` before/after `--report` captures.
 - Result — replays `111/111` passed (`221 s`, 0 failures); both owned-install tests passed (`1.87 s` and `0.09 s`). On unarmed `d1_trainstation_02`, zero player viewmodels are loaded or warmed: `loading_ms.total` dropped `740.25 -> 547.76 ms` (`-192.49 ms`, `-26.0%`), `request_to_installed_ms` `809.82 -> 608.20 ms` (`-24.9%`), `audio` `216.50 -> 91.33 ms` (`-57.8%`), `gameplay` `161.04 -> 126.60 ms` (`-21.4%`), `materials` `29.66 -> 20.62 ms` (`-30.5%`), `install_ms` `21.36 -> 14.63 ms` (`-31.5%`), `gpu_skinned_meshes` `227 -> 193` (`-34`), `meshes` `1163 -> 1129`, `materials` `943 -> 909`, `source_materials` `765 -> 727`, `unique_base_textures` `338 -> 303`, and `decoded_base_bytes` `53,971,456 -> 50,727,424` (`-3.09 MiB`).
@@ -10640,7 +10654,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-28 — Keep-warming rejected; console-created NPCs are outside the map warm-up (O9)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — Nothing kept. A trial system after `visibility::present` set every `Warming` draw back to `Inherited` during the warm-up; reverted. docs/optimization-backlog.md (O9: result, the effects warm-up design as Next, a Clarification).
+- Changed — Nothing kept. A trial system after `visibility::present` set every `Warming` draw back to `Inherited` during the warm-up; reverted. docs/backlogs/optimization-backlog.md (O9: result, the effects warm-up design as Next, a Clarification).
 - Why — The crowd fight compiles 13 pipelines mid-play (morph-target variants and effect materials); the warm-up's draws had been re-hidden by `present`.
 - Tested how — The temporary pipeline probe (removed) on one headless `mixed-crowd.json` run with the trial.
 - Result — The same 13 pipelines compile at the same points. `mixed-crowd.json` creates its NPCs with `ent_create`, so their templates and morph meshes install mid-play, after the map's warm-up; no install-time warm-up reaches them. Effect materials all exist after the map install; only their draws are lazy.
@@ -10650,7 +10664,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-28 — Crowd mid-fight pipeline compiles named (O9)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — docs/optimization-backlog.md (O9) only.
+- Changed — docs/backlogs/optimization-backlog.md (O9) only.
 - Why — The crowd's `26 ms` `render_graph` maximum stayed after the warm-up fix; the same probe that named the walk's stall can name what compiles in the fight.
 - Tested how — Temporary pipeline probe (removed, never committed) on `94c35e3c`, one headless `mixed-crowd.json` run; the committed package rebuilt afterwards (`a5c77582`).
 - Result — 13 pipelines compile mid-fight in groups of 1-3: five `effects.wesl` alpha-blend pipelines with load-time shader defs (effect materials first used in the fight; effects are outside the warm-up), six Bevy PBR variants with `MORPH_TARGETS` / `HAS_PREVIOUS_MORPH`, one skinned premultiplied-alpha variant with motion vectors.
@@ -10660,7 +10674,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-28 — First entry into an area no longer compiles pipelines (O9)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — `rendering/variant_warmup.rs`: the variant warm-up after a map install lasts four frames instead of two; its test covers four. `monitors.rs` `present`: while the warm-up runs, every eligible monitor counts as seen, so the monitor camera draws during those frames. docs/optimization-backlog.md (O9), docs/performance.md.
+- Changed — `rendering/variant_warmup.rs`: the variant warm-up after a map install lasts four frames instead of two; its test covers four. `monitors.rs` `present`: while the warm-up runs, every eligible monitor counts as seen, so the monitor camera draws during those frames. docs/backlogs/optimization-backlog.md (O9), docs/performance.md.
 - Why — Every `pvs-walk.json` run stalled `125-139 ms` on first entering the outside area of `d1_trainstation_02`. A temporary pipeline probe (removed) showed the frame compiled Bevy PBR variants of two kinds: skinned models with the previous frame's skin (`HAS_PREVIOUS_SKIN`, which a skinned draw has only from its second drawn frame, so two warm-up frames queued it too late) and the monitor camera's non-MSAA pipelines (the camera stays off until a screen is in view). Earlier trials warming the sky camera and every world draw did not help and were reverted.
 - Tested how — Probe runs of the walk per variant (two frames with monitors: `87.5 ms`; four frames with monitors: `16.9 ms`; plus world draws: `25.6 ms`). Everyday packages at maxed Retina, A-B-B-A with four runs per side after a discarded one (`ad414a26` vs `a5c77582`) on `pvs-walk`, `mixed-crowd` (two passes), `quiet`, and three rounds of the console map load; one `trace-chrome` crowd run per side; unit tests; `validate.sh`; packaged replays.
 - Result — Walk worst frame `124.9-125.3 -> 16.1-17.1 ms` (one run `36.1`), means unchanged; quiet unchanged. Console map load: request to installed unchanged (`519-549` vs `523-535 ms`); the worst frame behind the loading screen `299-322 -> 380-396 ms`, the compilation moved there from play. Crowd mean `+0.2 ms` (`9.31 -> 9.51`), p95 `+0.6`; the trace puts the difference in physics solving, `npc_ai` and fixed ticks per frame with identical draw counts, not in the warm-up or render systems.
@@ -10670,7 +10684,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — World-draw warm-up rejected (O9)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — Nothing kept. A trial let `visibility::present` skip the PVS and scene-hidden tests for draws marked `Warming`, and marked every world `PvsDraw` `Warming` with `NoFrustumCulling` in place during the two warm-up frames; reverted. docs/optimization-backlog.md (O9).
+- Changed — Nothing kept. A trial let `visibility::present` skip the PVS and scene-hidden tests for draws marked `Warming`, and marked every world `PvsDraw` `Warming` with `NoFrustumCulling` in place during the two warm-up frames; reverted. docs/backlogs/optimization-backlog.md (O9).
 - Why — The walk's first entry into the outside area compiles pipelines in one `125-138 ms` frame, and code reading showed `visibility::present` re-hid the warm-up's draws in the same frame.
 - Tested how — Unit tests (warming draws stay visible through `present`; world draws warm in place); everyday packages at maxed Retina, `pvs-walk` and `mixed-crowd`, A-B-B-A with four runs per side after one discarded warm-up each (`ad414a26` vs `f347e236`).
 - Result — No change: walk maximum frame `125.3-138.6 -> 125.4-126.0 ms`; crowd `render_graph` maximum `25.9-26.1 -> 25.5-26.2 ms`; means unchanged. This is the second warm-up approach without effect (after the sky camera), so the approach changes.
@@ -10680,7 +10694,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Sky camera warm-up rejected (O9)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — Nothing kept. A trial made `sky::present` draw every sky the map has (2D faces, 3D skybox) during the variant warm-up frames; reverted. docs/optimization-backlog.md (O9).
+- Changed — Nothing kept. A trial made `sky::present` draw every sky the map has (2D faces, 3D skybox) during the variant warm-up frames; reverted. docs/backlogs/optimization-backlog.md (O9).
 - Why — The walk's first entry into the outside area compiles pipelines in one `125-138 ms` frame; the sky camera, inactive until sky is first visible, was the cheapest candidate.
 - Tested how — Unit test of the rule; everyday packages at maxed Retina, `pvs-walk` and `mixed-crowd`, A-B-B-A with four runs per side after one discarded warm-up each (`ad414a26` vs `84903d1f`).
 - Result — No change: walk maximum frame `124.9-136.7 -> 125.5-135.0 ms`; crowd mean `10.13 -> 10.14`, p99 `16.99 -> 16.72`. The crowd `render_graph` maximum is `26.1-27.5 ms` on both sides, not the `13.8-14.4` recorded after the hidden-draw warm-up.
@@ -10690,7 +10704,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Crowd mesh owners measured; O13 closed
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — Documentation only: docs/optimization-backlog.md (O13 `done`), docs/performance.md.
+- Changed — Documentation only: docs/backlogs/optimization-backlog.md (O13 `done`), docs/performance.md.
 - Why — O13 was reopened because its crowd half (per-owner mesh counts and `render_assets` on Bevy 0.20.1) was **not tested**; the crowd is where the open owners were.
 - Tested how — The temporary mesh-owner probe (removed again, never committed) on `c53b74b4`, everyday `stages`, four headless `mixed-crowd.json` runs to the script's end, the first discarded.
 - Result — Eyes `0.15-0.18` and HUD `1.1` rewritten meshes per frame; no effect quad, shadow decal or animated model (2026-11-22: 22 eye meshes, 20 shadow decals, 11 animated models). `render_assets` `0.552-0.578 ms` mean, p99 `1.19-1.26`, against `4.13` after the 2026-11-22 particle fix.
@@ -10700,7 +10714,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — O13 and O28 reopened; O9 first-entry stall recorded
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — docs/optimization-backlog.md only. O13 and O28 go back to `partly done`; O9 records the walk's first-entry stall; O1, O3, O22 and O9 get Clarifications for an owner-present live session.
+- Changed — docs/backlogs/optimization-backlog.md only. O13 and O28 go back to `partly done`; O9 records the walk's first-entry stall; O1, O3, O22 and O9 get Clarifications for an owner-present live session.
 - Why — The two entries below closed O13 and O28 before every listed measure was run. O13's particle scenes have almost no NPCs, so they say nothing about the crowd's owners (eyes, animated models, shadow decals), whose per-owner counts and `render_assets` on Bevy 0.20.1 are **not tested**. O28's "`culled_draws` unchanged" is a before/after check of the 2026-11-22 change, and identical counts across runs only show determinism; its parent predates Bevy 0.20.1, so the comparison is **not tested**. The walk's p99 against capture 3 (a traced live run) is indicative only.
 - Tested how — O9: two `trace` runs of `pvs-walk.json` (`process_pipeline_queue_system` `138.6 ms` max in the stalled frame) beside the four `stages` runs already recorded; code reading of `rendering/variant_warmup.rs`, `visibility.rs` and `sky.rs`.
 - Result — The first entry into the outside area compiles pipelines synchronously (`127-133 ms` frame). The warm-up covers only hidden `SourceEntity` draws: not world BSP draws culled from spawn, and not the sky camera. `visibility::present` may re-hide warmed scene-hidden `PvsDraw` templates in the same frame (not yet tested at runtime).
@@ -10710,7 +10724,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — PVS walk measured; O28 closed
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — New scene `test-inputs/performance-research/pvs-walk.json` (ten stops across `d1_trainstation_02` in a `profile_window`). docs/optimization-backlog.md (O28 `done`), docs/performance.md.
+- Changed — New scene `test-inputs/performance-research/pvs-walk.json` (ten stops across `d1_trainstation_02` in a `profile_window`). docs/backlogs/optimization-backlog.md (O28 `done`), docs/performance.md.
 - Why — O28's Measure is a scripted walk through many PVS clusters, and no such scene existed; its measured numbers came from the crowd, which stays in the plaza.
 - Tested how — Everyday package at `740db40c`, four headless `stages` runs (first discarded); each stop's report sample checked for the player's position.
 - Result — `source_pvs` p99 `0.064-0.090 ms` and max `1.16-1.19` over `3,850-4,349` windowed samples (capture 3: p99 `1.804`); `culled_draws` `984` of `1,122` at the final pose in every run.
@@ -10720,7 +10734,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Particle mesh churn measured; O13 closed
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — New scene `test-inputs/performance-research/effect-burst.json` (four SMG grenades from the particle replays' setup, watched from the smoke replay's camera, with a `profile_window`). docs/optimization-backlog.md (O13 `done`, its Measure cell names the scene and why; O8 gets the HUD rewrite counts), docs/performance.md.
+- Changed — New scene `test-inputs/performance-research/effect-burst.json` (four SMG grenades from the particle replays' setup, watched from the smoke replay's camera, with a `profile_window`). docs/backlogs/optimization-backlog.md (O13 `done`, its Measure cell names the scene and why; O8 gets the HUD rewrite counts), docs/performance.md.
 - Why — O13's particle replays were **not tested** on Bevy 0.20.1, and the per-owner mesh counts its Measure lists had no current numbers. The `effect-grenade` and `effect-explosion` replays pause one tick after the effect starts, so their stage samples all fall in the warm-up.
 - Tested how — A temporary probe (removed, never committed) classified each frame's modified meshes by the draw entity's marker. Headless runs on `0c0f22b9`: the three particle replays three times each, `effect-burst` four times under `stages` (first discarded) and three times under `trace`. The everyday package rebuilt afterwards has the same sha256 as before the probe.
 - Result — Effect quads, shadow decals and animated models rewrite no mesh in any particle scene; eyes about 0.1 per frame; the HUD 1 per frame idle and 3-13 with the weapon HUD (`effect-burst` mean 5.1-5.3). `effect-burst`: `render_assets` `0.39-0.40 ms` mean, p99 `0.61-0.64`; traced `allocate_and_free_meshes` `0.23-0.29 ms/f`.
@@ -10730,7 +10744,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Crowd allocations re-measured; O21 closed
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — Documentation only: docs/optimization-backlog.md (O21 `done`), docs/performance.md.
+- Changed — Documentation only: docs/backlogs/optimization-backlog.md (O21 `done`), docs/performance.md.
 - Why — O21's Measure lists the static spawn and the crowd; the crowd half was **not tested** on Bevy 0.20.1.
 - Tested how — `trace-alloc` package at `0c0f22b9`, three headless `mixed-crowd.json` runs to the script's end (`--frames 3000`, `633-650` frames), `state_frame` counts.
 - Result — `355,500-360,365` allocations and `38.1-38.4 MB` per frame mean (p99 `1.02-1.06 M`), against `412,528` and `46.6 MB` after the 2026-11-23 fix (first 400 frames only). Both listed scenes are measured and no known HL2RS per-frame waste is left.
@@ -10910,7 +10924,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Attribute Bevy 0.20's render encoders (O48)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — Documentation only (`docs/optimization-backlog.md` O48): per-system command-encoder attribution and a rejected attempt.
+- Changed — Documentation only (`docs/backlogs/optimization-backlog.md` O48): per-system command-encoder attribution and a rejected attempt.
 - Why — The owner asked to win back Bevy 0.20's `animated-fire` cost by consolidating render passes; the trace shows the encoder count is not what costs.
 - Tested how — `trace-chrome` package, `animated-fire` at maxed Retina (910 frames), `finish_command_buffer` spans grouped by their `system` field; A/B package with `PbrPlugin::use_gpu_instance_buffer_builder: false`.
 - Result — 35 encoders per frame; the render thread waits `0.76 ms/f` for their parallel finishing (bounded by `main_opaque_pass_3d`, p75 `0.60 ms`) and `0.30 ms/f` submitting. Merging encoders would serialize them. Bevy's CPU instance path fails with HL2RS's binned phases (Bevy error "Dynamic uniform batch sets should be used when GPU preprocessing is off" and a missing-resource panic), so the 12 preprocessing encoders stay; rejected.
@@ -10970,7 +10984,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — GPU at the static spawn on Bevy 0.20.1 (O1)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — `docs/optimization-backlog.md` O1: new measurements and an owner clarification. No code change.
+- Changed — `docs/backlogs/optimization-backlog.md` O1: new measurements and an owner clarification. No code change.
 - Why — O1's next step was to verify the static spawn and live pacing after the render changes; the engine upgrade made a fresh capture necessary.
 - Tested how — Everyday package `1bedef90` at maxed Retina (3456x2168, 4x MSAA, full HDR, motion blur). Headless static spawn with a Metal System Trace (8 s), and the same scene windowed without focus with a 10 s Metal trace.
 - Result — Headless GPU busy per frame mean 3.82 ms, p95 4.68, p99 4.75, 0 of 485 frames over 8.33 ms. Windowed: no displayed surfaces (the display was off), GPU busy mean 7.32 ms, p95 10.68, p99 10.98, 240 of 624 frames over 8.33 ms — about twice headless, cause undetermined (window present path at Retina or GPU clocks with the display off).
@@ -10980,7 +10994,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Memory across map changes and the crowd on Bevy 0.20.1 (O10)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — `docs/optimization-backlog.md` O10 → partly done. No code change.
+- Changed — `docs/backlogs/optimization-backlog.md` O10 → partly done. No code change.
 - Why — O10 asked whether memory grows across changelevels and in the crowd.
 - Tested how — Packaged release `d13c8971`, 1920x1080, `--background`, external resource sampler every 0.3 s: the Station 01 → 02 → 03 campaign replay (`test-inputs/bevy-campaign.json`) and `mixed-crowd.json` on Station 02.
 - Result — No growth across map changes: each load has its own transient 0.7–0.9 GB above the settled RSS (Station 01 3815 → 3046 MB, 02 3936 → ~3020, 03 3586 → 2846). The crowd's 4903 MB peak is the same load transient; the fight holds 1.0–1.3 GB and grows about 290 MB over 20 s. The earlier, 2 s samples missed most of the transients, so their peaks are not comparable.
@@ -11000,7 +11014,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Attribute stutter (O9): crowd shader-variant spike and catch-up bursts
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — `docs/optimization-backlog.md` O9 → partly done with findings and the next step. No code change.
+- Changed — `docs/backlogs/optimization-backlog.md` O9 → partly done with findings and the next step. No code change.
 - Why — O9 asks for the count and size of the slowest frames and what causes them.
 - Tested how — Traces of the quiet spawn with a pause/resume and of a console map load, a traced `mixed-crowd` run, the eight post-merge `mixed-crowd` `--profile` reports of the Bevy upgrade A/B, and an untraced macOS `sample` of the 1080p crowd fight.
 - Result — Quiet play has no stutter after the first frames; console map loads stall 231 ms on the install frame (O49). The crowd's worst frame is deterministic per run: `render_graph` 15.1–15.4 ms on Bevy 0.19 and 25.3–26.0 ms on 0.20 in every run, with `process_pipeline_queue_system` at 102.9 ms max in the trace — a new shader variant composed synchronously when a new NPC type or material first draws. Traced crowd frames 513–528 are catch-up bursts (3–4 ticks at 13–16 ms traced). Untraced crowd fight at 1080p: 5.70 ms frames, `fixed_step` 32.5% of wall.
@@ -11010,7 +11024,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Close O27 (first gameplay frame and resume hitch) and open O49 (map install stall)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — `docs/optimization-backlog.md`: O27 done with its measurements; new item O49. No code change.
+- Changed — `docs/backlogs/optimization-backlog.md`: O27 done with its measurements; new item O49. No code change.
 - Why — O27 asked whether the console pause causes a fixed-step catch-up and whether pipeline compiles hit the first gameplay frame.
 - Tested how — Code reading of the fixed clock (`simulation.rs` `MovementPlugin`, `step_with`): the virtual clock is never paused and is capped at 50 ms a frame. Two `trace-chrome` captures of `81fbc973`: a direct `--map d1_trainstation_02` run paused at tick 120 and resumed at tick 240, and a console path (`d1_trainstation_01`, console `map d1_trainstation_02`, console closed after the load), summarized by first and slowest frames with pipeline-queue overlap.
 - Result — First gameplay frame 11.46 ms (direct) and 11.38 ms (console path), against 69.33 ms in the original evidence; four catch-up ticks at most; pipeline-queue overlap only in the first map's first frames (10.67 and 15.03 ms), none at the resume; no frame near the resume or the console close over 10.13 ms. The console map load's install frame takes 231 ms on the main thread behind the loading dialog (`install_draws` 120 ms plus 93 ms of spawn commands), now O49.
@@ -11020,7 +11034,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Attribute the Bevy 0.20.1 effects-scene cost (O48)
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — `docs/optimization-backlog.md` O48: attribution and an owner clarification. No code change.
+- Changed — `docs/backlogs/optimization-backlog.md` O48: attribution and an owner clarification. No code change.
 - Why — `animated-fire` grew 9.20 → 9.60 ms with the upgrade; the cause decides whether this project can win it back.
 - Tested how — `trace-chrome` packages of `7cbb9ad5` (0.19.1) and `81fbc973` (0.20.1), one traced run each of `animated-fire.json` at the A/B's maxed settings, all spans summarized and diffed per frame.
 - Result — Traced frame mean 9.53 → 9.96 ms. Bevy 0.20 finishes each pass's command encoder in parallel on the shared compute task pool (`finish_command_buffers` 0 → 0.77 ms per frame across workers, `submit_pending_command_buffers` 0.33 → 1.10, 35 queue submits per frame) and the main thread waits longer (`wait` 2.66 → 3.94). `PostUpdate` gains the new `mark_2d_meshes_as_changed_if_their_materials_changed<HudMaterial>` at 0.20 ms per frame with only 34 pooled HUD meshes (fixed parallel-iteration overhead). Both are engine-internal.
@@ -11030,7 +11044,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-27 — Measure the Bevy 0.20.1 upgrade (O48) and add backlog clarifications
 
 - Agent/model — Claude Code desktop (claude-opus-5-5).
-- Changed — `docs/optimization-backlog.md`: a Clarifications column for questions only the owner can settle (work moves on meanwhile), and item O48 with the upgrade's frame-time comparison.
+- Changed — `docs/backlogs/optimization-backlog.md`: a Clarifications column for questions only the owner can settle (work moves on meanwhile), and item O48 with the upgrade's frame-time comparison.
 - Why — The merge moved the engine to Bevy 0.20.1; the owner's rule is that nothing may slow the game without a measured reason.
 - Tested how — Packaged release A/B, `7cbb9ad5` (Bevy 0.19.1) against `d67678b5` (0.20.1), maxed Retina (3456x2168, 4x MSAA, full HDR, motion blur, anisotropic 8x), uncapped `--profile`, one discarded warm-up per side, then two A-B-B-A rounds (four runs per side) of `quiet.json`, `mixed-crowd.json` and `animated-fire.json`.
 - Result — Medians, 0.19 → 0.20: `quiet` mean 3.71 → 3.74 ms, p95 4.83 → 4.33, p99 5.07 → 4.66; `mixed-crowd` mean 9.63 → 9.42, p95 13.07 → 13.35, p99 14.84 → 15.56 (`render_graph` 3.78 → 2.80); `animated-fire` mean 9.20 → 9.60 (+4.3%, each side's runs within 0.03 ms), p95 13.22 → 13.58, p99 16.04 → 16.35, from `render_graph` +0.30 and `PostUpdate` +0.27. `PostUpdate` grew in every scene (+0.16 to +0.27).
@@ -11711,7 +11725,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - `crates/hl2-bevy/src/material_slots.rs`, `crates/hl2-bevy/src/material_slots/lighting.rs`: increase lighting slots to `1024`, initialize new tagged slots with `ModelLighting::fallback` (making `ModelLighting::fallback` `pub(crate)` in `crates/hl2-bevy/src/rendering/model_lighting.rs`), release despawned draw tags on `RemovedComponents<ModelLit>`, add `has_slot_for` and `clear_lights`, remove unused `write_draw_lighting`, schedule `material_slots::upload` `.after(rendering::present_lighting)`, and replace full-buffer `encase` serialization with in-place dirty-range `write_rows_range`.
   - `crates/hl2-bevy/src/map_install.rs`, `crates/hl2-bevy/src/rendering/lighting.rs`, `crates/hl2-bevy/src/rendering/runtime.rs`: thread `MaterialSlots` through map install (`clear_lights` on map load), share non-reflective, non-two-texture, non-commentary lit materials at map load and runtime spawn via spawn-time `MeshTag` (removing dead `rendering::spawn_map`), keep `present_lighting`, `present_ragdoll_fades` (moved from `rendering.rs`), and `present_render_colors` read-only on `MeshMaterial3d` and `MeshTag` with copy-on-write `detach_tagged_material` (`dynamic.w = 1`), and fall back to `copy_asset` for reflective draws (`ModelLit::reflects`) or slot overflow.
   - `scripts/checks/architecture-baseline.json`: tighten `crates/hl2-bevy/src/rendering.rs` (`1198 -> 1143`), `hl2-bevy dead_code allowances` (`12 -> 11`), and remove 2 resolved duplicate blocks.
-  - `docs/optimization-backlog.md`, `docs/performance.md`: mark `O41` `done` and record dual-scene `--profile` A/B results (`mixed-crowd.json` and `quiet.json`) and replay verification.
+  - `docs/backlogs/optimization-backlog.md`, `docs/performance.md`: mark `O41` `done` and record dual-scene `--profile` A/B results (`mixed-crowd.json` and `quiet.json`) and replay verification.
 - Why: Per-entity `SourceMaterial` cloning at map load and runtime spawn forced redundant material bind groups and `render_graph` work (`1,886` map-load materials plus runtime crowd copies), while storing `1024` lighting slots in the combined `MATERIAL_ROWS` buffer caused animated materials to copy `560 KiB` every frame. Splitting `LIGHT_ROWS` (`496 KiB`) from `MATERIAL_ROWS` (`16 KiB`) with dirty-range uploads and read-only `PostUpdate` `MeshTag` queries avoids both regressions.
 - Tested how:
   - `cargo test -p hl2-bevy --lib --locked -- lighting` (`7/7` passed) and `cargo test -p hl2-bevy --lib --locked -- material_slots` (`8/8` passed).
@@ -11731,7 +11745,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Agent/model: Antigravity (`Gemini 4 Neon`, XHigh).
 - Changed:
   - `crates/hl2-bevy/src/rendering/drawing.rs`, `crates/hl2-bevy/src/launch.rs`: add `install_previous_transforms` and `update_mesh_previous_global_transforms`, replacing Bevy's unfiltered `bevy::pbr::update_mesh_previous_global_transforms` in `PreUpdate` via `Schedules::remove_systems_in_set` (`ScheduleCleanupPolicy::RemoveSystemsOnly`); skip when no active `Camera3d` has `MotionVectorPrepass`, restrict `PreviousGlobalTransform` tracking to movable entity/weapon meshes (`With<Mesh3d>, Or<(With<SourceEntity>, With<WeaponMesh>)>`), and add unit test `previous_transforms_track_only_movable_meshes_when_motion_vectors_are_active`.
-  - `docs/optimization-backlog.md`, `docs/performance.md`: mark `O25` `done` and record the 400-frame `--mode trace` A/B measurements on `quiet.json`.
+  - `docs/backlogs/optimization-backlog.md`, `docs/performance.md`: mark `O25` `done` and record the 400-frame `--mode trace` A/B measurements on `quiet.json`.
 - Why: Bevy's default `update_mesh_previous_global_transforms` ran whenever any `Camera3d` was active, inserted `PreviousGlobalTransform` via `Commands` onto all static world/prop/effect/sky `Mesh3d` entities, and ran `par_iter_mut()` across the entire `Mesh3d` table every frame, driving `PreUpdate` p99 spikes.
 - Tested how:
   - `cargo test -p hl2-bevy previous_transforms_track_only_movable_meshes_when_motion_vectors_are_active`.
@@ -11755,7 +11769,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - `crates/modkit-core/src/animation.rs`: add `Rig::clip` to check already-lowercase clip names without allocating `to_lowercase()` on every `lookup_sequence`, `accumulate`, and `local_pose_of` lookup.
   - `crates/hl2-simulation/src/physics/hitboxes.rs`: push each modified hitbox collider once in `set_npc_hitboxes`.
   - `scripts/checks/architecture-baseline.json`: tighten `crates/hl2-bevy/src/eyes.rs::present` (`268 -> 229`).
-  - `docs/optimization-backlog.md`, `docs/performance.md`: record `O21` `--mode trace-alloc` A/B measurements on static spawn and the crowd.
+  - `docs/backlogs/optimization-backlog.md`, `docs/performance.md`: record `O21` `--mode trace-alloc` A/B measurements on static spawn and the crowd.
 - Why: `eyes::present` allocated `serde_json::Value` maps and target `String`s for every visible actor and eye draw on every frame and cloned `eyes.rows` (`32 KiB`) twice on dirty frames; `material_slots::upload` cloned `slots.rows` (`312 KiB`) and allocated a new `312 KiB` `Vec<u8>` on every dirty frame; `Canvas::drain` dropped its `Vec<Quad>` capacity every frame; and `Rig::accumulate` allocated `sequence.to_lowercase()` even when sequence keys were already lowercase.
 - Tested how:
   - `cargo test -p hl2-bevy write_rows_reuses_the_existing_shader_buffer_allocation`.
@@ -11775,7 +11789,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - `crates/hl2-bevy/src/rendering.rs`, `crates/hl2-bevy/src/rendering/lod.rs`, `crates/hl2-bevy/src/rendering/face_flex.rs`, `crates/hl2-bevy/src/rendering/cpu_skin.rs`, `crates/hl2-bevy/src/rendering/runtime.rs`: wrap immutable per-level vertex tables (`bind`, `normals`, `flex`) in `Arc<lod::Vertices>` on `AnimatedMesh` and `lod::Level`, replace the redundant `flex_base` table with `deformed: Option<Vec<glam::Vec3>>` for CPU skinning when facial flexes are active, and share `Arc<lod::Vertices>` across `switch_levels` and `AnimatedMesh::copy_for`.
   - `crates/hl2-bevy/src/rendering/lod/tests.rs`: add `level_switches_and_template_copies_share_immutable_vertex_tables` verifying pointer identity across `AnimatedMesh::copy_for` and `switch_levels` transitions.
   - `scripts/checks/architecture-baseline.json`: tighten `crates/hl2-bevy/src/rendering.rs` (`1204 -> 1198`).
-  - `docs/optimization-backlog.md`, `docs/performance.md`: mark `O29` `done` and record `--mode trace` and 3-pair alternating `--profile` stage results on `mixed-crowd.json`.
+  - `docs/backlogs/optimization-backlog.md`, `docs/performance.md`: mark `O29` `done` and record `--mode trace` and 3-pair alternating `--profile` stage results on `mixed-crowd.json`.
 - Why: facial-flex LOD switches in `switch_levels` and runtime template copies in `AnimatedMesh::copy_for` previously cloned `bind`, `normals`, `flex`, and `flex_base` `Vec`s per draw, causing `switch_levels` spikes when spawned or moving actors crossed LOD thresholds.
 - Tested how:
   - `cargo test -p hl2-bevy level_switches_and_template_copies_share_immutable_vertex_tables`.
@@ -11795,7 +11809,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 - Changed:
   - `crates/hl2-bevy/src/startup_cameras.rs`, `crates/hl2-bevy/src/sky.rs`, `crates/hl2-bevy/src/monitors.rs`, `crates/hl2-bevy/src/intro_view.rs`: assign `ClusterConfig::Single` to `ViewmodelCamera`, `SkyCamera`, `MonitorCamera`, and `IntroCamera` (and extract `spawn_intro_camera` in `intro_view.rs` to keep `update` under 100 lines), and initialize `FlyCamera` with `ClusterConfig::Single`.
   - `crates/hl2-bevy/src/flashlight.rs`: add `sync_camera_clusters` (and `FlyCameraQuery` type alias) so `FlyCamera` uses `ClusterConfig::Single` while the flashlight `SpotLight` is inactive (`host.light.is_none()`) and switches to `ClusterConfig::FixedZ` only while `host.light.is_some()`; add unit test `fly_camera_uses_single_cluster_only_while_flashlight_is_off`.
-  - `docs/optimization-backlog.md`, `docs/performance.md`: mark `O5` `done` and record 3 alternating A/B `--profile` stage pairs on `quiet.json` and `bevy-flashlight-depth-actor.json`.
+  - `docs/backlogs/optimization-backlog.md`, `docs/performance.md`: mark `O5` `done` and record 3 alternating A/B `--profile` stage pairs on `quiet.json` and `bevy-flashlight-depth-actor.json`.
 - Why: every `Camera3d` defaulted to `ClusterConfig::FixedZ` (4,096 light clusters per view), paying per-frame `assign_objects_to_clusters` (`PostUpdate`) and `prepare_clusters_for_cpu_clustering` (`render_prepare`) costs on non-lit cameras and on `FlyCamera` while the flashlight was off.
 - Tested how:
   - `cargo test -p hl2-bevy --lib --locked -- fly_camera_uses_single_cluster`.
@@ -11816,7 +11830,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - `plugins/hl2-advanced-options/src/bevy/weapon_blur/region.rs`: extend `MotionRegion` collection to all cameras with `WeaponBlur` (`!blur.world` and `blur.world`); compute each visible mesh's actual world-space vertex displacement upper bound (`mesh_world_displacement` using `GlobalTransform` and `SkinnedMesh` joint matrices multiplied by `SkinnedMeshInverseBindposes` to cancel bone-origin lever arms) and project it to physical screen pixels at the mesh's camera distance, ignoring sub-pixel idle drift below `MIN_PIXEL_MOTION = 0.8` pixels (below the shader's `1.0` pixel early-out); add `is_empty`, `dilation_radius`, `tile_scissor`, `gather_scissor`, `pass_scissor`, and unit test `tile_and_gather_scissors_bound_reduced_and_dilated_extents`.
   - `plugins/hl2-advanced-options/src/bevy/weapon_blur.rs`, `plugins/hl2-advanced-options/src/bevy/weapon_blur/world.rs`: skip `snapshot` and `reconstruct` when `MotionRegion` is empty and the camera is stationary; scissor `weapon_reduce_4`, `weapon_reduce_32`, `weapon_motion_dilate`, and `world_object_gather` to `MotionRegion` across both world and weapon cameras.
   - `plugins/hl2-advanced-options/assets/shaders/weapon_blur.wgsl`: cap `viewmodel_animation_blur` trail taps at `15..25` odd taps (`i32(clamp(ceil(length(vector * data.params.zw) * 0.5), 15.0, 25.0)) | 1`), keeping `phase = 0.5` on `center_tap = count / 2` so thin surfaces never lose coverage while jittering non-center taps with interleaved gradient noise.
-  - `docs/optimization-backlog.md`, `docs/performance.md`: record `O1` and `O20` Metal GPU and `check_blur_performance.py` results.
+  - `docs/backlogs/optimization-backlog.md`, `docs/performance.md`: record `O1` and `O20` Metal GPU and `check_blur_performance.py` results.
 - Why: on `FlyCamera` (`blur.world`), `weapon_reduce_4` (`0.700 ms/frame`), `weapon_reduce_32` (`0.116 ms/frame`), `weapon_motion_dilate` (`0.139 ms/frame`), and `world_object_gather` (`0.112 ms/frame`) previously scanned `100%` of `3456x2168` every frame even though static geometry writes zero object velocity (`object_motion.wgsl`), while raw `Changed<GlobalTransform>` on `Joint` entities triggered every tick on sub-pixel idle animations (`"idle01"`, `"idle_subtle"`), and active viewmodel swings executed up to `97` taps per pixel.
 - Tested how:
   - `cargo test -p hl2-advanced-options --features bevy --locked` (`49` unit tests).
@@ -11840,7 +11854,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
   - `crates/hl2-bevy/src/sky.rs`, `crates/source-assets/src/sky.rs`: merge the 2D skybox face camera (`order: -2`, layer 3) and 3D miniature sky camera (`order: -1`, layer 4) into a single `SkyCamera` (`order: -1`), centering the six `SkyFace` quads on the sky camera at `FACE_DISTANCE = 16,000` units (`far: 32,000`); add unit test `the_sky_pass_draws_only_the_skies_the_bsp_allows` and owned-install test `owned_sky_depth::miniature_sky_geometry_stays_inside_the_2d_sky_faces` across 15 campaign maps.
   - `crates/hl2-bevy/src/canvas_renderer/hud_pass.rs`, `crates/hl2-bevy/src/canvas_renderer.rs`, `crates/hl2-bevy/src/lib.rs`, `crates/hl2-bevy/src/startup_cameras.rs`, `crates/hl2-bevy/src/video/outputs.rs`: add custom `Hud2d` schedule (`HudPassPlugin`) and `HudCamera` component so the 2D HUD/menu camera renders `Transparent2d` directly onto `target.out_texture_color_attachment(clear)` (`GameFrame`) at 1x (`Msaa::Off`, `MsaaWriteback::Off`) after the last active 3D camera resolves into `GameFrame`, eliminating `msaa_writeback` and 4x MSAA 2D HUD rasterization.
   - `crates/hl2-bevy/src/video/msaa.rs`, `crates/hl2-bevy/src/video.rs`, `scripts/checks/architecture-baseline.json`: move `sync_antialiasing` into `video/msaa.rs`, exclude `Without<OwnTarget>` alongside `Without<PresentCamera>` and `Without<HudCamera>` so `MonitorCamera` and `IntroCamera` remain `Msaa::Off` on their standalone 1x render targets, extend `test_sync_antialiasing_updates_scene_cameras_and_leaves_present_camera_off`, and tighten `video.rs` in `architecture-baseline.json` (`1024 -> 1006`).
-  - `docs/optimization-backlog.md`, `docs/performance.md`: mark `O2` `done` and record static-spawn Metal GPU, `quiet.json` Metal GPU and `--profile` stage pairs, and `bevy-monitors-breen-screen.json` `--profile` stage pairs.
+  - `docs/backlogs/optimization-backlog.md`, `docs/performance.md`: mark `O2` `done` and record static-spawn Metal GPU, `quiet.json` Metal GPU and `--profile` stage pairs, and `bevy-monitors-breen-screen.json` `--profile` stage pairs.
 - Why: `O2` and `O1` were the #1 ranked GPU/render bottlenecks at maxed Retina (`3456x2168`, 4x MSAA): two separate sky cameras paid a full 3D pass for six sky quads, `HudCamera` triggered a 4x MSAA writeback blit (`~0.50 ms/frame`) plus 4x MSAA 2D rendering (`~0.60 ms/frame`), `sync_antialiasing` overwrote `Msaa::Off` on `OwnTarget` cameras (`MonitorCamera`, `IntroCamera`), and `metal_gpu.py` dropped `depth == 0` intervals.
 - Tested how:
   - `cargo test -p source-assets owned_sky_depth --locked -- --ignored --nocapture` across 15 owned HL2 campaign maps.
@@ -11860,7 +11874,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-22 — Surface audit of optimization backlog (ranked shortlist, weak items dropped, probes scrubbed to branches)
 
 - Agent/model: Antigravity (`Gemini 4 Neon`, XHigh), with 5 parallel audit subagents (`audit-worker` / `research`).
-- Changed: documentation only (`docs/optimization-backlog.md`, `MODLOG.md`); throwaway probes and fixes scrubbed onto isolated branches (`audit/gpu-cameras`, `audit/render-views`, `audit/mesh-churn`).
+- Changed: documentation only (`docs/backlogs/optimization-backlog.md`, `MODLOG.md`); throwaway probes and fixes scrubbed onto isolated branches (`audit/gpu-cameras`, `audit/render-views`, `audit/mesh-churn`).
 - Why: the owner requested a fast parallel surface audit across open/partly-done backlog items to drop weak items early, isolate throwaway A/B probes onto branches/stashes, and rank the strongest candidates for deep-dive implementation.
 - Tested how:
   - Fixed `metal_gpu.py`'s `depth == 0` interval filter bug in a scrubbed branch (`43e54197` on `audit/gpu-cameras`) and re-analyzed existing 2026-11-22 O2 Metal XMLs (`o2gpu-head*` vs `o2gpu-sky1*`).
@@ -11884,8 +11898,8 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 
 - Agent/model: Antigravity (`Gemini 4 Neon`, XHigh), continuing from Claude Code desktop (`claude-opus-5-5`).
 - Changed:
-  - `AGENTS.md`, `docs/optimization-backlog.md`, `.agents/skills/hl2-performance-trace/SKILL.md`: require reading and running every scene and metric in an optimization item's `Measure` column before marking it `done` (never defaulting to the crowd test for unrelated areas, and never forcing bit-determinism on chaotic NPC crowds); flag any unrun measure as **not tested**.
-  - `docs/optimization-backlog.md`: explicitly marked O2's unrun Breen-screen monitor replay and O41's unrun static-spawn lit-props check as **not tested**.
+  - `AGENTS.md`, `docs/backlogs/optimization-backlog.md`, `.agents/skills/hl2-performance-trace/SKILL.md`: require reading and running every scene and metric in an optimization item's `Measure` column before marking it `done` (never defaulting to the crowd test for unrelated areas, and never forcing bit-determinism on chaotic NPC crowds); flag any unrun measure as **not tested**.
+  - `docs/backlogs/optimization-backlog.md`: explicitly marked O2's unrun Breen-screen monitor replay and O41's unrun static-spawn lit-props check as **not tested**.
   - `.agents/skills/hl2-session/scripts/session.py`, `.agents/skills/hl2-performance-trace/scripts/capture.py`: stamp `executable_sha256` (chunked `hashlib.sha256` for Python 3.8+ compatibility), `args`, and optional `--item <ID>` (`backlog_item`, `backlog_measure`) into `capture_meta.json`, and surface `executable_sha256` in `capture.py status`.
   - `scripts/checks/backlog.py`, `scripts/checks/test_backlog.py`: reject `TODO`/`TBD` placeholders in non-rejected `Measure` cells.
   - `scripts/checks/test_hl2_session.py`, `scripts/checks/test_hl2_performance_trace.py`: unit tests for `executable_sha256`, `lookup_backlog_item`, `collect_status`, and `cmd_headless` metadata stamping / unknown `--item` failure.
@@ -11900,7 +11914,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 
 - Agent/model: Claude Code desktop, `claude-opus-5-5`.
 - Changed:
-  - `docs/optimization-backlog.md`: a "Measuring an item" section (decide before fixing an item how its gain will show: the metric its area moves, the scene that stresses that area, which bound limits the frame there, repeats and noise) with a table of scenes per area, and a Measure column in the items table, filled for all 41 items. O13's row, split into an extra cell by an earlier edit, is whole again.
+  - `docs/backlogs/optimization-backlog.md`: a "Measuring an item" section (decide before fixing an item how its gain will show: the metric its area moves, the scene that stresses that area, which bound limits the frame there, repeats and noise) with a table of scenes per area, and a Measure column in the items table, filled for all 41 items. O13's row, split into an extra cell by an earlier edit, is whole again.
   - New `scripts/checks/backlog.py`, called by `architecture.py` (so by `validate.sh`, CI and the pre-commit hook): the items table keeps its six columns, every row exactly six cells, unique `O<n>` ids, a known status, non-empty Finding, Measure and Next; only a rejected item may leave Measure as "-"; the measuring section stays. New `scripts/checks/test_backlog.py` (6 tests, including the repository's backlog).
   - `.agents/skills/hl2-performance-trace/SKILL.md`: headless A/B captures choose their scene and measure from the item's area and record it in the Measure column first.
 - Why: the owner noted that many optimizations cannot be justified by the crowd benchmark alone (map materials, sprites, particles and other areas it does not cover), and asked for the rule to be reliable rather than advisory.
@@ -11912,7 +11926,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-22 — Backlog: techniques from four game performance optimizers (O36-O41)
 
 - Agent/model: Claude Code desktop, `claude-opus-5-5` (with web-reading subagents).
-- Changed: `docs/optimization-backlog.md` only. Surveyed four open-source optimizers of a block-building game (a rendering engine replacement, a game-logic optimizer, a memory optimizer and an immediate-mode batching optimizer: their READMEs, configuration documentation and, for the renderer, its chunk rendering source) and mapped each technique to this project's measured costs:
+- Changed: `docs/backlogs/optimization-backlog.md` only. Surveyed four open-source optimizers of a block-building game (a rendering engine replacement, a game-logic optimizer, a memory optimizer and an immediate-mode batching optimizer: their READMEs, configuration documentation and, for the renderer, its chunk rendering source) and mapped each technique to this project's measured costs:
   - New: O36 compact vertex format (their 20-byte vertex against our 56; our opaque vertex stage is about 2 ms per frame), O37 facing-grouped static world draws (skip back-facing groups before vertex shading), O38 areaportal culling on top of the PVS (retail; their analogue is a per-section visibility graph), O39 a host-owned arena for per-frame geometry (their region arenas with multi-draw; ours reallocates every modified mesh), O40 awake-entity lists for `Scene::tick` (their sleeping block entities; low priority), O41 shared materials with a per-draw lighting slot (`MeshTag`) instead of per-entity copies (their entity batching).
   - Notes: O7 (glyph lookup caching, static text buffering), O10 (deduplicating identical immutable data, interning), O13 (an Apple GPU buffer-upload regression one optimizer reverts).
   - Already done or not applicable: HUD and text batching (the canvas atlas), animated-texture updates (material slots), allocation-free hot paths and lookup by exact type (already the pattern here), their engine-specific chunk palettes, hoppers and voxel shapes.
@@ -11948,7 +11962,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-22 — Backlog: review of crowd-scaling suggestions (O15, O18, O31-O33)
 
 - Agent/model: Claude Code desktop, `claude-opus-5-5`.
-- Changed: `docs/optimization-backlog.md` only. Rated an outside review that drew crowd-scaling lessons from a large-battle game mod (coordinated resource budgets, costly visibility checks, idle work) against this branch's measurements and code:
+- Changed: `docs/backlogs/optimization-backlog.md` only. Rated an outside review that drew crowd-scaling lessons from a large-battle game mod (coordinated resource budgets, costly visibility checks, idle work) against this branch's measurements and code:
   - Sight checks: valid direction, already measured here (about half of AI think, rays only after distance, cone and disposition filters; thinks already on the 0.1 s interval): recorded in O18, no new work.
   - Hitbox posing on demand: valid and closer to retail (`TestHitboxes` poses bones when traced): new O31.
   - Decision scheduling: the claim that the efficiency intervals only drive idle decisions is correct (`THINK_INTERVAL` is a fixed 0.1 s); Source SDK `CAI_BaseNPC::UpdateEfficiency` thins decisions for efficient and dormant NPCs: new O33 (a gameplay change following retail).
@@ -12065,9 +12079,9 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 
 - Agent/model: Antigravity (exact model identifier not recorded; two-phase planning/execution turn).
 - Changed:
-  - `docs/optimization-backlog.md`: added Capture 4 (`22332865`, everyday `advanced-options,debug-tools`, `d1_trainstation_02`, 15 s auto-attached Metal System Trace + `--profile` + external sampler) and updated `O1` (GPU busy 6.00 ms mean / p95 14.31 / p99 20.10, `183/817` frames > 8.33 ms, top passes transparent 3D 1.52 ms and opaque 3D 1.10 + 0.54 ms), `O4` (uninflated `frame_total` 13.35 ms, `render_graph` 7.09 ms, `outside` 6.81 ms), `O20` (light weapon motion in window), and `O22` (real 120 Hz pacing: 62.0 FPS effective, 19.3% 1-refresh, 75.2% 2-refresh / 60 Hz across 962 displayed frames).
+  - `docs/backlogs/optimization-backlog.md`: added Capture 4 (`22332865`, everyday `advanced-options,debug-tools`, `d1_trainstation_02`, 15 s auto-attached Metal System Trace + `--profile` + external sampler) and updated `O1` (GPU busy 6.00 ms mean / p95 14.31 / p99 20.10, `183/817` frames > 8.33 ms, top passes transparent 3D 1.52 ms and opaque 3D 1.10 + 0.54 ms), `O4` (uninflated `frame_total` 13.35 ms, `render_graph` 7.09 ms, `outside` 6.81 ms), `O20` (light weapon motion in window), and `O22` (real 120 Hz pacing: 62.0 FPS effective, 19.3% 1-refresh, 75.2% 2-refresh / 60 Hz across 962 displayed frames).
   - `docs/performance.md`: added Capture 4 section summarizing uninflated Retina pacing, Metal GPU pass breakdown, `--profile` CPU stages, and process resource usage alongside a pointer to Capture 3 (`48100633`).
-  - `.agents/skills/hl2-performance-trace/SKILL.md`: defaulted interactive `metal-record` guidance to `--seconds 15` with clean `quit` timing after the time limit, and required updating `docs/optimization-backlog.md`, `docs/performance.md`, and `MODLOG.md` after every completed capture.
+  - `.agents/skills/hl2-performance-trace/SKILL.md`: defaulted interactive `metal-record` guidance to `--seconds 15` with clean `quit` timing after the time limit, and required updating `docs/backlogs/optimization-backlog.md`, `docs/performance.md`, and `MODLOG.md` after every completed capture.
 - Why: establish the uninflated everyday-build 120 Hz display pacing and Metal pass baseline requested under `O22` / `O1`, and keep performance docs synchronized after every capture.
 - Tested how: live 15 s `pacing` + `metal-record --wait-gameplay` capture on `d1_trainstation_02` (exported `gpu_intervals.xml` and `displayed_surfaces.xml`, pruned raw `gpu.trace`, verified `trace_build=False`); `python3 -m unittest discover -s scripts/checks -p "test_hl2_performance_trace.py" -v`, `scripts/checks/architecture.py`, and the repository isolation check.
 - Result: Capture 4 findings recorded cleanly and documentation/skill tests pass.
@@ -12094,10 +12108,10 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 
 - Agent/model: Antigravity (exact model identifier not recorded; two-phase planning/execution turn).
 - Changed:
-  - `docs/optimization-backlog.md`: added Capture 3 (`trace-chrome` + `trace-alloc` + `--profile` + external sampler on `48100633`, `d1_trainstation_02`, 120.5 s, 5,610 traced frames), updated `O4`, `O6` (reopened to `partly done` after 24,400 live `present_entities + update` `actor_pose` repeats), `O13` (`Mesh3d` invalidation ripple), `O19` (confirmed solved live at 0.003 ms mean `diagnostics`), `O21` (149,306 allocs / 20.2 MB mean), `O22` (next capture pointer updated to `pacing` mode), and `O23` (+0.0 MB swap), and added new items `O25`–`O29` (`update_mesh_previous_global_transforms` `PreUpdate` spikes, multi-camera `weapon_blur::reconstruct`/`source_bloom` fan-out, first-gameplay-frame `PipelineCache`/`fixed_step` hitch, `visibility::present` p99 spikes, and `rendering::lod::switch_levels` 12.20 ms max spike).
+  - `docs/backlogs/optimization-backlog.md`: added Capture 3 (`trace-chrome` + `trace-alloc` + `--profile` + external sampler on `48100633`, `d1_trainstation_02`, 120.5 s, 5,610 traced frames), updated `O4`, `O6` (reopened to `partly done` after 24,400 live `present_entities + update` `actor_pose` repeats), `O13` (`Mesh3d` invalidation ripple), `O19` (confirmed solved live at 0.003 ms mean `diagnostics`), `O21` (149,306 allocs / 20.2 MB mean), `O22` (next capture pointer updated to `pacing` mode), and `O23` (+0.0 MB swap), and added new items `O25`–`O29` (`update_mesh_previous_global_transforms` `PreUpdate` spikes, multi-camera `weapon_blur::reconstruct`/`source_bloom` fan-out, first-gameplay-frame `PipelineCache`/`fixed_step` hitch, `visibility::present` p99 spikes, and `rendering::lod::switch_levels` 12.20 ms max spike).
 - Why: capture live post-O19/O6/merge performance baseline on `d1_trainstation_02` and track newly surfaced CPU, render-graph, and hitch bottlenecks before fixing the next item.
 - Tested how: live `trace-alloc` capture (`capture.py` on `48100633`, `d1_trainstation_02`, raw 13.50 GiB trace analyzed and pruned, everyday `advanced-options,debug-tools` binary restored); documentation verified with `scripts/checks/architecture.py` and the repository isolation check.
-- Result: Capture 3 summaries archived cleanly in `artifacts/perf-traces/`, `docs/optimization-backlog.md` updated, and documentation checks pass.
+- Result: Capture 3 summaries archived cleanly in `artifacts/perf-traces/`, `docs/backlogs/optimization-backlog.md` updated, and documentation checks pass.
 - Still broken or not tested: uninflated `pacing` (Metal System Trace on everyday build) and fixes for `O6`/`O13`/`O20`/`O21`/`O25`–`O29` remain open (**not tested**).
 - Next: run an uninflated `pacing` capture for 120 Hz GPU/surface intervals or tackle one of `O6` (`shadows/caster.rs`), `O26`, `O13`, or `O20`.
 
@@ -12221,7 +12235,7 @@ Plugin rules read: yes; exceptions: none (the hl2-debug kind-index match gains t
 ## 2026-11-21 — Optimization backlog, allocation counts and two profiling captures
 
 - Agent/model: Claude Code desktop, Claude Opus 5.5 (`claude-opus-5-5`).
-- Changed: `docs/optimization-backlog.md` (new) lists the captures and 23 items toward the owner's goal of a steady 120 FPS at maxed native Retina on an M1 Pro. `apps/hl2rs` gains the opt-in feature `trace-alloc` (with `trace-chrome`): a counting global allocator (`alloc_count.rs`, two relaxed atomic counters, forwarding to the system allocator) whose totals reach the host through `TraceRecording::allocations`; the state timeline writes `state_frame` (allocations and bytes since the previous frame). `scripts/build-bevy.sh` accepts `trace-alloc`. `docs/DESIGN.md` lists the layers.
+- Changed: `docs/backlogs/optimization-backlog.md` (new) lists the captures and 23 items toward the owner's goal of a steady 120 FPS at maxed native Retina on an M1 Pro. `apps/hl2rs` gains the opt-in feature `trace-alloc` (with `trace-chrome`): a counting global allocator (`alloc_count.rs`, two relaxed atomic counters, forwarding to the system allocator) whose totals reach the host through `TraceRecording::allocations`; the state timeline writes `state_frame` (allocations and bytes since the previous frame). `scripts/build-bevy.sh` accepts `trace-alloc`. `docs/DESIGN.md` lists the layers.
 - Why: owner plan: create the backlog, capture as is, add findings, add more data, capture again, add findings.
 - Tested how: capture 1 (owner play, trace build with game spans, `--profile`, process sampler, 7,058 frames) and capture 2 (plus `trace-alloc` and a 45 s Metal System Trace attached, 8,327 frames, 151,194 GPU intervals, 2,341 displayed frames). Allocation counter overhead, headless 300 frames, two runs each: `frame_total` 10.17/10.32 ms without, 10.74/10.94 ms with. `scripts/checks/validate.sh`; strict Clippy on the `trace-alloc` build.
 - Result: top findings: the diagnostic report rebuilt every 60 frames in all play (p99 7.45 ms, O19); the viewmodel motion blur pass up to 22 ms of GPU per frame (O20); 161,344 heap allocations per frame (O21); duplicate skeleton composition, 438,784 extra calls (O6); mesh and material assets re-prepared every frame (O13, O14); the render thread paces the frame and the GPU is busy 97%.

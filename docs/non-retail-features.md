@@ -321,7 +321,7 @@ removed when the snapshot ages out of the store's last messages, not when the re
   console command, take new pictures of your view or of what its drone sees (to check its work), and list, read and edit the running map's
   extension files and the catalogs in `entities/` they share (in the folder `map_ext` uses; it may add a catalog; an
   edit with which any map file does not load is refused, and `map_ext reload` shows it) and, when the game runs from a
-  checkout, [prompt-backlog.md](prompt-backlog.md). No other files, shell or web.
+  checkout, [prompt-backlog.md](backlogs/prompt-backlog.md). No other files, shell or web.
 - While a reload builds the world, the agent's next command waits for it, so it spends no commands on asking.
 - It may run every command, cheats too (after `sv_cheats 1`; the answer says if that was
   turned on), except those in one table in `plugins/hl2-debug/src/prompt.rs`: `quit`, `exec`,
@@ -483,7 +483,7 @@ report no stop. To step through all modes with a key, bind
 ## Debug objectives (timed playtests)
 
 With debug tools enabled, run `objectives load cfg/playtest_14_12_26.json` in the
-console for the [December playtest](objectives-backlog.md). It reloads Station 02,
+console for the [December playtest](backlogs/objectives-backlog.md). It reloads Station 02,
 enables cheats, moves the player and changes maps. Use a disposable session with
 sound on. Restore the previous cheat setting afterwards.
 
