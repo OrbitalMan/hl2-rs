@@ -1,5 +1,28 @@
 # MODLOG
 
+## 2027-01-01 - Light alone, and what lights a place (`debug_light 0|1|2`, `mat_fullbright 2`)
+
+- Agent/model: Claude Code, `claude-opus-5-6`; one reviewer of the diff (subagent, Claude Sonnet family).
+- Changed:
+  - `mat_fullbright [0|2]` (core, needs `sv_cheats 1`): retail's lighting-only view. `source.wesl` draws every lit surface, model and
+    character in retail's grey, without texture, tint, glow, shine or reflection; a flag beside the count of dynamic lights turns
+    it on. Retail's value 1 is not there.
+  - `hl2-debug`: `debug_light` has levels like `debug_geometry`: 1 follows the crosshair with its rays and a panel, 2 is the retail
+    view without `sv_cheats`, 0 (or `clear`) ends both. Without a number it asks once, as before.
+  - `map_check.py --light`: two pictures of each place, as it is and its light alone.
+- Why: owner request, after a simulated picture of this kind showed a ladder's light and shadow plainly.
+- Tested how (Apple M1 Pro, macOS): unit tests (console transcript, levels with `incrementvar`, the flag's row, the picture pair puts
+  the game back); the review found six faults, all fixed (among them: rays going on over the grey view after
+  `mat_fullbright` typed by hand, and glows that would have turned grey); in a hidden game on the station at night, pictures of five places at each level: a door, a ladder from above
+  and below, the plaza, a fence under trees.
+- Result: a door and a ladder that are reported too dark are dark in grey too, beside walls that are not: their light is missing,
+  not hidden by their texture. Off it costs nothing: 6.68 ms a frame before, 6.67 after (medians of three runs in turn, 3456x2168, everything at its
+  highest, `d1_trainstation_02`). One asking of level 1 takes 4 to 11 ms, at most four times a second and every two seconds while the view rests.
+- Still broken or not tested: water, bending glass, ropes, grass, sprites, glows and decals that darken what is behind them keep their looks (retail greys
+  ropes too). Cutouts keep their holes, which retail's grey texture may fill. Side by side with the original game, other maps,
+  Windows and Linux are not tested.
+- Next: use it on the dark door and the ladder.
+
 ## 2027-01-01 - An edit of a map extension shows at once, its finished light after
 
 - Agent/model: Claude Code, `claude-opus-5-6`; one reviewer of the diff (subagent, model not recorded).

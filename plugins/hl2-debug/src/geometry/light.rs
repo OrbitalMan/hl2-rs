@@ -43,6 +43,16 @@ pub struct LightProbe {
     pub lines: Vec<String>,
 }
 
+impl LightProbe {
+    /// Its lines for the panel of what is under the crosshair.
+    pub fn details(&self) -> super::Details {
+        super::Details {
+            shape: super::Shape::Brush(self.brush),
+            lines: self.lines.iter().map(|l| l.trim().to_owned()).collect(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ProbeLine {
     pub ends: [Vec2; 2],

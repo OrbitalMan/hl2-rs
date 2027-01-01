@@ -114,6 +114,18 @@ fog_enableskybox
     value Some("1")
   1 1: error "fog_enableskybox [0|1]: draw 3D-skybox fog (sky_camera)"
     value Some("1")
+mat_fullbright
+  query: no effect
+    | "mat_fullbright" = "0"
+    value Some("0")
+  2: error "Can't use mat_fullbright without sv_cheats 1"
+    value Some("0")
+  x: error "mat_fullbright [0|2]: draw lit surfaces grey, with their light and shadows alone (2)"
+    value Some("0")
+  9: error "mat_fullbright [0|2]: draw lit surfaces grey, with their light and shadows alone (2)"
+    value Some("0")
+  1 1: error "mat_fullbright [0|2]: draw lit surfaces grey, with their light and shadows alone (2)"
+    value Some("0")
 dsp_off
   query: no effect
     | "dsp_off" = "0"

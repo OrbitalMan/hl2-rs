@@ -2,19 +2,24 @@
 //! written on a thread), `debug_pick` from the last shot's camera, and the `debug_geometry`
 //! mode.
 
+use crate::commands::Host as _;
 use crate::geometry::light::{self, LightProbe};
 use crate::geometry::movement::{Ink, Mover, Scene};
 use crate::geometry::{Camera, Details, Survey, dump, pick};
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 use hl2_bevy::extensions::{Context, Shot, WorldView};
 use hl2_bevy::gameplay::Gameplay;
 use hl2_bevy::ui_host::Console;
 use hl2_map_edit::geometry::Aabb;
 use hl2_simulation::physics::{Physics, hitboxes::NpcBoxes};
 use std::path::PathBuf;
+use std::time::Instant;
 
 /// The mode that shows what NPCs move by.
 const MOVEMENT: u8 = 3;
+/// `debug_light 1` asks again this long after the last time, in seconds, if the view has changed,
+/// and if not, as a map edit may have: each asking goes through all brushes of the map.
+const LIGHT_AGAIN: [f32; 2] = [0.25, 2.];
 /// What ended an NPC's move is shown this long, in seconds: a blocked walk tries again within it.
 const STOP_SHOWN: f64 = 2.;
 
@@ -26,8 +31,10 @@ pub struct Geometry {
     /// 3 instead what NPCs move by.
     mode: u8,
     survey: Survey,
-    /// Pinned `debug_light` ray probe, cleared with `debug_light clear` or on map change.
+    /// What `debug_light` found, drawn until `debug_light 0` or a map change.
     light_probe: Option<LightProbe>,
+    /// When `debug_light 1` last asked, and from which eye along which way; none for a probe made once.
+    light_asked: Option<(Instant, [Vec3; 2])>,
 }
 
 impl Geometry {
@@ -97,15 +104,26 @@ impl Geometry {
         view: Option<WorldView>,
         [width, height]: [f32; 2],
     ) -> Option<Details> {
-        let view = view.filter(|_| self.mode > 0 || self.light_probe.is_some())?;
+        // The console's word: `mat_fullbright` typed by hand ends the following too.
+        let follows = ui.debug_light() == 1;
+        if !follows && self.light_asked.is_some() {
+            self.clear_light_probe();
+        }
+        let lights = follows || self.light_probe.is_some();
+        let view = view.filter(|_| self.mode > 0 || lights)?;
         let camera = camera(view, [width as u32, height as u32]);
         let painter = crate::painter(ui);
+        if follows {
+            self.follow_light(game, &camera);
+        }
         if let Some(probe) = &self.light_probe {
             let (lines, labels) = light::project(probe, &camera);
             painter.draw_light_probe(&lines, &labels);
         }
+        let lit = (self.light_probe.as_ref()).filter(|_| follows);
+        let lit = lit.map(LightProbe::details);
         if self.mode == 0 {
-            return None;
+            return lit;
         }
         let pose = |id: usize| pose(game, id);
         let boxes = physics.npc_boxes();
@@ -129,7 +147,13 @@ impl Geometry {
             let (lines, labels) = self.survey.movement(&scene, &camera);
             painter.draw_movement(lines, labels);
         }
-        details
+        match (details, lit) {
+            (Some(mut seen), Some(lit)) => {
+                seen.lines.extend(lit.lines);
+                Some(seen)
+            }
+            (seen, lit) => seen.or(lit),
+        }
     }
 
     /// `debug_geometry <mode>`.
@@ -137,19 +161,25 @@ impl Geometry {
         self.mode = mode;
     }
 
-    /// `debug_light [clear]`: probes sky leaks, direct lights and upwind shadow casters.
+    /// `debug_light 1`: asks anew a few times a second at most.
+    fn follow_light(&mut self, game: &Gameplay, camera: &Camera) {
+        let view = [camera.origin, camera.forward];
+        let due = self.light_asked.is_none_or(|(when, from)| {
+            when.elapsed().as_secs_f32() >= LIGHT_AGAIN[usize::from(from == view)]
+        });
+        if due {
+            self.light_asked = Some((Instant::now(), view));
+            self.light_probe = light::probe(&game.world, &|id| alive(game, id), view[0], view[1]);
+        }
+    }
+
+    /// `debug_light`: probes sky leaks, direct lights and upwind shadow casters once.
     pub fn probe_light(
         &mut self,
         game: Option<&Gameplay>,
         sim: &hl2_bevy::simulation::Simulation,
         ui: &mut Console,
-        clear: bool,
     ) {
-        if clear {
-            self.light_probe = None;
-            ui.source.log("debug_light: cleared");
-            return;
-        }
         let Some(game) = game else {
             ui.source.log("debug_light: no gameplay map");
             return;
@@ -174,6 +204,7 @@ impl Geometry {
 
     pub fn clear_light_probe(&mut self) {
         self.light_probe = None;
+        self.light_asked = None;
     }
 }
 

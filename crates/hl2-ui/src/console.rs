@@ -121,6 +121,8 @@ pub struct Console {
     pub fog_enable: bool,
     /// `fog_enableskybox`: draw 3D-skybox fog (`sky_camera`).
     pub fog_enableskybox: bool,
+    /// `mat_fullbright`: 2 draws lit surfaces grey, with their light alone (retail default 0).
+    pub mat_fullbright: u8,
     /// `dsp_volume`: room DSP wet reverb multiplier `[0..1]`.
     pub dsp_volume: f32,
     /// `dsp_off`: disable soundscape room DSP reverb.
@@ -346,6 +348,7 @@ impl Default for Console {
             eject_brass: true,
             fog_enable: true,
             fog_enableskybox: true,
+            mat_fullbright: 0,
             dsp_volume: 1.0,
             dsp_off: false,
             hud_drawhistory_time: 5.0,

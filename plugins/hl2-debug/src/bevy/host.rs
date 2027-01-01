@@ -230,12 +230,12 @@ impl RuntimeExtension for State {
             crate::commands::Request::DebugPick(pixel) => {
                 self.geometry.pick(context.gameplay.as_deref(), ui, pixel)
             }
-            crate::commands::Request::DebugLight { clear } => self.geometry.probe_light(
-                context.gameplay.as_deref(),
-                context.simulation,
-                ui,
-                clear,
-            ),
+            crate::commands::Request::DebugLight(None) => {
+                let game = context.gameplay.as_deref();
+                self.geometry.probe_light(game, context.simulation, ui)
+            }
+            // The console keeps the level itself.
+            crate::commands::Request::DebugLight(Some(_)) => self.geometry.clear_light_probe(),
             crate::commands::Request::DebugGeometry(mode) => self.geometry.set_mode(mode),
             crate::commands::Request::DebugOverlay(level) => self.dev_overlay = level,
             crate::commands::Request::SpawnMenu => self.toggle_spawn_menu(context.simulation, ui),

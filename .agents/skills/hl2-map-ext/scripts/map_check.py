@@ -342,9 +342,28 @@ class Game:
         text = self.wait(self.log, re.compile(r"Wrote .+\.png"), start, 20)
         return Path(re.search(r"Wrote (.+\.png)", text)[1])
 
-    def look_at(self, view: tuple, name: str, keep: bool, plain: bool) -> list[str]:
+    def keep(self, image: Path, name: str) -> str:
+        OUT.mkdir(parents=True, exist_ok=True)
+        target = OUT / f"{re.sub(r'[^A-Za-z0-9_.-]+', '_', name)}.png"
+        os.replace(image, target)
+        return f"  picture: {target.relative_to(REPO)}"
+
+    def light_alone(self, name: str) -> str:
+        """The same view in grey, with its light alone. The game goes on afterwards, so it is put back."""
+        try:
+            if "debug_light 2" not in self.send("debug_light 2").splitlines():
+                raise CheckError("the game was built before `debug_light 2`; build it again")
+            time.sleep(0.3)
+            image = self.picture()
+        finally:
+            self.send("debug_light 0")
+        image.with_suffix(".json").unlink(missing_ok=True)
+        return self.keep(image, f"{name}-light")
+
+    def look_at(self, view: tuple, name: str, keep: bool, plain: bool, light: bool = False) -> list[str]:
         self.aim(view)
         self.send(f"debug_geometry {0 if plain else 1}")
+        self.send("debug_light 0")  # A call that was cut off may have left it on.
         time.sleep(0.6)
         image = self.picture()
         geometry = image.with_suffix(".json")
@@ -357,12 +376,11 @@ class Game:
         if geometry.is_file():
             lines += summary(json.loads(geometry.read_text()))
         if keep:
-            OUT.mkdir(parents=True, exist_ok=True)
-            target = OUT / f"{re.sub(r'[^A-Za-z0-9_.-]+', '_', name)}.png"
-            os.replace(image, target)
-            lines.append(f"  picture: {target.relative_to(REPO)}")
+            lines.append(self.keep(image, name))
         image.unlink(missing_ok=True)
         geometry.unlink(missing_ok=True)
+        if light:
+            lines.append(self.light_alone(name))
         return lines
 
 
@@ -403,7 +421,8 @@ def check(args: argparse.Namespace, game: Game) -> int:
     if views:
         game.lit()
     for place, view in views:
-        print("\n".join(game.look_at(view, place, args.shot, args.plain)))
+        keep, plain = args.shot or args.light, args.plain or args.light
+        print("\n".join(game.look_at(view, place, keep, plain, args.light)))
     return 0
 
 
@@ -418,6 +437,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--see", nargs="+", default=[], metavar="PLACE", help="places to look at")
     parser.add_argument("--shot", action="store_true", help="keep a picture of each place")
     parser.add_argument("--plain", action="store_true", help="no geometry outline and panel in the pictures")
+    parser.add_argument(
+        "--light", action="store_true", help="two plain pictures of each place: as it is, and its light alone on grey"
+    )
     parser.add_argument("--do", action="append", default=[], metavar="COMMAND", help="console command to run first")
     parser.add_argument("--style", default="", help="a style the map file lists (default: none)")
     parser.add_argument("--wait", type=float, default=2, help="seconds to wait after --do (default 2)")

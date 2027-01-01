@@ -1,6 +1,6 @@
 //! Tests for background visual debug console commands and opacity/FOV controls.
 
-use crate::commands::Request;
+use crate::commands::{Host as _, Request};
 use hl2_ui::console::{Console, Effect, Mode};
 pub(super) fn console() -> Console {
     let mut c = Console::default();
@@ -427,6 +427,35 @@ fn mainmenu_and_debug_bindings_come_from_the_plugin() {
         console.extensions.script_folders,
         [std::path::PathBuf::from(".")]
     );
+}
+
+#[test]
+fn debug_light_steps_through_its_levels_and_shows_light_alone_through_the_retail_command() {
+    let mut console = console();
+    let asked = |mode| vec![effect(Request::DebugLight(mode))];
+    assert_eq!(console.cvar_value("debug_light").as_deref(), Some("0"));
+    assert_eq!(console.submit("debug_light"), asked(None));
+    assert_eq!(console.submit("debug_light 1"), asked(Some(1)));
+    assert_eq!((console.debug_light(), console.mat_fullbright), (1, 0));
+    // Without `sv_cheats`, which retail's own command asks for.
+    assert_eq!(
+        console.submit("incrementvar debug_light 0 2 1"),
+        asked(Some(2))
+    );
+    assert_eq!((console.debug_light(), console.mat_fullbright), (2, 2));
+    assert_eq!(
+        console.submit("incrementvar debug_light 0 2 1"),
+        asked(Some(0))
+    );
+    assert_eq!((console.debug_light(), console.mat_fullbright), (0, 0));
+
+    console.submit("mat_fullbright 2");
+    assert_eq!(console.debug_light(), 0);
+    console.submit("sv_cheats 1; mat_fullbright 2");
+    assert_eq!(console.debug_light(), 2);
+    assert_eq!(console.submit("debug_light clear"), asked(Some(0)));
+    assert_eq!(console.mat_fullbright, 0);
+    assert!(console.submit("debug_light 3").is_empty());
 }
 
 #[test]

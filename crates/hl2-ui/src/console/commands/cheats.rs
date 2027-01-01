@@ -115,6 +115,33 @@ pub(super) fn fog_enableskybox_value(console: &Console) -> Option<String> {
     Some(u8::from(console.fog_enableskybox).to_string())
 }
 
+/// `mat_fullbright` (retail default 0, needs `sv_cheats 1`). Retail's value 1, light
+/// everywhere, is not there.
+pub(super) fn mat_fullbright(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
+    match args {
+        [] => console.log(format!(
+            "\"{}\" = \"{}\"",
+            spec.name, console.mat_fullbright
+        )),
+        [arg] => {
+            let value = match arg.as_str() {
+                "0" => 0,
+                "2" => 2,
+                _ => return Err(spec.usage()),
+            };
+            cheat(console, spec)?;
+            console.mat_fullbright = value;
+            console.log(format!("{} {value}", spec.name));
+        }
+        _ => return Err(spec.usage()),
+    }
+    Ok(None)
+}
+
+pub(super) fn mat_fullbright_value(console: &Console) -> Option<String> {
+    Some(console.mat_fullbright.to_string())
+}
+
 /// `dsp_off` (retail default 0): disable soundscape room DSP effects.
 pub(super) fn dsp_off(console: &mut Console, spec: &Spec, args: &[String]) -> Outcome {
     bool_cvar(console, spec, args, |c| &mut c.dsp_off)

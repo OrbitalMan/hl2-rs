@@ -38,6 +38,10 @@ import bevy_pbr::render::clustered_forward;
 // Dynamic lights on the world (material_slots), after the 1024 model lighting slots.
 const DLIGHT_ROW: u32 = 31744u;
 fn dlight_count() -> u32 { return u32(light_rows[DLIGHT_ROW].x); }
+// `mat_fullbright 2`: lit surfaces show their light alone, on the grey (128 of 255) retail puts in
+// place of their textures.
+fn lighting_only() -> bool { return light_rows[DLIGHT_ROW].y > 0.5; }
+const LIGHTING_ONLY_GREY: vec3<f32> = vec3(0.2158605);
 // What light `i` adds at `p` to a surface with face normal `n`, and the direction to it. Retail
 // lights a surface up to 15 units behind it, with min(2, (1 - d²/r²) * minlight * r²/d²).
 struct Dlight { color: vec3<f32>, to: vec3<f32> }
@@ -923,11 +927,20 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         // SDK UnlitTwoTexture returns alpha 1; distance fade lives in the VTF frames.
         if material.parameters.w < -2.5 { base.a = 1.0; }
     }
+    // The texture's alpha stays, so cutouts keep their holes. What is added to the picture keeps its
+    // black, which adds nothing.
+    let light_only = lighting_only() && material.parameters.w >= -0.5 && material.parameters.z < 0.5
+        && (lit || lparams.w < 0.5);
+    if light_only {
+        base = vec4(LIGHTING_ONLY_GREY, base.a);
+        detail_linear = LIGHTING_ONLY_GREY;
+    }
     // Static-prop vertex colour is baked illumination, not emissive albedo.
     // $color and the vertex light are gamma values (SDK GammaToLinear: 2.2); the camera and
     // two-texture variants' tint is linear already.
     let material_albedo = base.rgb;
-    let tint = material_tint();
+    var tint = material_tint();
+    if light_only { tint = vec4(vec3(1.0), tint.a); }
     let gamma = vec3(select(2.2, 1.0, material.parameters.w < -0.5));
     let linear_tint = pow(max(tint.rgb, vec3(0.0)), gamma);
     let linear_tint_vc = pow(max(tint.rgb * vertex_color.rgb, vec3(0.0)), gamma);
@@ -1057,17 +1070,19 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
     @if(SOURCE_DETAIL) {
-        rgb += detail_post_lighting(material.detail_params.w - 1.0, detail_texel.rgb, material.detail_params.z);
+        if !light_only {
+            rgb += detail_post_lighting(material.detail_params.w - 1.0, detail_texel.rgb, material.detail_params.z);
+        }
     }
     // SDK $selfillum and its modes (self_illumination), before specular.
-    if material.self_illum.w > 0.5 && lparams.x < 1.5 {
+    if material.self_illum.w > 0.5 && lparams.x < 1.5 && !light_only {
         var illum_albedo = material_albedo;
         @if(SOURCE_DETAIL) { illum_albedo = detail_linear; }
         rgb = self_illumination(mesh, rgb, material.self_illum.xyz * illum_albedo * linear_tint, base_alpha);
     }
-    @if(SOURCE_PHONG) { rgb += specular; }
+    @if(SOURCE_PHONG) { if !light_only { rgb += specular; } }
     @if(SOURCE_ENVMAP) {
-        if material.envmap_tint.w > 0.5 {
+        if material.envmap_tint.w > 0.5 && !light_only {
             rgb += envmap_specular(mesh, base_alpha, normal_layer);
         }
     }

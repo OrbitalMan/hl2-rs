@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -42,6 +43,26 @@ class MapCheckTests(unittest.TestCase):
         with mock.patch.object(map_check.time, "sleep"):
             game.lit()
         self.assertEqual(said, [])
+
+    def test_light_alone_is_a_second_picture_and_the_game_is_put_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder, said = Path(folder), []
+
+            def picture():
+                said.append("picture")
+                image = folder / f"{len(said)}.png"
+                image.write_text("image")
+                image.with_suffix(".json").write_text(json.dumps({}))
+                return image
+
+            game = map_check.Game(folder)
+            game.send, game.picture = lambda line: said.append(line) or line, picture
+            with (mock.patch.object(map_check.time, "sleep"), mock.patch.object(map_check, "OUT", folder / "out"),
+                  mock.patch.object(map_check, "REPO", folder), mock.patch.object(map_check, "summary", lambda shot: [])):
+                game.look_at((0, 0, 64, 0, 0), "hall", True, True, True)
+            self.assertEqual(said[2:], ["debug_geometry 0", "debug_light 0", "picture",
+                                        "debug_light 2", "picture", "debug_light 0"])
+            self.assertEqual(sorted(p.name for p in folder.rglob("*.*")), ["hall-light.png", "hall.png"])
 
     def test_an_opening_is_seen_from_the_street_on_every_side(self):
         # The middle of the opening is 110 along the wall, to the right as seen from the street.

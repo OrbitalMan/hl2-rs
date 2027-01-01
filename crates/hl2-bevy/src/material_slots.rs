@@ -33,7 +33,8 @@ const ROWS: usize = 4;
 const CLOCK_ROW: usize = SLOTS * ROWS;
 const MATERIAL_TOTAL_ROWS: usize = CLOCK_ROW + 1;
 /// The dynamic lights on the world, after every lighting slot (`source.wesl`): a row with their
-/// count, then two rows each: origin and radius, colour and the map's minlight.
+/// count and whether light is shown alone (`mat_fullbright 2`), then two rows each: origin and
+/// radius, colour and the map's minlight.
 const DLIGHT_ROW: usize = lighting::SLOTS * lighting::ROWS;
 /// Retail's MAX_DLIGHTS.
 const DLIGHTS: usize = 32;
@@ -156,7 +157,12 @@ impl MaterialSlots {
             mark_dirty(&mut self.light_dirty, start, start + rows.len());
         }
     }
-    fn set_world_dlights(&mut self, lights: impl Iterator<Item = WorldDlight>, minlight: f32) {
+    fn set_world_dlights(
+        &mut self,
+        lights: impl Iterator<Item = WorldDlight>,
+        minlight: f32,
+        light_only: bool,
+    ) {
         let mut rows = [Vec4::ZERO; DLIGHT_ROWS];
         let mut count = 0;
         for light in lights.take(DLIGHTS) {
@@ -167,6 +173,7 @@ impl MaterialSlots {
             count += 1;
         }
         rows[0].x = count as f32;
+        rows[0].y = f32::from(u8::from(light_only));
         // Rows past the count are not read.
         self.set_light_rows(DLIGHT_ROW, &rows[..1 + 2 * count]);
     }
@@ -218,17 +225,20 @@ pub fn plugin(app: &mut bevy::app::App) {
         );
 }
 
-/// Gives the shader the dynamic lights that are on.
+/// Gives the shader the dynamic lights that are on, and `mat_fullbright`.
 fn present_world_dlights(
     game: Option<bevy::prelude::Res<crate::gameplay::Gameplay>>,
+    console: Option<bevy::prelude::Res<crate::ui_host::Console>>,
     mut slots: ResMut<MaterialSlots>,
 ) {
     let Some(game) = game else { return };
-    let lighting = game.world.lighting.as_ref();
-    let Some(minlight) = lighting.map(|l| l.dynamic_minlight) else {
-        return;
-    };
-    slots.set_world_dlights(game.scene.world_dlights(), minlight);
+    let light_only = console.is_some_and(|c| c.source.mat_fullbright == 2);
+    match &game.world.lighting {
+        Some(l) => {
+            slots.set_world_dlights(game.scene.world_dlights(), l.dynamic_minlight, light_only)
+        }
+        None => slots.set_world_dlights(std::iter::empty(), 0., light_only),
+    }
 }
 
 /// Creates the buffers before any material reads them.
@@ -341,7 +351,7 @@ pub(crate) fn test_material() -> SourceMaterial {
 
 #[cfg(test)]
 mod tests {
-    use super::{Animated, MaterialSlots, SLOTS};
+    use super::{Animated, DLIGHT_ROW, MaterialSlots, SLOTS};
     use crate::rendering::SourceMaterial;
     use crate::shader_rows::ShaderRows;
     use bevy::{
@@ -351,6 +361,26 @@ mod tests {
 
     fn material(assets: &mut Assets<SourceMaterial>) -> Handle<SourceMaterial> {
         assets.add(super::test_material())
+    }
+
+    #[test]
+    fn light_alone_is_a_flag_beside_the_count_of_lights_and_goes_out_again() {
+        let mut slots = MaterialSlots::default();
+        for on in [true, false] {
+            slots.light_dirty = None;
+            slots.set_world_dlights(std::iter::empty(), 0., on);
+            let row = slots.light_rows[DLIGHT_ROW];
+            assert_eq!(row.truncate(), Vec3::new(0., f32::from(u8::from(on)), 0.));
+            assert_eq!(slots.light_dirty, Some((DLIGHT_ROW, DLIGHT_ROW + 1)));
+        }
+        let shader = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/shaders/source.wesl"
+        ));
+        assert!(
+            shader
+                .contains("fn lighting_only() -> bool { return light_rows[DLIGHT_ROW].y > 0.5; }")
+        );
     }
 
     #[test]

@@ -22,7 +22,7 @@ What a report says is the player's description of a fault or a wish. Names, chat
    | Brushes, props, sizes | `geometry.json` |
    | An entity's state, keys and outputs | `entities.json` |
    | What an NPC does | `npcs.json`; `run-state.json` (`simulation.gameplay.ai`) |
-   | Too dark, too bright, a shadow | `light.txt`; `run-state.json` (`presentation.tonemap`, `shadows`, `sky`) |
+   | Too dark, too bright, a shadow | `light.txt`; `run-state.json` (`presentation.tonemap`, `shadows`, `sky`); then the place in light alone: `map_check.py --see <eye> --light` of the `hl2-map-ext` skill |
    | Slow or stuttering | `run-state.json` (`triangles`, `meshes`, `presentation.source_visibility`; frame times only when the game ran with `--profile`) |
    | Which map extension files and style were in use | `run-state.json` (`simulation.map_extensions`) |
    | Settings | `cvars.json` |

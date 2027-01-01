@@ -526,6 +526,21 @@ and the player stop NPCs too but are not outlined. A jump, a climb, a helicopter
 report no stop. To step through all modes with a key, bind
 `incrementvar debug_geometry 0 3 1`.
 
+## Light under the crosshair, and light alone (`debug_light`)
+
+| Command | Shows |
+|---|---|
+| `debug_light` | What lights the surface under the crosshair, once: rays to the sky (cyan), to lamps that reach it (yellow), to what throws a moving shadow on it (violet) and to the cubemap it reflects (green), and the same in the console. The rays stay |
+| `debug_light 1` | The same wherever you look, with the text in the panel of `debug_geometry`. It asks anew up to four times a second while the view moves and every two seconds while it does not, 4 to 11 ms each |
+| `debug_light 2` | Light alone: every lit surface, model and character in one grey, without texture, tint, glow, shine or reflection. What differs in brightness or colour is the light |
+| `debug_light 0`, `debug_light clear` | Ends all of it |
+
+To step through them with a key, bind `incrementvar debug_light 0 2 1`. Level 2 is retail's own
+`mat_fullbright 2`, which also works here and there needs `sv_cheats 1`, so the same view can be compared with the original game.
+Cutouts keep their holes. The sky, water, glass that bends what is behind it, windows with a painted room behind, ropes, grass, sprites,
+unlit signs, and decals and glows that only darken or brighten what is behind them stay as they are. Exposure still adapts to the picture: compare
+places within one picture, not two pictures with each other. The player's flashlight and moving shadows are in it too.
+
 ## Debug objectives (timed playtests)
 
 With debug tools enabled, run `objectives load cfg/playtest_14_12_26.json` in the

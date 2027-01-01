@@ -231,6 +231,13 @@ pub const COMMANDS: &[Spec] = &[
         cheats::fog_enableskybox_value,
     ),
     cvar(
+        "mat_fullbright",
+        "mat_fullbright [0|2]: draw lit surfaces grey, with their light and shadows alone (2)",
+        &[Arg::Values(&["0", "2"])],
+        cheats::mat_fullbright,
+        cheats::mat_fullbright_value,
+    ),
+    cvar(
         "dsp_off",
         "dsp_off [0|1]: disable room DSP effects",
         BOOLEAN,

@@ -48,9 +48,9 @@ pub enum Request {
     MapDump(MapDumpQuery),
     /// What a pixel of the last screenshot shows.
     DebugPick([f32; 2]),
-    DebugLight {
-        clear: bool,
-    },
+    /// What lights the surface under the crosshair: none asks once and keeps the rays; 0 takes
+    /// them away, 1 follows the crosshair, 2 shows light alone instead.
+    DebugLight(Option<u8>),
     /// The geometry overlay: 0 off, 1 what is under the crosshair, 2 also the rest of the screen,
     /// 3 instead what NPCs move by.
     DebugGeometry(u8),
@@ -185,6 +185,8 @@ pub trait Host: Context {
     fn set_background_opacity(&mut self, opacity: u8);
     fn debug_geometry(&self) -> u8;
     fn set_debug_geometry(&mut self, mode: u8);
+    fn debug_light(&self) -> u8;
+    fn set_debug_light(&mut self, mode: u8);
     /// Refuses a command that needs `sv_cheats 1`.
     fn require_cheats(&self, command: &str) -> Result<(), String>;
     fn current_chat_mode(&self) -> Option<usize>;
@@ -326,11 +328,12 @@ const fn debug_pick_spec<C: Host>() -> Spec<C> {
 }
 
 const fn debug_light_spec<C: Host>() -> Spec<C> {
-    command(
+    cvar(
         "debug_light",
-        "debug_light [clear]: trace sky leaks (cyan), direct lights (yellow), upwind shadow casters (violet) and nearest cubemap (green) at the crosshair, pinning rays until cleared",
-        &[Arg::Values(&["clear"])],
+        "debug_light [0|1|2|clear]: trace sky leaks (cyan), direct lights (yellow), upwind shadow casters (violet) and nearest cubemap (green) at the crosshair, once without a number, or wherever you look (1); or draw lit surfaces grey, with their light and shadows alone (2). 0 and clear end all of it",
+        &[Arg::Values(&["0", "1", "2", "clear"])],
         debug_light,
+        debug_light_value,
     )
 }
 
@@ -568,14 +571,23 @@ fn debug_pick<C: Host>(_console: &mut C, spec: &Spec<C>, args: &[String]) -> Out
     }
 }
 
-fn debug_light<C: Host>(_console: &mut C, spec: &Spec<C>, args: &[String]) -> Outcome<C::Effect> {
-    match args {
-        [] => Ok(Some(C::effect(Request::DebugLight { clear: false }))),
-        [arg] if arg.eq_ignore_ascii_case("clear") => {
-            Ok(Some(C::effect(Request::DebugLight { clear: true })))
-        }
-        _ => Err(spec.usage()),
-    }
+fn debug_light<C: Host>(console: &mut C, spec: &Spec<C>, args: &[String]) -> Outcome<C::Effect> {
+    let mode = match args {
+        [] => return Ok(Some(C::effect(Request::DebugLight(None)))),
+        [arg] if arg.eq_ignore_ascii_case("clear") => 0,
+        [arg] => parse::<u8>(arg)
+            .ok()
+            .filter(|mode| *mode <= 2)
+            .ok_or_else(|| spec.usage())?,
+        _ => return Err(spec.usage()),
+    };
+    console.set_debug_light(mode);
+    console.log(format!("{} {mode}", spec.name));
+    Ok(Some(C::effect(Request::DebugLight(Some(mode)))))
+}
+
+fn debug_light_value<C: Host>(console: &C) -> Option<String> {
+    Some(console.debug_light().to_string())
 }
 
 fn debug_geometry_value<C: Host>(console: &C) -> Option<String> {
@@ -849,6 +861,19 @@ impl Host for hl2_ui::console::Console {
     fn set_debug_geometry(&mut self, mode: u8) {
         self.extensions
             .set_session_value("debug_geometry", mode.to_string());
+    }
+    fn debug_light(&self) -> u8 {
+        if self.mat_fullbright == 2 {
+            return 2;
+        }
+        let following = self.extensions.session_value("debug_light");
+        following.and_then(|v| v.parse().ok()).unwrap_or(0)
+    }
+    /// Level 2 is retail's `mat_fullbright 2`, which keeps it.
+    fn set_debug_light(&mut self, mode: u8) {
+        self.mat_fullbright = if mode == 2 { 2 } else { 0 };
+        self.extensions
+            .set_session_value("debug_light", u8::from(mode == 1).to_string());
     }
     fn require_cheats(&self, command: &str) -> Result<(), String> {
         match self.cheats {
