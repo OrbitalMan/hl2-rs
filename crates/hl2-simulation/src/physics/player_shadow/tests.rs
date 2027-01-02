@@ -436,7 +436,7 @@ fn owned_player_never_sticks_beside_the_station_boxes() {
     assert!(stuck.is_empty(), "{} walks: {stuck:.1?}", stuck.len());
 }
 
-/// Who walks on into the corner between the box at the wall and the bench beside it was held
+/// Who walks on into the corner between the box at the wall and the vending machine was held
 /// there in 99 of these walks, for up to 1.3 seconds even when he stepped back.
 #[test]
 #[ignore = "requires an installed owned HL2 copy"]

@@ -128,7 +128,7 @@ No map is finished today.
 - The player stuck beside the second box, about (-3420, -2608, 80), in 19 of 121 slightly different walks: 0 of 121
   since 2026-12-30 (a loose body that only touches him no longer holds him). In retail he walked over the suitcase to
   the same corner in one of two walks and hung on its edge for 0.4 s in the other.
-- The player held in the corner between the cardboard box at the wall and the bench beside it, when he walks on into it at a slant: in 99 of 121
+- The player held in the corner between the cardboard box at the wall and the vending machine, when he walks on into it at a slant: in 99 of 121
   walks, for up to 1.3 s, and in 16 of them he did not get out at once either. Older than the merge of 2027-01-02, in 87 of 121 before it. Each
   step pressed the box a little deeper into him until it counted as around him. Since 2027-01-02 a loose body that touches him stops him on the
   way deeper: 1 of 121, for 0.08 s. Not compared with retail.
