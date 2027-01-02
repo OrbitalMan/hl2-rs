@@ -116,9 +116,9 @@
  ],
  "files": {
   "crates/hl2-simulation/src/ai/default_schedules.rs": 1247,
-  "crates/hl2-simulation/src/ai/runtime.rs": 2079,
-  "crates/hl2-simulation/src/gameplay.rs": 2152,
-  "crates/hl2-simulation/src/physics.rs": 1835,
+  "crates/hl2-simulation/src/ai/runtime.rs": 2000,
+  "crates/hl2-simulation/src/gameplay.rs": 2151,
+  "crates/hl2-simulation/src/physics.rs": 1814,
   "crates/hl2-ui/src/gameui/options.rs": 2519,
   "crates/source-ui/src/widgets.rs": 2176
  },
@@ -151,10 +151,10 @@
    108
   ],
   "crates/hl2-simulation/src/ai/runtime.rs::think": [
-   1031
+   998
   ],
   "crates/hl2-simulation/src/ai/runtime.rs::tick": [
-   226
+   221
   ],
   "crates/hl2-simulation/src/ai/runtime/requests.rs::apply_requests": [
    263
@@ -172,7 +172,7 @@
    121
   ],
   "crates/hl2-simulation/src/gameplay.rs::apply_projectile_damage": [
-   126
+   125
   ],
   "crates/hl2-simulation/src/gameplay.rs::attack": [
    143
@@ -194,9 +194,6 @@
   ],
   "crates/hl2-simulation/src/projectile_visuals.rs::frame": [
    121
-  ],
-  "crates/hl2-simulation/src/projectiles.rs::tick": [
-   167
   ],
   "crates/hl2-simulation/src/ragdolls.rs::impacts": [
    126
@@ -261,13 +258,13 @@
  },
  "min_tests": {
   "hl2-advanced-options": 63,
-  "hl2-bevy": 629,
-  "hl2-debug": 241,
+  "hl2-bevy": 691,
+  "hl2-debug": 265,
   "hl2-map-edit": 42,
-  "hl2-map-extensions": 357,
-  "hl2-simulation": 2115,
-  "hl2-ui": 407,
-  "modkit-core": 144,
+  "hl2-map-extensions": 437,
+  "hl2-simulation": 2170,
+  "hl2-ui": 414,
+  "modkit-core": 156,
   "source-assets": 212,
   "source-ui": 174
  },

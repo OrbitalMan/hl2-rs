@@ -4,7 +4,7 @@ use super::route::Foe;
 use anyhow::{Result, bail};
 use hl2_simulation::ai::{host::PhysicsSight, senses::SightWorld};
 use hl2_simulation::ai_hull;
-use modkit_core::movement::Input;
+use modkit_core::movement::{Input, STANDING_VIEW};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -280,7 +280,7 @@ impl super::Simulation {
         let clear = |eye: glam::Vec3, foe: &Foe| sight.visible(eye, foe.at, &[foe.id]);
         let foes = self.targets(&near, &sight);
         let hidden = |feet: glam::Vec3| {
-            let eye = feet + glam::Vec3::Z * hl2_simulation::ai::host::EYE_HEIGHT;
+            let eye = feet + glam::Vec3::Z * STANDING_VIEW;
             !near.iter().any(|[_, head]| clear(eye, head))
         };
         let floor = |feet: glam::Vec3| {
@@ -295,7 +295,8 @@ impl super::Simulation {
             velocity: self.player.velocity,
             yaw: self.yaw.to_degrees(),
             pitch: self.pitch.to_degrees(),
-            place_of: &|name| self.place_of(game, name),
+            place_of: &|name| self.place_of(game, name, false),
+            look_at: &|name| self.place_of(game, name, true),
             foes: &foes,
             hidden: &hidden,
             floor: &floor,
@@ -324,7 +325,10 @@ impl super::Simulation {
                 label: step.label.clone().filter(|_| starts),
                 shot: None,
                 shader: vec![],
-                eye: step.set.filter(|_| starts).map(|[x, y, z]| [x, y, z + 64.]),
+                eye: step
+                    .set
+                    .filter(|_| starts)
+                    .map(|[x, y, z]| [x, y, z + STANDING_VIEW]),
                 yaw: Some(hands.yaw),
                 pitch: Some(hands.pitch),
                 fov: None,
@@ -421,8 +425,13 @@ impl super::Simulation {
         }
     }
 
-    /// Where a person looks at an entity (by name or class): an NPC's face, else its origin.
-    fn place_of(&self, game: &crate::gameplay::Gameplay, name: &str) -> Option<glam::Vec3> {
+    /// Only explicit gaze uses the same eye position as the script sight tests.
+    fn place_of(
+        &self,
+        game: &crate::gameplay::Gameplay,
+        name: &str,
+        gaze: bool,
+    ) -> Option<glam::Vec3> {
         let entities = game.world.entities.iter().zip(&game.scene.states);
         let (id, class) = entities.enumerate().find_map(|(id, (entity, state))| {
             let named = entity.get("targetname");
@@ -430,6 +439,9 @@ impl super::Simulation {
                 named.is_some_and(|n| n.eq_ignore_ascii_case(name)) || entity.class() == name;
             (fits && !state.dead()).then(|| (id, entity.class()))
         })?;
+        if gaze && class.starts_with("npc_") {
+            return Some(game.scene.states[id].origin + glam::Vec3::Z * ai_hull::eye_height(class));
+        }
         let origin = self.physics.entity_pose(id).map(|pose| pose.0);
         let height = if class.starts_with("npc_") { 62. } else { 0. };
         Some(origin.unwrap_or(game.scene.states[id].origin) + glam::Vec3::Z * height)
@@ -528,6 +540,45 @@ mod tests {
             .map(|line| serde_json::json!({ "action": "command", "command": line }))
             .collect();
         serde_json::from_value(serde_json::json!({ "tick": tick, "ui": ui })).unwrap()
+    }
+
+    #[test]
+    fn named_route_gaze_uses_live_eyes_without_moving_the_interaction_point() {
+        use crate::{gameplay::Gameplay, simulation::Simulation};
+        use glam::Vec3;
+        use modkit_core::{Entity, World};
+
+        let entity = |class: &str, name: &str| Entity {
+            properties: vec![
+                ("classname".into(), class.into()),
+                ("targetname".into(), name.into()),
+            ],
+        };
+        let actor = "npc_citizen";
+        let mut game = Gameplay::synthetic(World {
+            entities: vec![entity(actor, "observer"), entity("prop_dynamic", "marker")],
+            ..Default::default()
+        });
+        let sim = Simulation::new(&game.world, Vec3::ZERO, 0., 0., false, vec![]);
+        let feet = Vec3::new(120., 8., 10.);
+        let marker = Vec3::new(24., 36., 12.);
+        game.scene.states[0].origin = feet;
+        game.scene.states[1].origin = marker;
+        let eyes = feet + Vec3::Z * ai_hull::eye_height(actor);
+        assert_eq!(sim.place_of(&game, "OBSERVER", true), Some(eyes));
+        assert_eq!(
+            sim.place_of(&game, "observer", false),
+            Some(feet + Vec3::Z * 62.)
+        );
+        for gaze in [false, true] {
+            assert_eq!(sim.place_of(&game, "marker", gaze), Some(marker));
+        }
+        game.scene.states[0].corpse = true;
+        game.scene.states[1].killed = true;
+        for gaze in [false, true] {
+            assert_eq!(sim.place_of(&game, "observer", gaze), None);
+            assert_eq!(sim.place_of(&game, "marker", gaze), None);
+        }
     }
 
     #[test]

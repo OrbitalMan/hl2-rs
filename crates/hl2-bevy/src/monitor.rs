@@ -5,6 +5,7 @@ use super::{
     monitor_capture_complete, monitors, performance, rendering, shadows, simulation, sky,
     studio_decals, tonemap, ui_host, video, visibility,
 };
+use crate::rendering::variant_warmup::PipelineBacklog;
 use bevy::prelude::{
     AppExit, Assets, Camera, Commands, Entity, Image, Mesh, Mesh3d, MeshMaterial3d, MessageWriter,
     Name, Query, Res, ResMut, Transform, ViewVisibility, Visibility, With, info,
@@ -83,6 +84,7 @@ type ExitResources<'w> = (
     Res<'w, studio_decals::StudioDecals>,
     Option<Res<'w, video::GameFrame>>,
     ResMut<'w, crate::state_report::StateReports>,
+    Res<'w, PipelineBacklog>,
 );
 pub(super) fn monitor(
     mut commands: Commands,
@@ -105,25 +107,19 @@ pub(super) fn monitor(
     status: Res<Status>,
     (adapter, pvs, tonemap, source_materials, material_slots, blend, water, switches): RenderResources,
     (cameras, draws, map_entities, all_cameras, meshes, images, geometry, two_textures, flipbooks): DiagnosticQueries,
-    (mut exit, performance, render_diagnostics, studio, frame, mut asked): ExitResources,
+    (mut exit, performance, render_diagnostics, studio, frame, mut asked, backlog): ExitResources,
 ) {
     let _timing = performance::scope(performance.as_deref(), "diagnostics");
     if simulation.loading() {
+        control.final_wait = Default::default();
         return;
     }
     control.frames += 1;
+    let waiting = control.wait_for_still(&simulation, &options, &backlog);
     let mut report = status.0.lock().expect("status lock");
     report.frames = control.frames;
-    // The full diagnostic report (milliseconds of serialization) is built only when something
-    // reads it: the first frame, captures and exits. F1 reads the map's metadata, refreshed on a
-    // map change.
-    let snapshot = control.frames == 1
-        || control.requested
-        || simulation.finished
-        || simulation.shots.reporting.is_some()
-        || asked.asked()
-        || options.reached(control.frames, simulation.host_tick)
-        || console.quit_requested;
+    let snapshot = asked.asked()
+        || control.needs_report(&simulation, &options, waiting, console.quit_requested);
     if snapshot || report.map_metadata.get("map") != campaign.metadata.get("map") {
         report.map_metadata = campaign.metadata.clone();
     }
@@ -158,10 +154,17 @@ pub(super) fn monitor(
         }
         asked.answer(|| serde_json::to_value(&*report).unwrap_or_default());
     }
+    if waiting {
+        if control.final_wait.expired() {
+            bevy::log::error!("final capture: render pipelines did not settle");
+            exit.write(AppExit::error());
+        }
+        return;
+    }
     advance_capture(
         &mut commands,
         &mut control,
-        &report,
+        &mut report,
         &CaptureContext {
             options: &options,
             simulation: &simulation,
@@ -223,6 +226,82 @@ fn draw_consistency(
     (mismatches, owned_meshes, doors)
 }
 
+impl CaptureControl {
+    /// Skip repeated serialization while settling. A separate request or a failed
+    /// wait still needs the diagnostic state for that exact frame.
+    fn needs_report(
+        &self,
+        simulation: &simulation::Simulation,
+        options: &Options,
+        waiting: bool,
+        quitting: bool,
+    ) -> bool {
+        self.frames == 1
+            || self.requested
+            || (simulation.finished && (!waiting || self.final_wait.expired()))
+            || simulation.shots.reporting.is_some()
+            || options.reached(self.frames, simulation.host_tick)
+            || quitting
+    }
+
+    /// Keep separate deadlines for the original images and the final burst request.
+    fn readback_exit(&mut self, options: &Options, report: &RunStatus) -> Option<AppExit> {
+        const LIMIT: u64 = 600;
+        let requested = self.requested_frame?;
+        if (options.capture.is_some() && !report.capture_completed)
+            || (options.monitor_capture.is_some() && !report.monitor_capture_completed)
+        {
+            return (self.frames > requested + LIMIT).then(AppExit::error);
+        }
+        let burst = &report.capture_burst;
+        if burst.failed != 0 {
+            // Callbacks can arrive out of order. Stop asking for new pictures
+            // and let any earlier requests finish before reporting the error.
+            let last = requested + u64::from(burst.scheduled);
+            return (burst.saved + burst.failed == burst.scheduled || self.frames > last + LIMIT)
+                .then(AppExit::error);
+        }
+        let completed = *self.completed_frame.get_or_insert(self.frames);
+        let burst_end = requested + u64::from(options.capture_burst);
+        // Keep five trailing frames for prompt saves and at least one after a delayed callback.
+        let mut earliest = completed.max(burst_end) + 5;
+        if options.capture_burst != 0 {
+            if !burst.complete(options.capture_burst) {
+                return (self.frames > burst_end + LIMIT).then(AppExit::error);
+            }
+            let saved = *self.burst_saved_frame.get_or_insert(self.frames);
+            earliest = earliest.max(saved + 1);
+        }
+        (self.frames >= earliest).then_some(AppExit::Success)
+    }
+
+    /// After the last tick freezes, let the renderer settle before requesting readback.
+    /// Keep explicitly timed and startup captures immediate.
+    fn wait_for_still(
+        &mut self,
+        simulation: &simulation::Simulation,
+        options: &Options,
+        backlog: &PipelineBacklog,
+    ) -> bool {
+        if !simulation.finished
+            || self.requested
+            || options.capture.is_none()
+            || options.capture_live
+            || options.capture_burst != 0
+            || options.capture_every.is_some()
+            || options.frames.is_some()
+            || options.ticks.is_some()
+            || options.capture_window
+            || options.main_menu
+        {
+            return false;
+        }
+        !self
+            .final_wait
+            .advance(backlog.warming() || backlog.waiting() != 0)
+    }
+}
+
 struct CaptureContext<'a> {
     options: &'a Options,
     simulation: &'a simulation::Simulation,
@@ -235,7 +314,7 @@ struct CaptureContext<'a> {
 fn advance_capture(
     commands: &mut Commands,
     control: &mut CaptureControl,
-    report: &RunStatus,
+    report: &mut RunStatus,
     context: &CaptureContext,
     exit: &mut MessageWriter<AppExit>,
 ) {
@@ -252,14 +331,8 @@ fn advance_capture(
         Some(frame) if !options.capture_window => Screenshot::image(frame.image.clone()),
         _ => Screenshot::primary_window(),
     };
-    if control.requested
-        && (options.capture.is_none() || report.capture_completed)
-        && (options.monitor_capture.is_none() || report.monitor_capture_completed)
-        && control.completed_frame.is_none()
-    {
-        control.completed_frame = Some(control.frames);
-    }
     if options.ends() {
+        let readback = control.readback_exit(options, report);
         if (options.reached(control.frames, simulation.host_tick) || simulation.finished)
             && !simulation.loading()
             && !control.requested
@@ -290,30 +363,21 @@ fn advance_capture(
         // Burst frames: PNG-N.png for each of the frames after the requested capture.
         if let (Some(path), Some(frame)) = (&options.capture, control.requested_frame) {
             let index = control.frames - frame;
-            if (1..=u64::from(options.capture_burst)).contains(&index) {
-                let burst = path.with_file_name(format!(
-                    "{}-{index}.png",
-                    path.file_stem().unwrap_or_default().to_string_lossy()
-                ));
+            if readback.is_none()
+                && report.capture_burst.failed == 0
+                && (1..=u64::from(options.capture_burst)).contains(&index)
+            {
+                let burst = crate::capture::frame_path(path, index);
                 // Scene time per burst frame, so live bursts can be compared over time.
                 info!("capture burst {index} scene_time {:.4}", game.scene.time);
+                report.capture_burst.scheduled += 1;
                 commands
                     .spawn(capture_source())
-                    .observe(crate::capture::save_to(burst));
+                    .observe(crate::capture::save_burst_to(burst));
             }
         }
-        if control.completed_frame.is_some_and(|frame| {
-            control.frames >= frame + 5
-                && control.frames
-                    >= control.requested_frame.unwrap_or(0) + u64::from(options.capture_burst) + 5
-        }) {
-            exit.write(AppExit::Success);
-        }
-        if control
-            .requested_frame
-            .is_some_and(|frame| control.frames > frame + 600)
-        {
-            exit.write(AppExit::error());
+        if let Some(result) = readback {
+            exit.write(result);
         }
     }
 }
@@ -325,4 +389,263 @@ fn env_fire_report(fires: &hl2_simulation::env_fire::EnvFires) -> serde_json::Va
         .map(|e| serde_json::json!({"id": e.id, "ignition": e.ignition, "system": e.system, "position": e.position.to_array()}))
         .collect();
     serde_json::json!({"burning": fires.burning(), "effects": effects})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AppExit, CaptureControl, Options, PipelineBacklog, RunStatus, simulation::Simulation,
+    };
+
+    fn scripted() -> (Options, Simulation) {
+        let args = [
+            "--no-setup",
+            "--map",
+            "test",
+            "--movement-script",
+            "test.json",
+            "--capture",
+            "test.png",
+        ];
+        let (options, _) =
+            Options::parse_from(args.into_iter().map(String::from), Default::default()).unwrap();
+        let script = serde_json::from_str(r#"[{"tick":1}]"#).unwrap();
+        let sim = Simulation::new(&Default::default(), glam::Vec3::ZERO, 0., 0., true, script);
+        (options, sim)
+    }
+
+    #[test]
+    fn missing_primary_or_monitor_readback_times_out_after_600_frames() {
+        let (mut options, _) = scripted();
+        options.monitor_capture = Some("monitor.png".into());
+        for (main, monitor) in [(false, true), (true, false), (false, false)] {
+            let report = RunStatus {
+                capture_completed: main,
+                monitor_capture_completed: monitor,
+                ..Default::default()
+            };
+            let mut control = CaptureControl {
+                requested: true,
+                requested_frame: Some(12),
+                frames: 612,
+                ..Default::default()
+            };
+            assert_eq!(control.readback_exit(&options, &report), None);
+            control.frames += 1;
+            assert_eq!(
+                control.readback_exit(&options, &report),
+                Some(AppExit::error())
+            );
+        }
+    }
+
+    #[test]
+    fn ready_readbacks_keep_the_full_burst_and_five_trailing_frames() {
+        let (mut options, _) = scripted();
+        for (burst, latency) in [(0, 2_u64), (12, 4), (596, 2), (650, 2), (5, 600)] {
+            options.capture_burst = burst;
+            let mut control = CaptureControl {
+                requested: true,
+                requested_frame: Some(12),
+                ..Default::default()
+            };
+            let end = latency.max(u64::from(burst)) + 5;
+            for elapsed in 1..=end {
+                control.frames = 12 + elapsed;
+                let mut report = RunStatus {
+                    capture_completed: elapsed >= latency,
+                    ..Default::default()
+                };
+                // Acknowledge each burst one frame after its request.
+                report.capture_burst.scheduled = burst.min(elapsed as u32);
+                report.capture_burst.saved = burst.min((elapsed - 1) as u32);
+                assert_eq!(
+                    control.readback_exit(&options, &report),
+                    (elapsed == end).then_some(AppExit::Success)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn staggered_readbacks_wait_for_every_requested_destination_before_exiting() {
+        let (mut options, _) = scripted();
+        // Completion delays count from the request frame. None means that image was not requested.
+        for (main, monitor, end) in [
+            (Some(600_u64), Some(2_u64), 605_u64),
+            (Some(2), Some(600), 605),
+            (None, Some(600), 605),
+            (Some(600), None, 605),
+            (Some(7), Some(2), 12),
+        ] {
+            options.capture = main.map(|_| "main.png".into());
+            options.monitor_capture = monitor.map(|_| "monitor.png".into());
+            let mut control = CaptureControl::default();
+            let mut report = RunStatus::default();
+            assert_eq!(control.readback_exit(&options, &report), None);
+            control.requested = true;
+            control.requested_frame = Some(41);
+            for elapsed in 1..=end {
+                control.frames = 41 + elapsed;
+                report.capture_completed = main.is_some_and(|delay| elapsed >= delay);
+                report.monitor_capture_completed = monitor.is_some_and(|delay| elapsed >= delay);
+                assert_eq!(
+                    control.readback_exit(&options, &report),
+                    (elapsed == end).then_some(AppExit::Success),
+                    "{main:?} {monitor:?} at {elapsed}",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn final_still_waits_for_six_clear_frames_without_advancing_the_last_tick() {
+        let (options, mut sim) = scripted();
+        let mut control = CaptureControl::default();
+        let queue = PipelineBacklog::default();
+        assert!(!control.wait_for_still(&sim, &options, &queue));
+        sim.step(None, None);
+        assert!(sim.finished);
+        for pending in [0, 0, 0, 1, 0, 0, 0] {
+            queue.set_waiting(pending);
+            assert!(control.wait_for_still(&sim, &options, &queue));
+            sim.step(None, None);
+        }
+        queue.set_warming(true);
+        assert!(control.wait_for_still(&sim, &options, &queue));
+        queue.set_warming(false);
+        for frame in 1..=6 {
+            sim.step(None, None);
+            assert_eq!(control.wait_for_still(&sim, &options, &queue), frame < 6);
+            assert_eq!(sim.host_tick, 1);
+        }
+        control.requested = true;
+        queue.set_waiting(1);
+        assert!(!control.wait_for_still(&sim, &options, &queue));
+    }
+
+    #[test]
+    fn settling_preserves_first_frame_named_shot_quit_and_timeout_reports() {
+        let (options, mut sim) = scripted();
+        sim.step(None, None);
+        let queue = PipelineBacklog::default();
+        queue.set_waiting(1);
+        let mut control = CaptureControl {
+            frames: 1,
+            ..Default::default()
+        };
+        assert!(control.wait_for_still(&sim, &options, &queue));
+        assert!(control.needs_report(&sim, &options, true, false));
+        control.frames += 1;
+        assert!(!control.needs_report(&sim, &options, true, false));
+        assert!(control.needs_report(&sim, &options, true, true));
+        sim.shots.reporting = Some("last".into());
+        assert!(control.needs_report(&sim, &options, true, false));
+        sim.shots.reporting = None;
+        for _ in 0..super::simulation::shots::PATIENCE {
+            assert!(control.wait_for_still(&sim, &options, &queue));
+        }
+        assert!(control.final_wait.expired());
+        assert!(control.needs_report(&sim, &options, true, false));
+    }
+
+    #[test]
+    fn burst_failure_drains_earlier_writes_without_waiting_for_unscheduled_frames() {
+        let (mut options, _) = scripted();
+        options.capture_burst = 650;
+        for (latest_save, end) in [(Some(4_u64), 5_u64), (Some(7), 7), (None, 604)] {
+            let mut control = CaptureControl {
+                requested: true,
+                requested_frame: Some(12),
+                ..Default::default()
+            };
+            let mut report = RunStatus::default();
+            // The third callback fails before the main image and possibly
+            // another burst image. No fourth request should be needed.
+            report.capture_burst.scheduled = 3;
+            report.capture_burst.failed = 1;
+            for elapsed in 4..=end {
+                control.frames = 12 + elapsed;
+                report.capture_completed = elapsed >= 5;
+                report.capture_burst.saved =
+                    1 + u32::from(latest_save.is_some_and(|at| elapsed >= at));
+                assert_eq!(
+                    control.readback_exit(&options, &report),
+                    (elapsed == end).then(AppExit::error),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn burst_readback_waits_for_late_images_and_fails_missing_or_failed_writes() {
+        let (mut options, _) = scripted();
+        options.capture_burst = 3;
+        for (last_callback, failed, end) in [
+            (Some(4_u64), false, 8_u64),
+            (Some(7), false, 8),
+            (Some(8), false, 9),
+            (Some(603), false, 604),
+            (None, false, 604),
+            (Some(4), true, 4),
+        ] {
+            let mut control = CaptureControl {
+                requested: true,
+                requested_frame: Some(12),
+                ..Default::default()
+            };
+            let mut report = RunStatus {
+                capture_completed: true,
+                ..Default::default()
+            };
+            for elapsed in 1..=end {
+                control.frames = 12 + elapsed;
+                report.capture_burst.scheduled = elapsed.min(3) as u32;
+                report.capture_burst.saved = (elapsed - 1).min(2) as u32;
+                if last_callback.is_some_and(|delay| elapsed >= delay) {
+                    if failed {
+                        report.capture_burst.failed = 1;
+                    } else {
+                        report.capture_burst.saved += 1;
+                    }
+                }
+                let expected = if elapsed < end {
+                    None
+                } else if failed || last_callback.is_none() {
+                    Some(AppExit::error())
+                } else {
+                    Some(AppExit::Success)
+                };
+                assert_eq!(
+                    control.readback_exit(&options, &report),
+                    expected,
+                    "callback {last_callback:?}, failed {failed}, elapsed {elapsed}",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn immediate_capture_modes_never_wait_for_a_final_still() {
+        let (options, mut sim) = scripted();
+        sim.step(None, None);
+        assert!(sim.finished);
+        let queue = PipelineBacklog::default();
+        queue.set_waiting(1);
+        let modes: [fn(&mut Options); 8] = [
+            |o| o.capture = None,
+            |o| o.capture_live = true,
+            |o| o.capture_burst = 3,
+            |o| o.capture_every = Some(0.5),
+            |o| o.frames = Some(30),
+            |o| o.ticks = Some(1),
+            |o| o.capture_window = true,
+            |o| o.main_menu = true,
+        ];
+        for mode in modes {
+            let mut opts = options.clone();
+            mode(&mut opts);
+            assert!(!CaptureControl::default().wait_for_still(&sim, &opts, &queue));
+        }
+    }
 }

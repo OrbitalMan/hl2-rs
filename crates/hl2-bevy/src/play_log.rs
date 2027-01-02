@@ -19,15 +19,33 @@ struct Row {
     here: bool,
 }
 
+/// Absolute observations. AI counts contacts, projectile damage includes requests for
+/// other targets, and prop blasts also use the grenade counter. None identifies a killer.
+#[derive(PartialEq, serde::Serialize)]
+struct DamageCounters {
+    // An HP change also emits a snapshot. The tick already has its own hp field.
+    #[serde(skip)]
+    hp: f32,
+    armor: f32,
+    bullet_hits_on_player: u64,
+    player_hits: u64,
+    projectile_damage_events: u64,
+    grenade_detonations: u64,
+}
+
 #[derive(Resource)]
 pub struct PlayLog {
     file: std::io::BufWriter<std::fs::File>,
     last_tick: u64,
+    last_time: f64,
+    damage: Option<DamageCounters>,
     map: String,
     rows: HashMap<usize, Row>,
     objects: HashMap<usize, (glam::Vec3, glam::Quat)>,
     /// The schedule and task every NPC was in at its last row.
     schedules: HashMap<usize, (Option<String>, usize)>,
+    /// The pose parameters of every NPC at its last row.
+    poses: HashMap<usize, Vec<f32>>,
 }
 
 impl PlayLog {
@@ -35,10 +53,13 @@ impl PlayLog {
         Ok(Self {
             file: std::io::BufWriter::new(std::fs::File::create(path)?),
             last_tick: 0,
+            last_time: 0.,
+            damage: None,
             map: String::new(),
             rows: HashMap::new(),
             objects: HashMap::new(),
             schedules: HashMap::new(),
+            poses: HashMap::new(),
         })
     }
 }
@@ -138,6 +159,45 @@ fn scheduled(
     out
 }
 
+/// The pose parameters (0 to 1, as Source sends them) that changed since the last row.
+fn turned<'a>(
+    last: &mut Vec<f32>,
+    names: impl Iterator<Item = &'a str>,
+    values: &[f32],
+) -> serde_json::Map<String, serde_json::Value> {
+    last.resize(values.len(), f32::NAN);
+    let mut out = serde_json::Map::new();
+    for ((name, value), last) in names.zip(values).zip(last) {
+        // What was never logged is not a number: no distance to it is small.
+        let same = (value - *last).abs() < 0.004;
+        if !same {
+            *last = *value;
+            out.insert(name.to_owned(), round(*value, 4).into());
+        }
+    }
+    out
+}
+
+/// Where the NPCs with a row turn head, spine, body and gun.
+fn posed(log: &mut PlayLog, game: &Gameplay) -> Vec<serde_json::Value> {
+    log.poses.retain(|id, _| log.rows.contains_key(id));
+    let mut out = Vec::new();
+    for instance in &game.world.model_instances {
+        let Some(id) = instance.entity.filter(|id| log.rows.contains_key(id)) else {
+            continue;
+        };
+        if let Some(rig) = game.world.rigs.get(&instance.asset_key()) {
+            let names = rig.pose_parameters.iter().map(|pose| pose.name.as_str());
+            let values = game.scene.actor_pose_values(rig, id);
+            let changed = turned(log.poses.entry(id).or_default(), names, &values);
+            if !changed.is_empty() {
+                out.push(serde_json::json!([id, changed]));
+            }
+        }
+    }
+    out
+}
+
 /// The objects physics moves near the player that went somewhere since their last row: entity,
 /// name or else model, place and how far each one leans over.
 fn moved(log: &mut PlayLog, simulation: &Simulation, game: &Gameplay) -> Vec<serde_json::Value> {
@@ -183,6 +243,15 @@ pub(super) fn finish(world: &mut bevy::prelude::World) {
     }
 }
 
+/// Adds a list to the line unless it is empty. Its key must be its own, also while the list is
+/// empty: the line begins with the player's values.
+fn add<T: Into<serde_json::Value>>(line: &mut serde_json::Value, key: &str, list: Vec<T>) {
+    debug_assert!(line.get(key).is_none(), "{key} is taken");
+    if !list.is_empty() {
+        line[key] = list.into();
+    }
+}
+
 /// One line per advanced host tick, even when the fixed schedule runs while a script waits.
 fn write(mut log: ResMut<PlayLog>, simulation: Res<Simulation>, game: Option<Res<Gameplay>>) {
     // A transition can start loading at the end of a valid tick on the old map.
@@ -193,17 +262,35 @@ fn write(mut log: ResMut<PlayLog>, simulation: Res<Simulation>, game: Option<Res
     if simulation.host_tick == log.last_tick {
         return;
     }
+    let rewound = simulation.host_tick < log.last_tick || game.scene.time < log.last_time;
     log.last_tick = simulation.host_tick;
+    log.last_time = game.scene.time;
     if log.map != game.world.name {
+        log.damage = None;
         log.map.clone_from(&game.world.name);
         log.rows.clear();
         log.objects.clear();
         log.schedules.clear();
+        log.poses.clear();
         let _ = writeln!(log.file, "{}", serde_json::json!({"map": log.map}));
     }
     let mut line = simulation.play_line();
     line["t"] = serde_json::json!((game.scene.time * 1000.).round() / 1000.);
-    line["hp"] = serde_json::json!(game.inventory.health.round());
+    let ai = &game.ai.diagnostics;
+    let projectiles = &game.projectiles.diagnostics;
+    let damage = DamageCounters {
+        hp: game.inventory.health.round(),
+        armor: game.inventory.armor,
+        bullet_hits_on_player: ai.bullet_hits_on_player,
+        player_hits: ai.player_hits,
+        projectile_damage_events: projectiles.damage_events,
+        grenade_detonations: projectiles.grenade_detonations,
+    };
+    line["hp"] = serde_json::json!(damage.hp);
+    if rewound || log.damage.as_ref() != Some(&damage) {
+        line["damage_counters"] = serde_json::json!(&damage);
+        log.damage = Some(damage);
+    }
     // The requested key and the device drawing power can differ, especially over a load.
     line["sprint"] = simulation.input.sprint.into();
     if game.inventory.suit
@@ -216,20 +303,11 @@ fn write(mut log: ResMut<PlayLog>, simulation: Res<Simulation>, game: Option<Res
         });
     }
     let (actors, left) = changed(&mut log.rows, &game);
-    if !actors.is_empty() {
-        line["a"] = actors.into();
-    }
-    if !left.is_empty() {
-        line["left"] = left.into();
-    }
-    let schedules = scheduled(&mut log.schedules, &game);
-    if !schedules.is_empty() {
-        line["s"] = schedules.into();
-    }
-    let objects = moved(log, &simulation, &game);
-    if !objects.is_empty() {
-        line["o"] = objects.into();
-    }
+    add(&mut line, "a", actors);
+    add(&mut line, "left", left);
+    add(&mut line, "s", scheduled(&mut log.schedules, &game));
+    add(&mut line, "poses", posed(log, &game));
+    add(&mut line, "o", moved(log, &simulation, &game));
     // A log must never stop the game; a failed write only loses diagnostics.
     let _ = writeln!(log.file, "{line}");
 }
@@ -240,6 +318,7 @@ mod tests {
     use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings, Schedules};
     use hl2_simulation::suit_power::Device;
     use modkit_core::{Entity, World};
+    use std::path::PathBuf;
 
     #[test]
     fn fixed_updates_with_logging_have_no_ambiguous_access() {
@@ -261,17 +340,98 @@ mod tests {
         schedule.initialize(world).expect("fixed schedule order");
     }
 
+    fn logging(label: &str, game: Gameplay) -> (App, PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "hl2rs-play-log-{label}-{}.jsonl",
+            std::process::id()
+        ));
+        let sim = Simulation::new(&game.world, glam::Vec3::ZERO, 0., 0., false, vec![]);
+        let mut app = App::new();
+        app.insert_resource(sim)
+            .insert_resource(game)
+            .insert_resource(PlayLog::create(&path).unwrap())
+            .add_systems(FixedUpdate, write);
+        (app, path)
+    }
+
+    fn recorded(mut app: App, path: PathBuf) -> Vec<serde_json::Value> {
+        finish(app.world_mut());
+        let text = std::fs::read_to_string(&path).unwrap();
+        drop(app);
+        std::fs::remove_file(path).unwrap();
+        assert!(text.ends_with('\n'));
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn play_log_damage_follows_advanced_ticks_and_resets() {
+        let game = |name: &str| {
+            Gameplay::synthetic(World {
+                name: name.into(),
+                ..Default::default()
+            })
+        };
+        let (mut app, path) = logging("damage", game("one"));
+        let advance = |app: &mut App, tick| {
+            app.world_mut().resource_mut::<Simulation>().host_tick = tick;
+            app.world_mut().run_schedule(FixedUpdate);
+        };
+        // Several fixed ticks in one frame. A repeated tick must not consume evidence.
+        advance(&mut app, 1);
+        advance(&mut app, 2);
+        {
+            let mut game = app.world_mut().resource_mut::<Gameplay>();
+            game.ai.diagnostics.bullet_hits_on_player = 3;
+            game.ai.diagnostics.player_hits = 1;
+            game.projectiles.diagnostics.damage_events = 4;
+            game.projectiles.diagnostics.grenade_detonations = 2;
+        }
+        advance(&mut app, 2);
+        advance(&mut app, 3);
+        app.world_mut().resource_mut::<Gameplay>().inventory.armor = 9.;
+        advance(&mut app, 4);
+        app.world_mut().resource_mut::<Gameplay>().inventory.health = 97.;
+        advance(&mut app, 5);
+        // Same map, counters drop to zero. A time rewind with unchanged totals also
+        // needs a baseline. So does the first advanced tick on a different map.
+        app.insert_resource(game("one"));
+        app.world_mut().resource_mut::<Gameplay>().scene.time = 3.;
+        advance(&mut app, 6);
+        app.world_mut().resource_mut::<Gameplay>().scene.time = 0.;
+        advance(&mut app, 7);
+        app.insert_resource(game("two"));
+        advance(&mut app, 7);
+        advance(&mut app, 8);
+        let rows = recorded(app, path);
+        assert_eq!(rows.len(), 10);
+        assert_eq!(rows[1]["p"].as_array().map(Vec::len), Some(3));
+        assert_eq!(rows[1]["damage_counters"]["armor"], 0.);
+        assert!(rows[2].get("damage_counters").is_none());
+        assert_eq!(rows[3]["k"], 3);
+        assert_eq!(
+            rows[3]["damage_counters"],
+            serde_json::json!({
+                "armor": 0., "bullet_hits_on_player": 3, "player_hits": 1,
+                "projectile_damage_events": 4, "grenade_detonations": 2
+            })
+        );
+        assert_eq!(rows[4]["damage_counters"]["armor"], 9.);
+        assert_eq!(rows[5]["hp"], 97.);
+        assert_eq!(rows[5]["damage_counters"], rows[4]["damage_counters"]);
+        assert_eq!(rows[8]["map"], "two");
+        for i in [6, 7, 9] {
+            assert_eq!(rows[i]["damage_counters"], rows[1]["damage_counters"]);
+        }
+    }
+
     #[test]
     fn play_log_flushes_one_row_per_advanced_tick_before_resources_drop() {
-        let path =
-            std::env::temp_dir().join(format!("hl2rs-play-log-{}.jsonl", std::process::id()));
-        let world = World {
+        let mut game = Gameplay::synthetic(World {
             name: "test".into(),
             ..Default::default()
-        };
-        let sim = Simulation::new(&world, glam::Vec3::ZERO, 0., 0., false, vec![]);
-        let mut app = App::new();
-        let mut game = Gameplay::synthetic(world);
+        });
         game.inventory.suit = true;
         game.scene.flashlight.step(
             0,
@@ -282,10 +442,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        app.insert_resource(sim)
-            .insert_resource(game)
-            .insert_resource(PlayLog::create(&path).unwrap())
-            .add_systems(FixedUpdate, write);
+        let (mut app, path) = logging("sprint", game);
         for tick in [0, 1, 1, 2, 2] {
             // Deliberately separate the key and the power state in both directions.
             app.world_mut()
@@ -312,15 +469,7 @@ mod tests {
             app.world_mut().resource_mut::<Simulation>().host_tick = tick;
             app.world_mut().run_schedule(FixedUpdate);
         }
-        finish(app.world_mut());
-        let text = std::fs::read_to_string(&path).unwrap();
-        drop(app);
-        std::fs::remove_file(path).unwrap();
-        assert!(text.ends_with('\n'));
-        let rows: Vec<serde_json::Value> = text
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
+        let rows = recorded(app, path);
         assert_eq!(rows.len(), 5);
         assert_eq!(rows[0]["map"], "test");
         assert_eq!(rows[1]["k"], 1);
@@ -335,6 +484,23 @@ mod tests {
         assert_eq!(rows[4]["k"], 3);
         assert_eq!(rows[4]["sprint"], false);
         assert!(rows[4].get("aux").is_none());
+    }
+
+    #[test]
+    fn a_pose_is_logged_when_it_turns() {
+        let (mut last, names) = (Vec::new(), ["head_yaw", "aim_yaw"]);
+        let mut log = |values: [f32; 2]| {
+            serde_json::Value::from(turned(&mut last, names.into_iter(), &values))
+        };
+        let none = serde_json::json!({});
+        assert_eq!(
+            log([0.5, 0.25]),
+            serde_json::json!({"head_yaw": 0.5, "aim_yaw": 0.25})
+        );
+        assert_eq!(log([0.502, 0.25]), none);
+        assert_eq!(log([0.505, 0.25]), serde_json::json!({"head_yaw": 0.505}));
+        assert_eq!(log([0.505, 0.75]), serde_json::json!({"aim_yaw": 0.75}));
+        assert_eq!(log([0.505, 0.75]), none);
     }
 
     #[test]

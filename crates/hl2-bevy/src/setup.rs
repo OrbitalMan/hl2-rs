@@ -163,7 +163,8 @@ pub fn resolve(
     let remember_automatic = explicit.is_none() && environment.is_none();
     let previous = saved.clone();
     let result = select_install(explicit, environment, saved, map, install::discover_steam);
-    if !force {
+    let preview_only = preview.is_some();
+    if !force && !preview_only {
         match &result {
             Ok(path) => {
                 if remember_automatic
@@ -212,6 +213,10 @@ pub fn resolve(
         bail!(
             "Installation setup exited unexpectedly ({status}); use --game PATH to select the installation"
         );
+    }
+    // A diagnostic preview must never commit a selection or start gameplay.
+    if preview_only {
+        return Ok(None);
     }
     let bytes = std::fs::read(&response.0)?;
     if bytes.is_empty() {
@@ -280,6 +285,17 @@ enum Action {
     Cancel,
 }
 
+/// The helper reserves an empty positional argument for ordinary setup.
+pub(super) fn check_preview_path(path: &Path) -> Result<()> {
+    if path
+        .extension()
+        .is_none_or(|e| !e.eq_ignore_ascii_case("png"))
+    {
+        bail!("--setup-preview requires a .png path");
+    }
+    Ok(())
+}
+
 /// Internal helper entry point, handled before parsing gameplay arguments.
 pub fn run_helper() -> Result<bool> {
     let mut args = std::env::args_os().skip(1);
@@ -306,12 +322,7 @@ pub fn run_helper() -> Result<bool> {
         .filter(|p| !p.as_os_str().is_empty());
     let mut app = App::new();
     if let Some(path) = preview {
-        if path
-            .extension()
-            .is_none_or(|e| !e.eq_ignore_ascii_case("png"))
-        {
-            bail!("--setup-preview requires a .png path");
-        }
+        check_preview_path(&path)?;
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
@@ -438,7 +449,7 @@ fn screen(mut commands: Commands, mut fonts: ResMut<Assets<Font>>, setup: Res<Se
 }
 
 fn actions(
-    mut setup: ResMut<Setup>,
+    (mut setup, preview): (ResMut<Setup>, Option<Res<Preview>>),
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     focus: Res<bevy::input_focus::InputFocus>,
@@ -474,8 +485,15 @@ fn actions(
     if keys.just_pressed(KeyCode::Escape) {
         action = Some(Action::Cancel);
     }
-    if matches!(action, Some(Action::Cancel)) {
-        exit.write(AppExit::Success);
+    let cancel = matches!(action, Some(Action::Cancel));
+    if cancel || preview.is_some() {
+        // Neither cancellation nor a preview may hand a choice to poll_worker.
+        if setup.worker.is_some() {
+            setup.worker = None;
+        }
+        if cancel {
+            exit.write(AppExit::Success);
+        }
         return;
     }
     if setup.worker.is_some() {
@@ -523,12 +541,18 @@ fn start_action(setup: &mut Setup, action: Action, path: String) {
 
 fn poll_worker(
     mut setup: ResMut<Setup>,
+    close: MessageReader<bevy::window::WindowCloseRequested>,
     mut field: Single<&mut EditableText, With<PathField>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(worker) = &setup.worker else {
         return;
     };
+    // This helper owns one window. A title-bar close must also leave the response empty.
+    if !close.is_empty() {
+        setup.worker = None;
+        return;
+    }
     let result = worker.lock().expect("setup worker mutex").try_recv();
     let work = match result {
         Ok(work) => work,
@@ -613,6 +637,7 @@ mod tests {
     fn headless(response: PathBuf) -> App {
         let mut app = App::new();
         app.add_message::<AppExit>()
+            .add_message::<bevy::window::WindowCloseRequested>()
             .insert_resource(Setup {
                 response,
                 map: Some("test".into()),
@@ -627,15 +652,11 @@ mod tests {
         app
     }
 
-    #[test]
-    fn continue_click_validates_typed_folder_and_cancel_exits_cleanly() {
-        let fixture = Fixture::new();
-        let mut app = headless(fixture.0.join("response.json"));
-        app.add_systems(Update, actions);
+    fn press_continue(app: &mut App, path: &Path) -> Entity {
         *app.world_mut()
             .query::<&mut EditableText>()
             .single_mut(app.world_mut())
-            .unwrap() = EditableText::new(fixture.0.to_string_lossy());
+            .unwrap() = EditableText::new(path.to_string_lossy());
         let button = app
             .world_mut()
             .spawn((
@@ -649,6 +670,15 @@ mod tests {
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
             .press(MouseButton::Left);
+        button
+    }
+
+    #[test]
+    fn continue_click_validates_typed_folder_and_cancel_exits_cleanly() {
+        let fixture = Fixture::new();
+        let mut app = headless(fixture.0.join("response.json"));
+        app.add_systems(Update, actions);
+        let button = press_continue(&mut app, &fixture.0);
         app.update();
         let setup = app.world().resource::<Setup>();
         let result = setup
@@ -669,6 +699,87 @@ mod tests {
                 .any(|exit| exit == AppExit::Success)
         );
         assert!(!fixture.0.join("response.json").exists());
+    }
+
+    fn ready_validation(fixture: &Fixture) -> (App, PathBuf) {
+        let response = fixture.0.join("response.json");
+        // The parent creates an empty response before it starts the helper.
+        std::fs::File::create(&response).unwrap();
+        let mut app = headless(response.clone());
+        app.add_systems(Update, (actions, poll_worker).chain());
+        let (tx, rx) = mpsc::channel();
+        app.world_mut().resource_mut::<Setup>().worker = Some(Mutex::new(rx));
+        tx.send(Work::Validated(Ok(fixture.0.clone()))).unwrap();
+        (app, response)
+    }
+
+    #[test]
+    fn setup_preview_requires_a_png_before_spawning_the_helper() {
+        let parse = |args: &[&str]| {
+            crate::Options::parse_from(args.iter().map(|arg| (*arg).to_owned()), Default::default())
+        };
+        for path in ["", "preview.jpg"] {
+            assert!(parse(&["--setup-preview", path]).is_err());
+        }
+        assert!(parse(&["--setup-preview", "preview.png", "--no-setup"]).is_err());
+        let (_, request) = parse(&["--setup-preview", "setup screen.PNG"]).unwrap();
+        assert!(request.force);
+        assert_eq!(
+            request.preview.as_deref(),
+            Some(Path::new("setup screen.PNG"))
+        );
+    }
+
+    #[test]
+    fn setup_preview_ignores_ready_validation_and_continue_but_allows_cancel() {
+        let fixture = Fixture::new();
+        let (mut app, response) = ready_validation(&fixture);
+        app.insert_resource(Preview {
+            path: fixture.0.join("preview.png"),
+            frames: 0,
+            started: Instant::now(),
+            requested: false,
+        });
+        let check = |app: &App| {
+            let setup = app.world().resource::<Setup>();
+            assert!(setup.worker.is_none());
+            assert!(setup.message.is_empty());
+            assert!(std::fs::read(&response).unwrap().is_empty());
+            assert!(app.world().resource::<Messages<AppExit>>().is_empty());
+        };
+        app.update();
+        check(&app);
+        let button = press_continue(&mut app, &fixture.0);
+        app.update();
+        check(&app);
+        app.world_mut().entity_mut(button).insert(Action::Cancel);
+        app.update();
+        let mut exits = app.world_mut().resource_mut::<Messages<AppExit>>();
+        assert!(exits.drain().eq([AppExit::Success]));
+        assert!(std::fs::read(response).unwrap().is_empty());
+    }
+
+    #[test]
+    fn cancelling_setup_wins_over_a_validation_ready_in_the_same_update() {
+        for closing in [false, true] {
+            let fixture = Fixture::new();
+            let (mut app, response) = ready_validation(&fixture);
+            if closing {
+                let window = app.world_mut().spawn_empty().id();
+                app.world_mut()
+                    .write_message(bevy::window::WindowCloseRequested { window });
+            } else {
+                app.world_mut()
+                    .resource_mut::<ButtonInput<KeyCode>>()
+                    .press(KeyCode::Escape);
+            }
+            app.update();
+            assert!(app.world().resource::<Setup>().worker.is_none());
+            assert!(std::fs::read(response).unwrap().is_empty());
+            let mut exits = app.world_mut().resource_mut::<Messages<AppExit>>();
+            // The window plugin handles title-bar close. Only Escape needs an explicit exit.
+            assert!(exits.drain().eq((!closing).then_some(AppExit::Success)));
+        }
     }
 
     #[test]

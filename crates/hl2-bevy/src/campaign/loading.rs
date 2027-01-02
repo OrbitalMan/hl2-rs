@@ -71,9 +71,13 @@ pub(super) fn activate_request(
                 ui.source
                     .print(source_ui::console::panel::Level::Error, &message);
                 campaign.failures.push(message.clone());
-                sim.loading_failed();
-                if ui.source.loading_dialog.is_some() {
-                    ui.source.loading_failed(&message);
+                // A rejected console command has no dialog of its own. If the
+                // installed background is still warming, it keeps its cover.
+                if campaign.reveal.is_none() {
+                    if ui.source.loading_dialog.is_some() {
+                        ui.source.loading_failed(&message);
+                    }
+                    finish_failed_transition(ui, sim);
                 }
                 if !options.map_dependent.is_empty() && options.map.as_deref() == Some(&request.map)
                 {
@@ -96,14 +100,17 @@ pub(super) fn activate_request(
         (campaign.audio_reuse.clone(), allow_bc_textures),
     ) {
         Ok(job) => {
+            campaign.reveal = None;
             campaign.job = Some(job);
             true
         }
         Err(error) => {
             ui.source.log(&error);
-            ui.source.loading_failed(&error);
+            if campaign.reveal.is_none() {
+                ui.source.loading_failed(&error);
+                finish_failed_transition(ui, sim);
+            }
             campaign.failures.push(error);
-            sim.loading_failed();
             false
         }
     }
@@ -247,14 +254,20 @@ pub(super) fn start(request: &Request, ui: &mut ui_host::Console) {
 }
 
 pub(super) fn preserve_gameplay_request(request: &Request, ui: &mut ui_host::Console) {
-    if !request.background && ui.background_request {
+    if request.background {
+        return;
+    }
+    if ui.background_request {
         ui.source
             .log("Gameplay map load in progress; background map request ignored");
         ui.background_request = false;
         ui.map_request = None;
         ui.map_request_game = None;
-        start(request, ui);
+    } else if !ui.source.is_background_loading() {
+        return;
     }
+    // A later gameplay command can replace the queued background but leave its cover up.
+    start(request, ui);
 }
 
 /// A completed background must not replace a newer requested world or loading dialog.
@@ -324,53 +337,39 @@ pub(super) fn completed(
 /// screen, as Source finishes caching its materials before the plaque goes. Rendering lags the
 /// main world by a frame, so the backlog is trusted from the second held frame; the cap keeps a
 /// pipeline that never finishes from holding the screen.
-const MIN_REVEAL_FRAMES: u8 = 2;
-const MAX_REVEAL_FRAMES: u8 = 60;
+const MIN_REVEAL_FRAMES: u16 = 2;
+const MAX_REVEAL_FRAMES: u16 = 60;
+// At startup the renderer also compiles shared pipelines. Even a warm cache can take
+// more than 90 frames. Bound that wait in real time and in frames for uncapped runs.
+const MAX_BACKGROUND_FRAMES: u16 = 1200;
+const MAX_BACKGROUND_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// A newly installed map waiting behind the loading screen.
 pub(super) struct Reveal {
     request: Request,
-    game: String,
-    map: String,
-    held: u8,
+    held: u16,
+    background_deadline: Option<std::time::Instant>,
 }
 
-/// Keeps the loading screen and a frozen world over the gameplay map just installed. A
-/// main-menu background is revealed at once: its own transition (pre-blurred image, then the
-/// menu camera) already covers its first frames, and holding it would show the spawn view.
+/// Keep the current loading presentation while the installed view renders behind it.
+/// The menu camera is already resolved by `install_view`, before any fixed tick.
 pub(super) fn hold_reveal(
-    request: &Request,
-    loaded: &crate::assets::LoadedMap,
-    (campaign, ui, sim): (
-        &mut super::Campaign,
-        &mut ui_host::Console,
-        &mut crate::simulation::Simulation,
-    ),
-    mut cursor: Option<bevy::prelude::Mut<bevy::window::CursorOptions>>,
+    request: Request,
+    campaign: &mut super::Campaign,
+    sim: &mut crate::simulation::Simulation,
 ) {
-    if request.background {
-        finish_level_ui(
-            request,
-            &loaded.game,
-            &loaded.world.name,
-            ui,
-            sim,
-            cursor.as_deref_mut(),
-        );
-        notify_finished(request, sim, ui);
-        return;
-    }
     sim.loading = true;
     campaign.reveal = Some(Reveal {
-        request: request.clone(),
-        game: loaded.game.clone(),
-        map: loaded.world.name.clone(),
+        background_deadline: request
+            .background
+            .then(|| std::time::Instant::now() + MAX_BACKGROUND_WAIT),
+        request,
         held: 0,
     });
 }
 
-/// Holds a reveal until the pipeline backlog is empty, then finishes the level's UI. `true`
-/// while it still holds.
+/// Holds a reveal until the pipeline backlog is empty, then finishes the level's UI.
+/// Returns false when the host can process a queued request, including validation.
 pub(super) fn advance_reveal(
     campaign: &mut super::Campaign,
     backlog: Option<&crate::rendering::variant_warmup::PipelineBacklog>,
@@ -381,15 +380,36 @@ pub(super) fn advance_reveal(
     let Some(reveal) = campaign.reveal.as_mut() else {
         return false;
     };
+    preserve_gameplay_request(&reveal.request, ui);
+    if superseded(&reveal.request, ui) {
+        // A bare map command can fail validation before it owns a dialog.
+        // Retain only the installed background's own cover until a worker starts.
+        let (game, map) = (&reveal.request.game, &reveal.request.map);
+        ui.source.record_installed_background(game, map);
+        let cover = ui.source.background_transition_state();
+        if ui.background_request
+            || !cover.is_active()
+            || cover.target_category() != Some(game.as_str())
+            || cover.target_map() != Some(map.as_str())
+        {
+            campaign.reveal = None;
+        }
+        return false;
+    }
     reveal.held = reveal.held.saturating_add(1);
     // Warm-up frames still to draw count as compiling: they draw what play would show later.
     let compiling = backlog.is_some_and(|b| b.waiting() > 0 || b.warming());
-    if reveal.held <= MIN_REVEAL_FRAMES || compiling && reveal.held <= MAX_REVEAL_FRAMES {
+    let within_limit = match reveal.background_deadline {
+        Some(end) => reveal.held <= MAX_BACKGROUND_FRAMES && std::time::Instant::now() < end,
+        None => reveal.held <= MAX_REVEAL_FRAMES,
+    };
+    if reveal.held <= MIN_REVEAL_FRAMES || compiling && within_limit {
         return true;
     }
     let reveal = campaign.reveal.take().expect("held reveal");
+    let loaded = campaign.loaded_map.as_ref().expect("installed map");
     sim.loading = false;
-    finish_level_ui(&reveal.request, &reveal.game, &reveal.map, ui, sim, cursor);
+    finish_level_ui(&reveal.request, &loaded.game, &loaded.map, ui, sim, cursor);
     notify_finished(&reveal.request, sim, ui);
     false
 }
@@ -446,6 +466,12 @@ pub(super) fn carry_state(
     }
 }
 
+fn finish_failed_transition(ui: &ui_host::Console, sim: &mut crate::simulation::Simulation) {
+    sim.loading_failed();
+    // Scripted input skips the regular UI pause sync. An open error still holds the old game.
+    sim.paused |= ui.source.paused();
+}
+
 pub(super) fn failed(
     request: &Request,
     error: String,
@@ -459,16 +485,16 @@ pub(super) fn failed(
         let warning = format!("Warning: background map {} failed: {error}", request.map);
         ui.source.log(&warning);
         campaign.failures.push(warning);
-        sim.loading_failed();
         ui.source
             .background_load_failed_for_map(&request.game, &request.map, &error);
+        finish_failed_transition(ui, sim);
         return;
     }
     let error = format!("Map transition failed for {}: {error}", request.map);
     ui.source.log(&error);
     ui.source.loading_failed(&error);
     campaign.failures.push(error.clone());
-    sim.loading_failed();
+    finish_failed_transition(ui, sim);
     if !options.map_dependent.is_empty() && options.map.as_deref() == Some(&request.map) {
         eprintln!("{error}");
         std::process::exit(1);
@@ -498,6 +524,17 @@ pub(super) fn record_loaded(
 #[cfg(test)]
 mod tests {
     use super::{Request, preserve_gameplay_request, superseded, ui_host};
+    fn simulation() -> crate::simulation::Simulation {
+        crate::simulation::Simulation::new(
+            &modkit_core::World::default(),
+            glam::Vec3::ZERO,
+            0.,
+            0.,
+            false,
+            vec![],
+        )
+    }
+
     fn request(background: bool) -> Request {
         Request {
             map: "background01".into(),
@@ -517,6 +554,44 @@ mod tests {
         ui
     }
     #[test]
+    fn failed_changelevel_pauses_the_scripted_world_but_accepts_dialog_input() {
+        let (options, _) = crate::Options::parse_from([], Default::default()).unwrap();
+        let mut sim = simulation();
+        let mut game = crate::gameplay::Gameplay::synthetic(Default::default());
+        let mut ui = ui_host::Console::new(Default::default());
+        ui.source.level_loaded_for_map("hl2", "current", false);
+        sim.commands = serde_json::from_str(r#"[{"tick":22,"ui":[{"action":"escape"}]}]"#).unwrap();
+        // Let the initial spawn hold end before the transition.
+        for _ in 0..20 {
+            sim.step(Some(&mut game), Some(&mut ui));
+        }
+        let before = (game.scene.time, sim.player.ticks);
+        assert!(before.0 > 0.21);
+        let req = Request {
+            direct: false,
+            map: "next".into(),
+            ..request(false)
+        };
+        super::start(&req, &mut ui);
+        sim.loading = true;
+        super::failed(
+            &req,
+            "decode failed".into(),
+            &options,
+            &mut Default::default(),
+            &mut ui,
+            &mut sim,
+        );
+        assert!(ui.source.paused() && ui.source.modal_dialog_open());
+        sim.step(Some(&mut game), Some(&mut ui));
+        assert_eq!(sim.host_tick, 21);
+        assert_eq!((game.scene.time, sim.player.ticks), before);
+        sim.step(Some(&mut game), Some(&mut ui));
+        assert!(sim.finished && !ui.source.modal_dialog_open());
+        assert_eq!(ui.source.loaded_map.as_ref().unwrap().map, "current");
+        assert_eq!((game.scene.time, sim.player.ticks), before);
+    }
+    #[test]
     fn gameplay_worker_restores_modal_after_rejecting_background_request() {
         let mut ui = queued(true, "ep2", "ep2_background01");
         ui.source
@@ -525,6 +600,72 @@ mod tests {
         assert!(ui.map_request.is_none());
         assert!(!ui.background_request);
         assert!(ui.source.modal_dialog_open());
+        assert!(!ui.source.is_background_loading());
+    }
+    #[test]
+    fn gameplay_reveal_preserves_the_modal_against_a_delayed_background_request() {
+        let mut sim = simulation();
+        let mut game = crate::gameplay::Gameplay::synthetic(Default::default());
+        let mut ui = ui_host::Console::new(Default::default());
+        ui.source.level_loaded_for_map("hl2", "background01", true);
+        let req = Request {
+            map: "next".into(),
+            ..request(false)
+        };
+        super::start(&req, &mut ui);
+        let mut campaign = crate::campaign::Campaign {
+            loaded_map: Some(hl2_ui::console::GameMap::new(&req.game, &req.map)),
+            ..Default::default()
+        };
+        super::hold_reveal(req, &mut campaign, &mut sim);
+        // A buffered command can arrive after the worker finishes, before the UI switches.
+        let effects = ui.source.submit("map_background background02");
+        sim.console_effects(&mut ui, &mut game, effects);
+        assert!(ui.background_request && ui.source.is_background_loading());
+        for _ in 0..super::MIN_REVEAL_FRAMES {
+            assert!(super::advance_reveal(
+                &mut campaign,
+                None,
+                &mut ui,
+                &mut sim,
+                None
+            ));
+            assert!(ui.source.modal_dialog_open() && !ui.source.is_background_loading());
+            assert!(ui.map_request.is_none() && !ui.background_request);
+        }
+        assert!(!super::advance_reveal(
+            &mut campaign,
+            None,
+            &mut ui,
+            &mut sim,
+            None
+        ));
+        assert_eq!(ui.source.loaded_map, campaign.loaded_map);
+        assert!(!sim.loading() && !ui.source.paused());
+    }
+    #[test]
+    fn buffered_gameplay_request_supersedes_a_background_without_leaving_its_overlay() {
+        let mut sim = simulation();
+        let mut game = crate::gameplay::Gameplay::synthetic(Default::default());
+        let mut ui = ui_host::Console::new(Default::default());
+        ui.source.level_loaded_for_map("hl2", "background01", true);
+        let active = Request {
+            map: "current".into(),
+            ..request(false)
+        };
+        super::start(&active, &mut ui);
+        sim.loading = true;
+        let effects = ui.source.submit("map_background background02; map missing");
+        sim.console_effects(&mut ui, &mut game, effects);
+        assert_eq!(ui.map_request.as_deref(), Some("missing"));
+        assert!(!ui.background_request);
+        assert!(ui.source.is_background_loading());
+
+        preserve_gameplay_request(&active, &mut ui);
+        assert_eq!(ui.map_request.as_deref(), Some("missing"));
+        assert!(ui.source.modal_dialog_open() && !ui.source.is_background_loading());
+        assert_eq!(ui.source.loading_dialog.as_ref().unwrap().map, active.map);
+        super::finish_level_ui(&active, &active.game, &active.map, &mut ui, &mut sim, None);
         assert!(!ui.source.is_background_loading());
     }
     #[test]
@@ -553,26 +694,13 @@ mod tests {
     #[test]
     fn a_held_reveal_waits_for_the_pipeline_backlog_then_finishes_loading() {
         let backlog = crate::rendering::variant_warmup::PipelineBacklog::default();
-        let mut campaign = crate::campaign::Campaign::default();
-        let mut ui = queued(false, "hl2", "d1_trainstation_02");
-        let mut sim = crate::simulation::Simulation::new(
-            &modkit_core::World::default(),
-            glam::Vec3::ZERO,
-            0.,
-            0.,
-            false,
-            vec![],
-        );
-        let hold = |campaign: &mut crate::campaign::Campaign| {
-            campaign.reveal = Some(super::Reveal {
-                request: request(false),
-                game: "hl2".into(),
-                map: "d1_trainstation_02".into(),
-                held: 0,
-            });
+        let mut sim = simulation();
+        let mut campaign = crate::campaign::Campaign {
+            loaded_map: Some(hl2_ui::console::GameMap::new("hl2", "d1_trainstation_02")),
+            ..Default::default()
         };
-        hold(&mut campaign);
-        sim.loading = true;
+        let mut ui = queued(false, "hl2", "d1_trainstation_02");
+        super::hold_reveal(request(false), &mut campaign, &mut sim);
         backlog.set_waiting(3);
         for _ in 0..5 {
             assert!(super::advance_reveal(
@@ -594,7 +722,7 @@ mod tests {
         ));
         assert!(campaign.reveal.is_none() && !sim.loading);
         // A pipeline that never finishes cannot hold the screen past the cap.
-        hold(&mut campaign);
+        super::hold_reveal(request(false), &mut campaign, &mut sim);
         backlog.set_waiting(1);
         let mut frames = 0;
         while super::advance_reveal(&mut campaign, Some(&backlog), &mut ui, &mut sim, None) {
@@ -605,8 +733,7 @@ mod tests {
         // and a flag left set still releases at the cap.
         backlog.set_waiting(0);
         backlog.set_warming(true);
-        hold(&mut campaign);
-        sim.loading = true;
+        super::hold_reveal(request(false), &mut campaign, &mut sim);
         for _ in 0..u32::from(super::MIN_REVEAL_FRAMES) + 3 {
             assert!(super::advance_reveal(
                 &mut campaign,
@@ -625,13 +752,304 @@ mod tests {
             None
         ));
         backlog.set_warming(true);
-        hold(&mut campaign);
+        super::hold_reveal(request(false), &mut campaign, &mut sim);
         let mut frames = 0;
         while super::advance_reveal(&mut campaign, Some(&backlog), &mut ui, &mut sim, None) {
             frames += 1;
         }
         assert_eq!(frames, super::MAX_REVEAL_FRAMES as usize);
     }
+    #[test]
+    fn menu_waits_for_the_first_complete_view_and_never_grabs_the_cursor() {
+        let backlog = crate::rendering::variant_warmup::PipelineBacklog::default();
+        let mut campaign = crate::campaign::Campaign {
+            loaded_map: Some(hl2_ui::console::GameMap::new("hl2", "background01")),
+            ..Default::default()
+        };
+        let mut sim = simulation();
+        sim.background_level = true;
+        let mut ui = ui_host::Console::new(Default::default());
+        let mut cursor = bevy::window::CursorOptions::default();
+        let req = request(true);
+        super::start(&req, &mut ui);
+        super::hold_reveal(req, &mut campaign, &mut sim);
+        backlog.set_waiting(2);
+        for _ in 0..100 {
+            assert!(super::advance_reveal(
+                &mut campaign,
+                Some(&backlog),
+                &mut ui,
+                &mut sim,
+                Some(&mut cursor)
+            ));
+        }
+        assert!(sim.loading() && !sim.world_running());
+        assert!(!campaign.is_gameplay_ready());
+        assert!(ui.source.is_background_loading());
+        assert!(ui.source.activate_menu(0).is_empty());
+        backlog.set_waiting(0);
+        assert!(!super::advance_reveal(
+            &mut campaign,
+            Some(&backlog),
+            &mut ui,
+            &mut sim,
+            Some(&mut cursor)
+        ));
+        assert!(sim.world_running() && campaign.is_gameplay_ready());
+        assert!(ui.source.background_level() && !ui.source.is_loading());
+        assert_eq!(ui.source.loaded_map, campaign.loaded_map);
+        assert_eq!(cursor.grab_mode, bevy::window::CursorGrabMode::None);
+        assert!(cursor.visible);
+    }
+    #[test]
+    fn background_wait_has_time_and_frame_limits_and_respects_newer_requests() {
+        let backlog = crate::rendering::variant_warmup::PipelineBacklog::default();
+        backlog.set_warming(true);
+        let mut campaign = crate::campaign::Campaign {
+            loaded_map: Some(hl2_ui::console::GameMap::new("hl2", "background01")),
+            ..Default::default()
+        };
+        let mut sim = simulation();
+        let mut ui = ui_host::Console::new(Default::default());
+        for timeout in [true, false] {
+            super::start(&request(true), &mut ui);
+            super::hold_reveal(request(true), &mut campaign, &mut sim);
+            let reveal = campaign.reveal.as_mut().unwrap();
+            if timeout {
+                reveal.background_deadline = Some(std::time::Instant::now());
+                reveal.held = super::MIN_REVEAL_FRAMES;
+            } else {
+                reveal.held = super::MAX_BACKGROUND_FRAMES;
+            }
+            assert!(!super::advance_reveal(
+                &mut campaign,
+                Some(&backlog),
+                &mut ui,
+                &mut sim,
+                None
+            ));
+            assert!(!sim.loading() && !ui.source.is_loading());
+        }
+        super::hold_reveal(request(true), &mut campaign, &mut sim);
+        let mut ui = queued(false, "hl2", "d1_trainstation_02");
+        ui.source.level_loaded_for_map("hl2", "previous", false);
+        ui.source
+            .start_loading_for_game("hl2", "d1_trainstation_02");
+        assert!(!super::advance_reveal(
+            &mut campaign,
+            Some(&backlog),
+            &mut ui,
+            &mut sim,
+            None
+        ));
+        assert!(campaign.reveal.is_none() && sim.loading());
+        assert!(ui.source.modal_dialog_open());
+        assert_eq!(ui.map_request.as_deref(), Some("d1_trainstation_02"));
+        assert_eq!(ui.source.loaded_map, campaign.loaded_map);
+        ui.source.loading_failed("bad replacement");
+        ui.source.escape();
+        ui.source.escape();
+        assert!(ui.source.background_level() && ui.source.paused());
+    }
+    #[test]
+    fn rejected_buffered_map_does_not_fail_the_installed_background_under_its_cover() {
+        let (mut options, _) = crate::Options::parse_from([], Default::default()).unwrap();
+        // A regular file cannot supply maps. No installed content or worker is needed.
+        options.game = std::env::current_exe().unwrap();
+        let mut sim = simulation();
+        sim.background_level = true;
+        let mut game = crate::gameplay::Gameplay::synthetic(Default::default());
+        let mut ui = ui_host::Console::new(Default::default());
+        let req = request(true);
+        let mut campaign = crate::campaign::Campaign {
+            loaded_map: Some(hl2_ui::console::GameMap::new(&req.game, &req.map)),
+            ..Default::default()
+        };
+        // Buffered commands still tick under the cover, unlike physical input.
+        assert!(
+            ui.source
+                .submit("wait; map missing_after_install")
+                .is_empty()
+        );
+        ui.source.queue_startup_commands(vec!["showconsole".into()]);
+        super::start(&req, &mut ui);
+        super::hold_reveal(req, &mut campaign, &mut sim);
+        let deadline = campaign.reveal.as_ref().unwrap().background_deadline;
+        let effects = ui.source.tick(0.016);
+        sim.console_effects(&mut ui, &mut game, effects);
+        assert_eq!(ui.map_request.as_deref(), Some("missing_after_install"));
+        assert!(ui.source.is_background_loading());
+
+        let backlog = crate::rendering::variant_warmup::PipelineBacklog::default();
+        backlog.set_waiting(1);
+        assert!(!super::advance_reveal(
+            &mut campaign,
+            Some(&backlog),
+            &mut ui,
+            &mut sim,
+            None
+        ));
+        assert!(!crate::campaign::start_or_continue_job(
+            &options,
+            (&mut campaign, &mut ui, &mut game, &mut sim),
+            None,
+            (None, None, false),
+        ));
+        assert!(campaign.job.is_none() && ui.map_request.is_none());
+        assert_eq!(campaign.failures.len(), 1);
+        assert!(campaign.failures[0].contains("missing_after_install"));
+        assert!(!ui.source.background_transition_state().is_failed());
+        assert!(ui.source.is_background_loading() && ui.source.startup_pending());
+        assert!(sim.loading() && !sim.world_running());
+        assert_eq!(
+            campaign.reveal.as_ref().unwrap().background_deadline,
+            deadline
+        );
+
+        backlog.set_waiting(0);
+        for _ in 0..=super::MIN_REVEAL_FRAMES {
+            if !super::advance_reveal(&mut campaign, Some(&backlog), &mut ui, &mut sim, None) {
+                break;
+            }
+        }
+        assert!(campaign.is_gameplay_ready() && !sim.loading());
+        assert!(ui.source.background_transition_state().is_finished());
+        assert_eq!(ui.source.loaded_map, campaign.loaded_map);
+        assert!(ui.source.console_open() && !ui.source.startup_pending());
+    }
+
+    fn delayed_map_at_limit(
+        map: &str,
+        held: u16,
+    ) -> (
+        crate::campaign::Campaign,
+        ui_host::Console,
+        crate::gameplay::Gameplay,
+        crate::simulation::Simulation,
+    ) {
+        let req = request(true);
+        let mut campaign = crate::campaign::Campaign {
+            loaded_map: Some(hl2_ui::console::GameMap::new(&req.game, &req.map)),
+            ..Default::default()
+        };
+        let mut ui = ui_host::Console::new(Default::default());
+        let mut game = crate::gameplay::Gameplay::synthetic(Default::default());
+        let mut sim = simulation();
+        sim.background_level = true;
+        assert!(ui.source.submit(&format!("wait; map {map}")).is_empty());
+        ui.source.queue_startup_commands(vec!["showconsole".into()]);
+        super::start(&req, &mut ui);
+        super::hold_reveal(req, &mut campaign, &mut sim);
+        let reveal = campaign.reveal.as_mut().unwrap();
+        reveal.held = held;
+        // Test the frame bound independently of machine speed.
+        reveal.background_deadline =
+            Some(std::time::Instant::now() + std::time::Duration::from_secs(120));
+        let effects = ui.source.tick(0.016);
+        sim.console_effects(&mut ui, &mut game, effects);
+        assert_eq!(ui.map_request.as_deref(), Some(map));
+        (campaign, ui, game, sim)
+    }
+
+    #[test]
+    fn valid_buffered_map_at_reveal_limit_starts_before_startup_commands() {
+        let (mut campaign, mut ui, mut game, mut sim) =
+            delayed_map_at_limit("next", super::MAX_BACKGROUND_FRAMES);
+        let backlog = crate::rendering::variant_warmup::PipelineBacklog::default();
+        backlog.set_waiting(1);
+        assert!(!super::advance_reveal(
+            &mut campaign,
+            Some(&backlog),
+            &mut ui,
+            &mut sim,
+            None
+        ));
+        assert!(ui.source.startup_pending() && !ui.source.console_open());
+        assert!(sim.loading());
+
+        // Just the header passes preflight. Observe dispatch without polling for a decoded map.
+        let (mut options, _) = crate::Options::parse_from([], Default::default()).unwrap();
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("hl2-map-dispatch-{}-{nonce}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir_all(root.join("hl2/maps")).unwrap();
+        std::fs::write(root.join("hl2/maps/next.bsp"), b"VBSP\x14\0\0\0").unwrap();
+        options.game = root.clone();
+        let started = crate::campaign::start_or_continue_job(
+            &options,
+            (&mut campaign, &mut ui, &mut game, &mut sim),
+            None,
+            (None, None, false),
+        );
+        let job = campaign.job.take();
+        let request = job.map(|job| {
+            job.result.cancel.cancel();
+            let _ = job.result.wait();
+            job.request
+        });
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(started && campaign.failures.is_empty());
+        let request = request.unwrap();
+        assert!(request.direct && !request.background);
+        assert_eq!(request.game, "hl2");
+        assert_eq!(request.map, "next");
+        assert!(campaign.reveal.is_none() && ui.map_request.is_none());
+        assert!(sim.loading() && ui.source.modal_dialog_open());
+        assert_eq!(ui.source.loading_dialog.as_ref().unwrap().map, "next");
+        assert!(ui.source.startup_pending() && !ui.source.console_open());
+    }
+
+    #[test]
+    fn repeated_rejected_maps_do_not_extend_the_background_reveal_limit() {
+        use crate::campaign::Campaign;
+        use crate::simulation::Simulation;
+        use bevy::prelude::{App, Update};
+
+        let (campaign, ui, game, sim) =
+            delayed_map_at_limit("missing", super::MAX_BACKGROUND_FRAMES - 1);
+        let (mut options, _) = crate::Options::parse_from([], Default::default()).unwrap();
+        options.game = std::env::current_exe().unwrap();
+        let backlog = crate::rendering::variant_warmup::PipelineBacklog::default();
+        backlog.set_waiting(1);
+        let mut app = App::new();
+        crate::campaign::loading_owned_tests::init_map_assets(&mut app)
+            .init_resource::<crate::Status>()
+            .init_resource::<crate::rendering::actor_poses::ActorPoses>()
+            .insert_resource(options)
+            .insert_resource(campaign)
+            .insert_resource(ui)
+            .insert_resource(game)
+            .insert_resource(sim)
+            .insert_resource(backlog)
+            .add_systems(Update, crate::campaign::poll);
+        app.update();
+        let first = app.world().resource::<Campaign>();
+        assert_eq!(first.failures.len(), 1);
+        assert_eq!(
+            first.reveal.as_ref().unwrap().held,
+            super::MAX_BACKGROUND_FRAMES
+        );
+        assert!(app.world().resource::<Simulation>().loading());
+        {
+            let mut ui = app.world_mut().resource_mut::<ui_host::Console>();
+            assert!(ui.source.is_background_loading() && ui.source.startup_pending());
+            ui.map_request = Some("missing_again".into());
+        }
+        app.update();
+        let campaign = app.world().resource::<Campaign>();
+        assert_eq!(campaign.failures.len(), 2);
+        assert!(campaign.failures[1].contains("missing_again"));
+        assert!(campaign.is_gameplay_ready());
+        assert!(!app.world().resource::<Simulation>().loading());
+        let ui = app.world().resource::<ui_host::Console>();
+        assert!(ui.source.background_transition_state().is_finished());
+        assert!(ui.source.console_open() && !ui.source.startup_pending());
+    }
+
     #[test]
     fn rapid_switch_back_reuses_installed_background_and_finishes_loading() {
         let mut campaign = crate::campaign::Campaign::default();
@@ -642,14 +1060,7 @@ mod tests {
         });
         let mut ui = queued(true, "hl2", "background01");
         ui.source.start_background_loading("hl2", "background01");
-        let mut sim = crate::simulation::Simulation::new(
-            &modkit_core::World::default(),
-            glam::Vec3::ZERO,
-            0.,
-            0.,
-            false,
-            vec![],
-        );
+        let mut sim = simulation();
         sim.loading = true;
         assert!(super::reuse_background(
             &request(true),
@@ -717,14 +1128,7 @@ mod tests {
         let mut ui = ui_host::Console::new(Default::default());
         ui.source
             .queue_startup_commands(vec!["showconsole".to_owned()]);
-        let mut sim = crate::simulation::Simulation::new(
-            &modkit_core::World::default(),
-            glam::Vec3::ZERO,
-            0.,
-            0.,
-            false,
-            vec![],
-        );
+        let mut sim = simulation();
         let mut cursor = CursorOptions::default();
         super::finish_level_ui(
             &gameplay_req,
@@ -741,14 +1145,7 @@ mod tests {
         assert!(cursor.visible);
 
         let mut plain_ui = ui_host::Console::new(Default::default());
-        let mut plain_sim = crate::simulation::Simulation::new(
-            &modkit_core::World::default(),
-            glam::Vec3::ZERO,
-            0.,
-            0.,
-            false,
-            vec![],
-        );
+        let mut plain_sim = simulation();
         let mut plain_cursor = CursorOptions::default();
         super::finish_level_ui(
             &gameplay_req,

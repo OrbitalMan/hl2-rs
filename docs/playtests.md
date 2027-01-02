@@ -55,9 +55,13 @@ No map is finished today.
   lay still jumped with every tick. Its bones are blended with it now; not compared with retail yet.
 - People blink since 2026-12-29; how often and how far beside retail was not looked at.
 - `func_areaportal` Open and Close and `logic_autosave` Save do nothing: say of each whether a player can notice.
-- Check again: an NPC takes up its idle 0.1 to 0.2 s late after a script; a used prop door starts at once, in retail
-  0.2 s after its handle; a Combine camera's eye glows about seven times too weakly; blood marks are about 1.2 times too
-  large; a pushed barrel falls 4 to 31 units behind the native one in four seconds, by how it starts; a rolled grenade
+- After a script people are idle again within one tick of retail (2027-01-02: all thirteen scripted animations that the
+  recordings of both games show on 01 to 05; 06 was not compared).
+  **Open:** who waits for his script begins at once in ours, in retail at his next think. The luggage cop shoves 0.12 s
+  later there, so in ours the suitcases fly 0.13 s later into his movement.
+- Check again: a used prop door starts at once, in retail 0.2 s after its handle (the one at the end of 01 stands ajar and
+  turns one tick after Use in both games; a closed one was not looked at again); a Combine camera's eye glows about seven times too weakly; blood marks are about 1.2 times too
+  large; a pushed barrel falls 29 to 34 units behind the native one in four seconds; a rolled grenade
   lies 13 to 62 units off: since free bodies keep their spin (2026-12-31) the recorded roll is as long as retail's, but
   bends less.
 - Never compared: gestures, captions, shakes. The white fade of a scanner's photo is compared since 2026-12-31 (01); black
@@ -83,8 +87,9 @@ No map is finished today.
 - The scanner's photo beside retail's (2026-12-31, staged in both games): the same sound; the screen is fully white for
   1.0 s in both, then fades within 4 to 11 levels of retail's. Before that day ours laid the white over the finished picture
   after bloom and exposure. The striders do not hear of the photographed target in ours.
-- People's eyes are 64 units above the floor in ours for everybody, 70 to 73 by the installed models when nobody sees
-  them; the difference is small and has shown no effect.
+- Standing sight lines use class offsets from the model headers. The installed-file check covers 76 models, including
+  60 citizen variants. The player still stands at 64 units and crouches to 28. Individual differences in what an NPC
+  notices along an ordinary walk remain **not tested** against retail.
 - `trainstation_scanner_1` and `_2` are templates nobody makes, and `cop_spawner_1` starts disabled with nothing to
   enable it: neither appears in retail.
 - What people say on Use is the same (2026-12-31, both games asked at the same places): the girl at the fence
@@ -94,14 +99,21 @@ No map is finished today.
 - Seen from the intro's train at (-6637, -6086, 76), where no player can stand, a black patch shows on the far screen: a
   wall of black behind the sky, 6,660 to 9,200 units off, drawn because its whole material is one draw. Retail leaves out
   what no visible leaf holds. **Open**, planned as a split by islands of visibility.
-- The cop who points his gun (`AI_AIM`, luggage scene): retail's recording has his `aim_yaw` swing between 0.32 and 0.53 of
-  its range for 0.8 s and then fall back by a fifth every 0.105 s. Ours is built after the same rule; its numbers in the
-  scene are **not compared**.
-- Where the loose things of the map come to rest (2026-12-31, physics alone for 4.5 s against the places in retail's recording):
-  102 of 123 lie within one unit of retail's, 111 within three, 118 within ten. **Open:** the bottle on the oil drum behind
-  Barney's room (entity 869) slides over the rim one second after the map starts and breaks; retail's stays on the drum. The
-  drum drops by a unit and rocks, and its top throws the bottle. A can (220), a carton (520) and two suitcases (631, 908)
-  lie 17 to 54 units off; whether somebody moved them in retail's recording was not looked at.
+- The luggage cop does not point his gun. What swings between 0.32 and 0.53 of its range for 0.8 s in retail's recording
+  and then falls back by a fifth every 0.105 s is his `spine_yaw`, the turn of a FACE event; an earlier note had taken it
+  for `aim_yaw` by a wrong number of the pose parameter. Ours has the same rule. The map's only `AI_AIM` events are in
+  `security_weapon_point.vcd` (0.51 to 4.25 s, at the player), played at the gate and in the security corridor. For the
+  cop at the gate they turn the gun by about one degree in retail; ours holds it straight, which nobody can see.
+- Where the loose things of all six station maps come to rest (2027-01-02, physics alone for 5 s against a retail recording
+  of each map's start): of 407 that were found in both, 351 lie within one unit of retail's place, 382 within three and 395
+  within ten; 12 lie farther off, before this session 31. All of ours sleep by then. The suitcase slides from the cart, the
+  box under it follows, and the drum behind Barney's room stands upright. **Open** on this map: the bottle on that drum
+  (entity 869) still tips over the rim and the bottle 177 falls over, both stand in retail; the lamp 765 does not move,
+  retail's falls over within half a second; the suitcase 474 ends 32 units beside retail's, the box 473 slides 62 units, in
+  retail 97, and the box 640 lies flat where retail's leans.
+- Only the places of these things were compared, not which way up they lie (**open**). The suitcase that slides off the
+  luggage cart lies flat by the wall in retail and stands on its end at the same place in ours (2027-01-02, one picture
+  of each game).
 - Kleiner starts 4 units too high but drops to the floor within 0.1 s, 44 s before Barney's screen shows him.
 - The corridor behind Barney's door was brighter and hazier: the halo of its lamp shone through the wall. Fixed on
   2026-12-30, the pictures from the reveal to the exit look like retail's.
@@ -127,11 +139,12 @@ No map is finished today.
   It aims at nobody and cannot be hurt yet. Its dust and the shaking ground were not compared.
 - The scanners of the city keep the direction of their patrol as Source's do (2026-12-31); before, each new leg could turn
   back, and they circled where they were made.
-- A cardboard box under the walking player (`player-on-box`): retail's tips over in all six walks from starts a few tenths
-  of a unit apart and comes to rest around (-3353, -2552), four times on its side. Ours tips in 5 of 6 since 2026-12-31 (0
-  of 7 before), about 0.08 s later, and lies 5 to 14 units beside that place. It does not spring back by 0.5 to 1.2 units
-  or turn by a few degrees as retail's does. Pallets and flat props under a walker are **not tested**. (Retail's walks of
-  2026-12-30 held the keys for half the time meant, so their numbers do not count.)
+- A cardboard box under the walking player (`player-on-box`): retail's tips over in all six walks from starts a few
+  tenths of a unit apart and comes to rest around (-3353, -2552), four times on its side. Ours tips in 5 of 6 since
+  2026-12-31 (0 of 7 before), about 0.08 s later, and lies 5 to 14 units beside that place (13.7 units in the recorded
+  walk since 2027-01-02, after rocking on its side for longer). It does not spring back by 0.5 to 1.2 units or turn by a
+  few degrees as retail's does. Pallets and flat props under a walker are **not tested**. (Retail's walks of 2026-12-30
+  held the keys for half the time meant, so their numbers do not count.)
 - No entity of this map is a dropship by name; retail's sky over it was not looked at for one.
 - The trash can the player throws ends 45 units beside retail's: it leaves his hand with 1 unit/s upwards and 6.9 degrees a
   tick, retail's with 10 units/s and 10.5 degrees; cause not found. Its colour is the same.
@@ -153,6 +166,8 @@ No map is finished today.
 - The break-in starts by itself 12 s after the player comes up the stairs, in both games, and is over when the walk
   gets there; its events match. Seen from beside the door it was not compared.
 - The second half of the raid was never compared.
+- Loose things (2027-01-02): the two televisions that carry other parts of the map (entities 19 and 57) shift by 5 units
+  when retail's map starts, ours stand still; the bottle 948 rolls 14 units in both, to places 26 units apart.
 - The armoured car in the street drives and passes its last corner 4.3 s after the order, retail's after 4.15 s.
 - Kicked furniture, crates and cans sound in ours since the impacts of 2026-12-30 (by the sound log; the volumes were not
   compared). Retail's walker also stepped on the paint can at (-4688, -4800), ours goes round it.
@@ -161,9 +176,14 @@ No map is finished today.
 
 **d1_trainstation_04**
 
+- **Open** (2027-01-02, Apple M1 Pro): the walk dies each time since the new resting places came, with `main` alone too. At "long roof" he waits at
+  (-6343.5, -4356.6), 2 units south of where he stood before, catches on the block at x -6368, and the sidestep takes him over the edge.
+  The route needs a place farther from the block. On Windows the walk reaches its exit.
 - At 8fcda181 the report has 18 position and speed samples for vehicle 173 and 11
   for 478. Both moved. The report has no vehicle orientation and the play log records
   the drivers' poses. Neither establishes that the second vehicle stayed upright.
+- Loose things (2027-01-02): one can (644) rolls 39 units in both games, to places 19 units apart.
+- A cop who has raised his pistol runs on after 0.555 s, in retail after 0.42 s (0.63 s the first time).
 - An open door in one view and a closed one in another cannot show whether either
   flying camera activated the trigger. Camera paths and trigger times are unpaired.
 - The two armoured cars drive to their second place at the times of retail's event log (path corners 2, 4 and 7 at 5.9, 13.6 and 17.1 s after the start; retail 6.0, 13.2 and 16.1); until 2026-12-29 the second one tipped over in the last bend. Their drive was **not watched** side by side.
@@ -172,6 +192,8 @@ No map is finished today.
 
 **d1_trainstation_05**
 
+- Loose things (2027-01-02): all 53 lie within three units of retail's places; one binder (340) falls over in retail and
+  only leans by 16 degrees in ours.
 - The 8fcda181 walk has no report sample between 422.445 and 498.630 s. During
   that gap the play log records `lamarr` under two IDs and ten `crows` from
   452.910 to 455.925 s, then `lab_crow` from 456.030 to 459.525 s. No `crow_kill`
@@ -216,7 +238,9 @@ No map is finished today.
 - The 06 walk lost one HP at each of steps 40 and 52. Both the earlier and
   8fcda181 walk finished at tick 6374 with 98 HP and the same 529 I/O records.
 - The scraping of broken boards ends now; not compared with retail.
-- Check again: the pallet in the first wagon lies flat, in retail it leans; the scanners in the sky.
+- Loose things (2027-01-02): one leaning pallet of the wagon (entity 66) falls over, retail's stays; five cans and cartons in
+  the trash end 9 to 29 units off; a crate and a pallet (50, 63) at (-7640, -2860) shift by 10 and 8 units in retail only.
+- Check again: the scanners in the sky.
 
 **What crossed in the station walks**
 
@@ -241,6 +265,20 @@ fires, linked physics objects or followers outside the volume.
 
 **d1_canals_01** (begun, waits for the maps above)
 
+- The `a7cebb6a` release group exited alive after a 12-second timeout at step 116, past
+  the shield. The player reached the step at height 576 instead of the earlier 384.
+  A recovery sidestep on step 114 went in the opposite direction. Treat the live exit
+  and the skipped objective separately. The isolated APC test left the target alive
+  after three guided projectiles on this revision and on `34d1355d`.
+- Both isolated comparison runs exited alive. The earlier package completed the shield
+  step without a timeout. The new package also cleared it in this run but gave up on the
+  barrel objective at step 103 after 15 seconds. The route is not consistently clean.
+- 2027-01-02, nine walks with starts up to 0.9 s apart: two of four with the build before the new resting places and two
+  of five with it reach the exit, all with full health. In one the two cops above the barrel stairs (`barrelpush_cop2`,
+  `barrelpush_cop3`) shoot him down to 19 health, he falls off the stairs and the walk never finds back. In two he dies of
+  bullets and a grenade: on these stairs, and before the gate he opens at (1064, -6656), where he is held up with both
+  builds. In two he loses most of his health and stays behind near (848, -6672) and (744, -6164), which was not looked
+  into. The walk needs better ways to fight.
 - Police change between standing, aiming, crouching and cover without the transition animations.
 - `barrelpush_cop3` and `ledgejump_cop1` find the player less often than in retail; `barrelpush_cop1_assault_rp` reports
   an arrival that retail does not.
@@ -249,12 +287,20 @@ fires, linked physics objects or followers outside the volume.
 
 **d1_canals_01a** (begun, waits for the maps above): the route does not reach the exit yet.
 
+- In the `a7cebb6a` release group the last sample, ammunition, was at tick 16,260 with
+  13 HP and no armor. The last six losses coincided with player bullet contacts. Health
+  reached zero at tick 16,448 on step 125. No destination was recorded. Compare changes
+  in counters with health on the same tick before attributing a hit.
+
 **ep1_citadel_00** (waits until Half-Life 2 is finished; owner, 2026-12-30)
 
 - Its walk reaches the exit again, four runs of four on 2026-12-30, since the player slips past a loose body that only
   touches him. With the first build of that day's impacts six runs of six ended at step 72: the car (#158) that he
   punts off the ledge came to rest on it at (-6957, 5415, -116) and he fell into the shaft beside it.
 - Not known: how far the car flies in retail. Record that punt there first.
+- On 2027-01-02 the van vanished in one walk as it crashed through the gate: pieces of the gate killed the unseen figure
+  that carries it (`npc_furniture`), and what hangs on it went too. Source's outlives every hit (Source SDK
+  `game/server/genericmonster.cpp`), and ours does now. Its walk reached the exit with that (1 of 1).
 
 ## Our build
 
@@ -262,7 +308,8 @@ fires, linked physics objects or followers outside the volume.
 .\launch-bevy.cmd --map d1_trainstation_02 --route test-inputs/routes/d1_trainstation_02.json --play-log artifacts/play.jsonl --io-trace artifacts/io.txt --report artifacts/play.json --speed 4 --mute --no-focus
 ```
 
-`--play-log` records the player and changes to characters and nearby objects. Each map
+`--play-log` records the player and changes to characters and nearby objects; `poses` holds the
+turns of a character's head, spine, body and gun (0 to 1) that changed. Each map
 marker precedes that map's first recorded tick. The host tick `k` runs from 1 to the
 report's `render.simulation.host_tick` across a change of level. Scene time `t` can reset.
 `--io-trace` records the map's events. New walk checks require both files from this launch.

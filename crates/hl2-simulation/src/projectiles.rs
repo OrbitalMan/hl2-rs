@@ -355,9 +355,17 @@ impl Projectiles {
         self.effects.push(effect);
     }
     pub fn spawn(&mut self, launch: ProjectileSpawn, scene: &mut Scene) {
+        let missile = launch.kind == ProjectileKind::RpgMissile;
+        let accepted = self.try_spawn(launch, scene).is_some();
+        if missile {
+            self.missile_admission(None, accepted);
+        }
+    }
+
+    fn try_spawn(&mut self, launch: ProjectileSpawn, scene: &mut Scene) -> Option<&mut Projectile> {
         if self.active.len() >= 128 {
             self.diagnostics.capacity_rejections += 1;
-            return;
+            return None;
         }
         if !launch.position.is_finite()
             || !launch.velocity.is_finite()
@@ -368,7 +376,7 @@ impl Projectiles {
                 .any(|value| !value.is_finite())
         {
             self.diagnostics.invalid_launches += 1;
-            return;
+            return None;
         }
         self.next_id += 1;
         let ball = launch.kind == ProjectileKind::CombineBall;
@@ -393,6 +401,7 @@ impl Projectiles {
         }
         self.active
             .push(detonation::projectile_from(launch, self.next_id));
+        self.active.last_mut()
     }
     /// A projectile an NPC launched (Fraggrenade_Create's thrower, CMissile::Create's
     /// owner). Returns the projectile id.
@@ -402,9 +411,7 @@ impl Projectiles {
         owner: usize,
         scene: &mut Scene,
     ) -> Option<u64> {
-        let count = self.active.len();
-        self.spawn(launch, scene);
-        let projectile = self.active.get_mut(count)?;
+        let projectile = self.try_spawn(launch, scene)?;
         projectile.owner = Attacker::Entity(owner);
         Some(projectile.id)
     }
@@ -425,7 +432,34 @@ impl Projectiles {
         owner: usize,
         scene: &mut Scene,
     ) -> Option<u64> {
-        self.spawn_npc(launch, owner, scene)
+        let spawned = self.spawn_npc(launch, owner, scene);
+        self.missile_admission(Some(owner), spawned.is_some());
+        spawned
+    }
+
+    /// The weapon marks a pending shot before admission to the pool. Release
+    /// that lock once if no live missile can do it. A retry in the same batch
+    /// cancels the rejection for this owner only, before the host drains events.
+    fn missile_admission(&mut self, owner: Option<usize>, accepted: bool) {
+        use crate::weapon_rpg::MissileEvent;
+        let release = !accepted
+            && !self.active.iter().any(|p| {
+                p.kind == ProjectileKind::RpgMissile
+                    && p.guidance.is_none()
+                    && p.npc_owner() == owner
+            });
+        if let Some(owner) = owner {
+            self.npc_missiles_died.retain(|&id| id != owner);
+            if release {
+                self.npc_missiles_died.push(owner);
+            }
+        } else {
+            self.missile_events
+                .retain(|&event| event != MissileEvent::Removed);
+            if release && self.missile_events.is_empty() {
+                self.missile_events.push(MissileEvent::Removed);
+            }
+        }
     }
     /// CBreakableProp::Break -> ExplosionCreate for the explosive props broken by this
     /// tick's damage (SURFACEONLY). Native explodes before PropBreakableCreateAll, so
@@ -487,157 +521,162 @@ impl Projectiles {
         self.effects
             .retain(|effect| scene.time - effect.at <= effect.duration());
         let mut damage = Vec::new();
-        let mut survivors = Vec::with_capacity(self.active.len());
-        let bodies: Vec<_> = self.active.iter().filter_map(|p| p.body).collect();
-        for mut projectile in std::mem::take(&mut self.active) {
-            projectile.previous_position = projectile.position;
-            if projectile.position.abs().max_element() > 16384. {
-                self.left_world(&projectile, scene);
-                continue;
+        let mut active = std::mem::take(&mut self.active);
+        let mut retired = Vec::new();
+        active.retain_mut(|projectile| {
+            let alive = self.advance_projectile(
+                projectile,
+                (world, scene, physics),
+                (player_feet, player_ducked),
+                dt,
+                &mut damage,
+            );
+            if !alive {
+                // A projectile can acquire its first body and hit something on the same tick.
+                retired.extend(projectile.body);
             }
-            if projectile.expires_at.is_some_and(|end| scene.time >= end) {
-                self.ball_explosion(&projectile, scene, true);
-                continue;
-            }
-            let mut alive = true;
-            // A grenade's detonation this tick: its blast normal.
-            let mut detonated = None;
-            match projectile.kind {
-                ProjectileKind::SmgGrenade => {
-                    // FLYGRAVITY applies half of its 400-unit gravity before the
-                    // move and half after. Stock Spawn starts live immediately.
+            alive
+        });
+        // Keep the collision world unchanged for the rest of the batch.
+        for body in retired {
+            physics.remove_body(body);
+        }
+        self.keep(active, scene);
+        self.diagnostics.damage_events += damage.len() as u64;
+        damage
+    }
+
+    /// Return whether this projectile survives the current tick.
+    fn advance_projectile(
+        &mut self,
+        projectile: &mut Projectile,
+        (world, scene, physics): (&World, &mut Scene, &mut Physics),
+        player: (Vec3, bool),
+        dt: f32,
+        damage: &mut Vec<Damage>,
+    ) -> bool {
+        projectile.previous_position = projectile.position;
+        if projectile.position.abs().max_element() > 16384. {
+            self.left_world(projectile, scene);
+            return false;
+        }
+        if projectile.expires_at.is_some_and(|end| scene.time >= end) {
+            self.ball_explosion(projectile, scene, true);
+            return false;
+        }
+        let normal = match projectile.kind {
+            ProjectileKind::SmgGrenade => {
+                // FLYGRAVITY applies half of its 400-unit gravity before the
+                // move and half after. Stock Spawn starts live immediately.
+                projectile.velocity.z -= 200. * dt;
+                let end = projectile.position + projectile.velocity * dt;
+                if let Some(hit) = physics.projectile_sweep(
+                    projectile.position,
+                    end,
+                    ProjectileHull::Box(Vec3::splat(3.)),
+                    &[],
+                ) {
+                    projectile.position = hit.position;
+                    Some(hit.normal)
+                } else {
+                    projectile.position = end;
                     projectile.velocity.z -= 200. * dt;
-                    let end = projectile.position + projectile.velocity * dt;
-                    if let Some(hit) = physics.projectile_sweep(
-                        projectile.position,
-                        end,
-                        ProjectileHull::Box(Vec3::splat(3.)),
-                        &[],
-                    ) {
-                        projectile.position = hit.position;
-                        detonated = Some(hit.normal);
-                    } else {
-                        projectile.position = end;
-                        projectile.velocity.z -= 200. * dt;
-                        projectile.angles += projectile.angular_velocity * dt;
-                    }
-                }
-                ProjectileKind::FragGrenade => {
-                    let (frag_alive, frag_detonated) =
-                        detonation::frag_tick(&mut projectile, world, scene, physics, dt);
-                    alive = frag_alive;
-                    detonated = frag_detonated;
-                }
-                ProjectileKind::CrossbowBolt => {
-                    let outcome = crate::weapon_crossbow::bolt_tick(
-                        &mut projectile,
-                        world,
-                        scene,
-                        physics,
-                        dt,
-                        &mut damage,
-                    );
-                    alive = outcome.alive;
-                    if let Some(hit) = outcome.impact {
-                        self.impacts.push(hit);
-                    }
-                    if let Some((origin, direction)) = outcome.stuck {
-                        // The BoltImpact effect: StickRagdollNow pins a ragdoll in front
-                        // of the wall point, then CreateCrossbowBolt.
-                        scene.ragdoll_impacts.push(crate::ragdolls::Impact::Bolt {
-                            origin,
-                            direction,
-                            retried: false,
-                        });
-                        crate::weapon_crossbow::stick(&mut self.stuck_bolts, origin, direction);
-                    }
-                    for (kind, at) in [
-                        (EffectKind::BoltGlow, outcome.glow),
-                        (EffectKind::Sparks, outcome.sparks),
-                    ] {
-                        if let Some(position) = at {
-                            self.effect(Effect {
-                                id: 0,
-                                magnitude: 0.,
-                                kind,
-                                position,
-                                normal: Vec3::Z,
-                                at: scene.time,
-                                radius: 0.,
-                            });
-                        }
-                    }
-                }
-                ProjectileKind::RpgMissile => {
-                    let world = (world, &mut *scene, &mut *physics);
-                    let player = (player_feet, player_ducked);
-                    alive = self.tick_missile(&mut projectile, world, player, dt, &mut damage);
-                }
-                ProjectileKind::BugBait => {
-                    if let Some(at) =
-                        crate::weapon_bugbait::bait_tick(&mut projectile, physics, scene.time, dt)
-                    {
-                        self.detonate_bugbait(
-                            at,
-                            projectile.velocity.normalize_or_zero(),
-                            world,
-                            scene,
-                            physics,
-                        );
-                        alive = false;
-                    }
-                }
-                ProjectileKind::ChopperBomb => {
-                    let world = (world, &mut *scene, &mut *physics);
-                    let player = (player_feet, player_ducked);
-                    alive = !self.tick_bomb(&mut projectile, world, player, dt, &mut damage);
-                }
-                ProjectileKind::PathMissile | ProjectileKind::Homer => {
-                    detonated = launcher::tick(
-                        &mut projectile,
-                        world,
-                        scene,
-                        physics,
-                        (player_feet, player_ducked),
-                        dt,
-                    );
-                }
-                ProjectileKind::CombineBall => {
-                    alive = self.ball_tick(
-                        &mut projectile,
-                        scene,
-                        balls::BallTick {
-                            world,
-                            physics,
-                            player: (player_feet, player_ducked),
-                            dt,
-                        },
-                        &mut damage,
-                    );
+                    projectile.angles += projectile.angular_velocity * dt;
+                    None
                 }
             }
-            if let Some(normal) = detonated {
-                self.detonate_grenade(
-                    (&projectile, normal),
+            ProjectileKind::FragGrenade => {
+                let (alive, normal) = detonation::frag_tick(projectile, world, scene, physics, dt);
+                if normal.is_none() {
+                    return alive;
+                }
+                normal
+            }
+            ProjectileKind::CrossbowBolt => {
+                return self.advance_bolt(projectile, world, scene, physics, dt, damage);
+            }
+            ProjectileKind::RpgMissile => {
+                return self.tick_missile(projectile, (world, scene, physics), player, dt, damage);
+            }
+            ProjectileKind::BugBait => {
+                let Some(at) =
+                    crate::weapon_bugbait::bait_tick(projectile, physics, scene.time, dt)
+                else {
+                    return true;
+                };
+                self.detonate_bugbait(
+                    at,
+                    projectile.velocity.normalize_or_zero(),
                     world,
                     scene,
                     physics,
-                    (player_feet, player_ducked),
-                    &mut damage,
                 );
-            } else if alive {
-                survivors.push(projectile);
+                return false;
+            }
+            ProjectileKind::ChopperBomb => {
+                return !self.tick_bomb(projectile, (world, scene, physics), player, dt, damage);
+            }
+            ProjectileKind::PathMissile | ProjectileKind::Homer => {
+                launcher::tick(projectile, world, scene, physics, player, dt)
+            }
+            ProjectileKind::CombineBall => {
+                let tick = balls::BallTick {
+                    world,
+                    physics,
+                    player,
+                    dt,
+                };
+                return self.ball_tick(projectile, scene, tick, damage);
+            }
+        };
+        if let Some(normal) = normal {
+            self.detonate_grenade((projectile, normal), world, scene, physics, player, damage);
+            return false;
+        }
+        true
+    }
+
+    fn advance_bolt(
+        &mut self,
+        projectile: &mut Projectile,
+        world: &World,
+        scene: &mut Scene,
+        physics: &mut Physics,
+        dt: f32,
+        damage: &mut Vec<Damage>,
+    ) -> bool {
+        let outcome =
+            crate::weapon_crossbow::bolt_tick(projectile, world, scene, physics, dt, damage);
+        if let Some(hit) = outcome.impact {
+            self.impacts.push(hit);
+        }
+        if let Some((origin, direction)) = outcome.stuck {
+            // The BoltImpact effect: StickRagdollNow pins a ragdoll in front
+            // of the wall point, then CreateCrossbowBolt.
+            scene.ragdoll_impacts.push(crate::ragdolls::Impact::Bolt {
+                origin,
+                direction,
+                retried: false,
+            });
+            crate::weapon_crossbow::stick(&mut self.stuck_bolts, origin, direction);
+        }
+        for (kind, at) in [
+            (EffectKind::BoltGlow, outcome.glow),
+            (EffectKind::Sparks, outcome.sparks),
+        ] {
+            if let Some(position) = at {
+                self.effect(Effect {
+                    id: 0,
+                    magnitude: 0.,
+                    kind,
+                    position,
+                    normal: Vec3::Z,
+                    at: scene.time,
+                    radius: 0.,
+                });
             }
         }
-        // Removed projectiles (detonated, out of the world) release their bodies.
-        for body in bodies {
-            if !survivors.iter().any(|p| p.body == Some(body)) {
-                physics.remove_body(body);
-            }
-        }
-        self.keep(survivors, scene);
-        self.diagnostics.damage_events += damage.len() as u64;
-        damage
+        outcome.alive
     }
 }
 /// World::model_physics key of the frag model (skin 0).
@@ -1407,6 +1446,147 @@ mod tests {
             .sounds
             .iter()
             .any(|sound| sound == "NPC_CombineBall.Impact"));
+    }
+    #[test]
+    fn retired_owners_stop_guiding_without_losing_missile_notifications() {
+        use crate::weapon_rpg::LaserDot;
+        let world = World {
+            entities: vec![
+                modkit_core::Entity {
+                    properties: vec![("classname".into(), "info_target".into())],
+                };
+                3
+            ],
+            ..Default::default()
+        };
+        let mut scene = Scene::new(&world);
+        let mut physics = Physics::new(&world);
+        let mut shots = Projectiles::default();
+        for owner in 0..3 {
+            let shot = launch(ProjectileKind::RpgMissile, Vec3::ZERO, Vec3::X * 300.);
+            shots.spawn_npc_missile(shot, owner, &mut scene).unwrap();
+            shots.active[owner].npc_dot = Some(LaserDot::npc(Vec3::Y * 2000., Vec3::ZERO));
+        }
+        // A missing guide must not make an NPC missile seek the player's dot.
+        shots.laser_dot = Some(LaserDot::npc(-Vec3::Y * 2000., Vec3::ZERO));
+        scene.time = 0.3;
+        shots.tick(&world, &mut scene, &mut physics, Vec3::ZERO, false, 0.015);
+        assert!(shots
+            .active
+            .iter()
+            .all(|p| p.ignited && p.npc_dot.is_some()));
+
+        scene.remove_now(0);
+        scene.states[1].corpse = true;
+        scene.time += 0.015;
+        shots.tick(&world, &mut scene, &mut physics, Vec3::ZERO, false, 0.015);
+        assert_eq!(shots.active.len(), 3);
+        for shot in &shots.active[..2] {
+            assert!(shot.npc_dot.is_none());
+            assert!(shot.velocity.y.abs() < 1e-4);
+        }
+        assert!(shots.active[2].velocity.y > 0.);
+        for shot in &mut shots.active {
+            shot.position = Vec3::X * 16385.;
+        }
+        scene.time += 0.015;
+        shots.tick(&world, &mut scene, &mut physics, Vec3::ZERO, false, 0.015);
+        assert!(shots.active.is_empty());
+        assert_eq!(shots.npc_missiles_died, [0, 1, 2]);
+        assert!(shots.missile_events.is_empty());
+    }
+    #[test]
+    fn full_pool_releases_only_rejected_missile_owners() {
+        use crate::weapon_rpg::MissileEvent;
+        let world = World::default();
+        let mut scene = Scene::new(&world);
+        let mut shots = Projectiles::default();
+        let missile = || launch(ProjectileKind::RpgMissile, Vec3::ZERO, Vec3::X);
+        let live = shots.spawn_npc_missile(missile(), 7, &mut scene).unwrap();
+        for _ in 1..128 {
+            shots.spawn(
+                launch(ProjectileKind::SmgGrenade, Vec3::ZERO, Vec3::X),
+                &mut scene,
+            );
+        }
+        // A failed duplicate must leave the live owner's flight alone.
+        assert_eq!(shots.spawn_npc_missile(missile(), 7, &mut scene), None);
+        assert!(shots.npc_missiles_died.is_empty());
+        assert_eq!(shots.spawn_npc_missile(missile(), 8, &mut scene), None);
+        assert_eq!(shots.npc_missiles_died, [8]);
+        assert!(shots.missile_events.is_empty());
+        shots.spawn(missile(), &mut scene);
+        assert_eq!(shots.missile_events, [MissileEvent::Removed]);
+        assert_eq!(shots.npc_missiles_died, [8]);
+        assert_eq!(shots.diagnostics.capacity_rejections, 3);
+        assert_eq!(shots.diagnostics.missiles_spawned, 1);
+        assert_eq!(shots.active.len(), 128);
+        assert_eq!(shots.active[0].id, live);
+        assert_eq!(shots.active[0].npc_owner(), Some(7));
+        assert!(scene.sounds.is_empty());
+    }
+    #[test]
+    fn successful_retry_cancels_only_its_own_pending_missile_rejection() {
+        use crate::weapon_rpg::MissileEvent;
+        let world = World::default();
+        let mut scene = Scene::new(&world);
+        let mut physics = Physics::new(&world);
+        let mut shots = Projectiles::default();
+        let missile = |origin| launch(ProjectileKind::RpgMissile, origin, Vec3::X);
+        for _ in 0..2 {
+            shots.spawn(missile(Vec3::NAN), &mut scene);
+            for owner in [7, 8] {
+                assert!(shots
+                    .spawn_npc_missile(missile(Vec3::NAN), owner, &mut scene)
+                    .is_none());
+            }
+        }
+        assert_eq!(shots.missile_events, [MissileEvent::Removed]);
+        assert_eq!(shots.npc_missiles_died, [7, 8]);
+        shots.spawn(missile(Vec3::ZERO), &mut scene);
+        assert!(shots
+            .spawn_npc_missile(missile(Vec3::Y * 90.), 7, &mut scene)
+            .is_some());
+        shots.tick(&world, &mut scene, &mut physics, Vec3::ZERO, false, 0.015);
+        assert_eq!(shots.active.len(), 2);
+        assert!(shots.missile_events.is_empty());
+        assert_eq!(std::mem::take(&mut shots.npc_missiles_died), [8]);
+
+        // Both admitted missiles later retire on one tick. Neither leaves a second event.
+        for shot in &mut shots.active {
+            shot.position.x = 17000.;
+        }
+        for _ in 0..2 {
+            scene.time += 0.015;
+            shots.tick(&world, &mut scene, &mut physics, Vec3::ZERO, false, 0.015);
+        }
+        assert!(shots.active.is_empty());
+        assert_eq!(shots.missile_events, [MissileEvent::Removed]);
+        assert_eq!(shots.npc_missiles_died, [7]);
+        assert!(scene.sounds.is_empty());
+    }
+    #[test]
+    fn invalid_player_missile_releases_holster_without_reloading() {
+        use crate::{gameplay::Inventory, weapon_rpg::MissileEvent};
+        let world = World::default();
+        let mut scene = Scene::new(&world);
+        let mut shots = Projectiles::default();
+        let mut player = Inventory::default();
+        player.rpg.missile_out = true;
+        player.active = "weapon_rpg".into();
+        assert!(!player.rpg_can_holster());
+        shots.spawn(
+            launch(ProjectileKind::RpgMissile, Vec3::NAN, Vec3::X),
+            &mut scene,
+        );
+        assert_eq!(shots.missile_events, [MissileEvent::Removed]);
+        for event in shots.missile_events.drain(..) {
+            player.rpg_missile_event(event, &Default::default(), &world, &mut scene);
+        }
+        assert!(player.rpg_can_holster());
+        assert!(shots.active.is_empty());
+        assert!(scene.sounds.is_empty());
+        assert_eq!(shots.diagnostics.invalid_launches, 1);
     }
     #[test]
     fn nonfinite_launch_parameters_are_rejected_without_creating_particles_or_audio() {

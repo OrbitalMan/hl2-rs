@@ -1,5 +1,12 @@
 # STATUS
 
+`main` past `34d1355d` to `04996d54` (16 commits, sessions 103 and 104 below) is merged into the map extension branch (2027-01-02): loose
+things come to rest as in retail, NPCs see from their models' eyes, and failed loads leave the installed map in order. 4,619 workspace tests and the 13
+live suites of the map extensions pass, and the station looks the same with and without its map file. Of 114 packaged checks seven fail on this M1 Pro.
+Five fail on `main` alone too: `airboat`, `frag-roll`, `frag-wall`, `player-walk-into-boxes` and the walk of `d1_trainstation_04`, where he now falls
+off the long roof. `test_manhacks` and `d1_canals_01` vary from run to run. Frame times: static spawn `6.63 -> 6.64 ms`, `mixed-crowd.json`
+`12.16 -> 12.23 ms`. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `34d1355d` (`04996d54`)".
+
 `main` past `ac0d5d48` to `34d1355d` (23 commits, sessions 100 to 102) is merged into the map extension branch (2026-12-31): impacts solved one at a time, suitcases asleep, clip brushes blocking, striders on their paths, act-busy goals starting in the same think, marks on models, blood through movable props, and fades before bloom join the extension work. Full validation passes (4379 tests) and the 13 map-extension game-test suites pass. At `JOBS=1` 108 of 114 replay checks pass; the six physics-prop ones (`airboat`, `frag-wall`, physcannon pallet/props, player-on-box, player-walk-into-boxes) and the owned airboat test fail identically on `main` alone on this M1 Pro (expected outcomes recorded on Windows), so they are upstream's to look at, not merge regressions. Frame times at maxed Retina: static spawn `6.61 -> 6.58 ms` (unchanged), `mixed-crowd.json` `11.29 -> 11.59 ms` on the fixed step. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `ac0d5d48` (`34d1355d`)".
 
 `main` past `e820a170` to `ac0d5d48` (152 commits) is merged into the map extension branch (2026-12-30): gamma-space glows with glow-depth occlusion, models lit by the map's lamps, brush-glass fragments and hand-throw inertia, layered decals at the shared four-unit cutoff, atomic delayed-input restore, and the isolated antlion/hopper/monk/sniper/strider/turret/Dog decision modules join the extension, drone, demo and live-swap work. All 114 packaged replay and walk checks and the 13 map-extension game-test suites pass with no replay outcome changed; full validation passes (4327 tests). At maxed Retina on an M1 Pro the static spawn went `5.91 -> 7.05 ms` and `mixed-crowd.json` `11.49 -> 12.27 ms`, the rise in `render_graph` from the gamma-layer glow pass (fixed simulation unchanged on the static spawn); tracked as O57. The six physics-impact commits past `ac0d5d48` on their own session branch stay unmerged (their `ep1_citadel_00` walk fails there) and are noted in `docs/backlogs/retail-differences.md`. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `e820a170` (`ac0d5d48`)".
@@ -22,6 +29,122 @@ with no replay outcome changed; maxed-Retina (3456x2168, 4x MSAA, HDR) frame tim
 the gunships now draw. The demo plan's automated route moved to `plugins/hl2-map-extensions/demo/route.json` so
 `test-inputs/routes/` holds only campaign map walks. Windows at run time and Linux are **not tested**. See MODLOG
 "Merge `main` sessions 88 to 90 (`e820a170`) into the map extension branch".
+
+## Session 104
+
+Loose things of the six station maps come to rest where retail's do: 351 of 407 within one unit, 12 farther than ten (31
+before). Friction, slow gaps, the parting of objects inside each other and contacts on round bases follow the installed
+physics module (docs/DESIGN.md "What rests and slides"). What differs still is named in docs/playtests.md.
+
+The unseen carrier of a scene's props no longer dies of damage: the van of `ep1_citadel_00` vanished at the gate in one
+walk. Checks: 4,326 tests, strict Clippy, architecture, 138 installed-game tests (`canals_swim` fails as before), all
+packaged menu and gameplay checks, the walks of the six station maps. The recorded walk of `d1_canals_01` is won or lost
+in its fights, with the older build too (four of nine walks reach the exit); its route needs better ways to fight.
+
+Reproduce: `cargo test -p hl2-simulation --lib physics:: -- --ignored` needs the owned installation;
+`owned_loose_things_come_to_rest_where_they_do_in_the_retail_game` holds five of the props against retail's places.
+
+## Session 103
+
+At `a7cebb6a`, hosted Windows and macOS checks passed. The Windows release passed 34 UI and
+71 gameplay checks. Eight walks reached a live exit and one remains partial. All six stations
+recorded the expected level changes. Station 04 still ended before its first destination tick.
+Reviewed 132 logs and paired 322 images. All 60 outcome fixtures passed. These are
+packaged regressions. Native comparison and ordinary campaign completion remain **not tested**.
+
+**Installed controls.** Of 91 separately selected tests, 89 passed. Two also failed at
+`34d1355d` under the same Windows debug profile. The isolated APC fired three rockets but
+its target remained alive at 45 seconds. In `canals_swim`, the boat supported the player
+for 48 ticks, below the required 61. The low point passed its separate bound. Both tests
+passed in an earlier run at `fbffb28c`. Keep their assertions. The two failures appeared
+at different times. The boat dropped from 66 ticks at `63906c3a` to 52 at its child
+`4b61bc36`. The APC passed at both revisions and at `8b948959`.
+At the next revision `43712442` the instrumented APC lost sight and its firing window closed
+before the fourth launch. Both material and free rotation changes affected its path. Compare
+the first differing wheel and chassis contacts before changing either. The controls and
+reproduction commands are in docs/validation.md.
+
+The local workspace passed 4,312 tests on Windows, with 344 ignored. Strict Clippy,
+formatting and architecture passed. The two conversion controls, the preview and background
+failures, a valid map dispatch at the reveal limit and two successive rejected requests all
+passed. The setup checks use headless events. The conversion check uses synthetic geometry.
+
+At `f8b4664f` the Windows check passed 4,302 tests with 344 ignored, strict Clippy, formatting and
+architecture. The Python suite passed 257 tests and the replay coordinate check passed.
+The rotated conversion, mass and frozen viewmodel tests passed. The previous package
+reported success when extra image 3 of 3 could not be saved. Both earlier images and the
+requested main image were present. The log recorded the error.
+
+The next controls exposed three gaps at that revision. Four rays missed a prop between its
+conversion order and the ordinary query refresh. A setup preview accepted an empty path and
+a queued selection wrote a response. A missing map command buffered during startup marked
+the installed menu background as failed. See docs/validation.md for the reproduction checks.
+
+At `083c5183` the local Windows suite passed 4,286 tests with 344 ignored. Eleven installed
+simulation tests and five installed loading tests passed separately. The release passed
+34 UI checks, 71 gameplay checks and eight of nine walks. One walk remains partial. The
+132 launch reports and 322 PNGs passed consistency checks. All six stations recorded the
+expected level changes. Station 04 recorded no first tick after its level change. Its final
+image was black on both builds. A held weapon moved during some frozen final pictures.
+
+At `e5dfa68a`, the Windows workspace passed 4,241 tests with 344 ignored. Strict Clippy, formatting
+and architecture passed. Hosted Windows and macOS checks also passed. All 34 UI and 71 gameplay
+checks passed on Windows. The 123 launch logs had no new warnings relative to the preceding batch.
+The installed model check read 76 headers. The menu now waits for rendering before lifting the
+cover. The first exposed frame showed the street and skyline in the packaged startup check.
+
+At `9c5a5c2c`, Windows passed 4,263 tests with 344 ignored, strict Clippy and the four plugin
+selections. Hosted Windows and macOS checks passed. Nine installed simulation checks and five
+installed map-loading tests passed locally. A separate 1280 × 720 windowed startup also showed
+the street on the first exposed frame. The station 06 route still failed on that revision.
+
+**Open route.** The player exited `d1_canals_01` alive. The next route, `d1_canals_01a`, remains
+incomplete. The control ended underwater on step 117. At `e5dfa68a`, the walker died at
+(-2312, 4656, -103) on step 103 during two explosions. At `083c5183` the walk reached the
+ammunition sample with 8 HP. Health fell to 5, 2 and zero as AI bullet hits rose from 28 to 31.
+The report ended on step 125 at tick 16,694. These observations suggest gunfire but do not
+identify the killer. Neither a projectile request nor a contact proves damage was applied.
+
+At `a7cebb6a`, 27 of 29 health drops in `d1_canals_01a` coincided with increased bullet
+contacts on the player. Two coincided with blasts. Ammunition was reached with 13 HP at
+tick 16,260. The player reached zero at tick 16,448 on step 125. The report followed one
+tick later without a transition. The six final drops each coincided with a bullet contact.
+See docs/playtests.md for the separate shield delay on the preceding map.
+The first canal had two live exits with different skipped objectives on the release.
+Step 116 timed out in the full group. Step 103 timed out in the isolated repeat, which
+then cleared 116. Both isolated comparison runs logged a changed dependency during the
+documentation update. Both caches retained the passing entry with the same route and
+gap file hashes. The airboat damage tint varied on the same package at tick 800.
+Reproduce with `ONLY=walk_d1_canals_01a JOBS=1 python3 scripts/checks/replays.py`.
+
+**Station 06 regression and recovery.** Twice at `e5dfa68a`, the walker waited 60 seconds
+at step 3 and missed its pickup. Its final position was near (-9240, -3146, 410). The preceding
+package reached the exit in a paired rerun. Inputs matched at the prior sight check at 8.22 s.
+The route still looked 62 units above every NPC's feet. The new eye offset for the actor was
+70. At `9c5a5c2c`, aiming at the new height still timed out. The angle was within 0.03
+degrees and a separate query against the bare map was clear at heights 36 through 72.
+The live ray from 70 hit a rail near (-9722.76, -3458.15, 503.96). The ray from 64
+cleared it. An isolated check with all 81 collision models loaded reproduced the change.
+Removing only static prop 15 cleared both rays. Restoring it restored the obstruction.
+The standing height can misrepresent an actor occupied with an animation.
+Reading the eyes from the existing hitbox sample during the occupied phase restored the
+sight event at tick 548 and the pickup at tick 2,563. Both match the earlier passing build.
+The unchanged route left the map at tick 6,059, 63 ticks earlier than that control. The first
+tick in `d1_canals_01` confirmed arrival with the pickup. The complete batch reproduced
+these ticks and the 99 HP arrival. No new warnings were logged for this route.
+Reproduce with `ONLY=walk_d1_trainstation_06 JOBS=1 python3 scripts/checks/replays.py`.
+
+**Limits of the NPC evidence.** The packaged bait replay produced two marks and a squeeze without
+a third throw. There was no antlion in the sampled actors. The host still clears both event queues.
+Walker path tests do not establish combat. No new station or campaign encounter is considered finished.
+
+**Projectile cleanup.** A first-tick hit left a collider behind. Leaving the world bypassed
+loop cleanup. Five tests reproduced these faults and now pass. The 90-second installed
+reservoir simulation accounts for 53 drops (47 detonate, six remain active, none leave the
+world). Stopping new drops and advancing only existing projectiles and physics cleared all
+six in 5.355 seconds. Physics counts returned to their starting values. The test discards
+damage and holds the observer still. The installed tests still report
+unsupported animation requests and scanner input. See docs/validation.md for filters.
 
 ## Session 102
 

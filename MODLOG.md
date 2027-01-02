@@ -1,5 +1,39 @@
 # MODLOG
 
+## 2027-01-02 - Merge `main` past `34d1355d` (`04996d54`) into the map extension branch
+
+- Agent/model: Claude Code, `claude-opus-5-6`.
+- Changed:
+  - Merged `main` at `04996d54` (16 commits, sessions 103 and 104): friction, slow gaps, parting and round bases by retail's rules
+    (`physics/faces.rs`, `physics/impacts/`), sight lines from the eyes of each model, bodies and hums of projectiles that end with them,
+    failed map loads that leave the installed map in order (`campaign/loading.rs`), converted props with their mass and collision at once,
+    a final still that waits for the pipelines, a menu that waits for its first whole view, and a scene carrier that no hit kills.
+  - Conflicts: `monitor.rs` keeps the state report this branch asks for beside `main`'s `needs_report` and its wait; the pushed-barrel
+    test takes `main`'s limit of 35 units; the four documents keep both sides; the architecture baseline is made anew and only shrinks.
+  - Nothing was built twice and nothing was dropped: all tests of both parents are there, the 133 entity input handlers of this branch are
+    the 128 of `main` and its own five, no console name is described twice, and `main` adds no system to the game's schedules.
+- Why: the owner puts retail gaps first, and this brings retail's resting places for the loose things of the station maps.
+- Tested how (Apple M1 Pro, macOS): 4,619 workspace tests. Owned files: 136 of 138 of the simulation, 82 of 84 of `hl2-bevy`, all 23 of
+  the map extensions, 32 of the UI and 2 of the debug tools. All 13 live suites of the map extensions. The 114 packaged
+  checks once: 106 pass, `d1_canals_01a` stops early as known, seven fail. Those seven again on `main` alone. Pictures of `d1_trainstation_01`
+  and three places of `d1_trainstation_02`: with the map file beside this branch before, without it beside `main` alone; the largest
+  difference is 0.05 % of a picture.
+- Result: frame times as before (docs/performance.md). The station looks the same with and without its map file.
+- Still broken or not tested:
+  - Five checks fail on `main` alone too on this Mac, four of them with the same numbers: `airboat`, `frag-roll`, `frag-wall`,
+    `player-walk-into-boxes` and the walk of `d1_trainstation_04`. Their outcomes are `main`'s recordings from Windows and were not recorded anew.
+  - The walk of `d1_trainstation_04` is new among them: it passed five of five times before the merge and failed each of five times since. He waits
+    2 units farther south on the long roof, catches on the block at x -6368, and the sidestep takes him over the edge. Which commit
+    moved him was not looked for.
+  - `test_manhacks` fails in 4 of 19 runs here and in 1 of 18 on `main` alone, none of 5 before the merge. In three of the four the rebels do not
+    shoot the boss in time, the fourth failed after that. Whether the merge makes that likelier is open.
+  - `d1_canals_01` was lost once in four walks, as `main` describes.
+  - Owned tests that fail on `main` alone with the same numbers: `owned_box_at_a_wall_stays_whole_and_stops_the_player_as_natively` (stuck at
+    tick 37) and `owned_frag_lob_follows_native_samples` (41.07, limit 40). `canals_swim` fails as `main` says. `owned_failed_routes_cost`
+    missed its time limit beside other work and passed alone.
+  - Windows and Linux at run time: **not tested**. The maps walked by hand: **not tested**.
+- Next: a waiting place on the long roof of `d1_trainstation_04` that leaves room beside the block.
+
 ## 2027-01-02 - Doors as bright as their walls, and the lamps of the station at night (F4, F5, F6)
 
 - Agent/model: Claude Code, `claude-opus-5-6`.
@@ -70,6 +104,42 @@
 - Still broken or not tested: lamps are points, so the softness comes from the texels. The map's own lamps throw none, and stains on the wall stay lit as
   before inside it. Of two such models whose shadows cross, the second leaves the first one's strip alone. Alpha-tested textures count as solid. Windows and Linux: **not tested**.
 - Next: shadows along the sun only where it reaches (F3).
+
+## 2027-01-02 - Session 104, where loose things come to rest
+
+- **Agent/model** - Claude Code desktop app, claude-opus-5-6.
+- **Changed** - Friction acts contact by contact before the step, from the load of the last one, and takes an object
+  back over the last of its slide (`physics/impacts/rubbing.rs`). Every corner that lands later is an impact of its own.
+  A gap closes and widens at retail's speeds. Two movable objects inside each other are driven apart once per step and
+  sleep after three seconds (`physics/impacts/parting.rs`). Round bases and lids touch with all their corners
+  (`physics/faces.rs`). Contacts are twice as stiff and push out at the old rate. A rope over a pulley no longer pulls a
+  hundred times too hard when something lands on both of its loads; a post that stands on the ground counts as standing
+  a little above the contact margin too. `--play-log` writes the pose parameters of the characters (key `poses`). The
+  unseen figure that carries a scene's props (`npc_furniture`) no longer dies of damage (`gameplay/health.rs`).
+- **Why** - 31 of 407 loose props of the station maps ended farther than ten units from retail's place: the suitcase
+  stayed on its cart, a drum rocked and threw the bottle from its lid, pallets stayed stacked.
+- **Tested how** - Retail: the order and the rules of a step read from the installed physics module, and recordings of
+  the first five seconds of all six station maps (Ryzen 7 3700X, RTX 3070, Windows 11). Ours: the same maps, physics
+  alone for 330 ticks, every loose prop paired by model and place. Owned tests: all 138 selected installed-game tests of
+  the simulation pass; the boat-support check `canals_swim` still fails as before (48 ticks of 61). Workspace: 4,326
+  passed, 0 failed, 345 ignored on Windows; strict Clippy, formatting and architecture clean. Packaged: all 34 menu
+  checks without a change; of 71 gameplay checks eight recorded outcomes were looked at and renewed, and the box under
+  the walking player is watched until it lies still; the walks of the six station maps and of `ep1_citadel_00` reach
+  their exits; `d1_canals_01` is lost in five of nine walks, with either build (docs/playtests.md). The
+  gameplay and menu checks ran on the build before the last fix, which only touches `npc_furniture`.
+- **Result** - 351 of 407 within one unit, 382 within three, 395 within ten, 12 farther; all asleep. The physics step of
+  the box test takes 0.354 ms instead of 0.394 (three rounds in turn; whole step 1.773 instead of 1.859 ms), because
+  fewer objects stay awake. Limits that moved: the barrel pushed on foot (middle of five starts 33 units behind, was 30;
+  limit 35), the best tenth of the lobbed grenades (38 units, was 31, while half of all spins end within 64 instead of
+  71; limit 40), a player at rest on a crate shifts it by up to 1 unit (was 0.3), a crate on a moving lift slides by up
+  to 1.5 units (was 1), two debris ragdolls in one place shift each other by up to 0.1 m (was 0.05), a stack that
+  something falls on gives by up to 5 units at the top. A stacked prop may lie a quarter of a unit nearer than half a
+  unit, as retail's do when they fall asleep. The test of stepping down from a light crate runs twice as long, and the
+  airboat's driver reverses until the boat stands before he gets out.
+- **Still broken or not tested** - The bottle on the drum still tips over the rim, one pallet of the wagon falls over, a
+  desk lamp that starts asleep does not fall (docs/playtests.md lists them all). The recorded walk of `d1_canals_01` can
+  be lost in its fights. An actor who waits for BeginSequence starts at once; retail's starts at his next think.
+- **Next** - The open points of the station maps in docs/playtests.md, from d1_trainstation_01 on.
 
 ## 2027-01-01 - A tall model has the light of each lamp at its own heights (F2, first half)
 
@@ -665,6 +735,25 @@
 - Plugin rules read: yes; exceptions: none.
 - Next: play the demo raid by hand once (still open from 2026-12-30).
 
+## 2027-01-01 - Session 103, installed regression controls
+
+- **Agent/model** — OpenAI Codex desktop with three parallel workers, GPT-6 family.
+  Exact model IDs not recorded.
+- **Changed** — Separated the boat and APC failure histories in STATUS and validation.
+  No shipped behavior, fixtures or thresholds changed.
+- **Why** — The same two tests failed on successive releases. A single swimming test
+  covers several props and can fail at different stages.
+- **Tested how** — On Windows 11 with Ryzen 7 3700X and RTX 3070, ran the two installed
+  tests serially on earlier revisions. At `43712442` compared 16 pairs of runs on one
+  diagnostic build, including a repeat and eight combinations of three physics changes.
+- **Result** — Boat support fell from 66 ticks to 52 at `4b61bc36` while the APC still passed.
+  With the newer material handling and free rotation together, the gunner lost sight
+  and its firing window closed before the next launch.
+- **Still broken or not tested** — Both assertions still fail on the release. The
+  correct contact response, native comparison and ordinary play remain **not tested**.
+- **Next** — Trace the first vehicle contact divergence. Compare the earlier boat
+  trajectories before the player lands.
+
 ## 2026-12-31 - Prompt context is fetched on demand, not pasted
 
 - Agent/model: OpenCode, `opencode/muse-ember-1.1-free`, medium. No subagents.
@@ -855,6 +944,143 @@
   and re-recording here would break their recording. Windows and Linux at run time are **not tested**.
 - Plugin rules read: yes; exceptions: none.
 - Next: play `d1_trainstation_03` onwards map by map (docs/playtests.md "Maps").
+
+## 2026-12-31 - Session 103, release checks
+
+- **Agent/model** — OpenAI Codex desktop and three parallel workers. GPT-6 family,
+  exact model IDs not recorded.
+- **Changed** — Recorded the packaged results, supplemental failures and prior controls.
+  Corrected the description of the grenade roll trials. No route or fixture was changed.
+- **Why** — A passing replay group can include an incomplete walk. An installed simulation
+  can fail even when the ordinary workspace tests and all hosted checks pass.
+- **Tested how** — On Windows, Ryzen 7 3700X and RTX 3070, ran the three release groups
+  serially at `a7cebb6a`, reviewed all 132 logs and paired 322 images with the previous
+  checkpoint. Tested invalid output combinations, failed writes and two window resizes.
+  Ran 91 installed tests. Rebuilt the two failing tests from `34d1355d` for comparison.
+- **Result** — Hosted Windows and macOS passed. Locally, 4,312 workspace tests passed with
+  344 ignored. Strict Clippy, formatting, architecture, four plugin selections, all 257
+  Python tests and the replay coordinates passed. The release passed 34 UI checks, 71
+  gameplay checks and eight walks. Frozen sway stayed in place. All eleven invalid
+  command lines were rejected. A failed burst image made the command fail. The two
+  observed window resizes matched their saved sizes. Of 91 installed checks, 89 passed.
+- **Still broken or not tested** — The APC target and boat support checks failed on both
+  revisions. One walk stopped after ammunition and a separate live exit included a timeout.
+  Station 04 ended on the change of level. The first resize observation could not verify
+  placement. Maximum-size stress in a real window, interactive setup and new native
+  comparisons **not tested**.
+- **Next** — Isolate the first change in vehicle motion and boat support between the
+  earlier passing test run and the failing control. Preserve the existing thresholds.
+
+## 2026-12-31 - Session 103, first interaction after conversion and reliable captures
+
+- **Agent/model** — OpenAI Codex desktop and three parallel workers. GPT-6 family,
+  exact model IDs not recorded.
+- **Changed** — Publish new body bounds before a player can interact with a converted
+  prop. Leave unrelated pending updates alone. Reject a bad preview path before opening
+  setup and keep preview actions from saving a folder or launching the game. Preserve
+  the installed menu background if a queued map command fails validation. Count burst
+  images saved, wait for delayed writes and stop scheduling more after a failure.
+- **Why** — Two solid pieces were invisible to both impact and pickup rays until the
+  next query refresh. A setup preview could write a selection. A failed command could
+  leave the menu blurred. A capture returned success with a missing extra image.
+- **Tested how** — On Windows, compared casts before and after the normal refresh.
+  Injected a validation result and sent a buffered invalid command. Requested three
+  extra images in an isolated directory and made the last filename a directory.
+- **Result** — Before the corrections, seven spawn tests passed and the two new
+  assertions failed. Two preview checks and the buffered command check failed. The
+  previous package wrote all three extras in the normal case and only two in the blocked
+  case. Both commands returned success even though the second log reported access denied.
+  After the changes the Windows workspace passed 4,312 tests with 344 ignored, strict
+  Clippy, formatting and architecture. Both converted pieces were visible immediately
+  and the gap remained empty. A valid replacement started at the deadline. Two rejected
+  requests left the original background ready on time.
+- **Still broken or not tested** — OS file chooser and live title-bar close **not tested**.
+  Generated timelapse and script names and filesystem aliases are outside the path check.
+- **Next** — Verify installed files, burst writes and all release groups.
+
+## 2026-12-31 - Session 103, prop conversion and frozen captures
+
+- **Agent/model** — OpenAI Codex desktop and three parallel workers. GPT-6 family,
+  exact model IDs not recorded.
+- **Changed** — Keep the old shapes until a replacement body exists. Remove the old fixed
+  and follower shapes and their metadata after success. Give new colliders their current
+  rotation at creation. Release per-shape materials without copying the handle list and
+  restrict the search for runtime objects to their ID range. Log absolute damage counters
+  when values change in an opt-in play log. Remove a stale engine version from reports.
+  Hold the final viewmodel angle during the renderer wait. Apply an explicit mass once
+  for fallback shapes. Discard a pending setup result on cancellation or window close.
+  Reject colliding output paths and a burst without a primary image.
+- **Why** — An actor could gain a duplicate body. Failed conversions could lose collision,
+  and successful conversions left stale material or contents entries. Immediate rays still
+  saw the authored angle. The canal deaths need better evidence than widely spaced samples.
+  A fallback hull added 10 kg to a requested 245 kg and put the prop above the pickup limit.
+  Repeated draws while waiting for a still let weapon sway drift after a turn.
+- **Tested how** — On Windows, Ryzen 7 3700X and RTX 3070, ran the synthetic controls,
+  the installed conversion check and the isolated body timings in docs/performance.md.
+  Compared the preceding release to `083c5183` over three pairs of plaza walks.
+- **Result** — Five synthetic checks failed before cleanup. The stronger installed check
+  caught stale contents on the first prop. After cleanup all seven installed props became
+  bodies with 21 registered pieces in total. The rotated ray still failed before the
+  orientation fix. For 16 removals with 128 unrelated IDs, median cost per body fell
+  from 1,519 to 914 ns. The paired plaza frame means changed in both directions. Their
+  medians were 7.168 and 7.294 ms under high background load. After the mass fix, all 30
+  focused physics checks passed with one ignored, including release and angular response.
+- **Still broken or not tested** — No installed conversion involved bone followers.
+  The new counter fields do not attribute a death. Native comparisons are **not tested**.
+- **Next** — Recheck the first interaction after conversion, setup preview, burst writes and
+  the partial walk in the release build.
+
+## 2026-12-31 - Session 103, sight lines, loading and projectile cleanup
+
+- **Agent/model** — OpenAI Codex desktop and its parallel review and test workers. GPT-6 family,
+  exact model IDs not recorded.
+- **Changed** — NPC vision and target memory use class eye heights. Explicit gaze in the route
+  runner follows those eyes. The menu holds its cover while shaders compile. A failed load
+  releases waiting startup commands and protects the menu from entering an empty level.
+  Projectile bodies are retired after the entire batch, including a hit on the first tick.
+  Looping sounds now stop on removal. Dead targets cannot be hit twice while their animation
+  remains visible. Interrupted paths, stale orders and overlapping bait inputs have regression tests.
+- **Why** — The first visible menu frame could still be black. Fixed-height targets could be
+  behind cover or outside a narrow view cone. Physics cleanup missed handles allocated during
+  the tick. A secondary input could replace the clip responsible for finishing a throw.
+- **Tested how** — Windows, Ryzen 7 3700X and RTX 3070. Compared first visible frames and frame 30.
+  Ran the focused Rust suites, the installed tests in docs/validation.md, replay checks and
+  paired station 06 walks. Checked the game logs and compared images against the preceding run.
+- **Result** — Five new removal tests failed against the original logic. All passed after the
+  fixes. Two actor tests initially assumed the walk began immediately. They now wait for actual
+  movement or a footstep. 102 focused tests passed. Nine installed checks passed. In a 90-second
+  reservoir simulation 47 of 53 drops detonated and six were still active. The AI shot log
+  counted 625 rounds across all shooters. The first menu frame went from 98.96% near-black
+  above the street and 100% in the street to 5.10% and 0.76%.
+- **Cost** — In twelve alternating pairs on the same host, median projectile stage time for
+  16 in flight fell from 5.29 to 4.05 µs. Removing 16 rose from 72.14 to 82.69 µs, with
+  differences in both directions. See docs/performance.md for all sizes and spread.
+  Checking the existing hitbox pose added 0.63 µs for 34 synthetic actors with four in an
+  occupied activity. The all-occupied case added 3.11 µs. Neither includes ray casting.
+- **Further changes** — Sight checks on occupied actors can use a sampled eye attachment.
+  A loose prop sharing an animated model keeps its own rigid body. Retirement clears drag and
+  throw state, and a rejected missile releases its owner's lock. Removed owners no longer guide
+  a missile. Flight discards pending hits and pushes, preserving ordered health changes.
+  A silent placeholder leaves audio output to the ready mixer. Loading holds a jump through
+  release and keeps an active gameplay request ahead of a late background. Replay checks
+  wait for a settled frozen still, verify image ownership and record partial walk progress.
+- **Further evidence** — A loose prop inherited two followers before its fix. Three flight
+  tests reproduced queued damage and an impulse. The optimized simulation subset passed
+  29 tests. The first package stalled twice at a station 06 sight check. Aiming alone did
+  not fix it. The live ray hit the same handrail as the isolated model check. After the
+  pose change, the unchanged route triggered sight and pickup at the same ticks as the
+  earlier passing build, then reached the next map with the pickup.
+- **Local checks after the pose change** — Windows passed 4,286 workspace tests with
+  344 ignored, including all three flight regressions in the passing set. Formatting,
+  architecture, strict Clippy, four plugin selections, 257 Python tests and the replay
+  coordinate check passed. Eleven installed simulation and five loading tests passed
+  separately. Checked the release executable and all 21 shader hashes.
+- **Still broken or not tested** — The route is automated. Ordinary play remains **not tested**.
+  The unfinished second canal walk ended early. Bait reactions, live walker combat, a complete
+  helicopter fight, audible playback and new native comparisons are **not tested**. Installed
+  simulation logs still report unsupported animation requests and a scanner input.
+- **Next** — Keep the early canal stop separate from complete route exits. Use the paired evidence
+  in STATUS.md to check the first divergence when retesting.
 
 ## 2026-12-30 - Merge `main` past `e820a170` (`ac0d5d48`) into the map extension branch
 

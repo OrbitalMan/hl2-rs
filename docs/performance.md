@@ -1,5 +1,18 @@
 # Performance measurements - 2026-10-05
 
+## Merging `main` at `04996d54` (2027-01-02)
+
+Apple M1 Pro CPU and GPU, macOS Metal, release builds with all three plugins, maxed Retina (3456x2168, 4x MSAA, full HDR), uncapped, hidden
+game. Before: this branch at `0ca55347`. After: the merge. A warm-up, then two runs a side in the order A-B-B-A.
+
+| Scene | Before | After | Fixed step before | after |
+|---|---:|---:|---:|---:|
+| Static spawn, `quiet.json` | 6.63 ms | 6.64 ms | 1.98 ms | 1.97 ms |
+| `mixed-crowd.json` | 12.16 ms | 12.23 ms | 5.33 ms | 5.53 ms |
+| Start of `d1_trainstation_01`, 600 ticks | 3.99 ms | 3.97 ms | 1.20 ms | 1.04 ms |
+
+Nothing beyond what two runs of one build differ by, but for the fixed step of the first station, which is shorter with more things asleep.
+
 ## Doors lit side by side (2027-01-02)
 
 Apple M1 Pro, macOS, release, the eight model doors of `d1_trainstation_02` with its map file, timed in the owned door check. Nothing
@@ -405,6 +418,90 @@ time after the change was not taken.
 
 Frame time, `d1_trainstation_02`, 1500 uncapped frames, two rounds: mean 3.72 and 3.57 ms before, 3.45 and 3.82 ms after,
 and no pipeline compiled in play.
+
+## Body removal in isolation (2026-12-31)
+
+Ryzen 7 3700X, RTX 3070, Windows 11. One optimized CPU test thread, no renderer.
+Twelve measured samples per case after two warmups. Compared the same removal code
+with a copied collider list and a full ID search, with a borrowed list, and with both
+the borrowed list and a search restricted to the existing runtime ID range. Timed only
+the removals. Each sample checked surviving bindings, colliders, bodies and materials.
+Medians below are ns per body in a batch of 16 boxes.
+
+| Unrelated ordinary IDs | Copied | Borrowed | Borrowed and restricted | Paired middle half vs copied |
+|---:|---:|---:|---:|---:|
+| 0 | 711.2 | 637.5 | 681.2 | −5.8% to −1.3% |
+| 128 | 1,518.8 | 1,240.4 | 914.1 | −47.5% to −36.1% |
+| 1,024 | 5,462.5 | 5,361.2 | 752.3 | −86.6% to −84.3% |
+
+With no ordinary IDs the range lookup added work compared with borrowing alone.
+With 128 and 1,024 IDs the combined change was quicker in all twelve box batches.
+The synthetic ID counts are controls, not measured map populations. This test excludes
+the projectile update, world stepping and rendering.
+
+## Packaged station 02 plaza walk (2026-12-31)
+
+Windows 11, Ryzen 7 3700X, RTX 3070, Vulkan, 1600 × 900 windowed, uncapped, muted.
+Compared the preceding release with `083c5183`. Both ran the same 1,150-tick script
+with profiling, the same settings, shaders and plugin selections. Excluded one warmup
+per build. Paired values are mean frame times in ms for each launch.
+
+| Pair | Order | Earlier release | Updated release | Difference |
+|---|---|---:|---:|---:|
+| 1 | Earlier first | 7.653 | 7.294 | −0.359 |
+| 2 | Updated first | 7.168 | 7.392 | +0.224 |
+| 3 | Earlier first | 6.416 | 6.554 | +0.138 |
+
+The medians of the three means were 7.168 and 7.294 ms. All nine labels and the
+player path and health matched. The direction of each difference followed the
+change in background CPU use, which ranged from about 39% to 54% during measurement.
+The host was busy at startup, and memory pressure data was unavailable. Stage sampling
+starts after a frame count, so even the fixed-tick call counts in the measured window
+differed. These are exploratory timings. No change in frame rate can be attributed to
+the sight or projectile work from these pairs.
+
+## Reading the posed sight origin (2026-12-31)
+
+Ryzen 7 3700X, RTX 3070, Windows 11. Single-threaded optimized test, 15 alternating
+pairs, 4,096 passes over 34 synthetic actors per path. The control reused the precomputed
+standing point. The trial checked for an occupied activity and looked up the eyes in the
+existing collider sample when needed. Both used the same compiler barriers. The mixed
+case had four actors in an occupied activity. Times exclude ray casts and pose sampling.
+
+| State | Standing ns/lookup | Trial ns/lookup | Paired median added µs/34 |
+|---|---:|---:|---:|
+| Before first pose | 1.59 | 20.91 | 0.650 |
+| All ordinary | 1.67 | 8.76 | 0.239 |
+| Mixed | 1.68 | 19.88 | 0.628 |
+| All occupied, cached | 1.65 | 93.07 | 3.108 |
+| Disabled | 1.43 | 19.74 | 0.611 |
+| Overridden | 1.32 | 17.67 | 0.558 |
+| Restored | 1.30 | 87.60 | 2.930 |
+
+This is the cost of a lookup on a shared one-bone rig. The game skips the lookup for an
+observer that already failed the player distance, view cone or attention tests.
+
+## Projectile pool maintenance (2026-12-31)
+
+Ryzen 7 3700X, RTX 3070, Windows 11. Single-threaded optimized test, no renderer.
+Twelve alternating pairs used the same projectile step and physics queries. The control
+snapshotted all bodies and searched the survivors. The revised pass keeps the vector
+and records only the retiring handles after each step. Times are median ns per tick.
+The last column is the interquartile range of the percentage change within pairs.
+
+| Case | Bodies | Control | Revised | Paired middle half |
+|---|---:|---:|---:|---:|
+| Empty | 0 | 103.8 | 75.7 | −36% to −10% |
+| Flight | 1 | 419.6 | 249.2 | −43% to −38% |
+| Flight | 16 | 5,293.8 | 4,046.0 | −25% to −20% |
+| Flight | 100 | 40,985.2 | 32,972.2 | −22% to −13% |
+| Removal | 1 | 6,912.5 | 6,487.5 | −27% to +1% |
+| Removal | 16 | 72,137.5 | 82,691.7 | −8% to +33% |
+| Removal | 100 | 535,312.5 | 488,587.5 | −22% to +15% |
+
+Flight was quicker in 35 of 36 pairs. Removal results varied in both directions. The
+16-body removal median increased and only four of its twelve pairs improved. These
+measurements predate the separate held-body flag cleanup. They do not measure frame rate.
 
 ## Impacts of physics objects (2026-12-30)
 

@@ -7011,9 +7011,9 @@ their impulses by less than 0.3 %):
 
 **Ours.** `physics/impacts/law.rs` is the impulse at one point and `physics/impacts/system.rs` the objects and contacts
 of one step, both plain values with tests. `physics/impacts.rs` joins them to Rapier: the contact hook takes a point
-that is still open and closes within the step faster than 28 units/s (what falls back from an opened contact comes that
-fast) from Rapier's solver; after Rapier's step the objects of those points go through the step again from where they
-began it. A point is hit only if the shapes really meet there. `physics/pre_step.rs` keeps that beginning and lets fast
+that touches for the first time and closes within the step faster than 4 units/s from Rapier's solver, however many
+others of the two shapes touch already; after Rapier's step the objects of those points go through the step again from
+where they began it. A point is hit only if the shapes really meet there. `physics/pre_step.rs` keeps that beginning and lets fast
 objects see their contacts a step ahead. Each impact is one event with its own speed, place, moment and velocities, told
 in the order of time; several may fall into one step. A body keeps one state for the damage it does in a step: its
 motion before the first impact and the heaviest thing it has broken.
@@ -7031,7 +7031,39 @@ grenades (`physics/sliding.rs`). A grenade is an object like any other now.
   else: 61 props of the citadel weigh 500 kg by it, and the swings of `d1_trainstation_02` come to rest. `phys_magnet`
   uses it too but is not built.
 
-**Stays with Rapier:** resting and sliding contacts, joints, gravity, the player's own body, ragdolls, vehicles, what a
+**What rests and slides (2027-01-02).** Read from the installed physics module and seen in recordings of the loose props
+of the six station maps, held still until the recording ran:
+
+- A step solves springs, gravity, friction, the shadows of players and people, drag and constraints in this order, and
+  last what holds the objects up, without friction. Friction therefore knows only the load of the last step.
+- A gap wider than the half unit at rest loses twenty times the excess per second. A narrower one gains its shortfall
+  once per second: what has landed rises for a second or two.
+- Friction is a spring to where the two surfaces met. It takes them back there within a step, but pushes no harder than
+  friction times load, and it forgets what lies farther off than that could pull back.
+- Two movable objects that are inside each other have no contact. Every step drives their centers apart, once however
+  many of their parts overlap, and gives the lighter one 36 units/s (four times gravity). This throws suitcases out of
+  the carts they were built into and pallets across a wagon when a map starts. After three seconds both go to sleep
+  (Source SDK `game/server/physics.cpp`).
+
+`physics/impacts/rubbing.rs` is that friction, before Rapier's step; `physics/impacts/parting.rs` parts two objects that
+are a quarter of a unit or more inside each other; `Impacts::settling` gives a gap its speed. Rapier's contacts are twice
+as stiff as by default and push out what is too near at the same rate as before, so little sinks under a load. Ten times
+as stiff they fought the joints: a road sign of d2_coast_07, held a little nearer to the ground than a contact lets it be,
+broke off.
+Rapier's library looks at the first four corners of two faces that lie on each other, on which a barrel rocks;
+`physics/faces.rs` gives it the outermost of all of them.
+
+Of 407 loose props of the six station maps that could be matched with the recordings, 351 come to rest within one unit of
+retail's place and 12 farther than ten units from it (31 before), all asleep 5 s after the start. In height the middle
+one lies 0.01 units below retail's. Where a thrown object ends is chance within some tens of units in any case.
+
+Left out: what the player touches stays with Rapier's solver, friction and gaps alike, for which
+`player_shadow/underfoot.rs` was fitted in the installed game: with the rules above a pushed barrel fell 60 units behind
+retail's instead of 30. An object that starts inside the world is thrown out the same way in retail; ours has contacts
+there, because the rule put seven props farther from their places. Retail also evens out the friction of parallel
+contacts every fifth step.
+
+**Stays with Rapier:** what holds resting objects up, joints, gravity, the player's own body, ragdolls, vehicles, what a
 constraint holds (an impact that ignores the joint tears it from its hinge) and objects without a skin. An impact on a
 hanging or hinged object is therefore still solved the old way. Each of these moves over only with a test of its own.
 
@@ -7276,3 +7308,110 @@ Task 17 of the map extension backlog. A style used to dim the compiled light; it
   change in a swap, as all it does is in the baked light.
 - **Validation:** the map under its own sun from nothing against the compiled light; default's checksum; each rule's
   test with its fault put back; the seven views, moving shadows, a lamp, a door and an edit in the game; times and memory.
+
+## Session 103 · Consistent sight lines and menu startup
+
+1. Use the existing class table for standing eye offsets. Carry the observer's offset in the
+   schedule context and update the enemy's position, eyes and view cone together on a target
+   change. Keep player crouch, low cover, weapon offsets, special classes and the unknown-class
+   default separate. No file reads during simulation. Check class data against installed headers,
+   test a change of enemy during a think and run the packaged regression groups one at a time.
+2. Check when a background first becomes visible. Keep the existing loading artwork and input
+   rules until the render pipeline can show the installed background. Reuse the host's bounded
+   loading mechanism. Check startup, later transitions and failure recovery, including a capture
+   that can distinguish a rendered scene from two blank frames.
+
+## Session 103 · Cleanup of short-lived projectiles and actor state
+
+The projectile tick snapshots physics handles before a projectile can create its first body.
+A projectile that also disappears on that tick can therefore leave a collider behind. Record the
+handles of removed objects after stepping each one. Release those handles after the entire pass
+so simultaneous queries see the same physics world. Keep the survivor order, damage and trigger
+timing unchanged. Reuse the active allocation and avoid repeated water probes. Check first-tick
+contact, two concurrent bodies, normal expiry, world exit, looping audio and frozen clocks.
+
+Audit existing actor state for stale references when the target dies, a command is canceled or a
+projectile input is interrupted. Exercise the current consumers with synthetic state and installed
+tests. Keep independent simulations and live dispatch separate in the report. Validate with the
+full workspace checks and one packaged regression group at a time.
+
+## Session 103 · Failed loads and overlapping requests
+
+Keep the current gameplay request authoritative from worker start through the last warmup frame.
+Dismiss a failed background plaque and release queued startup commands only for the current
+request. With no installed level there is no gameplay to resume. Keep a prior level intact and
+pause it behind a failed gameplay dialog until dismissal. Test stale and matching failures,
+Escape on a first-load failure, a retry, and a late menu request during a gameplay reveal.
+
+## Session 103 · Named gaze in route tests
+
+The route walker aims at the same fixed height for all named actors. A sight check now uses
+the actor's standing eye offset. Keep the existing movement, pickup and combat targets, but
+use the shared eye position when a route explicitly tells the walker to look at an NPC.
+Exercise this distinction with a synthetic actor, compare the unchanged station 06 route
+on the preceding and current builds and repeat the full route group. Leave timeouts, trigger
+logic, fixture acceptance and hand-authored coordinates unchanged.
+
+## Session 103 · Retirement, transition and capture checks
+
+- Stop supplying new projectiles in the reservoir check and run only physics and the existing
+  projectiles until they finish. Account for each body, blast, damage request and loop stop.
+  Verify that removing a held body also clears its drag and launch flags. Test rejected missile
+  requests with a full pool and invalid inputs, including a retry by only one of two owners.
+- Exercise the loading cover through a held jump, an asynchronous failure during scripted input
+  and a queued command replacing a background. Ensure the silent placeholder and ready audio
+  stage together install one mixer output. Check fallback artwork with no playable world.
+- A frozen final replay picture can still show unfinished materials. Reuse the bounded pipeline
+  wait for named pictures and verify that the final simulation tick stays fixed. Keep live,
+  explicit frame and interval captures immediate. Check completed captures against the report
+  and reject stale named files. Compare the same replay and tick across builds, including the
+  first visible menu frame. Run the full suites and compare warnings, outcomes and images.
+
+## Session 103 · Shared models, held damage and pose checks
+
+- Give bone followers only to classes eligible for them, even if a rigid prop shares the same
+  model key. Reproduce this with two instances and check both runtime insertion and map creation.
+- Flight skips player damage processing. Check that projectiles and queued pushes from a flight
+  tick cannot harm or launch the player on resuming walking. Preserve ordered health inputs.
+- Check the failed sight line against the complete collision set. Compare the standing sample
+  with the eyes in the existing hitbox pose for an actor in an occupied activity. Only reuse
+  already sampled bones. Check unavailable and disabled poses and preserve the original
+  occlusion rules. Validate with the unmodified route. Do not ignore static props or move the
+  viewer to get a passing result.
+- Include the observed final tick, last sample and transition in partial walk reports. Retain
+  the existing acceptance policy, including failure when a known exception becomes obsolete.
+
+## Session 103 · Collision replacement and diagnostics
+
+1. Convert a fixed or animated prop into a body only if the replacement can be created.
+   Keep the old shapes until success. Retire only the target's pieces and metadata. Reject
+   an actor shadow without changing it. Check a failed conversion and retry, shared models,
+   an immediate ray at a rotated prop, plus ownership before and after each installed example.
+2. Measure the cost of releasing collider materials in place and restricting the ID lookup to
+   runtime objects. Compare one and many removals and keep ordinary aliases and stale handles
+   safe. Avoid changing the timing of the projectile batch.
+3. Keep the existing opt-in play log keys. Record absolute health-related counters on changes
+   and on a new map or time reset. A contact, a blast and applied damage are different events.
+   Check repeated frames and both kinds of transition. Keep the ordinary frame path unchanged.
+4. Confirm whether waiting for a final still keeps moving the viewmodel. If it does, preserve
+   the last simulated pose while the renderer finishes. Check an abrupt final turn, free-running
+   camera controls and the existing captures. Correct the obsolete runtime label in the report.
+   Repeat workspace checks, installed tests, the package and the serial replay groups.
+5. Test the mesh fallback with an explicit mass close to the pickup limit. Count collider
+   mass only once, keep the center of mass and inertia distribution, and verify release.
+   Check for colliding command-line output paths, a completed long burst, missing readbacks
+   and a setup cancellation arriving in the same update as a valid worker response.
+6. Preserve the setup preview as a diagnostic even if a selection arrives. Reject empty
+   preview paths before opening the helper. Exercise a ready worker, Continue and Cancel
+   in headless tests. Do not write to the user's settings during validation.
+7. Check whether a failed extra frame can be reported as a successful burst. Track the
+   requested frame count against saved images, require a primary destination and reject
+   path collisions with numbered frames without enumerating the burst. Test delayed and
+   missing callbacks, a short release burst and an intentionally unwritable extra frame.
+8. Probe the interval between a prop conversion order and the normal query update. If the
+   replacement is missing, publish just its new bounds before a player can interact with
+   it. Keep the ordinary tick order and the refresh for unrelated changes intact.
+9. Exercise a buffered invalid map command while the background is ready but covered.
+   The command should fail once without marking the installed map as failed. Preserve
+   the original deadline, check release of queued commands and test valid replacements.
+

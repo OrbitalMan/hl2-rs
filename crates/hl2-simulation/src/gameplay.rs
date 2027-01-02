@@ -1245,7 +1245,7 @@ impl Inventory {
                     if self.damage_breakable(world, scene, physics, (id, &damage)) {
                         continue;
                     }
-                    if scene.states.get(id).is_none_or(|s| s.killed) {
+                    if scene.states.get(id).is_none_or(|s| s.dead()) {
                         continue;
                     }
                     // TakeDamage -> PassesDamageFilter: friends or damagefilter refuse damage.
@@ -1259,7 +1259,7 @@ impl Inventory {
                     let Some(state) = scene.states.get_mut(id) else {
                         continue;
                     };
-                    if state.killed {
+                    if state.dead() {
                         continue;
                     }
                     if !entity.class().starts_with("npc_") {
@@ -1302,8 +1302,7 @@ impl Inventory {
                         {
                             continue;
                         }
-                        let state = &mut scene.states[id];
-                        state.value -= amount;
+                        health::lose(&mut scene.states[id], entity, amount);
                         // CAI_BaseNPC::OnTakeDamage_Alive's PainSound and Event_Killed's
                         // DeathSound for every damage kind (flames, blasts, impacts); the AI
                         // tick's pain_or_death_sound also stops a dying zombie's moan and
@@ -1789,7 +1788,7 @@ pub fn apply_hit(
         distance,
         sneak_attack: sneak,
     });
-    scene.states[id].value -= damage;
+    health::lose(&mut scene.states[id], e, damage);
     let push = direction * force;
     hits::report_hit(world, scene, id, attacker.player, (damage, push), melee);
     if scene.states[id].value <= 0. {

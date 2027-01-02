@@ -25,6 +25,9 @@ impl Physics {
         instance: &ModelInstance,
         runtime: bool,
     ) -> bool {
+        if !source_assets::bone_followers::supports_class(&instance.kind) {
+            return false;
+        }
         let key = instance.asset_key();
         let (Some(id), Some(followers), Some(rig)) = (
             instance.entity,
@@ -73,6 +76,18 @@ impl Physics {
     ) -> impl Iterator<Item = ColliderHandle> + '_ {
         let parts = self.followers.get(&id).map(|f| f.parts.iter());
         parts.into_iter().flatten().map(|part| part.0)
+    }
+
+    /// Consume only this prop's handles when a rigid body replaces its followers.
+    pub(super) fn take_follower_colliders(
+        &mut self,
+        id: usize,
+    ) -> impl Iterator<Item = ColliderHandle> {
+        self.followers
+            .remove(&id)
+            .into_iter()
+            .flat_map(|f| f.parts)
+            .map(|p| p.0)
     }
 
     /// Whether the bounds of a solid follower meet a box.

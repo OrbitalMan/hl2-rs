@@ -1,6 +1,16 @@
 //! An NPC's health and max health before and after its first damage.
 
-use crate::entities::Scene;
+use crate::entities::{Scene, State};
+
+/// Takes `damage` off an NPC's health. What carries the props of a scripted scene never dies of it:
+/// it has more health left than any hit takes (CNPC_Furniture::OnTakeDamage, Source SDK
+/// game/server/genericmonster.cpp). The van of ep1_citadel_00 would vanish at the gate with it.
+pub(super) fn lose(state: &mut State, e: &modkit_core::Entity, damage: f32) {
+    if e.class() == "npc_furniture" && state.value <= damage {
+        state.value = damage + 1000.;
+    }
+    state.value -= damage;
+}
 
 /// An NPC's health before its first damage: the class's Spawn value from skill.cfg
 /// (`Skill::npc_health`), else the map's health keyvalue, else 40.
@@ -23,7 +33,10 @@ pub fn npc_max_health(scene: &Scene, e: &modkit_core::Entity, id: usize) -> f32 
 /// An NPC's health now: before its first damage (`hits::ensure_health`) that is its spawn health.
 pub fn npc_health(scene: &Scene, e: &modkit_core::Entity, id: usize) -> f32 {
     let state = &scene.states[id];
-    if state.value <= 0. && !state.killed {
+    if state.dead() {
+        return 0.;
+    }
+    if state.value <= 0. {
         return npc_spawn_health(scene, e);
     }
     state.value

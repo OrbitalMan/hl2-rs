@@ -1,5 +1,210 @@
 # Local validation — 2026-10-05
 
+## Two installed regressions on earlier revisions (2027-01-01)
+
+Windows 11, Ryzen 7 3700X and RTX 3070, locked debug test profile, one test thread.
+Run the cases together to collect both results even if one fails. This command
+reproduces the standard tests. The additional diagnostic switches were local only.
+
+```text
+cargo test --workspace --locked --lib --no-fail-fast -- --ignored --exact --test-threads=1 --nocapture ai::runtime::apcs::tests::owned_apc_shoots_up_the_gun_room_of_the_canals simulation::swimming::canals_swim
+```
+
+| Revision | Supported boat ticks of 150 | First failed swim stage | Distinct guided IDs | APC target |
+|---|---:|---|---:|---|
+| `183f02cf` | 73 | Pallet, zero supported ticks | 4 | Down at 15.450 s |
+| `63906c3a` | 66 | All stages passed | 4 | Down at 15.450 s |
+| `4b61bc36` | 52 | Boat | 4 | Down at 15.450 s |
+| `8b948959` | 52 | Boat | 4 | Down at 15.450 s |
+| `43712442` with diagnostics | 48 | Boat | 3 | Alive at 45 s |
+| `34d1355d` | 48 | Boat | 3 | Alive at 45 s |
+
+At `63906c3a` the pallet and crate also passed with 60 and 66 ticks. Its direct child
+`4b61bc36` lost 14 supported boat ticks. The minimum supporting height of −129.91151
+passed. The support summary and player state printed on failure matched `8b948959`.
+The change includes both player overlap handling and the treatment of sleeping
+bodies. Compare the boat pose before boarding to distinguish these possibilities.
+
+The test requires at least 61 supported ticks on the boat in total. Runs that stopped
+there did not reach the pallet. All these revisions share the two fixture sources and
+lockfile. The diagnostic build added observations and reversible switches, preserving
+the input sequence and assertions. Its default run matched the failing `34d1355d`
+observations and a repeat matched all 1,038 sampled and diagnostic lines.
+
+In that build all 48 credited ticks were on the selected boat. The player
+jumped at index 55, regained support at 82 and was never stuck. All five collider poses
+matched the selected body throughout the drop. Restoring only the earlier first-impact
+speed threshold changed the starting pose before the drop and raised support to 52.
+Neither run failed the separate minimum height check.
+
+The APC last saw the target at 8.100 s. World geometry blocked the ray from 8.205 s.
+The first decision with expired sight memory was at 12.195 s. The launcher's early
+readiness check passed at 12.300 s and its cooldown ended at 12.330 s. Three orders
+produced three guided IDs and three damage events on the target. For each row
+below, running with either first-impact threshold gave the same APC observations.
+
+| Model material lookup | Free rotation | Guided IDs | APC target |
+|---|---|---:|---|
+| New | New | 3 | Alive at 45 s |
+| Earlier | New | 5 | Down at 15.435 s |
+| New | Earlier | 5 | Down at 15.450 s |
+| Earlier | Earlier | 4 | Down at 15.450 s |
+
+The fifth projectile in each five-ID run was still in flight when the target fell.
+The first sampled vehicle differences appeared at 2.745 s for the material change
+alone and 3.585 s for rotation alone. The tests show sensitivity to both. Which
+contact response matches the installed game remains **not tested**.
+
+## Release controls at a7cebb6a (2026-12-31)
+
+Windows 11, Ryzen 7 3700X and RTX 3070. The installed subset passed 89 of 91 checks.
+Sixteen simulation cases and five loading tests passed first. A wider selection added
+51 passes out of 52 simulation tests, seven out of eight host tests and ten out of ten
+model tests. Run these two controls with a discovered installation, serially.
+
+- `cargo test --locked -p hl2-simulation --lib -- --ignored --exact --nocapture ai::runtime::apcs::tests::owned_apc_shoots_up_the_gun_room_of_the_canals`
+  observed three distinct guided projectile IDs in 45 simulated seconds. The target stayed
+  alive, so the subsequent checks for the gun, barrier and relationship did not run.
+- `cargo test --locked -p hl2-bevy --lib -- --ignored --exact --nocapture simulation::swimming::canals_swim`
+  observed 48 support ticks out of 150 on `boat001b.mdl`. The requirement is more than 60.
+  The minimum supporting height of −129.8233 passed the −135 threshold. Later cases in
+  the same test were **not tested** after this failure.
+
+Both controls failed with the same observations on the prior main revision `34d1355d`.
+Earlier Windows logs at `fbffb28c` record both passing, without the intermediate values.
+These data do not isolate the first failing change.
+
+All 60 gameplay outcome fixtures passed the existing comparisons. For the frozen final
+turn in `bevy-effect-ball`, the sight returned to the earlier bounds of x 1020–1047
+and y 628–655. The intermediate release had x 798–850 and y 541–623. The two compared
+images of the restored view differed by 0.977 RGB levels on average, with no luminance
+difference above 40. At tick 20, `bevy-player-hurt` differed from the earlier deliberately
+settled control by 0.855 RGB levels on average.
+
+The `airboat` release group produced a red wash at tick 800 and a separate run of the
+same build showed a gray-white wash. Both reported 90 HP, 30 armor, the same damage
+state and 31 rendered frames. The first reported 75 HUD quads, the second 79. In a
+paired rerun the previous package and the new one differed by 0.533 RGB levels on
+average with no pixels above 40 luminance levels. The cause of the variation is open.
+
+With the third image blocked, the new package reported three requests, two saved, one
+failure and exit code 1. With the third of 45 images blocked, it stopped after four
+requests, kept the fourth image already in flight and reported three saves and one failure.
+The first resize measurement stopped on an empty client area and was rejected. A second
+run recorded 269 nonempty window observations on the secondary display. The client changed
+from 1024 × 768 to 1280 × 720 by console and to 800 × 600 in a separate keyboard run.
+Both saved settings and PNG sizes agreed. The 384 empty client observations were retained
+separately. Sampling at 25 ms does not establish placement between observations.
+
+## Interaction timing, preview and capture errors (2026-12-31)
+
+Run from the checkout with locked dependencies. All setup and menu tests here are headless.
+
+- `cargo test --locked -p hl2-simulation --lib -- physics::tests::runtime_spawns physics::convert::tests`
+  compares impact and pickup rays immediately after the conversion order with the next
+  ordinary query update. Both solid pieces must be visible and the gap empty at both times.
+  A neighbor's pending animation update must remain queued.
+- `cargo test --locked -p hl2-bevy --lib -- setup_preview cancelling_setup buffered_map repeated_rejected_maps`
+  checks the preview response, cancellation and commands arriving during a held background.
+  The dispatch control uses a synthetic map header and cancels its worker before presenting
+  any result. Only the installed loading tests exercise complete maps.
+- `cargo test --locked -p hl2-bevy --lib -- readback burst_ generated_images final_images_and_report`
+  covers the primary image and the monitor, a delayed or missing callback, a failed write
+  ahead of earlier callbacks and the names of generated burst and installation images.
+
+For the release check, use a fresh directory for each run. Request a main PNG and three
+extra frames with `--capture still.png --capture-burst 3 --frames 60 --report report.json`
+on a loadable map. Check that the primary and three numbered images decode and that
+`render.capture_burst` reports three scheduled, three saved and zero failed. Make
+`still-3.png` a directory in a second fresh location. Expect a nonzero exit, a logged
+write error, two saved extra images and one failure. Repeat with a longer burst to check
+that a reported failure stops new requests and allows earlier writes to complete.
+Path comparisons use absolute names and fold ASCII case on Windows. The check cannot
+rule out filesystem aliases or a collision with a named script image or timelapse.
+
+## Converted props, damage logs and final turns (2026-12-31)
+
+- `cargo test --locked -p hl2-simulation --lib -- physics::convert::tests physics::tests::runtime_spawns retiring_an_actor grab::tests player_pickup::tests weapon_physcannon::tests`
+  checks the rotation and gap between pieces before the first physics step, rejected creation
+  and retry, actor shadows, per-handle cleanup, unrelated shared instances and pickup mass.
+- `cargo test --locked -p hl2-simulation --lib -- --ignored --test-threads=1 --nocapture owned_converted_props_fall`
+  checks four inputs on three installed maps. In this run seven fixed objects became seven
+  bodies with 21 pieces. This sample includes the ordinary query refresh and one physics step.
+  The old handles and their contents and material records were retired.
+  No target in those maps used bone followers. The synthetic tests exercise that case.
+- `cargo test --locked -p hl2-bevy --lib -- play_log:: final_still_holds_the_turn readback final_images_and_report cancelling_setup only_a_primary_capture`
+  checks repeated ticks, clock resets, frozen turns and independent capture destinations.
+  Compare the last turn in `bevy-effect-ball` with its earlier travel image and check
+  `bevy-player-hurt` at tick 20 for the HUD and foreground.
+
+The mass regression used a 245 kg override. The fallback added a second 10 kg of mass and
+made the object too heavy to grab. Check both fallback and authored shapes before pickup
+and after release, including the center of mass and angular response per kg. Installed
+object registrations alone do not test pickup or throwing. The setup test injects a ready
+selection and either Escape or a window close. The response file must stay empty. It does
+not exercise the OS file chooser.
+
+With `--play-log` the first advanced tick and later changes include `damage_counters`.
+The existing `hp` field is rounded on every advanced tick. A change to this value, armor
+or one of the counters writes a snapshot. Each new record reports absolute armor,
+AI hits, projectile damage requests and detonations. Requests may target others. The blast
+count includes exploding props. Compare contacts to health and armor on the same tick.
+After a map change or clock rewind, start a new baseline. A transition at the final tick
+can commit after the last row, so check the report's level history. No counter identifies
+a killer. Older logs have no such field.
+
+## Projectile and actor lifetime checks (2026-12-31)
+
+Run these commands from the repository root with the locked dependencies.
+
+- `cargo test --locked -p hl2-simulation --lib -- projectiles:: weapon_rpg:: combine_balls:: weapon_bugbait:: missile_leaving_the_world`
+  checks the physics body created on first contact, independently surviving bodies, water entry,
+  contact versus timed removal, loop start and stop requests, and overlapping weapon input.
+- `cargo test --locked -p hl2-simulation --lib -- ai::runtime:: ai::strider:: damage_outputs`
+  checks stale targets, retained corpses, blocked melee, visible candidates in either order,
+  interrupted paths and the handoff of a recorded drop across a zero-duration tick.
+- `cargo test --locked -p hl2-simulation --lib -- --ignored --test-threads=1 --nocapture ai::runtime::helicopters::`
+  uses installed models and maps. The reservoir test advances projectiles and physics after each
+  AI tick. It accounts for every release and checks that every live bomb has its own body.
+  After 90 s it stops the AI and runs physics and existing projectiles for up to 15 s.
+  The remaining six of 53 drops retired within 5.355 s. The test accounted for 53 blast
+  effects, balanced loop requests, restored body counts and 14 player damage events.
+  The observer stays in one place. Damage is collected by the projectile system and discarded
+  by the test. The round counter includes all AI shooters. No route, health or victory condition
+  is exercised by this test.
+- `cargo test --locked -p hl2-ui --lib game_ui_tests` and
+  `cargo test --locked -p hl2-bevy --lib gameplay_reveal_preserves` check a broken initial
+  background, a failed direct start, a retry, and delayed requests during gameplay warmup.
+- `cargo test --locked -p hl2-simulation --lib -- cached_studio_attachment busy_player_sight a_shared_model_keeps`
+  checks the sampled origin, two opposite visibility cases, missing and stale samples, and
+  separate collider types for two instances with the same model key. The synthetic activity
+  has no animation clip. Its explicit skin matrix controls the test pose.
+- `cargo test --locked -p hl2-bevy --lib -- flight simultaneous_blasts` checks that hits and
+  physical pushes do not accumulate in free flight. Keep explicit health changes and healing
+  in order when walking resumes.
+- `cargo test --locked -p hl2-bevy --lib -- monitor::tests simulation::shots::` checks the
+  frozen final picture, uninterrupted immediate modes and a bounded wait for stalled pipelines.
+
+Sound assertions check the emitter and queued operations. Listening, native comparison, hostile
+encounters during ordinary play and the prison sequence are **not tested** by these checks.
+
+The replay runner prints `PART` for a known unfinished walk when all its applicable checks pass.
+That line counts in the total checks. It does not count as a live exit. A missing trace, a wrong
+tick or any other failed check still prints `FAIL` and makes the batch fail.
+
+## Sight lines and the first visible menu frame (2026-12-31)
+
+Run `cargo test --locked -p hl2-simulation --lib owned_standing_offsets -- --ignored` with the game installed.
+It reads 76 headers through the VFS, including all 15 heads in each of four citizen groups. The ordinary tests
+exercise a standing sight line that just clears a wall, the crouched case that hits it, a target switch,
+an updated last known position, loss of a target and the difference between the spotlight and camera heights.
+
+Run `ONLY=background_reveal JOBS=1 python3 scripts/checks/replays.py` on a packaged build. Compare
+the first exposed frame and frame 30 at 1024 × 768. Each must show both sky and street, with less than 10%
+near-black pixels in each band. Fewer than 5% of the street pixels may change by more than 35 levels.
+The old check ignored black pixels on the installation frame, so two empty images could pass. The synthetic
+tests reject a blank or partial image on either side, accept a single changed row and reject a camera jump.
+
 ## Impacts of physics objects (2026-12-30)
 
 - Without the game's files: `cargo test --locked -p hl2-simulation --lib physics::impacts`. The three recorded hits of the
@@ -7,8 +212,10 @@
   into a wall, limits of speed and spin.
 - With an owned installation, the same command without its last word, then `-- --ignored` and one of these names:
   `owned_props_that_land_upright` (a can, a barrel and a crate beside their recorded landings), `owned_frag_` (the five
-  recorded throws, 61 spins each), `owned_apartment_tv` (the throws in `d1_trainstation_03`),
+  recorded throws, 61 trials each), `owned_apartment_tv` (the throws in `d1_trainstation_03`),
   `owned_props_move_ahead_of_the_player` (a barrel and a crate pushed on foot, the median of five starts).
+- Four grenade tests vary spin. The roll varies the starting position by up to five units with
+  zero spin. Each gate uses the seventh-smallest RMS trajectory error out of 61 trials.
 - A thrown, pushed or dropped object never lands twice in the same way when anything changes a little. Compare
   distributions over several starts or spins, never one throw. Drop props away from walls: a barrel that tips over
   against one stands up again.
@@ -1132,10 +1339,26 @@ comparison, ordinary playthrough and Windows are **not tested**.
 - The replay checks remember their passes: one whose executable, assets, code, fixtures and installed game are unchanged is not run again, and the last line says how many were not run. `FRESH=1` runs all of them; `CHANGED=1` runs only those the changes since the last complete pass can affect. A check named FLAKY passed and failed with the same inputs: fix it.
 - What to run when (owner's question, 2026-12-27). For each commit: the unit tests of the crates it changes and, with `ONLY=`, the replays that assert the changed behavior. For each push, which may hold several commits: `scripts/checks/validate.sh` and the full replay suite, once. After a push CI runs the lints and unit tests again, not the replays, because it has no installed game. Frame-time benchmarks belong to performance work and are never part of a commit's checks.
 - **What a map asks for in vain fails a run.** The game prints `Unimplemented entity input: <class>.<input> (<map>)` once for everything a map asks for and does not get. Every replay and walk reads these lines; one that `test-inputs/expected/gaps/<map>.json` (or `every-map.json`) does not name fails the check. The lists give the reason beside each entry, `jumps` holds the lines only replays show that put the player into the middle of the story, and an entry that no run names any more is reported: take it out. `missing-template` (a maker that makes nobody) can never be listed. An entry is written by hand, after the installed game was looked at or the Source SDK read; never to make a run pass.
-- **Walks.** The group `walks` of the replays (`GROUP=walks`, about twelve minutes; one map: `ONLY=walk_d1_trainstation_05`) takes every map of `test-inputs/routes/` from its start to its exit at sixteen times the speed, and is part of the complete run before a merge. It fails when the next level does not come, when the player dies, for a line as above, for textures, models, sounds, sprites or characters that did not load, and for whoever walks or runs eight seconds long and gets no further than 16 units (`walks.treading`, from the play log). A map whose route is not finished stands in `UNFINISHED` of `scripts/checks/walks.py`; the rest of the check holds for it too. `scripts/checks/test_gaps.py` tests both with made-up logs and reports, without the game.
+- **Walks.** Run `GROUP=walks JOBS=1 python3 scripts/checks/replays.py` before merging. For a single
+  route use `ONLY=walk_d1_trainstation_05`. These scripts try the routes in `test-inputs/routes/`
+  at sixteen times normal speed. Ordinary routes require a live player and a nondirect level
+  change from the starting map. Check the actual destination and landmark separately.
+  An entry in `scripts/checks/walks.py` under `UNFINISHED` accepts death or a missing transition
+  as `PART`. It fails if the player changes level alive while the exception remains. Check the
+  observed death, transition, tick and last sample in the output and `timings.json` before
+  comparing partial runs. Routes still fail for missing traces and assets, or a stuck actor
+  walking or running eight seconds without getting more than 16 units away (`walks.treading`).
+  Synthetic coverage is in `scripts/checks/test_gaps.py`.
 - `PACKAGE=<folder>` checks a packaged build in that folder instead of building one, for example an older build, to see that a check would have found a fault.
 - `--ticks N` ends a run after N 15 ms ticks of the loaded map; prefer it to `--frames`, which gives a slower machine less game time.
 - A movement script can take pictures on the way (`shot`) and edit a loaded shader for a control picture (`shader`): docs/DESIGN.md "Faster checks and replays without less coverage".
+- Final stills of a frozen script wait for six consecutive clear pipeline frames. Pending
+  work restarts this count. A wait beyond 3,000 frames fails the capture. The last simulation
+  tick stays fixed. Live, burst, interval, menu, window and explicit frame or tick captures
+  keep their own schedules. Replays require a successful write and a PNG of the reported size.
+  A named shot must have been written by the current launch and still have the same timestamp.
+  The PNG check reads the chunk boundaries and requires image data and the final chunk.
+  It does not decode every pixel. Launches whose names share a prefix keep separate files.
 - Run replays before and after merging main. A changed outcome is a regression to fix, or an intended change via `UPDATE_EXPECTED=1` after review.
 - New replays go into `test-inputs/` with assertions on the report and in-bounds positions (`replay_coords.py`).
 

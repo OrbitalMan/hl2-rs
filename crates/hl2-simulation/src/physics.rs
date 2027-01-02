@@ -2,8 +2,7 @@
 use crate::npc_probe::{ActorHull, Hull, HullTrace, NpcCollisionWorld, Query, CONTENTS_MONSTER};
 use glam::{Mat4, Quat, Vec3};
 use modkit_core::{trace_brushes, Brush, BrushSet, Surface, Trace, World};
-use rapier3d::parry::query::ShapeCastOptions;
-use rapier3d::prelude::*;
+use rapier3d::{parry::query::ShapeCastOptions, prelude::*};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 pub mod body_bounds;
@@ -15,6 +14,7 @@ mod devices;
 mod diagnostics;
 mod drag_step;
 pub mod drives;
+mod faces;
 mod families;
 pub mod fluid;
 mod followers;
@@ -221,11 +221,12 @@ const PICK_GROUPS: InteractionGroups = InteractionGroups::new(
 /// Entity ids of VPhysics projectile bodies (thrown frags), above every map entity
 /// index, so the entity-keyed +USE and gravity gun holds can take them.
 pub const PROJECTILE_ENTITY_BASE: usize = 1 << 40;
+const PROJECTILE_ENTITY_IDS: std::ops::Range<usize> = PROJECTILE_ENTITY_BASE..usize::MAX;
 pub fn projectile_entity(projectile: u64) -> usize {
     PROJECTILE_ENTITY_BASE + projectile as usize
 }
 pub fn is_projectile_entity(id: usize) -> bool {
-    (PROJECTILE_ENTITY_BASE..usize::MAX).contains(&id)
+    PROJECTILE_ENTITY_IDS.contains(&id)
 }
 /// SetupVPhysicsShadow: mass 85, no rotation, no drag; SetPushMassLimit(350).
 pub const PLAYER_SHADOW_MASS: f32 = 85.;
@@ -480,7 +481,7 @@ pub struct Physics {
     islands: IslandManager,
     broad: DefaultBroadPhase,
     soft: SoftBodySet,
-    narrow: NarrowPhase,
+    narrow: faces::Contacts,
     impulses: ImpulseJointSet,
     multibody: MultibodyJointSet,
     ccd: CCDSolver,
@@ -882,13 +883,7 @@ impl Physics {
     /// Refresh just entity poses changed through set_entity; physics.step updates dynamic bodies.
     /// Direct external collider edits still require the full refresh_queries entry point.
     pub fn refresh_entity_queries(&mut self) {
-        if !self.changed_entity_colliders.is_empty() {
-            let changed = std::mem::take(&mut self.changed_entity_colliders);
-            self.set_query_bounds(&changed);
-            self.world_sides.untouched.note_moved(&changed);
-            self.changed_entity_colliders = changed;
-            self.changed_entity_colliders.clear();
-        }
+        self.refresh_queries_from(0);
     }
     /// Refresh once after a batch of scripted pose/solid updates and before
     /// projectile queries; otherwise broad-phase bounds lag a moving door.
@@ -975,10 +970,7 @@ impl Physics {
         let tumbling = self.tumbling(&before, dt);
         self.pipeline.step(
             gravity,
-            &IntegrationParameters {
-                dt,
-                ..Default::default()
-            },
+            &impacts::rules(dt),
             &mut self.islands,
             &mut self.broad,
             &mut self.narrow,
@@ -1507,23 +1499,10 @@ impl Physics {
         }
     }
     pub fn remove_body(&mut self, handle: RigidBodyHandle) {
-        let removed: Vec<ColliderHandle> = self
-            .bodies
-            .get(handle)
-            .map(|body| body.colliders().to_vec())
-            .unwrap_or_default();
-        for collider in &removed {
-            self.collider_materials.remove(collider);
-        }
-        if let Some(id) = self
-            .dynamic
-            .iter()
-            .find(|(id, h)| **h == handle && is_projectile_entity(**id))
-            .map(|(id, _)| *id)
-        {
-            self.dynamic.remove(&id);
-            self.entity_colliders.remove(&id);
-            self.prop_materials.remove(&id);
+        if let Some(body) = self.bodies.get(handle) {
+            for collider in body.colliders() {
+                self.collider_materials.remove(collider);
+            }
         }
         self.forget_object(handle);
         self.solid_drag.remove(&handle);
