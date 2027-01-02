@@ -142,6 +142,9 @@ impl RuntimeExtension for Live {
         let (Some(success), Some(ui)) = (event.result, context.console.as_deref_mut()) else {
             return;
         };
+        if !success {
+            self.extensions.not_shown(event.map);
+        }
         let mut lines = self.extensions.take_report();
         if let Some((game, vfs)) = context.gameplay.as_deref().zip(self.vfs.as_deref()) {
             lines.extend(brush::refused_looks(&game.world, vfs));

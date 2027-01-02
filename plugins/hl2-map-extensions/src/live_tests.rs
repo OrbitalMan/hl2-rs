@@ -695,6 +695,29 @@ fn the_map_on_screen_keeps_its_set_until_another_build_is_shown() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// A map that was built and then failed to load leaves the one on screen ready for edits.
+#[test]
+fn a_failed_load_leaves_the_map_on_screen_the_last_one() {
+    let other = BOX.replacen(r#""m""#, r#""n""#, 1);
+    assert_ne!(other, BOX);
+    let root = folder(
+        "failed",
+        &[],
+        &[("m_ext.json", BOX), ("n_ext.json", &other)],
+    );
+    let extensions = MapExtensions::unloaded().unwrap();
+    extensions.load(root.to_str(), None).unwrap();
+    materials(&extensions);
+    extensions.on_screen("m");
+    extensions.extend("hl2", "n", &mut World::default(), &crate::NO_MODELS);
+    let remove = r#"{ "op": "remove", "brush": [[0, 0, 0], [64, 16, 64]] }"#;
+    let remove = serde_json::from_str(remove).unwrap();
+    assert!(extensions.brush_edit_live("m", &remove).is_err());
+    extensions.not_shown("n");
+    extensions.brush_edit_live("m", &remove).unwrap();
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// A host that kept what the set made of the map asks by the fingerprint and builds nothing: the
 /// map stays on screen and the console is told what a build would say.
 #[test]

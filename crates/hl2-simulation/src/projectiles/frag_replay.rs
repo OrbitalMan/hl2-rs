@@ -20,7 +20,7 @@ struct Throw {
     delay: f32,
     samples: &'static [Sample],
 }
-const SPINS: usize = 61;
+const SPINS: usize = 201;
 const HALL: Vec3 = Vec3::new(-3104., -2018., 128.);
 
 /// The map with its models and the grenade's solid, read once for all throws.

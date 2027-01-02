@@ -43,6 +43,10 @@ impl CollisionWorld for Physics {
                     let mut hit = sweep((mins, maxs));
                     if hit.start_solid && self.is_loose(collider) {
                         hit = sweep(touch::core(mins, maxs));
+                        let out = touch::way_out(brush, start + mins, start + maxs);
+                        if !hit.start_solid && touch::goes_deeper(end - start, out) {
+                            (hit.fraction, hit.normal) = (0., out);
+                        }
                     }
                     result.start_solid |= hit.start_solid;
                     result.all_solid |= hit.all_solid;

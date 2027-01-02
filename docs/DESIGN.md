@@ -7077,8 +7077,8 @@ and end alike: a cardboard box launched at a wall breaks there, and a box whose 
 side. No damage threshold was changed.
 
 **People beside loose bodies.** The solver leaves resting contacts overlapping by up to 0.04 units, retail's keep a gap.
-The traces of NPCs and of the player therefore let a loose body reach a quarter of a unit into the hull at their start
-(`physics/touch.rs`): the way into it is blocked, every other way is free. What never gives way still counts as solid
+The traces of NPCs and of the player therefore let a loose body reach half a unit into the hull at their start
+(`physics/touch.rs`): the way into it is blocked from the first touch on, every other way is free, down beside one that leans too. What never gives way still counts as solid
 from the first overlap, so that nobody walks out of a wall.
 
 ## What sleeps, what stops people and how far a scanner goes (2026-12-30)

@@ -297,8 +297,9 @@ fn a_stack_stays_up_when_something_drops_on_it() {
         let place = physics.bodies[body].translation() / SCALE;
         let [low, high] = [16.25, 16.5].map(|step| step * (level + 1) as f32 - 8.);
         assert!((low..high + 0.05).contains(&place.z), "{level}: {place}");
-        // What was hit may shift, by less than half its width.
-        assert!(place.truncate().length() < 5., "{level}: {place}");
+        // The one that fell and the one it hit may shift, by less than half their width.
+        let shift = if level < 3 { 1. } else { 5. };
+        assert!(place.truncate().length() < shift, "{level}: {place}");
     }
 }
 

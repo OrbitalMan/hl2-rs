@@ -482,6 +482,25 @@ What the night style of the station showed. Each item is one piece of work.
 | D3-D5 | The bake was kept in memory only, four of them, and the oldest went even if it was just used. A map load bakes before it goes on, so a first load of the night bakes the default and then the night | D3 done: the light of a map file and of each style is kept on disk, side by side, and read in 0.1 to 0.3 s; what changes no light (an NPC, a comment) bakes nothing, a moved model only models, and a moved lamp or brush what it reaches: in the game 3 s in the default (was 8) and 7 s at night, which bakes two files (was 15), 9 to 10 s for the first one after a start ([performance.md](../performance.md)). D4 done for light that is kept: a load of the station takes 0.8 s (default) and 1.0 s (night), was 8.1 and 14.3, and 0.55 s with no extension. D5, loads, done: with no light kept the station loads in 1.3 s (default) and 2.2 s (night), was 8.1 and 14.3, with a coarse draft of its light, and the finished light comes in 15 and 25 s later while the player plays; nobody and nothing on the map is disturbed by it. D5, edits, done: an edit shows within 0.3 to 0.6 s (default) and 0.4 to 1.2 s (night), was up to 5.2 and 9.0 s (over the limit of 1 s: the lamp of the hall moved at night, 1.0 to 1.2 s), with the last finished light and what the edit changes straight away; its finished light comes 1 to 15 s later. Closed without being built: finishing first what the player sees. Little is seen (up to 18% of the light in view, 29% all around), but draft and finished light look the same there (at most 4% of a picture off by 0.05 of full brightness), and at night each more step costs a frame of about 100 ms ([performance.md](../performance.md)) |
 | E | Moonlight throws no shadows of its own; the sun's are in the map's light. Task 17 | done (2027-01-01): all light of the night is made from nothing with the moon where its disc stands, 23.5 degrees; walls, ground, the 3D skybox, characters, props and moving shadows follow it. `disc.position` stays an optional key that moves the disc alone; the night does not use it |
 
+### Light that follows an edit (owner, 2027-01-02)
+
+While a lamp or a room is edited, stand-in lights shine in real time in place of its baked lamps; the bake runs behind and takes over by itself a
+few seconds after the last edit. The player's flashlight and maps without a file stay as they are.
+
+- A stand-in is a clean cone with the lamp's colour, strength, falloff and edge (`inner`, `outer`, `exponent`, counted from the middle ray). It
+  lights all that the flashlight lights: walls, props, people, doors, loose things, the weapon in the hands.
+- A lamp that shines all around hangs on a surface: one cone of 120 straight away from that. One far from any surface: two cones back to back whose
+  weights add up to one where they overlap.
+- All lamps that reach the edited place go dark together and get stand-ins; the light they bounce is missing until the bake is done.
+- Things added, removed or moved count as edits of the light too, single or as a group (what one fixture built, or brushes picked by hand).
+
+| ID | Task | Needs | Size | Status |
+|---|---|---|---|---|
+| L1 | A drone's light can be set: brightness, colour, cone, distance, a clean circle | none | M | next |
+| L2 | A lamp of a map file can go dark at once without a bake, models too; then live cone lamps (the plaza) | L1 | L | open |
+| L3 | Lamps that shine all around: the sauna first, then the rooms and the hall | L2 | L | open |
+| L4 | Furniture, fixtures and brushes moved, added, removed and resized under stand-ins, in groups too | L3 | L | open |
+
 ### Reported in the game (2027-01-01, evening)
 
 Five reports of the owner, style `night`, build of `fa648535` (release, macOS, Apple M1 Pro). None is reproduced yet. "Times

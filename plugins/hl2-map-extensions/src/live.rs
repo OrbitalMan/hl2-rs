@@ -265,6 +265,19 @@ impl MapExtensions {
         }
     }
 
+    /// The map being loaded was built but did not come on screen: the one that is there stays the
+    /// last one.
+    pub fn not_shown(&self, map: &str) {
+        let mut state = self.state();
+        state
+            .built
+            .retain(|built| !built.name.1.eq_ignore_ascii_case(map));
+        if let Some(shown) = state.shown.clone() {
+            (state.last, state.light) = (Some(shown.name), shown.lifted);
+            state.faint = shown.faint;
+        }
+    }
+
     /// What the running map shows, to tell what a changed set changes on it.
     pub fn shown(&self) -> Option<Arc<dyn WorldExtension>> {
         let shown = self.state().shown.clone()?;

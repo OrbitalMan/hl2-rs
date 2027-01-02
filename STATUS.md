@@ -2,9 +2,9 @@
 
 `main` past `34d1355d` to `04996d54` (16 commits, sessions 103 and 104 below) is merged into the map extension branch (2027-01-02): loose
 things come to rest as in retail, NPCs see from their models' eyes, and failed loads leave the installed map in order. 4,619 workspace tests and the 13
-live suites of the map extensions pass, and the station looks the same with and without its map file. Of 114 packaged checks seven fail on this M1 Pro.
-Five fail on `main` alone too: `airboat`, `frag-roll`, `frag-wall`, `player-walk-into-boxes` and the walk of `d1_trainstation_04`, where he now falls
-off the long roof. `test_manhacks` and `d1_canals_01` vary from run to run. Frame times: static spawn `6.63 -> 6.64 ms`, `mixed-crowd.json`
+live suites of the map extensions pass, and the station looks the same with and without its map file. What failed on this M1 Pro after it is mended (MODLOG
+"After the merge"): the player is no longer held beside a loose box, the walk of `d1_trainstation_04` reaches its exit, and the Mac's outdated outcomes
+of `airboat`, `frag-wall` and `player-walk-into-boxes` are recorded anew. `test_manhacks` and `d1_canals_01` vary from run to run. Frame times: static spawn `6.63 -> 6.64 ms`, `mixed-crowd.json`
 `12.16 -> 12.23 ms`. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `34d1355d` (`04996d54`)".
 
 `main` past `ac0d5d48` to `34d1355d` (23 commits, sessions 100 to 102) is merged into the map extension branch (2026-12-31): impacts solved one at a time, suitcases asleep, clip brushes blocking, striders on their paths, act-busy goals starting in the same think, marks on models, blood through movable props, and fades before bloom join the extension work. Full validation passes (4379 tests) and the 13 map-extension game-test suites pass. At `JOBS=1` 108 of 114 replay checks pass; the six physics-prop ones (`airboat`, `frag-wall`, physcannon pallet/props, player-on-box, player-walk-into-boxes) and the owned airboat test fail identically on `main` alone on this M1 Pro (expected outcomes recorded on Windows), so they are upstream's to look at, not merge regressions. Frame times at maxed Retina: static spawn `6.61 -> 6.58 ms` (unchanged), `mixed-crowd.json` `11.29 -> 11.59 ms` on the fixed step. Windows and Linux at run time are **not tested**. See MODLOG "Merge `main` past `ac0d5d48` (`34d1355d`)".

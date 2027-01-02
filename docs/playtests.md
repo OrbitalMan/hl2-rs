@@ -62,7 +62,7 @@ No map is finished today.
 - Check again: a used prop door starts at once, in retail 0.2 s after its handle (the one at the end of 01 stands ajar and
   turns one tick after Use in both games; a closed one was not looked at again); a Combine camera's eye glows about seven times too weakly; blood marks are about 1.2 times too
   large; a pushed barrel falls 29 to 34 units behind the native one in four seconds; a rolled grenade
-  lies 13 to 62 units off: since free bodies keep their spin (2026-12-31) the recorded roll is as long as retail's, but
+  lies 13 to 62 units off (78 on an Apple M1 Pro since 2027-01-02): since free bodies keep their spin (2026-12-31) the recorded roll is as long as retail's, but
   bends less.
 - Never compared: gestures, captions, shakes. The white fade of a scanner's photo is compared since 2026-12-31 (01); black
   fades and the flashes of hurt players go the same way since then and are **not compared**.
@@ -128,6 +128,10 @@ No map is finished today.
 - The player stuck beside the second box, about (-3420, -2608, 80), in 19 of 121 slightly different walks: 0 of 121
   since 2026-12-30 (a loose body that only touches him no longer holds him). In retail he walked over the suitcase to
   the same corner in one of two walks and hung on its edge for 0.4 s in the other.
+- The player held in the corner between the cardboard box at the wall and the bench beside it, when he walks on into it at a slant: in 99 of 121
+  walks, for up to 1.3 s, and in 16 of them he did not get out at once either. Older than the merge of 2027-01-02, in 87 of 121 before it. Each
+  step pressed the box a little deeper into him until it counted as around him. Since 2027-01-02 a loose body that touches him stops him on the
+  way deeper: 1 of 121, for 0.08 s. Not compared with retail.
 - The blood on the wall was darker than retail's: the first shots always left the darkest marks. Since 2026-12-30 they
   are picked at random as in retail. On walls darker than the middle a mark is still somewhat too dark (`mod2x_factor`).
 - The entrance doors' wood shone too much; changed on 2026-12-28, the views are not compared again.
@@ -176,9 +180,9 @@ No map is finished today.
 
 **d1_trainstation_04**
 
-- **Open** (2027-01-02, Apple M1 Pro): the walk dies each time since the new resting places came, with `main` alone too. At "long roof" he waits at
-  (-6343.5, -4356.6), 2 units south of where he stood before, catches on the block at x -6368, and the sidestep takes him over the edge.
-  The route needs a place farther from the block. On Windows the walk reaches its exit.
+- The walk died each time on an Apple M1 Pro after the new resting places came (2027-01-02), with `main` alone too: on the long roof the way led
+  along the side of a pillar at x -6416 to -6384, 2 units were enough to catch on it, and the sidestep took him over the edge. The route keeps
+  16 units north of it now, and five of five walks reach the exit. On Windows the new route was **not tested**.
 - At 8fcda181 the report has 18 position and speed samples for vehicle 173 and 11
   for 478. Both moved. The report has no vehicle orientation and the play log records
   the drivers' poses. Neither establishes that the second vehicle stayed upright.

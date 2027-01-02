@@ -436,6 +436,30 @@ fn owned_player_never_sticks_beside_the_station_boxes() {
     assert!(stuck.is_empty(), "{} walks: {stuck:.1?}", stuck.len());
 }
 
+/// Who walks on into the corner between the box at the wall and the bench beside it was held
+/// there in 99 of these walks, for up to 1.3 seconds even when he stepped back.
+#[test]
+#[ignore = "requires an installed owned HL2 copy"]
+fn owned_player_is_not_held_in_the_corner_beside_the_box() {
+    let world = owned_map("d1_trainstation_02");
+    let into_the_corner = Input {
+        side: -0.4,
+        ..walk(270_f32.to_radians())
+    };
+    let steps = |n: usize| Vec3::new((n % 11) as f32, (n / 11) as f32, 0.) * 0.3;
+    let held = (0..121).filter(|start| {
+        let mut physics = Physics::new(&world);
+        let mut player = standing_at(Vec3::new(-3357.5, -2521.5, 64.03125) + steps(*start));
+        (0..140).any(|_| {
+            tick(&mut physics, &mut player, into_the_corner);
+            player.stuck
+        })
+    });
+    let held = held.count();
+    // How the box turns depends on hairs.
+    assert!(held < 8, "{held} of 121 walks");
+}
+
 /// A platform moved like a lift or train, its top at height 0.
 fn platform(physics: &mut Physics, speed: Vec3) -> RigidBodyHandle {
     let body = physics.bodies.insert(
