@@ -14,7 +14,7 @@
     laid finer texels; and under a style that dims the light without moving the sun, a shadow from a steady lamp of the day's files was too dark.
 - Why: owner report: a bucket in a closed room had a shadow more than twice its height, away from the moon.
 - Tested how (Apple M1 Pro, macOS): unit tests of the key, the ray, the crossfade, the switch to Low detail and the live swap, each seen to fail with a fault put
-  in (18 faults). In a hidden game, night and day: the bucket, people and crates on both sides of the edge of the light, a citizen running into it, a
+  in (18 faults). With the owned files: 29 ignored tests of live swaps, styles, doors and baked light. In a hidden game, night and day: the bucket, people and crates on both sides of the edge of the light, a citizen running into it, a
   bucket carried into moonlight and back, a citizen in the hall's stripes, 24 citizens crossing the edge, day and night by turns.
 - Result: what is in the shade or indoors has the map's steep shadow again, what the light reaches a long one. 0.04 ms a frame with 24 people
   (docs/performance.md). Maps without the key are as before.

@@ -190,10 +190,12 @@ impl WorldExtension for Fake {
                 ("env_fog_controller", "fogend", "3000"),
                 ("sky_camera", "fogcolor", "10 20 30"),
                 ("shadow_control", "angles", "80 20 0"),
+                ("shadow_control", "sun_angles", "35 20 0"),
             ] {
                 let own = world.entities.iter_mut().find(|e| e.class() == class);
                 let own = &mut own.unwrap().properties;
-                own.iter_mut().find(|(k, _)| k == key).unwrap().1 = value.into();
+                own.retain(|(k, _)| k != key);
+                own.push((key.into(), value.into()));
             }
             let sun = [("classname", "env_sun"), ("use_angles", "1")];
             Self::entity(world, &sun, 0.);

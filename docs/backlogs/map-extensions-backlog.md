@@ -551,8 +551,8 @@ before F4: a red-brown door under cold light looks darker still.
   becomes 2.3 times as long as its caster is high.
 - **Done:** `turn_shadows` leaves the map's `angles` alone and writes `sun_angles`, which the core takes for casters that the sun reaches
   (`host/shadows/sun.rs`; [non-retail-features.md](../non-retail-features.md), "Shadows along the sun"). By day the file asks with `"sun": { "shadows": true }`. Seen
-  in both styles: the bucket, people and crates on both sides of the edge of the light, a citizen running into it, a bucket carried in and out,
-  a citizen through the hall's stripes.
+  in both styles: the bucket, people and crates on both sides of the edge of the light, a citizen running into it, a crowd of 24 across it. At night a
+  bucket carried into the light and back; by day a citizen in the hall's stripes and a bucket standing in the sun.
 - **Asked:** a caster that the moon does not reach keeps the map's own steep direction. A ray towards the moon, not "sees sky", and against
   the walls that a map file adds too. Asked again when the caster has moved some units, not each frame, and the
   two shadows crossfade over 1 s, as a silhouette and its blob do now (owner, 2027-01-01).
