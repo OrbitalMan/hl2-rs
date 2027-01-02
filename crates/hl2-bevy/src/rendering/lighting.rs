@@ -16,6 +16,7 @@ use bevy::{
     transform::components::Transform,
 };
 use modkit_core::lighting::{KeptLight, LightState, LightingData, StyleMark};
+use modkit_core::world_extension::AmbientVolume;
 use std::{
     collections::HashMap,
     sync::{Arc, Weak},
@@ -238,6 +239,7 @@ pub struct StaticLightCache {
     generation: u64,
     cells: HashMap<LightCell, KeptLight>,
     frame_tags: HashMap<u32, FrameTag>,
+    sides: super::side_light::SideLights,
     scratch: LightState,
 }
 
@@ -299,6 +301,7 @@ impl StaticLightCache {
             .is_some_and(|prev| Arc::ptr_eq(&prev, data));
         if !same_data || self.origin_changes != origin_changes {
             self.cells.clear();
+            self.sides.clear();
             if !same_data && self.data.is_some() {
                 self.generation = self.generation.wrapping_add(1);
             }
@@ -372,6 +375,7 @@ pub fn present_lighting(
         return;
     };
     cache.prepare(data_arc, game.scene.lighting_origin_changes);
+    cache.sides.follow(game.swaps);
     let mut elights = effects
         .as_deref()
         .map_or_else(Vec::new, |e| e.elights(data_arc.dynamic_minlight));
@@ -432,12 +436,18 @@ fn present_draw_lighting(
     let Some(origin) = resolve_lighting_origin(ctx, lit, illumination) else {
         return;
     };
+    let sides = light_by_side(ctx, lit, cache);
     let room = room_ambient(ctx.game, lit, origin);
-    let ambient = own_ambient(ctx.game, lit).or(room.as_ref());
+    let own = sides.as_ref().map(|sides| &sides.light);
+    let ambient = own.or(own_ambient(ctx.game, lit)).or(room.as_ref());
+    let has_switched = ambient.is_some() && sides.as_ref().is_none_or(|s| s.has_switched);
+    let elights = match has_switched {
+        true => &ctx.elights[..ctx.unbaked],
+        false => ctx.elights,
+    };
     let baked = ambient.map(|bake| bake.lit(|s| ctx.game.scene.lightstyles.value(s)));
     let same_baked = std::mem::replace(&mut lit.baked, baked) == baked;
-    let lights = ambient.map_or(ctx.elights, |_| &ctx.elights[..ctx.unbaked]);
-    let lit_dynamic = lights
+    let lit_dynamic = elights
         .iter()
         .any(|l| modkit_core::lighting::dynamic_reaches(origin, l));
     let same_lamps = !ctx.data.styles.changed_since(lit.lamps);
@@ -476,7 +486,7 @@ fn present_draw_lighting(
         ctx,
         lit,
         (&current, origin, cell, lit_dynamic, same_light, holds),
-        ambient,
+        (ambient, elights),
         illumination,
         cache,
     );
@@ -548,6 +558,25 @@ fn finish_skipped_draw(
     cache.record_tag(tag, lit, origin, lit_dynamic, illumination);
 }
 
+/// What a model that the world gives sides gets where it is now.
+fn light_by_side(
+    ctx: &LightingContext<'_>,
+    lit: &ModelLit,
+    cache: &mut StaticLightCache,
+) -> Option<super::side_light::Shown> {
+    let id = lit.entity?;
+    super::side_light::sides_of(ctx.game, id)?;
+    let seen = (entity_pose(ctx, id)?, ctx.sim.view_origin());
+    cache.sides.shown((ctx.game, ctx.data), id, seen)
+}
+
+/// Where an entity is and how it is turned.
+fn entity_pose(ctx: &LightingContext<'_>, id: usize) -> Option<(glam::Vec3, glam::Quat)> {
+    let state = ctx.game.scene.states.get(id)?;
+    let body = ctx.sim.physics.entity_pose(id);
+    Some(body.unwrap_or((state.origin, state.rotation)))
+}
+
 fn resolve_lighting_origin(
     ctx: &LightingContext<'_>,
     lit: &mut ModelLit,
@@ -555,12 +584,7 @@ fn resolve_lighting_origin(
 ) -> Option<glam::Vec3> {
     match lit.entity {
         Some(id) => {
-            let state = ctx.game.scene.states.get(id)?;
-            let (origin, rotation) = ctx
-                .sim
-                .physics
-                .entity_pose(id)
-                .unwrap_or((state.origin, state.rotation));
+            let (origin, rotation) = entity_pose(ctx, id)?;
             let point = origin + rotation * (illumination.position * lit.scale);
             Some(lit.lighting_point(ctx.game, id, point))
         }
@@ -585,8 +609,7 @@ fn room_ambient(
     if lit.entity.is_none() || own_ambient(game, lit).is_some() {
         return None;
     }
-    let mut volumes = game.world.ambient_volumes.iter();
-    let volume = volumes.find(|volume| volume.holds(origin))?;
+    let volume = AmbientVolume::around(&game.world.ambient_volumes, origin)?;
     volume.at(origin, |s| game.scene.lightstyles.value(s))
 }
 
@@ -601,7 +624,10 @@ fn compute_draw_uniform(
         bool,
         bool,
     ),
-    ambient: Option<&modkit_core::world_extension::ModelAmbient>,
+    (ambient, elights): (
+        Option<&modkit_core::world_extension::ModelAmbient>,
+        &[modkit_core::lighting::WorldLight],
+    ),
     illumination: modkit_core::lighting::ModelIllumination,
     cache: &mut StaticLightCache,
 ) -> ModelLighting {
@@ -611,13 +637,11 @@ fn compute_draw_uniform(
         return uniform;
     }
     let target = (!holds).then(|| {
-        let mut elights = ctx.elights;
         if let Some(bake) = ambient {
             cache.scratch = LightState {
                 ambient: lit.baked.map_or(bake.cube, |(cube, _)| cube),
                 ..Default::default()
             };
-            elights = &ctx.elights[..ctx.unbaked];
         } else if lit_dynamic {
             let light = cache.static_state(ctx.data, origin, cell);
             cache.scratch = light.clone();

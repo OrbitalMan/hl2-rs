@@ -493,8 +493,9 @@ before F4: a red-brown door under cold light looks darker still.
 | F1 | P2 | The `noexit` doors of the hall are still too dark | done (2027-01-01): at night as bright as the wall beside them, by day as before |
 | F2 | P2 | The ladder of `station_west` is too dark for the wall behind it, one brightness from top to bottom, and throws no shadow | done (2027-01-01) |
 | F3 | P2 | Long shadows only where moon or sun reach, night and day | done (2027-01-02) |
-| F4 | P3 | The two big lamps of the hall: cold, and stronger than the lanterns | open |
-| F5 | P3 | A real lamp over the station's entrance, in both styles | open |
+| F4 | P3 | The two big lamps of the hall: cold, and stronger than the lanterns | done (2027-01-02) |
+| F5 | P3 | A real lamp over the station's entrance, lit at night, switched off by day | done (2027-01-02) |
+| F6 | P2 | Every model door as bright as the walls around it, day and night | done (2027-01-02): wherever a map file is loaded |
 
 **F1. The `noexit` doors** (`prop_door_rotating` 739 and 740, hammerid 865683 and 865688, `models/props_c17/door01a_skin3`)
 
@@ -565,27 +566,31 @@ before F4: a red-brown door under cold light looks darker still.
 - **Done when:** nothing in the shade throws a long shadow, at night or by day, people and crates in moonlight or sunlight do, and a walk across
   the edge of the light or through the hall's stripes shows no jump and no flicker.
 
-**F4. The big lamps of the hall** (the map file only)
+**F4. The big lamps of the hall** (done 2027-01-02)
 
-- **Asked:** both lamps in a colder colour, glass and light, like the lamp in the corridor's corner, and stronger in the hall than the warm
-  lanterns. Seen from `setpos -4095.968750 -2039.921631 64.031250; setang -29.210384 -403.110382 0`. Picture:
-  `artifacts/reports/night-hall-lamps.png`.
-- **Where:** style `night`: the two `look_static_props` of `light_256ceilingMounted001a` at `-3808 -2312 501` and `-3808 -1772 501` (tint
-  `255 224 168`), and the two `light_spot` under them at z 302 (`255 214 150 32`). The lanterns on the wall have `255 210 140 38`, so
-  colour alone does not do it: the big lamps must be stronger, the lanterns perhaps weaker.
-- **The colour meant:** most likely the Combine spotlight at `-3224 -2600 220` (hammerid 855983, `147 226 240`).
-- **Done when:** the hall is lit cold from above with warm spots at the lanterns. Look at the cop, the boards and F1's doors again.
+- Style `night`: glass and light of both lamps in the colour of the map's own lamp by the corridor (hammerid 855983), and stronger than
+  before; the lanterns on the wall a little warmer and weaker. The hall is lit cold from above with warm spots at the lanterns.
 
-**F5. A lamp over the entrance** (the map file only)
+**F5. A lamp over the entrance** (done 2027-01-02)
 
-- **Asked:** a real wall lamp in place of the light without one that shines on the doors `station_entrance`, by day and at night. Seen
-  from `setpos -3149.200195 -2051.008545 64.031250; setang -49.802364 -718.720276 0`, the doors behind. Picture:
-  `artifacts/reports/night-entrance-lamp.png`.
-- **Where:** the light is the `light_spot` at `-3120 -2048 224` in style `night`. The lamp goes on the inner side of the arch (static prop
-  601, `trainstation_arch001`) at `-3008.3 -2047.9 294.9`, facing `-x`, at the top level of the file so that both styles have it.
-- **Mind:** it is 112 units farther from the doors, so strength and cone are set anew. The model is our choice:
-  `light_cagelight02_on`, as in `lamp.wall.cage`, fits the arch, which is 64 units high.
-- **Done when:** the lamp is seen to hang on the arch and to light the doors and the roof above, and the light without a lamp is gone.
+- A `light_cagelight02` hangs on the inner side of the arch, 112 units before the doors. It is there in both styles, and lit only at night
+  (owner, 2027-01-02): the file has the model that is off, and `night` takes it out and puts the lit one there, with a light all around.
+  The light without a lamp is gone.
+
+**F6. Dark doors, for good** (done 2027-01-02)
+
+- **Cause:** a model is lit at one point. That of a closed door lies in its frame or on the floor under it, where no light comes.
+- **Now:** each side of a door takes what comes to the places right before it, by height, wherever it swings, and follows the lamps
+  (`modkit_core::lighting::SideLight`). Only while a map file is loaded for the map: without one the map looks as retail does (owner,
+  2027-01-02), after an unload too.
+- **The check that stays:** `owned_station_doors_are_as_bright_as_the_walls_around_them`, for every model door of the station, by day and at night.
+  Closed, each side is compared with the walls beside it at three heights, and fails at less than half or more than twice their light. Where no
+  wall is beside it (one side of `door_serviceentrance`) only its top is, with the wall above. The doors of a map file have one light from top
+  to bottom, and are compared with the mean of their walls. Two degrees open no side may have changed by more than a fifth. Open,
+  the mean of both sides has to be at least a quarter of the darker room's walls and at most twice the brighter room's.
+- **As it is meant to be:** a side of an open door that faces away from the lamp is in shade, and darker than the wall it stands at. Light baked for
+  the frosted pair standing open has 0.04 to 0.05 on such a side and 0.2 to 0.58 on the other, the light by side 0.07 to 0.11 and 0.22 to 0.45
+  (walls 0.44 to 0.72).
 
 ## Where map styles are going (owner's draft idea, 2026-12-22; nothing decided, no task yet)
 

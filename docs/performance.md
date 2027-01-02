@@ -1,5 +1,15 @@
 # Performance measurements - 2026-10-05
 
+## Doors lit side by side (2027-01-02)
+
+Apple M1 Pro, macOS, release, the eight model doors of `d1_trainstation_02` with its map file, timed in the owned door check. Nothing
+of it runs without a map file.
+
+| | each leaf |
+|---|---|
+| its light read, each frame while it is in view | 11 ns (28 ns in a room of a map file) |
+| its light made anew: once as it comes into view, and every 8 degrees or 4 units of its way | 0.12 to 0.27 ms (0.03 ms in such a room) |
+
 ## Shadows along the sun where it reaches (2027-01-02)
 
 Apple M1 Pro (10 cores), macOS, packaged builds before and with `sun_angles`, hidden game, uncapped, shadow detail High, 24 citizens on

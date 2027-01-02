@@ -108,6 +108,25 @@ fn a_style_says_only_what_differs_and_null_takes_a_key_back() {
     assert_eq!((day["a/one"], day["a/more"]), (6., 5.));
 }
 
+/// A lamp that is off by day and lit at night is one lamp in both.
+#[test]
+fn a_style_puts_another_model_where_the_file_has_one() {
+    let lamp = |model: &str| json!({ "model": model, "origin": [1, 2.5, 3] });
+    let night = json!({ "style": "night", "remove_static_props": [lamp("models/off.mdl")],
+        "models": [lamp("models/on.mdl")] });
+    let file = file(json!({ "models": [lamp("models/off.mdl")], "styles": [night] })).to_string();
+    for (style, model) in [(DEFAULT, "models/off.mdl"), ("night", "models/on.mdl")] {
+        let library = Library::parse(DESCRIPTORS, &[&file]).unwrap();
+        let extensions = MapExtensions::of(library.using(style).unwrap());
+        let mut world = installed();
+        extensions.extend("hl2", "m", &mut world, &NO_MODELS);
+        let models = world.entities.iter().filter_map(|e| e.get("model"));
+        assert_eq!(models.collect::<Vec<_>>(), [model]);
+        let report = extensions.take_report().join("\n");
+        assert!(!report.contains("remove_static_props"), "{report}");
+    }
+}
+
 #[test]
 fn a_material_is_replaced_on_all_that_shows_it() {
     let swatches = json!({ "a/wall": "C/Night", "b/other": { "base": "c/lamp", "glow": 1 } });

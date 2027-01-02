@@ -53,6 +53,7 @@ mod placement;
 pub(crate) use placement::draw_hidden;
 pub(crate) mod portal_windows;
 mod retune;
+mod side_light;
 pub(crate) use portal_windows::present_portal_windows;
 pub(crate) use retune::retune_draws;
 pub(crate) mod render_fx;

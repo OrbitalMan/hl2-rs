@@ -245,7 +245,7 @@ fn install(
     }
     let first_page = game.world.lightmaps.len();
     let light_tint = new.world.light_tint;
-    let own_light = pages::OwnLight::of(&new.world);
+    let own_light = pages::OwnLight::of(&new.world, new.base_entities);
     let (gone, before) = (waters.gone(game), game.world.entities.len());
     let (mut swapped, follow) = game.install_swap(&mut new, extended, &mut host.sim.physics)?;
     if let Some(audio) = host.audio.as_deref_mut() {

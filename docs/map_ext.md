@@ -393,7 +393,8 @@ THE MAP ITSELF (keys beside "buildings"; all none by default)
   "entities"              the map's own entities: { "hammerid": required, "model", "origin", "angles", "keys": {} } or
                           { "hammerid": required, "op": "remove" }; "map_dump near x y z r" gives the Hammer ID.
                           A new one: { "op": "add", "class": required, "origin": required, "angles", "keys": {} }
-  "remove_static_props"   { "model": required, "origin": required }; "map_ext props" lists those around you
+  "remove_static_props"   { "model": required, "origin": required }; "map_ext props" lists those around you. In a
+                          style also one of the file's own "models": a lamp off by day has its lit model at night
                           An added model changes with a circuit by the keys "targetname", "_circuit": "hall"
                           and "_off_look": "glow=0" (tint=r,g,b, opacity, gloss, glow joined by "&"): it is
                           shown that way while the circuit is off, in place of a second entity

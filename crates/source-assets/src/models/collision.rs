@@ -120,6 +120,9 @@ impl modkit_core::world_extension::ModelShapes for Vfs {
         };
         meshes.iter().flat_map(corners).collect()
     }
+    fn idle_box(&self, model: &str) -> Option<[glam::Vec3; 2]> {
+        crate::animation::idle_box(&self.read(model).ok()??).ok()?
+    }
 }
 
 /// A static prop's collision for the map loader, counted in `report`: None without a .phy or
@@ -151,6 +154,21 @@ pub(super) fn static_collision(
 #[cfg(test)]
 mod tests {
     use modkit_core::{Entity, ModelInstance, World};
+
+    #[test]
+    #[ignore = "requires installed Half-Life 2"]
+    fn a_door_stands_idle_along_its_doorway() {
+        use modkit_core::world_extension::ModelShapes;
+        let root = crate::install::discover().unwrap();
+        let vfs = super::Vfs::mount_game(&root, "hl2").unwrap();
+        for (model, wide) in [("door01_left", 47.), ("door02_double", 29.)] {
+            let size = vfs.idle_box(&format!("models/props_c17/{model}.mdl"));
+            let [min, max] = size.unwrap();
+            // Its handles stand out of the panel a little.
+            assert!(max.x - min.x < 12., "{model} {min} {max}");
+            assert!(max.y > wide - 2. && min.y.abs() < 3., "{model} {min} {max}");
+        }
+    }
 
     #[test]
     #[ignore = "requires installed Half-Life 2"]

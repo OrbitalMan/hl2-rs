@@ -28,6 +28,7 @@ const LIVE: &[&str] = &[
     "func_useableladder",
     "info_ladder_dismount",
     "info_node_hint",
+    "info_null",
     "keyframe_rope",
     "light",
     "light_dynamic",
@@ -273,6 +274,21 @@ mod tests {
         let result = line_up(&old, &[old[0].clone(), prop], &[]);
         assert_eq!(result.kept, [Some(0), Some(1)]);
         assert!(result.gone.is_empty());
+    }
+
+    /// What another version takes out leaves nothing to spawn in its place.
+    #[test]
+    fn an_added_entity_goes_as_an_info_null_and_comes_back() {
+        let lamp = added(&[("classname", "prop_dynamic"), ("model", "a/off.mdl")], 0.);
+        let none = added(&[("classname", "info_null")], 0.);
+        for (before, after) in [([lamp.clone()], [none.clone()]), ([none], [lamp])] {
+            let lineup = line_up(&before, &after, &[]);
+            assert_eq!(
+                (&lineup.kept[..], &lineup.gone[..]),
+                (&[None][..], &[0][..])
+            );
+            assert_eq!(refused(&after, &lineup, &Default::default()), None);
+        }
     }
 
     /// A door in a new place keeps its entity though its model has another number; a resized

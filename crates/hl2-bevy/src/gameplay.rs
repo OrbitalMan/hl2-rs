@@ -199,6 +199,8 @@ pub struct Gameplay {
     skill_config: Option<String>,
     /// Step 14 NPC AI (on unless `--no-ai` or `ai_disable`).
     pub ai: hl2_simulation::ai::runtime::AiRuntime,
+    /// How many live swaps the map took, for what is made from the world and kept.
+    pub(crate) swaps: u32,
     /// Queued `impulse 50` presses for the AI's commander queue.
     pub commander_presses: u32,
     /// Velocity impulses on the player from NPC hits (ApplyAbsVelocityImpulse), applied

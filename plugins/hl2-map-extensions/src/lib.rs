@@ -46,6 +46,8 @@ mod again_tests;
 #[cfg(test)]
 mod curve_tests;
 #[cfg(test)]
+mod dark_door_tests;
+#[cfg(test)]
 mod demo_tests;
 #[cfg(any(test, feature = "bevy"))]
 mod door_light;
@@ -755,6 +757,10 @@ impl Library {
         let (edits, notes) = outdoors.apply(world, &suns);
         applied.edits += edits;
         applied.problems.extend(notes);
+        // A map without files of its own stays as it is installed.
+        if self.maps.iter().any(|file| file.is_for(game, map)) {
+            bake::light_sides(world, models);
+        }
         applied
     }
 }

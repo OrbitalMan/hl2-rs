@@ -187,6 +187,7 @@ impl Gameplay {
         if walks {
             self.npcs.set_nav_space(&self.world.nav);
         }
+        self.swaps = self.swaps.wrapping_add(1);
         let swapped = Swapped {
             pages: new.pages.clone(),
             base_pages: new.base_pages,

@@ -15,6 +15,7 @@ mod keep;
 mod layers;
 pub(crate) mod lights;
 mod looks;
+mod map_doors;
 mod packed;
 pub(crate) mod page;
 mod props;
@@ -39,6 +40,9 @@ pub(crate) use keep::Cache;
 use layers::{Circuit, Parts, Sides};
 use lights::Light;
 use looks::{KeptLooks, Looked};
+pub(crate) use map_doors::light_sides;
+#[cfg(test)]
+pub(crate) use map_doors::turn;
 use modkit_core::lighting::CUBE_AXES;
 use modkit_core::world_extension::{ModelAmbient, ModelShapes, VerticalLight, levelled};
 use modkit_core::{Surface, World};

@@ -828,6 +828,9 @@ A map whose light is not kept yet starts with a coarse draft of it. The finished
 
 An edit (a saved file and `map_ext reload`, or a `brush_*` command) shows within about a second: its lamps and their shadows at once, everything it does not reach with the light it had. Its finished light comes in by itself, 1 to 12 s later on the station. Of several edits in a row only the last one's light is finished.
 
+While a map has a map file, each side of a model door, the map's own too, is lit as the walls around it are, wherever it swings. Retail lights a
+door at one point, which for a closed one lies in its frame, so that it can be near black. Without a map file doors look as in retail.
+
 ### Building templates
 
 `map_ext template [facade_id|building_id|x,y,z]` tells what an installed map has to extend: without a word the facade

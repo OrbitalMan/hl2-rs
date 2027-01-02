@@ -352,6 +352,17 @@ fn view_bounds(data: &[u8]) -> Result<(Vec3, Vec3)> {
     }
     Ok((vec3(data, 104)?, vec3(data, 116)?))
 }
+/// The box of the first sequence, which a model shows while nothing plays (studiohdr_t
+/// numlocalseq @188, localseqindex @192; mstudioseqdesc_t bbmin @32, bbmax @44). `None` for a
+/// model without one.
+pub(crate) fn idle_box(data: &[u8]) -> Result<Option<[Vec3; 2]>> {
+    if offset(data, 188)? == 0 {
+        return Ok(None);
+    }
+    let first = offset(data, 192)?;
+    let sides = [vec3(data, first + 32)?, vec3(data, first + 44)?];
+    Ok(Some(sides).filter(|[min, max]| min.cmplt(*max).all()))
+}
 /// Hitbox set 0 (studiohdr_t numhitboxsets @172, hitboxsetindex @176; mstudiohitboxset_t
 /// name, numhitboxes, hitboxindex; mstudiobbox_t 68 bytes: bone, group, bbmin, bbmax).
 pub fn hitboxes(data: &[u8]) -> Result<Vec<modkit_core::animation::Hitbox>> {

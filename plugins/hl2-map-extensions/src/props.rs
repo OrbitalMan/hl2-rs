@@ -3,7 +3,7 @@
 use crate::format::{MapExtension, StaticProp};
 use crate::miniature::{Miniature, Space};
 use glam::Vec3;
-use modkit_core::{ModelInstance, World};
+use modkit_core::{Entity, ModelInstance, World};
 
 /// How far a prop may stand from the place a map file gives for it.
 const NEAR: f32 = 1.;
@@ -39,22 +39,39 @@ pub(crate) fn remove(file: &MapExtension, world: &mut World) -> (usize, Vec<Stri
         }
     }
     for (n, prop) in file.remove_static_props.iter().enumerate() {
-        let found = find(world, prop);
-        match found {
-            Some(index) => {
-                world.removed_static_props.insert(index);
-                removed += 1;
-            }
-            None => problems.push(format!(
+        if let Some(index) = find(world, prop) {
+            world.removed_static_props.insert(index);
+            removed += 1;
+        } else if let Some(model) = added(world, prop) {
+            // Its place in the list stays, which later references count by.
+            model.properties = vec![("classname".into(), "info_null".into())];
+            removed += 1;
+        } else {
+            problems.push(format!(
                 "map_ext: {} remove_static_props {}: no {} at {:?}",
                 file.stem(),
                 n + 1,
                 prop.model,
                 prop.origin
-            )),
+            ));
         }
     }
     (removed, problems)
+}
+
+/// The one of a file's `models` that stands there, for a style of the file to take out.
+fn added<'w>(world: &'w mut World, prop: &StaticProp) -> Option<&'w mut Entity> {
+    if prop.space == Space::Sky {
+        return None;
+    }
+    let at = Vec3::from(prop.origin);
+    world.entities.iter_mut().find(|e| {
+        let model = e.get("model").unwrap_or_default();
+        e.class() == "prop_dynamic"
+            && e.get("hammerid").is_none()
+            && model.eq_ignore_ascii_case(&prop.model)
+            && e.origin().distance(at) <= NEAR
+    })
 }
 
 /// Gives the static props the file names their looks; returns how many, and a console line for

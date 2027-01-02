@@ -131,14 +131,18 @@ pub(super) fn number_pages(
 pub(super) struct OwnLight {
     lighting: Option<Arc<LightingData>>,
     models: BTreeMap<usize, ModelAmbient>,
+    /// How many entities the map has of its own.
+    entities: usize,
 }
 
 impl OwnLight {
-    /// Of the `new` version, whose samples and models' light may be those of before.
-    pub(super) fn of(new: &World) -> Self {
+    /// Of the `new` version, whose samples and models' light may be those of before, for a map
+    /// with as many `entities` of its own.
+    pub(super) fn of(new: &World, entities: usize) -> Self {
         Self {
             lighting: new.lighting.clone(),
             models: new.model_ambient.clone(),
+            entities,
         }
     }
 
@@ -151,15 +155,18 @@ impl OwnLight {
             }
             (a, b) => a.is_none() && b.is_none(),
         };
-        let other = |(id, light): &(usize, ModelAmbient)| {
-            live.model_ambient.get(id).is_some_and(|own| own != light)
-        };
+        let other = |(id, light): &(usize, ModelAmbient)| live.model_ambient.get(id) != Some(light);
+        let own = live.model_ambient.range(..self.entities).map(|(id, _)| *id);
+        let gone: Vec<_> = own.filter(|id| !self.models.contains_key(id)).collect();
         let models: Vec<_> = self.models.into_iter().filter(other).collect();
-        if alike && models.is_empty() {
+        if alike && models.is_empty() && gone.is_empty() {
             return;
         }
         let world = Arc::make_mut(&mut game.world);
         world.model_ambient.extend(models);
+        for id in gone {
+            world.model_ambient.remove(&id);
+        }
         if !alike {
             if let Some(lighting) = &self.lighting {
                 lighting.styles.set(game.scene.lightstyles.values());
@@ -341,12 +348,23 @@ mod tests {
         };
         let mut game = Gameplay::synthetic(world(1., 1.));
         for (sample, model) in [(2., 1.), (2., 3.), (4., 3.)] {
-            OwnLight::of(&world(sample, model)).install(&mut game);
+            OwnLight::of(&world(sample, model), 4).install(&mut game);
             assert_eq!(shown(&game), (sample, model));
         }
         // What is the same leaves the running map alone.
         let before = game.world.clone();
-        OwnLight::of(&world(4., 3.)).install(&mut game);
+        OwnLight::of(&world(4., 3.), 4).install(&mut game);
         assert!(Arc::ptr_eq(&before, &game.world));
+        // One that had none gets it, and loses it with the extension; what is not the map's own
+        // keeps its light.
+        let all = &mut Arc::make_mut(&mut game.world).model_ambient;
+        all.extend([(1, ambient(5.)), (4, ambient(6.))]);
+        let bare = World {
+            model_ambient: [(2, ambient(7.))].into(),
+            ..world(4., 3.)
+        };
+        OwnLight::of(&bare, 4).install(&mut game);
+        let lit: Vec<usize> = game.world.model_ambient.keys().copied().collect();
+        assert_eq!(lit, [2, 4]);
     }
 }

@@ -15,11 +15,13 @@ mod average;
 mod brushes;
 mod layers;
 mod prop_lamps;
+mod sides;
 mod styles;
 pub use accel::LightingIndex;
 pub use average::LightAverage;
 pub use layers::{KeptLight, Reach};
 pub use prop_lamps::PropLamps;
+pub use sides::{Around, SideLight};
 pub use styles::{StyleMark, StyleValues};
 
 /// Retail cvar defaults (r_worldlights, r_worldlightmin, r_ambientmin,

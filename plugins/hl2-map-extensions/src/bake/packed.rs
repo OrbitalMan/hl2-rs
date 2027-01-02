@@ -38,13 +38,13 @@ numbers!(u8, u16, u32, u64, f32);
 
 /// Packs a struct as its fields, one after the other.
 macro_rules! fields {
-    ($name:ident { $($field:ident),* }) => {
+    ($name:ident { $($field:ident),* $(; ..$rest:expr)? }) => {
         impl Packed for $name {
             fn pack(&self, to: &mut Vec<u8>) {
                 $(self.$field.pack(to);)*
             }
             fn unpack(from: &mut &[u8]) -> Option<Self> {
-                Some(Self { $($field: Packed::unpack(from)?),* })
+                Some(Self { $($field: Packed::unpack(from)?,)* $(..$rest)? })
             }
         }
     };
@@ -63,7 +63,9 @@ fields!(ModelAmbient {
     profile,
     suppress_self_illum,
     styles,
-    levels
+    levels;
+    // Given to the doors once their light is made.
+    ..Default::default()
 });
 
 impl Packed for usize {

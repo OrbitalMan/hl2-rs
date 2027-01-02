@@ -676,6 +676,10 @@
       ]
     }
   ],
+  // The lamp on the inner side of the arch before the station's main doors, which is off by day.
+  "models": [
+    { "model": "models/props_c17/light_cagelight02_off.mdl", "origin": [-3008.3, -2048, 295], "angles": [0, 180, 0] }
+  ],
   // What the sun reaches throws a long shadow away from it, in every style; all else keeps the map's steep one.
   "sun": { "shadows": true },
   // "map_ext reload night" shows it, "map_ext reload" goes back to day.
@@ -700,13 +704,15 @@
         { "model": "models/props_trainstation/light_128wallMounted001a.mdl", "origin": [-4064, -2496, 280], "look": { "tint": [255, 224, 168], "glow": 1.25 } },
         { "model": "models/props_trainstation/light_128wallMounted001a.mdl", "origin": [-4064, -2048, 280], "look": { "tint": [255, 224, 168], "glow": 1.25 } },
         { "model": "models/props_trainstation/light_128wallMounted001a.mdl", "origin": [-4063.95, -1598, 280], "look": { "tint": [255, 224, 168], "glow": 1.25 } },
-        { "model": "models/props_trainstation/light_256ceilingMounted001a.mdl", "origin": [-3808, -2312, 501], "look": { "tint": [255, 224, 168], "glow": 1.25 } },
-        { "model": "models/props_trainstation/light_256ceilingMounted001a.mdl", "origin": [-3808, -1772, 501], "look": { "tint": [255, 224, 168], "glow": 1.25 } }
+        { "model": "models/props_trainstation/light_256ceilingMounted001a.mdl", "origin": [-3808, -2312, 501], "look": { "tint": [165, 228, 240], "glow": 1.6 } },
+        { "model": "models/props_trainstation/light_256ceilingMounted001a.mdl", "origin": [-3808, -1772, 501], "look": { "tint": [165, 228, 240], "glow": 1.6 } }
       ],
       "fog": { "color": [4, 8, 22], "start": 80, "end": 2200, "density": 0.72,
                "sky": { "color": [8, 12, 26], "start": -2300, "end": 9000, "density": 0.85 } },
       // Plaza streetlamps (static props 94 and 93 at yaw 150, 92 at yaw -180, 95 and 96 at yaw 30): lit during night.
+      // The lamp before the station's main doors is lit too.
       "remove_static_props": [
+        { "model": "models/props_c17/light_cagelight02_off.mdl", "origin": [-3008.3, -2048, 295] },
         { "model": "models/props_c17/lamppost03a_off.mdl", "origin": [-1232, -1488, 0] },
         { "model": "models/props_c17/lamppost03a_off.mdl", "origin": [-1664, -992, 0] },
         { "model": "models/props_c17/lamppost03a_off.mdl", "origin": [-2153, -871.2, 1] },
@@ -714,6 +720,7 @@
         { "model": "models/props_c17/lamppost03a_off.mdl", "origin": [-1664, -2592, 0] }
       ],
       "models": [
+        { "model": "models/props_c17/light_cagelight02_on.mdl", "origin": [-3008.3, -2048, 295], "angles": [0, 180, 0] },
         { "model": "models/props_c17/lamppost03a_on.mdl", "origin": [-1232, -1488, 0], "angles": [0, 150, 0] },
         { "model": "models/props_c17/lamppost03a_on.mdl", "origin": [-1664, -992, 0], "angles": [0, 150, 0] },
         { "model": "models/props_c17/lamppost03a_on.mdl", "origin": [-2153, -871.2, 1], "angles": [0, -180, 0] },
@@ -846,32 +853,32 @@
         // Trainstation hall wall-mounted lanterns (light_128wallMounted001a at y = -2496, -2048, -1598):
         // Wide 290-degree cone (_cone 145) illuminates walls, boards, and floor while keeping the ceiling dark.
         { "op": "add", "class": "light_spot", "origin": [-4003, -2496, 228], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 38", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "255 200 120 34", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "340", "_zero_percent_distance": "820" } },
         { "op": "add", "class": "light_spot", "origin": [-4003, -2048, 228], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 38", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "255 200 120 34", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "340", "_zero_percent_distance": "820" } },
         { "op": "add", "class": "light_spot", "origin": [-4003, -1598, 228], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 210 140 38", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "255 200 120 34", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "340", "_zero_percent_distance": "820" } },
-        // Trainstation hall ceiling chandeliers (light_256ceilingMounted001a at y = -2312, -1772):
+        // Trainstation hall ceiling chandeliers (light_256ceilingMounted001a at y = -2312, -1772), teal like the
+        // map's own lamps; the lanterns on the wall stay warm beside them:
         // Placed at z = 302 (just below the fixture) with a 290-degree cone (_cone 145).
         { "op": "add", "class": "light_spot", "origin": [-3808, -2312, 302], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 214 150 32", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "147 226 240 85", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "460", "_zero_percent_distance": "1080" } },
         { "op": "add", "class": "light_spot", "origin": [-3808, -1772, 302], "angles": [90, 0, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 214 150 32", "pattern": "m",
+          "keys": { "targetname": "night_stock_lights", "_light": "147 226 240 85", "pattern": "m",
                     "pitch": "-90", "_inner_cone": "115", "_cone": "145", "_exponent": "1.2",
                     "_fifty_percent_distance": "460", "_zero_percent_distance": "1080" } },
-        // Soft colonnade entrance light above the main station double doors (station_entrance):
-        { "op": "add", "class": "light_spot", "origin": [-3120, -2048, 224], "angles": [62, 180, 0],
-          "keys": { "targetname": "night_stock_lights", "_light": "255 224 180 40", "pattern": "m",
-                    "pitch": "-62", "_inner_cone": "40", "_cone": "75", "_exponent": "1.3",
-                    "_fifty_percent_distance": "220", "_zero_percent_distance": "480" } }
+        // The wall lamp before the station's main doors (station_entrance). It shines all around: on the doors, the
+        // arch over them and its roof.
+        { "op": "add", "class": "light", "origin": [-3018.3, -2048, 295],
+          "keys": { "_light": "255 204 150 100", "_fifty_percent_distance": "320", "_zero_percent_distance": "900" } }
       ],
       "brushes": [
         // Opaque pitch-dark night backing behind the two high corridor windows (hides the skybox/rooms behind).

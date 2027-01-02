@@ -23,6 +23,19 @@ pub struct ModelAmbient {
     /// `styles`, as a lamp need not reach the heights that the other light does.
     #[serde(default)]
     pub levels: Vec<Levels>,
+    /// Of a flat model that moves: what each side gets is found anew wherever it goes.
+    #[serde(default)]
+    pub sides: Option<Sides>,
+}
+
+/// The box that a flat model such as a door takes in its own space, as large as it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sides {
+    pub min: Vec3,
+    pub max: Vec3,
+    /// Where it stands and how it is turned when the cube beside this is its light; `None`: that
+    /// cube is for no place.
+    pub first: Option<(Vec3, glam::Quat)>,
 }
 
 impl ModelAmbient {
@@ -118,7 +131,20 @@ pub struct NavLink {
 
 impl AmbientVolume {
     pub fn holds(&self, point: Vec3) -> bool {
-        point.cmpge(self.min).all() && point.cmple(self.max).all()
+        self.depth(point) >= 0.
+    }
+
+    /// How far inside its sides a point lies, less than nothing outside.
+    fn depth(&self, point: Vec3) -> f32 {
+        (point - self.min).min(self.max - point).min_element()
+    }
+
+    /// The one of `volumes` with samples that `point` is in. They reach past the walls of their
+    /// rooms, into the next ones: it is in the one it lies deepest in.
+    pub fn around(volumes: &[AmbientVolume], point: Vec3) -> Option<&AmbientVolume> {
+        let lit = volumes.iter().filter(|v| !v.samples.is_empty());
+        let lit = lit.filter(|volume| volume.holds(point));
+        lit.max_by(|a, b| a.depth(point).total_cmp(&b.depth(point)))
     }
 
     /// The light at `point`: its samples with their styles at these values, each weighted by one
@@ -166,6 +192,14 @@ pub trait ModelShapes {
             triangles.map(corners).collect::<Vec<_>>()
         };
         pieces.flat_map(corners).collect()
+    }
+    /// The box a model takes in its own space as it stands while nothing plays, which may be
+    /// turned from how it was made; that of its triangles where that is all there is.
+    fn idle_box(&self, model: &str) -> Option<[Vec3; 2]> {
+        let triangles = self.triangles(model);
+        let mut corners = triangles.iter().flatten().copied();
+        let first = corners.next()?;
+        Some(corners.fold([first; 2], |[min, max], p| [min.min(p), max.max(p)]))
     }
 }
 
@@ -406,5 +440,8 @@ mod ambient_volume_tests {
         assert_eq!(triangles.len(), 12);
         assert_eq!(triangles.iter().map(area).sum::<f32>(), 6.);
         assert!(models.triangles("a/other.mdl").is_empty());
+        let size = models.idle_box("a/box.mdl").map(|[min, max]| max - min);
+        assert_eq!(size, Some(Vec3::ONE));
+        assert!(models.idle_box("a/other.mdl").is_none());
     }
 }

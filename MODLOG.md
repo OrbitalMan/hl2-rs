@@ -1,5 +1,34 @@
 # MODLOG
 
+## 2027-01-02 - Doors as bright as their walls, and the lamps of the station at night (F4, F5, F6)
+
+- Agent/model: Claude Code, `claude-opus-5-6`.
+- Changed:
+  - With a map file loaded each side of every model door takes the light that comes to the places right before it, by height, wherever the
+    door swings (`modkit_core::lighting::SideLight`, `hl2-bevy` `rendering/side_light.rs`; the plugin names the doors, `bake/map_doors.rs`).
+    One of the map file has its baked light while it is closed, which goes over to the other within its first 60 degrees. `source-assets` reads the box of a model's first sequence, as
+    the shape in the file may be turned from how the door hangs.
+  - A live swap also gives light to the map's own models that had none, and takes it away again, so that an unload brings the retail look back.
+  - A model in a room of a map file takes the light of the room it is deepest in. The rooms' boxes overlap by the walls between them, and the first
+    in the list won, so that a door or a person near a wall could have the light of the next room or of the storey below.
+  - A style can take out one of its file's own `models` (`remove_static_props`), and the switch stays live.
+  - The map file: the hall's big lamps are cold and stronger than the lanterns, and a lamp hangs before the entrance, off by day, lit at night.
+- Why: owner reports: doors near black beside lit walls, again and again, and two lamps that did not look right. A model is
+  lit at one point, and that of a closed door lies in its frame or on the floor.
+- Tested how (Apple M1 Pro, macOS): unit tests of the light by side, by height, by room, on the way and over a swap, of the lamp that changes with the style and of maps
+  without a file. With the owned files: the ignored tests of the plugin, of live swaps and of model light, and the new door check. In a hidden game: every picture by day and at
+  night, the entrance and a room's door standing open, day, night and day by live switches, and an unload, after which the entrance door is as in a fresh
+  map without the file. Three reviewers and a fourth that checked them found five faults, mended here: a standing door kept its old light over a swap, a
+  swing made its light anew each tick, a place near a wall had the light of the next room, work with nothing to do, and checks that could not fail.
+  Then pictures of a swing with the light alone: a room's door went from 171 to 107 of 255 at once as it left its frame. Now 171, 165, 156.
+- Result: every closed door of the station has between half and twice the light of the walls beside it, day and night: the map's own at each of three
+  heights, those of the map file, which have one light from top to bottom, against the mean of their walls (one is at 0.42 of the brightest, at its
+  top). No door changes by more than a fifth as it starts to open, and none that stands open is black, taken over both sides. A check with the owned
+  files holds that. Without a map file the doors look as in retail. Cost: docs/performance.md.
+- Still broken or not tested: a side of an open door that faces away from the lamp is in shade, and darker than the wall it stands at. Light baked for
+  the open door is as dark there or darker. Other maps with map files: **not tested**. Windows and Linux: **not tested**.
+- Next: none of the evening's reports is left.
+
 ## 2027-01-02 - Long shadows only where the moon or the sun reaches (F3)
 
 - Agent/model: Claude Code, `claude-opus-5-6`.
