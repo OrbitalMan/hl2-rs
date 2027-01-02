@@ -500,7 +500,7 @@ before F4: a red-brown door under cold light looks darker still.
 **F1. The `noexit` doors** (`prop_door_rotating` 739 and 740, hammerid 865683 and 865688, `models/props_c17/door01a_skin3`)
 
 - **Seen:** `setpos -3603.813477 -1713.849487 64.031250; setang 0.555614 -342.587402 0`. The doors are nearly black beside
-  a well lit wall; so is the underside of the recess above them. Picture: `artifacts/reports/night-noexit-door.png`.
+  a well lit wall; so is the underside of the recess above them.
 - **Not the texture alone:** the door gets at least 2.5 times less light than the wall, even if the wall were white. Yet
   `debug_light` finds five lamps that reach the place just in front of it. The lamps' own light seems not to reach the model.
 - **Done:** a model that moves keeps a light point in such a leaf (`LightingData::model_sample`). Seen at night and by day, with
@@ -516,15 +516,13 @@ before F4: a red-brown door under cold light looks darker still.
 
 **F2. The ladder** (`station_west_ladder.metal_1_0`, `ladder.metal`, `models/props_c17/metalladder002`)
 
-- **Seen:** `setpos -3309.061035 -894.446350 192.031250; setang -0.632174 -1621.940552 0`. Picture:
-  `artifacts/reports/station-west-ladder.png`.
+- **Seen:** `setpos -3309.061035 -894.446350 192.031250; setang -0.632174 -1621.940552 0`.
 - **Two parts:** its texture is about six times darker than the plaster, and it gets about five times less light than the wall
   right behind it, lit by the same lamp (`corridor.station_west_lamp.ceiling.dome_20_light`, 180 units away). Only the second is a fault.
 - **Asked too (owner, same evening):** light and shadow on the ladder as the flashlight makes them. Seen from above with the lamp of the
   attic on and that of the corridor off, `setpos -3356.714355 -889.174194 320.031250; setang 64.444000 -2698.730225 0`: the edge of
   the hatch leaves the wall black below it, yet the ladder stays as bright there as above, and no rung has a shadow on the
-  wall. Wanted: `setpos -3345.539062 -869.033813 320.031250; setang 45.897968 -2689.359619 0` with the flashlight. Pictures:
-  `artifacts/reports/station-west-ladder-hatch-now.webp` and `-wanted.webp`.
+  wall. Wanted: `setpos -3345.539062 -869.033813 320.031250; setang 45.897968 -2689.359619 0` with the flashlight.
 - **Light done:** each lamp has levels of its own (`ModelAmbient::levels`), put together from those that are on. Seen in both styles with either
   lamp, both and none.
 - **Shadow done:** a model that asks for it (`_lightingshadow`) takes its share out of each lamp's light on the faces behind it, in texels of one
@@ -546,7 +544,7 @@ before F4: a red-brown door under cold light looks darker still.
 **F3. Long shadows only where moon or sun reach**
 
 - **Seen:** `setpos -3411.153076 -1019.346497 64.031250; setang 43.257687 -600.713318 0`: the bucket `station_west_bucket_15` has a
-  shadow more than twice its height, away from the moon, in a closed room. Picture: `artifacts/reports/night-indoor-shadow.png`.
+  shadow more than twice its height, away from the moon, in a closed room.
 - **Cause:** a map has one direction for all its moving shadows (`shadow_control`), indoors too. The installed one is 80 degrees steep, so
   by day shadows stay under things. The night sets it to the moon's 23.5 degrees (`turn_shadows`, `ext/outdoors.rs`), and a shadow
   becomes 2.3 times as long as its caster is high.
